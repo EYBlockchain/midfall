@@ -55,14 +55,14 @@ theorem covered_add (hx : covered B X = true) (hy : covered B Y = true) :
     covered B (plus X Y) = true := by
   unfold plus
   split <;> try split
-  all_goals first | exact hx | exact hy | rfl | exact Bool.and_eq_true_iff.mpr ⟨hx,hy⟩
+  all_goals first | exact hx | exact hy | exact Bool.and_eq_true_iff.mpr ⟨hx,hy⟩
 
 theorem covered_mul (hx : covered B X = true) (hy : covered B Y = true) :
     covered B (Vm.Execution.times X Y) = true := by
   unfold Vm.Execution.times
   split <;> try split
   all_goals try split
-  all_goals first | exact hx | exact hy | rfl | exact Bool.and_eq_true_iff.mpr ⟨hx,hy⟩
+  all_goals first | exact hx | exact hy | exact Bool.and_eq_true_iff.mpr ⟨hx,hy⟩
 
 theorem covered_expr (h : Geometry l db B O fs) {z : Optimized.Formula} (hz : genuine db z) :
     covered B (Vm.Execution.gate B.input z) = true := by
