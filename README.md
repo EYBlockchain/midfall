@@ -8,6 +8,7 @@ This repository implements the proof system used in **Midnight**, along with too
 - `proof-system`: Plonk proof system using KZG commitments
 - `circuits`: Tooling for constructing ZK circuits
 - `aggregation`: Toolkit for proof aggregation of midnight-proofs.
+- [`formal`](formal/) contains the Lean 4 verifier, Solidity generator and [certified compiler plan for QVM and Direct](formal/docs/CERTIFIED-COMPILER.md).
 
 ## Acknowledgments
 
