@@ -73,6 +73,7 @@ import Midfall.Yul.Contracts
 import Midfall.Yul.WpTac
 import Midfall.Tools.ConeSorries
 import Midfall.Tools.Done
+import Midfall.Compiler.SplitLoop
 
 set_option autoImplicit false
 
@@ -107,17 +108,7 @@ elab "kernel_rfl" : tactic => do
 about one segment of an inlined emitter output. -/
 def seg (b : Block EVM.Op) (i j : Nat) : Block EVM.Op := (b.drop i).take j
 
-/-- EVM 'mulmod' at an ARBITRARY modulus word, as the dialect computes it. The evidence file's
-'wMulmod' (:95) verbatim, renamed 'wMulmodAt' because the tree's 'WpX.wMulmod' is the same function
-fixed at the field modulus (header change (c)). -/
-def wMulmodAt (a b n : U256) : U256 :=
-  if n = 0 then 0 else BitVec.ofNat 256 ((a.toNat * b.toNat) % n.toNat)
-
-/-- The pair '(x^(2^i - 1), x^(2^i))' after 'i' iterations of the split loop. VERBATIM (:869-872). -/
-def wSplit (r x : U256) : Nat → U256 × U256
-  | 0 => (1, x)
-  | i + 1 => (wMulmodAt (wMulmodAt (wSplit r x i).1 (wSplit r x i).1 r) x r,
-              wMulmodAt (wSplit r x i).2 (wSplit r x i).2 r)
+-- wMulmodAt and wSplit are shared with the proof in Midfall.Compiler.SplitLoop.
 
 /-- The nine statements of the linearization scope, constants inlined (:860-863). After OBJ.2 this is
 a SUFFIX of the quotientLin slice, not the slice: see 'qlin_slice_widened'. -/
@@ -288,6 +279,19 @@ theorem windowFit_of_programWindow {program : QuotientProgram} {s : QSegment}
   Nat.lt_of_le_of_lt
     (Nat.add_le_add (le_of_eq hb) he) h
 
+/-- The inline scan leaves the loop variables bound. Only the ambient
+    modulus can be replaced by a contract constant. -/
+theorem qlin_loop_form (consts : Inline.Consts) (k : Nat) :
+    seg (qlinInner consts k) 4 1 =
+      [yfor [ylet "idx" (ylit 0)] (yop Op.lt [yvar "idx", yvar "k"])
+        [yset "idx" (yop Op.add [yvar "idx", ylit 1])]
+        [ yset "x_pow_2i_minus1" (yop Op.mulmod
+            [yop Op.mulmod [yvar "x_pow_2i_minus1", yvar "x_pow_2i_minus1",
+                Blocks.VkLoading.vkSite "r" consts], yvar "x", Blocks.VkLoading.vkSite "r" consts])
+        , yset "x_pow_2i" (yop Op.mulmod [yvar "x_pow_2i", yvar "x_pow_2i",
+             Blocks.VkLoading.vkSite "r" consts]) ]] := by
+  kernel_rfl
+
 /-- **ROW.Q.1 - THE SPLIT LOOP.** VERBATIM from 'GeneratorRows.lean:875-887': binders, the 'hr'
 hypothesis that the table does not pin 'r', the 'k < 2 ^ 256' bound, the pre and the post. Statement
 4 of the linearization scope is the squaring walk that computes '(x^(2^k - 1), x^(2^k))' in ONE
@@ -305,7 +309,17 @@ theorem qlin_split_loop {c : ExternalCalls} {g : ExternalGas}
         ∃ x rw, VEnv.get V "x" = some x ∧ VEnv.get V "r" = some rw ∧
           V' = VEnv.set (VEnv.set V "x_pow_2i_minus1" (wSplit rw x k).1)
             "x_pow_2i" (wSplit rw x k).2) := by
-  sorry
+  rw [qlin_loop_form]
+  simp only [Blocks.VkLoading.vkSite, hr]
+  intro V s hp W t o run
+  obtain ⟨hg, ha, hx, hb, hrw⟩ := hp
+  obtain ⟨x, hex⟩ := Option.isSome_iff_exists.mp hx
+  obtain ⟨rw, her⟩ := Option.isSome_iff_exists.mp hrw
+  obtain ⟨ho, ht, hv⟩ :=
+    Split.all funs k hk V s x rw hg ha (hb.trans hex) hex her W t o run
+  exact ⟨ho, ht, x, rw, hex, her, hv⟩
+
+#assert_axioms qlin_split_loop [propext, Classical.choice, Quot.sound] native []
 
 /-! ### 4. THE BRIDGE CORRECTION (card step 1) -/
 

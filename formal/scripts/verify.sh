@@ -58,6 +58,45 @@ cone_report() {
   printf '%s\n' "$out"
 }
 
+# Check the new compiler independently of the legacy V3 roots. An import of
+# a file containing an admission does not imply that the proof uses it.
+# Re-elaborate the assertions even for a completely cached build.
+compiler_report() {
+  local out name
+  if ! out=$(lake env lean -DautoImplicit=false scripts/CompilerAudit.lean 2>&1); then
+    printf '%s\n' "$out"
+    return 1
+  fi
+  for name in Midfall.Lowering.feToU256_frToRepr \
+              Midfall.CheckedGenerator.compileVm_ok \
+              Midfall.CheckedGenerator.checkVmFiles_iff \
+              Midfall.CheckedGenerator.generateChecked_sound \
+              Midfall.CheckedGenerator.emitChecked_sound \
+              Midfall.CheckedGenerator.raw_iff_exists_native \
+              Midfall.CheckedGenerator.Fold.same_bucket \
+              Midfall.CheckedGenerator.Runtime.native_funded_iff \
+              Midfall.CheckedGenerator.Runtime.two_modes \
+              Midfall.CheckedGenerator.Solidity.Released.runtime \
+              Midfall.CheckedGenerator.Solidity.Released.native \
+              Midfall.CheckedGenerator.Solidity.Released.preimage \
+              Midfall.CheckedGenerator.Solidity.Released.agreement \
+              Midfall.CheckedGenerator.Backend.Example.witness \
+              Midfall.CheckedGenerator.Release.compile_ok \
+              Midfall.CheckedGenerator.Release.checkFiles_iff \
+              Midfall.CheckedGenerator.Release.checked_execution \
+              Midfall.CheckedGenerator.Release.certified_compiler \
+              Midfall.CheckedGenerator.Release.both \
+              Midfall.CheckedGenerator.Release.checkPair \
+              Midfall.CheckedGenerator.Release.Pinned.accepted; do
+    # Avoid an early grep exit delivering SIGPIPE to printf under pipefail.
+    if ! grep -Fq "assert_axioms $name: ok" <<< "$out"; then
+      echo "verify.sh: missing compiler axiom check for $name" >&2
+      return 1
+    fi
+  done
+  printf '%s\n' "$out"
+}
+
 # The progress report: tool output only. STATUS.md opens with it, verbatim (W8, card DG.8). The
 # `SORRY ` and `DECL ` rows are the machine-readable feeds (SORRY.md, Closure.manifest) and are
 # filtered out here: what prints is the report a human reads.
@@ -96,5 +135,7 @@ case "${1:-}" in
     exit 2
     ;;
 esac
+
+compiler_report
 
 echo "verify.sh: ok (${1:-full})"

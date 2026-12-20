@@ -1,0 +1,133 @@
+
+// Native test inputs for Lean. No Solidity compilation or execution.
+// This setup and its evaluation scalar are public and test-only.
+fn encode_g1_eip(p: C) -> Vec<u8> {
+    use group::Curve;
+    if bool::from(p.is_identity()) { return vec![0;128]; }
+    let a = p.to_affine();
+    [a.x(),a.y()].into_iter().flat_map(|x| {
+        [0u8;16].into_iter().chain(x.to_bytes_be())
+    }).collect()
+}
+
+fn encode_g2_eip(p: midnight_curves::G2Projective) -> Vec<u8> {
+    use group::Curve;
+    if bool::from(p.is_identity()) { return vec![0;256]; }
+    let a = p.to_affine();
+    [a.x().c0(), a.x().c1(), a.y().c0(), a.y().c1()].into_iter().flat_map(|x| {
+        [0u8;16].into_iter().chain(x.to_bytes_be())
+    }).collect()
+}
+
+#[test]
+fn source_inputs() {
+    use std::fs::{write,create_dir_all};
+    use common::conformance_json::{be_hex, point_hex};
+    use rand::SeedableRng;
+    use sha3::{Digest,Keccak256};
+    use midnight_proofs::poly::kzg::msm::{DualMSM, MSMKZG};
+    const IVC_K: u32 = 19;
+    const DECIDER_K: u32 = 20;
+    let outer_single_h = halo2_solidity_verifier::OUTER_SINGLE_H_COMMITMENT_ENABLED;
+    assert!(!outer_single_h);
+    let dest = PathBuf::from(std::env::var_os("IVC_OUTPUT_DIR").expect("set IVC_OUTPUT_DIR"));
+    create_dir_all(&dest).unwrap();
+    let save = |name:&str, data:&serde_json::Value| {
+        write(dest.join(name),serde_json::to_vec_pretty(data).unwrap()).unwrap()
+    };
+    let seed = *b"midfall:ivc:public:test:srs:v1!!";
+    let rng = rand_chacha::ChaCha20Rng::from_seed(seed);
+    let tau = F::random(rng.clone());
+    let decider_srs = ParamsKZG::<E>::unsafe_setup(DECIDER_K, rng);
+    let mut ivc_srs = decider_srs.clone();
+    ivc_srs.downsize(IVC_K);
+    assert_eq!(ivc_srs.g2(), midnight_curves::G2Projective::generator());
+    assert_eq!(decider_srs.g2(), ivc_srs.g2());
+    assert_eq!(decider_srs.s_g2(), ivc_srs.s_g2());
+    assert_eq!(decider_srs.g2() * tau, decider_srs.s_g2());
+    assert_ne!(decider_srs.g2() * (tau+F::ONE), ivc_srs.s_g2());
+    println!("PUBLIC-TEST-SRS checked k20/k19");
+    let (leaf_witnesses, verifier) = setup_and_prove_ivc_leaves(&ivc_srs, IVC_K);
+    let bundled_final_acc: Option<Accumulator<S>> = None;
+    // {prove}
+    // {metadata}
+        "seed_hex": hex::encode(seed),
+        "rng": "rand_chacha::ChaCha20Rng",
+        "srs_kind": "public-test-only",
+        "trapdoor_s_be_hex": be_hex(&tau),
+        "trapdoor_note": "PUBLIC TEST SETUP. Never use for production.",
+    });
+    save("vk.json",&vk_json);
+    save("cs.json",&cs_json);
+    save("params.json",&params_json);
+    save("leaf_vk.json",&common::conformance_json::verifying_key_json(
+        verifier.vk().vk(), decider_ctx.leaf_public_input(&decider_instance.leaf_states[0]).len(), 1));
+    save("leaf_cs.json",&common::conformance_json::constraint_system_json(
+        verifier.vk().vk().cs(), "IVC test setup, k19"));
+    let export = |prefix:&str, instance:&TreeDeciderInstance, witness:&TreeDeciderWitness,
+                  pi:&[F], proof:&[u8], padded:&[u8], expected:bool| {
+        let dir = dest.join(prefix);
+        create_dir_all(&dir).unwrap();
+        write(dir.join("proof.bin"),proof).unwrap();
+        write(dir.join("padded.bin"),padded).unwrap();
+        let input:Vec<u8> = pi.iter().flat_map(|s| s.to_bytes_be()).collect();
+        write(dir.join("instances.bin"),input).unwrap();
+        write(dir.join("calldata.bin"),halo2_solidity_verifier::encode_calldata(padded,pi)).unwrap();
+        write_ivc_leaf_bundle(&dir.join("leaves.bin"),&IvcLeafBundle {
+            leaves:witness.leaves.clone(), final_acc:instance.final_acc.clone()
+        });
+        let _layout = scoped_fewer_point_sets(outer_fewer_point_sets);
+        let committed_pi = [C::identity()];
+        let mut tr = CircuitTranscript::<Keccak256>::init_from_bytes(proof);
+        let guard = plonk::prepare::<F, KZGCommitmentScheme<E>, CircuitTranscript<Keccak256>>(
+            decider_vk.vk(), &[&committed_pi], &[&[pi]], &mut tr).unwrap();
+        tr.assert_empty().unwrap();
+        let (l,r) = guard.split();
+        let ol = l.iter().fold(C::identity(),|x,(_,a,p)|x+**p * **a);
+        let or = r.iter().fold(C::identity(),|x,(_,a,p)|x+**p * **a);
+        let (cl,cr) = instance.final_acc.fully_collapse(&no_fixed_bases);
+        assert!(!bool::from(cl.is_identity()) && !bool::from(cr.is_identity()));
+        assert!(guard.check(&decider_srs.verifier_params()));
+        assert_eq!(ol*tau,or);
+        assert_eq!(cl*tau==cr,expected);
+        // Keep the numeric 29-byte tag left padded to one word like the generated verifier.
+        let tag = hex::decode("70616972696e672d62617463682d6163632d6b7a670000000000000000").unwrap();
+        let mut pre = vec![0u8;32-tag.len()];
+        pre.extend(tag);
+        pre.extend(decider_vk.vk().transcript_repr().to_bytes_be());
+        for p in [or,ol,cr,cl] { pre.extend(encode_g1_eip(p)); }
+        assert_eq!(pre.len(),576);
+        write(dir.join("alpha-preimage.bin"),&pre).unwrap();
+        let hash = Keccak256::digest(&pre);
+        let mut a = hash.iter().fold(F::ZERO,|x,y| x * F::from(256) + F::from(*y as u64));
+        if a==F::ZERO { a=F::ONE; }
+        let (ml,mr) = (ol+cl*a, or+cr*a);
+        let pair = |l:C,r:C| [
+            encode_g1_eip(r),encode_g2_eip(decider_srs.g2()),
+            encode_g1_eip(l),encode_g2_eip(-decider_srs.s_g2())
+        ].concat();
+        write(dir.join("outer-pairing.bin"),pair(ol,or)).unwrap();
+        write(dir.join("carried-pairing.bin"),pair(cl,cr)).unwrap();
+        write(dir.join("pairing.bin"),pair(ml,mr)).unwrap();
+        let batched = DualMSM::<E>::new(
+            MSMKZG::from_base(&ml),MSMKZG::from_base(&mr)).check(&decider_srs.verifier_params());
+        assert_eq!(ml*tau==mr,expected);
+        assert_eq!(batched,expected);
+        let carried = instance.final_acc.check(&ivc_srs.verifier_params(),&no_fixed_bases);
+        assert_eq!(carried,expected);
+        save(&format!("{prefix}/result.json"),&json!({
+            "outer":true, "carried":carried, "batched":batched,
+            "alpha_be_hex":be_hex(&a),"hash_be_hex":hex::encode(hash),
+            "outer_lhs":point_hex(&ol),"outer_rhs":point_hex(&or),
+            "carried_lhs":point_hex(&cl),"carried_rhs":point_hex(&cr),
+            "lhs":point_hex(&ml),"rhs":point_hex(&mr),
+        }));
+    };
+    let repacked = generator.repack_proof(&final_proof).unwrap();
+    export("good",&decider_instance,&decider_witness,&pi,&final_proof,&repacked,true);
+    println!("Native acceptance checked. Proving changed inner opening.");
+    // {mutate}
+    export("bad-inner",&bad_instance,&bad_leaf_witness,&bad_outer_pi,&bad_outer_proof,
+        &bad_outer_repacked,false);
+    println!("MIDFALL_NATIVE_INPUTS_COMPLETE");
+}

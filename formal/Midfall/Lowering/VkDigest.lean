@@ -53,23 +53,25 @@ open Midfall Midfall.Halo2
     while decodeAcc_encode (Lowering/Accumulator.lean) needs one: this statement
     compares two truncations, that one compares a truncation against a value.
 
-    PROOF OBLIGATION, registered in SORRY.md. The remaining step is
-    bytesToNatLE (natToBytesLE n len) = n % 256^len, i.e. design1 M5-2's
-    bytesToNatLE_natToBytesLE. It landed in P-BYTES at Common/Bytes.lean:196 as
-    bytesToNatLE_natToBytesLE, together with the word-level bytesToWordLE_natToBytesLE
-    this theorem actually wants. The obstacle recorded here for several rounds -
-    Array.foldl is not definitionally List.foldl on toList and core has no
-    Array.foldl_eq_foldl_data - was only half true and blocked nothing: the equation
-    is core's Array.foldl_toList (Init/Data/Array/Bootstrap.lean:45). So this hole is
-    now a mechanical exercise over lemmas that exist, and it is the ONLY byte-level
-    gap left in the tree; closing it is a one-line change to this file and a SORRY.md
-    removal, deliberately not taken here (this package's budget is one sorry removal).
-    The gate below checks the statement's content computationally at a small prime,
-    so the claim is not merely asserted. -/
+    Reassemble the repr after converting the UInt8s to natural numbers,
+    then use the word-level little-endian round trip. -/
 theorem feToU256_frToRepr {p : ℕ} [Fact (Nat.Prime p)] (x : Midfall.Fr p) :
     Midfall.Generator.feToU256 (Midfall.Generator.bytesToNats (Midfall.frToRepr x)) =
       .ok (Midfall.Halo2.frWord x) := by
-  sorry
+  have hlen : (Midfall.Generator.bytesToNats (frToRepr x)).length = 32 := by
+    rw [Midfall.Generator.bytesToNats, List.length_map, Array.length_toList]
+    exact Midfall.Assumptions.frToRepr_size x
+  have hround (b : Bytes) : Midfall.Generator.bytesFromNats
+      (Midfall.Generator.bytesToNats b) = b := by
+    unfold Midfall.Generator.bytesFromNats Midfall.Generator.bytesToNats
+    apply ByteArray.ext
+    simp only [List.map_map, Function.comp_def, Nat.toUInt8, UInt8.ofNat_toNat]
+    simp
+  unfold Midfall.Generator.feToU256
+  rw [hlen, hround]
+  change Except.ok (bytesToWordLE (natToBytesLE x.val 32)) = _
+  rw [bytesToWordLE_natToBytesLE]
+  rfl
 
 local instance : Fact (Nat.Prime 17) := ⟨by decide⟩
 
