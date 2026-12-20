@@ -51,7 +51,7 @@ def dotBody : Block :=
 def DotLoop (p q n : Nat) (as bs : List Coeff) (xs : Cells) (j : Nat) (s : Machine) : Prop :=
   ∃ x, s = dotState p q n xs x ∧ Interpret.Represents x (partialSum (dotAt as bs) j)
 
-theorem dotStep (h : Reads db c xs) (ha : View db p as) (hb : View db m bs)
+theorem dotStep (_h : Reads db c xs) (ha : Span c xs p as) (hb : Span c xs m bs)
     (h₁ : as.length = n) (h₂ : bs.length = n)
     (hj : j' < n) (hs : DotLoop p m n as bs xs j' s) (sc : Stack) :
     ∃ t, DotLoop p m n as bs xs (j'+1) t ∧
@@ -63,8 +63,8 @@ theorem dotStep (h : Reads db c xs) (ha : View db p as) (hb : View db m bs)
     (x := .lit (word p)) rfl).addNat hi
   have hcy := (Eval.at_local (c := c) (sc := dotBody :: sc) (s := σ) (i := "qo_vec")
     (x := .lit (word m)) rfl).addNat hi
-  have hx := index_legal ha h (by omega) hcx
-  have hy := index_legal hb h (by omega) hcy
+  have hx := index_legal ha (by omega) hcx
+  have hy := index_legal hb (by omega) hcy
   have hp := hx.computes.mul hy.computes (Eval.var (i := "qo_r") rfl (by decide))
   have ho := Computes.var (c := c) (sc := dotBody :: sc) (s := σ) (i := "qo_out") rfl
     (.of_repr hv) (by decide : 1 ≤ 4)
@@ -73,7 +73,7 @@ theorem dotStep (h : Reads db c xs) (ha : View db p as) (hb : View db m bs)
   have hu := Exec.assign hy' (i := "qo_out") (vs := (cursor "qo_i" j' t).vars) rfl
   exact ⟨t,⟨y,rfl,by rw [partial_succ]; exact he⟩,hu.single.same rfl⟩
 
-theorem dotCalc (h : Reads db c xs) (ha : View db p as) (hb : View db m bs)
+theorem dotCalc (h : Reads db c xs) (ha : Span c xs p as) (hb : Span c xs m bs)
     (h₁ : as.length = n) (h₂ : bs.length = n) (hn : n ≤ 256) (sc : Stack) :
     ∃ out, Interpret.Represents out (Tuned.inner as bs) ∧
       Exec c sc ⟨dotLocals p m n (.lit 0),xs⟩
@@ -93,7 +93,7 @@ theorem dotCalc (h : Reads db c xs) (ha : View db p as) (hb : View db m bs)
   exact ⟨out,ho,hg.scope.mono (by omega)⟩
 
 theorem dotCall (hf : Named sc (sumHelper db.layout)) (h : Reads db c xs)
-    (ha : View db p as) (hb : View db m bs)
+    (ha : Span c xs p as) (hb : Span c xs m bs)
     (h₁ : as.length = n) (h₂ : bs.length = n) (hn : n ≤ 256) :
     ∃ y, Interpret.Represents y (Tuned.inner as bs) ∧
       Call c sc xs "qo_sum_exprs" [.lit (word p),.lit (word m),.lit (word (32*n))] [y] xs 268 := by

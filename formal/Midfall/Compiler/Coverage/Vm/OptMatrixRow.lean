@@ -59,7 +59,7 @@ def rowLoop (cp xp yp n row : Nat) (ds bs : List Coeff) (xs : Cells) (out x : Va
   ∃ acc, s = rowState cp xp yp n row xs out x acc ∧
     Interpret.Represents acc (partialSum (termAt ds bs row) col)
 
-theorem rowStep (h : Reads db c xs) (hc : View db cp ds) (hb : View db yp bs)
+theorem rowStep (_h : Reads db c xs) (hc : Span c xs cp ds) (hb : Span c xs yp bs)
     (h₁ : ds.length = 2*n-1) (h₂ : bs.length = n)
     (hi : row < n) (hj : col < n)
     (hs : rowLoop cp xp yp n row ds bs xs out x col s) (sc : Stack) :
@@ -73,11 +73,11 @@ theorem rowStep (h : Reads db c xs) (hc : View db cp ds) (hb : View db yp bs)
     exact (Eval.at_local rfl).addNat (Eval.at_local rfl)
   have hp := (Eval.var (c := c) (sc := rowBody :: sc) (s := σ) (i := "qc_coeffs")
     (x := .lit (word cp)) rfl (by decide : 1 ≤ 2)).addNat he
-  obtain ⟨k,hk,hv⟩ := index_legal hc h (by omega) hp
+  obtain ⟨k,hk,hv⟩ := index_legal hc (by omega) hp
   let τ : Machine := ⟨("qc_k",k) :: σ.vars,xs⟩
   have hw : Eval c (rowBody :: sc) τ (add (.var "qc_ys") (.var "qc_j"))
       (.lit (word (yp+32*col))) 2 := (Eval.at_local rfl).addNat (Eval.at_local rfl)
-  have hy := index_legal hb h (by omega) hw
+  have hy := index_legal hb (by omega) hw
   have hz := Computes.var (c := c) (sc := rowBody :: sc) (s := τ) (i := "qc_k") rfl
     (.of_repr hv) (by decide : 1 ≤ 3)
   have hg := hz.mul hy.computes (Eval.var (i := "qo_r") rfl (by decide))
@@ -90,7 +90,7 @@ theorem rowStep (h : Reads db c xs) (hc : View db cp ds) (hb : View db yp bs)
   have hr := (Exec.letVal hk "qc_k").cons hu.single
   exact ⟨t,⟨y,rfl,by rw [partial_succ]; exact hq⟩,hr.scope⟩
 
-theorem rowCalc (h : Reads db c xs) (hc : View db cp ds) (hb : View db yp bs)
+theorem rowCalc (h : Reads db c xs) (hc : Span c xs cp ds) (hb : Span c xs yp bs)
     (h₁ : ds.length = 2*n-1) (h₂ : bs.length = n)
     (hi : row < n) (hn : n ≤ 32) (xp : Nat) (out x : Value) (sc : Stack) :
     ∃ y, Interpret.Represents y (partialSum (termAt ds bs row) n) ∧

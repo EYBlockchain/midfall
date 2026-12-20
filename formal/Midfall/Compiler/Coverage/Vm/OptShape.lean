@@ -32,7 +32,8 @@ def matrix (b : Build) (p q t n : Nat) : Expr :=
 
 def Existing (b : Build) (p : Nat) : Prop :=
   (∃ g ∈ b.gs, ∃ l ∈ Vm.slots g.2, p = b.layout.ptr l) ∨
-    ∃ i < (Direct.pool b.gs).length, p = b.layout.constPtr i
+    (∃ i < (Direct.pool b.gs).length, p = b.layout.constPtr i) ∨
+    ∃ i < b.layout.stackWords, p = b.layout.stack + 32*i
 
 def High (b : Build) := ∀ p, Existing b p → 4096 ≤ p
 

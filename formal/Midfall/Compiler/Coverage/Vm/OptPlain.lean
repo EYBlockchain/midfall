@@ -31,7 +31,7 @@ theorem InputCell.existing (h : InputCell b p a) : Existing b p := by
   | slot h =>
     obtain ⟨r,hr,hl⟩ := h
     exact .inl ⟨r,hr,_,hl,rfl⟩
-  | fixed h => exact .inr ⟨_,List.idxOf_lt_length_of_mem h,rfl⟩
+  | fixed h => exact .inr (.inl ⟨_,List.idxOf_lt_length_of_mem h,rfl⟩)
 
 theorem View.existing {as : List Coeff} (h : View b p as) (hi : i < as.length) :
     Existing b (p+32*i) := (h i _ (List.getElem?_eq_getElem hi)).existing
@@ -39,11 +39,13 @@ theorem View.existing {as : List Coeff} (h : View b p as) (hi : i < as.length) :
 theorem high {l : Vm.Plan} {B : Bindings} {O : Output}
     (hi : Writes.Image l B b) (hs : Direct.Structured.Supported b B O)
     (hv : 4096 ≤ Vm.Execution.vkBase l) : High b := by
-  rintro p (⟨g,hg,u,hu,rfl⟩|⟨i,_,rfl⟩)
+  rintro p (⟨g,hg,u,hu,rfl⟩|⟨i,_,rfl⟩|⟨i,hi',rfl⟩)
   · have hh := (hi.mem.input _ (hs.2.2.2.2.1 g hg u hu).1).1
     omega
   · obtain ⟨off,hc,_⟩ := hi.key
     rw [Layout.constPtr,hc]
+    omega
+  · rw [hi.scratch] at hi'
     omega
 
 theorem Derives.shape (h : Derives b k st d x a)

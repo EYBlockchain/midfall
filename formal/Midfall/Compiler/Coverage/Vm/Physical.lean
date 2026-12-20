@@ -92,8 +92,8 @@ theorem align (i : Nat) :
   unfold alignUp
   omega
 
-theorem scratch (site : Flow.Site) (hs : site.s.simple ≤ 128) (hw : cfg.quotientStateWords ≤ 2048)
-    (hq : cfg.quotientStackWords ≤ 1024) (he : site.edge < 2^210) (ho : Origin site l cfg) :
+theorem scratch_reserved (site : Flow.Site) (hs : site.s.simple ≤ 128) (hw : cfg.quotientStateWords < 2^96)
+    (hq : cfg.quotientStackWords < 2^96) (he : site.edge < 2^210) (ho : Origin site l cfg) :
     site.a ≤ l.memory.selectorAccMptr ∧
     l.memory.selectorAccMptr + 32*site.s.simple ≤ mainSlot l ∧
     mainSlot l + 32*cfg.quotientStateWords ≤ l.memory.quotientStackMptr ∧
@@ -107,6 +107,16 @@ theorem scratch (site : Flow.Site) (hs : site.s.simple ≤ 128) (hw : cfg.quotie
   simp only [Flow.Site.edge,stackBase,tmpBase,selBase] at he hx hy hz ⊢
   omega
 
+theorem scratch (site : Flow.Site) (hs : site.s.simple ≤ 128) (hw : cfg.quotientStateWords ≤ 2048)
+    (hq : cfg.quotientStackWords ≤ 1024) (he : site.edge < 2^210) (ho : Origin site l cfg) :
+    site.a ≤ l.memory.selectorAccMptr ∧
+    l.memory.selectorAccMptr + 32*site.s.simple ≤ mainSlot l ∧
+    mainSlot l + 32*cfg.quotientStateWords ≤ l.memory.quotientStackMptr ∧
+    l.memory.quotientStackMptr ≤ l.memory.quotientStackHi ∧
+    l.memory.quotientStackHi < 2^240 :=
+  scratch_reserved site hs (hw.trans_lt (by decide)) (hq.trans_lt (by decide)) he ho
+
+#assert_axioms scratch_reserved [propext, Classical.choice, Quot.sound] native []
 #assert_axioms addresses [propext, Classical.choice, Quot.sound] native []
 #assert_axioms separate [propext, Classical.choice, Quot.sound] native []
 #assert_axioms reserved [propext, Classical.choice, Quot.sound] native []
@@ -117,4 +127,3 @@ theorem scratch (site : Flow.Site) (hs : site.s.simple ≤ 128) (hw : cfg.quotie
 #assert_axioms scratch [propext, Classical.choice, Quot.sound] native []
 
 end Midfall.CheckedGenerator.Coverage.Writes
-

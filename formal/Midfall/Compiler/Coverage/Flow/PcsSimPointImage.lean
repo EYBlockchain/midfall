@@ -62,7 +62,7 @@ theorem point_image (h : Frame v n a chunks k cfg l) :
     z_size h,lookup_size h,helper_size h,trash_size h,quotient_size h,
     h.addrs.permZComms,h.addrs.lookupMComms,h.addrs.lookupHelperComms,h.addrs.lookupZComms,
     h.addrs.trashcanComms,h.addrs.quotientLimbComms,(schedule v a chunks).length_commitments]
-  simp only [pn_offset,Opening.slots_add,Nat.mul_add,Nat.add_assoc,List.mem_append,List.mem_cons,
+  simp only [pn_offset,Opening.slots_add,Nat.add_assoc,List.mem_append,List.mem_cons,
     List.not_mem_nil,or_false,generator,pi,z]
   apply iff_of_eq
   ac_rfl
@@ -83,4 +83,3 @@ end
 end PcsSim
 
 end Midfall.CheckedGenerator.Coverage.Flow
-

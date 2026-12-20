@@ -78,7 +78,7 @@ theorem load_row (h : PcsProof.Specs vk n blind chunks k cfg o.out.plan)
       (PcsProof.pointArray vk rs).map (Opening.rotation vk o.out.plan) =
         (rs.map (point o.out.plan)).toArray := by
     apply Array.toList_inj.mp
-    simp only [PcsProof.pointArray,Array.toList_map,List.toList_toArray,List.map_map]
+    simp only [PcsProof.pointArray,Array.toList_map,List.map_map]
     exact List.map_congr_left (fun _ hx =>
       h.rotation (h.active_rotation hp (List.mem_of_getElem? hi) hx))
   simp only [Opening.Program.rows,hw.matrix,PcsProof.groupJoint,PcsProof.joint,

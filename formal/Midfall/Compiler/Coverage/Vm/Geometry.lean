@@ -59,12 +59,12 @@ theorem theta_align (site : Flow.Site) : site.t % 32 = 0 := by
   unfold Flow.Site.t
   exact (align _).2.2
 
-theorem storage (hi : Initial v n b cs) (ho : Origin (ofInput v n b cs k l.vk.len) l cfg)
+theorem storage_reserved (hi : Initial v n b cs) (ho : Origin (ofInput v n b cs k l.vk.len) l cfg)
     (ha : l.data = Allocation.result (schedule v b cs) l.vk l.memory)
     (hb : bindings v δ l = some B)
     (hs : l.sortedSimple.length = v.cs.numSimpleSelectors)
     (hk : k ≤ 2000) (hl : l.vk.len < 2^200)
-    (hw : cfg.quotientStateWords ≤ 2048) (hq : cfg.quotientStackWords ≤ 1024) :
+    (hw : cfg.quotientStateWords < 2^96) (hq : cfg.quotientStackWords < 2^96) :
     Storage l B cfg.quotientStateWords := by
   let site := ofInput v n b cs k l.vk.len
   have hlen : l.sortedSimple.length = site.s.simple := hs
@@ -72,7 +72,7 @@ theorem storage (hi : Initial v n b cs) (ho : Origin (ofInput v n b cs k l.vk.le
   have hkey : vkBase l = site.v := by rw [vkBase,ho.addresses.vk,pn_offset]
   have hy : ySlot l = site.t + 128 := by rw [ySlot,ho.addresses.y,pn_offset]
   have hr : resultSlot l = site.t + 1024 := by rw [resultSlot,ho.addresses.quotientEval,pn_offset]
-  obtain ⟨hc,hsel,hst,hstk,hu⟩ := scratch site hbound hw hq (edge hi hk hl) ho
+  obtain ⟨hc,hsel,hst,hstk,hu⟩ := scratch_reserved site hbound hw hq (edge hi hk hl) ho
   have hz : site.v + l.vk.len ≤ site.t := site.v_le
   have hn := site.evals_le
   have ht := theta_align site
@@ -92,6 +92,15 @@ theorem storage (hi : Initial v n b cs) (ho : Origin (ofInput v n b cs k l.vk.le
     unfold Reserved at hm
     unfold Separate
     omega
+
+theorem storage (hi : Initial v n b cs) (ho : Origin (ofInput v n b cs k l.vk.len) l cfg)
+    (ha : l.data = Allocation.result (schedule v b cs) l.vk l.memory)
+    (hb : bindings v δ l = some B)
+    (hs : l.sortedSimple.length = v.cs.numSimpleSelectors)
+    (hk : k ≤ 2000) (hl : l.vk.len < 2^200)
+    (hw : cfg.quotientStateWords ≤ 2048) (hq : cfg.quotientStackWords ≤ 1024) :
+    Storage l B cfg.quotientStateWords :=
+  storage_reserved hi ho ha hb hs hk hl (hw.trans_lt (by decide)) (hq.trans_lt (by decide))
 
 namespace Storage
 
@@ -154,6 +163,7 @@ end Storage
 
 #assert_axioms vk_align [propext, Classical.choice, Quot.sound] native []
 #assert_axioms theta_align [propext, Classical.choice, Quot.sound] native []
+#assert_axioms storage_reserved [propext, Classical.choice, Quot.sound] native []
 #assert_axioms storage [propext, Classical.choice, Quot.sound] native []
 #assert_axioms Storage.top [propext, Classical.choice, Quot.sound] native []
 #assert_axioms Storage.batch [propext, Classical.choice, Quot.sound] native []
@@ -163,4 +173,3 @@ end Storage
 #assert_axioms Storage.safe [propext, Classical.choice, Quot.sound] native []
 
 end Midfall.CheckedGenerator.Coverage.Writes
-

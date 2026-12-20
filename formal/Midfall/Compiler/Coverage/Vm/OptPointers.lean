@@ -66,9 +66,9 @@ theorem Environment.address (h : Environment db compact s.vars) (p : Nat) :
         rw [Nat.add_sub_of_le (Nat.le_of_not_lt hh)] at he
         exact he
 
-theorem call_dot (h : Reads db c s.writes) (he : Environment db compact s.vars)
+theorem span_dot (h : Reads db c s.writes) (he : Environment db compact s.vars)
     (hf : Named sc (sumHelper db.layout))
-    (ha : View db p as) (hb : View db m bs) (h₁ : as.length = n)
+    (ha : Span c s.writes p as) (hb : Span c s.writes m bs) (h₁ : as.length = n)
     (h₂ : bs.length = n) (hn : n ≤ 256) :
     Computes c sc s (sumCall db compact p m n) (Tuned.inner as bs) 269 := by
   obtain ⟨y,hv,hr⟩ := dotCall hf h ha hb h₁ h₂ hn
@@ -77,9 +77,9 @@ theorem call_dot (h : Reads db c s.writes) (he : Environment db compact s.vars)
   exact .cons ((he.address _).mono (by decide))
     (.cons ((he.address _).mono (by decide)) (.cons (Eval.imm _ (by decide)) .nil))
 
-theorem call_matrix (h : Reads db c s.writes) (he : Environment db true s.vars)
-    (hf : Named sc (convolution db.layout)) (hc : View db cp ds)
-    (ha : View db xp as) (hb : View db yp bs) (h₀ : ds.length = 2*n-1)
+theorem span_matrix (h : Reads db c s.writes) (he : Environment db true s.vars)
+    (hf : Named sc (convolution db.layout)) (hc : Span c s.writes cp ds)
+    (ha : Span c s.writes xp as) (hb : Span c s.writes yp bs) (h₀ : ds.length = 2*n-1)
     (h₁ : as.length = n) (h₂ : bs.length = n) (hn : n ≤ 32) :
     Computes c sc s (matrix db cp xp yp n) (product ds as bs) 83 := by
   obtain ⟨y,hv,hr⟩ := matrixCall hf h hc ha hb h₀ h₁ h₂ hn
@@ -89,6 +89,20 @@ theorem call_matrix (h : Reads db c s.writes) (he : Environment db true s.vars)
     (.cons ((he.address _).mono (by decide))
       (.cons ((he.address _).mono (by decide)) (.cons (Eval.imm _ (by decide)) .nil)))
 
+theorem call_dot (h : Reads db c s.writes) (he : Environment db compact s.vars)
+    (hf : Named sc (sumHelper db.layout))
+    (ha : View db p as) (hb : View db m bs) (h₁ : as.length = n)
+    (h₂ : bs.length = n) (hn : n ≤ 256) :
+    Computes c sc s (sumCall db compact p m n) (Tuned.inner as bs) 269 := span_dot h he hf (h.span ha) (h.span hb) h₁ h₂ hn
+
+theorem call_matrix (h : Reads db c s.writes) (he : Environment db true s.vars)
+    (hf : Named sc (convolution db.layout)) (hc : View db cp ds)
+    (ha : View db xp as) (hb : View db yp bs) (h₀ : ds.length = 2*n-1)
+    (h₁ : as.length = n) (h₂ : bs.length = n) (hn : n ≤ 32) :
+    Computes c sc s (matrix db cp xp yp n) (product ds as bs) 83 := span_matrix h he hf (h.span hc) (h.span ha) (h.span hb) h₀ h₁ h₂ hn
+
+#assert_axioms span_dot [propext, Classical.choice, Quot.sound] native []
+#assert_axioms span_matrix [propext, Classical.choice, Quot.sound] native []
 #assert_axioms Environment.address [propext, Classical.choice, Quot.sound] native []
 #assert_axioms call_dot [propext, Classical.choice, Quot.sound] native []
 #assert_axioms call_matrix [propext, Classical.choice, Quot.sound] native []

@@ -81,14 +81,13 @@ theorem pack_eq (hn : 1 < ps.length) :
 def source (n i : Nat) := (PcsCode.batch n).getD i ""
 
 theorem source_left (h : i < n) : source n i = numbered "dx_" i := by
-  simp [source,PcsCode.batch,List.getD_eq_getElem?_getD,List.getElem?_append_left,h,
-    List.getElem?_eq_getElem]
+  simp [source,PcsCode.batch,List.getD_eq_getElem?_getD,List.getElem?_append_left,h]
 
 theorem source_right (h : n ≤ i) (hi : i < n+n) : source n i = numbered "lbasis_" (i-n) := by
   have hh : i-n < n := by omega
   rw [source,List.getD_eq_getElem?_getD,PcsCode.batch,List.getElem?_append_right
     (by simpa using h)]
-  simp [List.getElem?_eq_getElem,hh]
+  simp [hh]
 
 theorem source_atom (hi : i < n+n) : atom (source n i) = true := by
   rcases Nat.lt_or_ge i n with h|h

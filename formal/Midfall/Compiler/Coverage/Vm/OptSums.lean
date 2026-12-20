@@ -47,18 +47,26 @@ theorem partial_succ (F : Nat → Coeff) (j : Nat) :
     partialSum F (j+1) = partialSum F j + F j := by
   simp [partialSum,List.range_succ]
 
-theorem index_read (h : View db p as) (hj : j' < as.length) :
-    InputCell db (p+32*j') (index as j') := by
+/-- A contiguous sequence of live coefficients. Packed views can reside in scratch. -/
+def Span (c : Optimized.Context) (xs : Cells) (p : Nat) (as : List Coeff) : Prop :=
+  ∀ i a, as[i]? = some a → Writes.Word (p+32*i) ∧ At c xs (p+32*i) a
+
+theorem Reads.span (h : Reads db c xs) (ha : View db p as) : Span c xs p as := by
+  intro i a hi
+  exact ⟨(ha _ _ hi).word h.valid,h.input (ha _ _ hi)⟩
+
+theorem index_read (h : Span c xs p as) (hj : j' < as.length) :
+    Writes.Word (p+32*j') ∧ At c xs (p+32*j') (index as j') := by
   unfold index
   rw [List.getElem?_eq_getElem hj]
   exact h _ _ (List.getElem?_eq_getElem hj)
 
-theorem index_legal (h : View db p as) (hr : Reads db c xs) (hj : j' < as.length)
+theorem index_legal (h : Span c xs p as) (hj : j' < as.length)
     (he : Eval c sc ⟨vs,xs⟩ e (.lit (word (p+32*j'))) d) :
     Reduced c sc ⟨vs,xs⟩ (load e) (index as j') (d+1) := by
   have hh := index_read h hj
-  have hw := (hh.word hr.valid).2
-  exact At.atExpr (hr.input hh) he (by omega)
+  have hw := hh.1.2
+  exact At.atExpr hh.2 he (by omega)
 
 noncomputable def dotAt (as bs : List Coeff) (j : Nat) := index as j * index bs j
 
@@ -107,6 +115,7 @@ theorem product_eq (ds : List Coeff) (ha : as.length = n) (hb : bs.length = n) :
 
 #assert_axioms partial_zero [propext, Classical.choice, Quot.sound] native []
 #assert_axioms partial_succ [propext, Classical.choice, Quot.sound] native []
+#assert_axioms Reads.span [propext, Classical.choice, Quot.sound] native []
 #assert_axioms index_read [propext, Classical.choice, Quot.sound] native []
 #assert_axioms index_legal [propext, Classical.choice, Quot.sound] native []
 #assert_axioms inner_eq [propext, Classical.choice, Quot.sound] native []

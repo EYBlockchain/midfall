@@ -49,8 +49,8 @@ def matrixLoop (cp xp yp n : Nat) (ds as bs : List Coeff) (xs : Cells)
   ∃ acc, s = matrixState cp xp yp n xs acc ∧
     Interpret.Represents acc (partialSum (rowAt ds as bs n) row)
 
-theorem matrixStep (h : Reads db c xs) (hc : View db cp ds) (ha : View db xp as)
-    (hb : View db yp bs) (h₀ : ds.length = 2*n-1) (h₁ : as.length = n)
+theorem matrixStep (h : Reads db c xs) (hc : Span c xs cp ds) (ha : Span c xs xp as)
+    (hb : Span c xs yp bs) (h₀ : ds.length = 2*n-1) (h₁ : as.length = n)
     (h₂ : bs.length = n) (hn : n ≤ 32) (hi : row < n)
     (hs : matrixLoop cp xp yp n ds as bs xs row s) (sc : Stack) :
     ∃ t, matrixLoop cp xp yp n ds as bs xs (row+1) t ∧
@@ -59,7 +59,7 @@ theorem matrixStep (h : Reads db c xs) (hc : View db cp ds) (ha : View db xp as)
   let σ := cursor "qc_i" row (matrixState cp xp yp n xs acc)
   have he : Eval c (matrixBody :: sc) σ (add (.var "qc_xs") (.var "qc_i"))
       (.lit (word (xp+32*row))) 2 := (Eval.at_local rfl).addNat (Eval.at_local rfl)
-  obtain ⟨x,hx,hv⟩ := index_legal ha h (by omega) he
+  obtain ⟨x,hx,hv⟩ := index_legal ha (by omega) he
   let tmp : Machine := ⟨("qc_x",x) :: σ.vars,xs⟩
   have hz := Exec.letVal (Eval.literal (c := c) (sc := matrixBody :: sc) (s := tmp) 0) "qc_s"
   obtain ⟨y,hy,hr⟩ := rowCalc h hc hb h₀ h₂ hi hn xp acc x (matrixBody :: sc)
@@ -77,8 +77,8 @@ theorem matrixStep (h : Reads db c xs) (hc : View db cp ds) (ha : View db xp as)
   have hrun := (Exec.letVal hx "qc_x").cons (hz.cons (hr.cons hu.single))
   exact ⟨t,⟨out,rfl,by rw [partial_succ]; exact hq⟩,hrun.scope⟩
 
-theorem matrixCalc (h : Reads db c xs) (hc : View db cp ds) (ha : View db xp as)
-    (hb : View db yp bs) (h₀ : ds.length = 2*n-1) (h₁ : as.length = n)
+theorem matrixCalc (h : Reads db c xs) (hc : Span c xs cp ds) (ha : Span c xs xp as)
+    (hb : Span c xs yp bs) (h₀ : ds.length = 2*n-1) (h₁ : as.length = n)
     (h₂ : bs.length = n) (hn : n ≤ 32) (sc : Stack) :
     ∃ out, Interpret.Represents out (product ds as bs) ∧
       Exec c sc ⟨matrixLocals cp xp yp n (.lit 0),xs⟩
@@ -98,7 +98,7 @@ theorem matrixCalc (h : Reads db c xs) (hc : View db cp ds) (ha : View db xp as)
   exact ⟨out,ho,hg.scope.mono (by omega)⟩
 
 theorem matrixCall (hf : Named sc (convolution db.layout)) (h : Reads db c xs)
-    (hc : View db cp ds) (ha : View db xp as) (hb : View db yp bs)
+    (hc : Span c xs cp ds) (ha : Span c xs xp as) (hb : Span c xs yp bs)
     (h₀ : ds.length = 2*n-1) (h₁ : as.length = n) (h₂ : bs.length = n) (hn : n ≤ 32) :
     ∃ y, Interpret.Represents y (product ds as bs) ∧ Call c sc xs "qc_conv"
       [.lit (word cp),.lit (word xp),.lit (word yp),.lit (word (32*n))] [y] xs 82 := by
