@@ -48,24 +48,24 @@ In simplified mathematical notation, given a successfully checked source bundle 
 
 $$
 \forall \pi,u,\quad
-\operatorname{LeanVerify}(\pi,u)
+\mathrm{LeanVerify}(\pi,u)
 \iff
 \exists cd,\;
-\operatorname{Encode}(\pi,u)=cd
+\mathrm{Encode}(\pi,u)=cd
 \land
-\operatorname{SolidityAccepts}(cd).
+\mathrm{SolidityAccepts}(cd).
 $$
 
 We also have the converse for arbitrary caller-supplied calldata.
 
 $$
 \forall cd,\quad
-\operatorname{SolidityAccepts}(cd)
+\mathrm{SolidityAccepts}(cd)
 \iff
 \exists \pi,u,\;
-\operatorname{Encode}(\pi,u)=cd
+\mathrm{Encode}(\pi,u)=cd
 \land
-\operatorname{LeanVerify}(\pi,u).
+\mathrm{LeanVerify}(\pi,u).
 $$
 
 This establishes the following properties.
