@@ -1026,6 +1026,38 @@ phases below depend on them.
    - A comment in `Midfall/Statements.lean` still says that `gen` was not run on this key. That file is
      trusted, so its change waits for the user's yes. The statements do not change.
 
+98. **Equality with the Rust generator's output is checked by comparing the files, and is not proved**
+    (2026-12-22; the user: "I thought it just suffices to compare line by line"). ADR 0002 stands.
+   - For a while that day a proof for all keys was wanted ("yes, prove it, ignoring whitespace and
+     comments"). It was stopped when it was clear what it adds: for a key at hand, comparing the two
+     outputs is stronger, because it uses the real Rust output. A proof would only spare that
+     comparison for future keys, and it would make a Lean copy of the Rust generator trusted.
+   - What was done before the stop: a design (`docs/RUST-TEXT.md`), and a proof that the key contract
+     is what Rust's own template prints, byte for byte, for every plan. The proof is not in the tree;
+     a copy is in `.toolchain/rust-equality`, which git ignores.
+   - **The method for a new circuit** is in `README.md`, "A new circuit": run both generators on its key
+     and compare. When the texts are equal, the nine theorems speak of the Rust contract.
+
+101. **The hypotheses of the main theorem can hold together: proved** (2026-12-22, my decision under the
+    goal; a review in the parallel session had named it as the largest gap). Decisions 99 and 100 are of
+    that session, on its branch.
+   - Why: if two assumptions contradicted each other, the theorem would be true and say nothing. It has
+     happened with an earlier text of one clause (`holdsOld_unsatisfiable`).
+   - `hypotheses_hold` (`Midfall/Proofs/Witness/`): for every hash and every supported input whose
+     points are points, there are contracts, a chain, the mathematics and a call for which every
+     hypothesis of `CertifiedGenerator` is true. The three standard axioms.
+   - The first group is every point that the precompiles accept. It has exactly `r` elements, because
+     the curve has at most `2p + 1 < r²` points. That the byte model computes mathlib's group law is
+     proved for both curves.
+   - **Not shown:** a call that is accepted (it needs a valid proof); that BLS12-381 with the ate pairing
+     is such an example. The pairing of the example comes from discrete logarithms.
+   - `midfall-points` computes the condition on the points for each recorded key and Nightfall's. That
+     `sG2` is a multiple of `g2` cannot be computed; it is what a setup is.
+   - Two comments in trusted files were wrong and are corrected, with the user's yes ("fix both comments
+     and commit locally"): "No object in this library satisfies `Holds`" (`Eip2537.lean`), and
+     "prime-order curves" in `affineDouble` (`Externals.lean`), where only the subgroups have prime
+     order. No definition changed. The fingerprint of `Midfall/Spec` has a new value.
+
 ## 4. Who does what
 
 | Work | Model |

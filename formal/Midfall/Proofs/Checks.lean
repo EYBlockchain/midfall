@@ -2,6 +2,7 @@ import Midfall.Proofs.Lowering.MayFail
 import Midfall.Proofs.Lowering.Window
 import Midfall.Proofs.Lowering.Assemble
 import Midfall.Proofs.Main
+import Midfall.Proofs.Witness.Headline
 import Midfall.Proofs.Coverage.Cursor
 import Midfall.Proofs.Algebra.Rules
 import Midfall.Proofs.Text.Link
@@ -557,3 +558,5 @@ open Midfall.Examples
 #print axioms Midfall.Proofs.Algebra.Stages.validate_sem
 #print axioms Midfall.Proofs.Algebra.Stages.acc_sem
 #print axioms Midfall.Proofs.Algebra.Stages.acc_refines
+#print axioms Midfall.Witness.exists_faithful
+#print axioms Midfall.Witness.hypotheses_hold

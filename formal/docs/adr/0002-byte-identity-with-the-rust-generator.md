@@ -35,3 +35,22 @@ coverage is proved separately over a condition on the input alone.
 - v1 does not cover: embedded verifying key, the external quotient evaluator, single-H, fewer
   point sets, trace and gas-checkpoint renders, the direct quotient lowering until it is merged,
   and the May 2026 Sepolia demo, which the current generator cannot reproduce.
+
+## Why byte identity is not a theorem (looked at again on 2026-12-22; PLAN §3 decision 98)
+
+- **Stated for all keys, it is false.** For two recorded circuits Rust prints a contract and `gen`
+  refuses the key: `ethereum-signature`, whose proofs the Rust verifier cannot check (it panics), and
+  the accumulator with scalars for fixed bases (PLAN §3 decision 96). What could hold is one direction:
+  if `gen` succeeds, Rust prints the same two texts.
+- **That direction needs the Rust generator as a Lean object.** Written by hand, that object would be
+  a second port, as `gen` is one. Its agreement with Rust would rest on an audit and on tests, like
+  that of the Rust verifier's port (ADR 0006).
+- **Or it needs a translation of the Rust code by a tool**, which is then trusted. The generator has
+  19,000 lines of Rust without its test files, and 3,700 lines of templates that a macro (askama)
+  turns into code. It builds text with some 450 uses of `format!`, tests included. Aeneas, the
+  candidate, translates a subset of safe Rust and wants a model written by hand for each library
+  function it does not know. It was not tried on this code, and is not on this machine.
+  `docs/RUST-TEXT.md` has the study.
+- **A given contract does not need it.** If `gen` prints the text of the contract for its key, the
+  theorems speak of that contract. This was run for the 23 recorded circuits of the class and for
+  the deployed Nightfall pair (PLAN §3 decision 97).

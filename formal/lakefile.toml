@@ -158,6 +158,13 @@ name = "midfall-deployed-key"
 srcDir = "test/corpus"
 root = "DeployedKey"
 
+# Are the points of a key points of the curves (test/corpus/Points.lean)? Not a default target:
+# `midfall-points <directory of a circuit>...`.
+[[lean_exe]]
+name = "midfall-points"
+srcDir = "test/corpus"
+root = "Points"
+
 # The trusted reader of the printed text (Midfall/Spec/Text.lean) on the recorded outputs and on the
 # deployed Nightfall contracts, with controls (test/corpus/PrintedText.lean). Not a default target:
 # `midfall-printed-text <corpus/pin-outputs> [<key contract .sol> <verifier .sol>]`.

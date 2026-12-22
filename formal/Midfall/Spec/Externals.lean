@@ -346,7 +346,8 @@ def affineNeg {alpha : Type} (F : FieldOps alpha) (P : AffinePt alpha) : AffineP
 
 /-- Doubling by the tangent: lambda = 3x^2 / 2y, x3 = lambda^2 - 2x,
     y3 = lambda (x - x3) - y. A zero denominator (y = 0) gives infinity, which
-    cannot happen on these prime-order curves but keeps the function total. -/
+    is right: such a point has order 2. No element of the two subgroups is such a point, because
+    their order is the odd prime r. (The curves themselves are not of prime order.) -/
 def affineDouble {alpha : Type} (F : FieldOps alpha) (P : AffinePt alpha) : AffinePt alpha :=
   if affineIsInfinity F P then (F.zero, F.zero)
   else

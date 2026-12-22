@@ -81,9 +81,11 @@ If any clause were false, the algebra statement, which takes `Holds` as a hypoth
 apply. The modexp results are not assumed: `Externals.modexpOutput` computes them and
 `modexpInv_correct` proves the inversion frame correct (EIP-198).
 
-No object in this library satisfies `Holds`: the only `AdmissiblePairing` available is an
-abstract one, and there is no concrete BLS12-381 codec. It is therefore a trusted-base entry,
-not a deferred proof.
+The clauses do not contradict each other: `Midfall/Proofs/Witness/Main.lean` (`curve_holds`) has an
+example that satisfies `Holds`. Its points and their sums are those of BLS12-381; its pairing is
+defined from discrete logarithms and is not the ate pairing. That the precompiles of a real chain
+satisfy `Holds` with the ate pairing is not proved. It is a trusted-base entry, not a deferred
+proof.
 
 ## References
 docs/SPEC.md §2.4, §2.6; EIP-2537, EIP-198, EIP-7823. Templates

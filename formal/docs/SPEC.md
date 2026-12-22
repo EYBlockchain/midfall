@@ -567,6 +567,13 @@ So a challenge in the domain can never make the contract accept a proof Rust rej
 | Shell model | lowering | The Solidity outside `assembly` behaves as §12 says, and solc compiles the assembly as its Yul. The second part needs the memory-safe promise: kept by the `raised` layout, tested per artifact for `pin` (§12.1, register F14). |
 | Port fidelity | meaning of the result | `verifyMsgs` is the Rust verifier. |
 
+**These assumptions do not contradict each other.** `Midfall.Witness.exists_faithful` gives, for every
+input whose points are points, groups, a pairing, codecs, a key and precompiles for which the first
+six rows of the table hold. `hypotheses_hold` adds the other hypotheses of the main theorem. The points
+are those of BLS12-381; the pairing is defined from discrete logarithms and is not the ate pairing.
+That the real chain satisfies the assumptions is not proved, and cannot be here (PLAN §3, decision
+101).
+
 ## 3. Layers
 
 ```

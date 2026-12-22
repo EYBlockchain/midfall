@@ -14,6 +14,7 @@
 | `Domain.lean`, `Lists.lean`, `Code.lean` | The evaluation domain and its rotations; sorting, lists and chains of tests; lists of printed statements |
 | `Quotient.lean` | Facts about the quotient interpreter that both `Coverage` and `Algebra` use: arithmetic on small numbers in words, the payload's length, where the parts of a `modarith7` stand in its bytes |
 | `Quotient/` | **The quotient compiler is correct**: the program computes the Reference verifier's identities (`Correct.lean`), passes the interpreter's test (`Wf.lean`), and exists for every compilable circuit (`Total.lean`). The other files, in the order of `Midfall.lean`, are the passes; `Machine.lean` has the abstract machine that all of them are stated on. `Names`, `Values`, `Fusion`, `Lines`: the gates computed as Yul (`gateIdent_sem`) |
+| `Witness/` | **The hypotheses of the main theorem can hold together** (`hypotheses_hold`), for every supported input whose points are points. The groups are the real points of BLS12-381: the byte model of the precompiles computes mathlib's group law (`Law.lean`). The pairing is not the real one |
 | `Checks.lean` | `#print axioms` of the named theorems |
 
 Reading order: `Yul`, `Lowering`, `Coverage`, `Algebra`, `Text`. `Coverage` and `Algebra` are two

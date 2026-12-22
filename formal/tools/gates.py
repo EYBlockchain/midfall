@@ -30,7 +30,7 @@ TARGETS = ["Midfall", "midfall-conformance", "midfall-text-test", "midfall-qvm-d
            "midfall-nightfall", "midfall-corpus", "midfall-pcs-corpus",
            "midfall-steps-corpus", "midfall-accumulator-corpus", "midfall-shell-corpus",
            "midfall-schedule", "midfall-stage", "midfall-printed-text",
-           "midfall-deployed-key"]
+           "midfall-deployed-key", "midfall-points"]
 # Files that Lean cannot check for us: what the theorems say. The Reference verifier and the model
 # of Yul are trusted too; they are large, so their directories are fingerprinted as wholes.
 # From `Ir` those that a definition in the statements uses; `tools/TrustedClosure.lean` checks that
@@ -207,6 +207,8 @@ def main():
             "corpus, multi-open": ["midfall-pcs-corpus", *ver],
             "corpus, identities": ["midfall-steps-corpus", *ids, *kept, "--reject", *lost],
             "corpus, accumulator": ["midfall-accumulator-corpus", *ver],
+            "corpus, points": ["midfall-points", *sorted(str(d) for d in [
+                *pin.iterdir(), ROOT / ".toolchain/nightfall-key"] if (d / "vk.json").exists())],
             "corpus, shell": ["midfall-shell-corpus", "corpus/pin-outputs"],
             "printed text": ["midfall-printed-text", "corpus/pin-outputs",
                              *([a.key, a.verifier] if a.key and a.verifier else [])]}
