@@ -30,7 +30,7 @@ TARGETS = ["Midfall", "midfall-conformance", "midfall-text-test", "midfall-qvm-d
            "midfall-nightfall", "midfall-corpus", "midfall-pcs-corpus",
            "midfall-steps-corpus", "midfall-accumulator-corpus", "midfall-shell-corpus",
            "midfall-schedule", "midfall-stage", "midfall-printed-text",
-           "midfall-deployed-key", "midfall-points"]
+           "midfall-deployed-key", "midfall-points", "midfall-generate"]
 # Files that Lean cannot check for us: what the theorems say. The Reference verifier and the model
 # of Yul are trusted too; they are large, so their directories are fingerprinted as wholes.
 # From `Ir` those that a definition in the statements uses; `tools/TrustedClosure.lean` checks that

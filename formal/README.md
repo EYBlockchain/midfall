@@ -53,6 +53,10 @@ tools/gates.py --key <Halo2VerifyingKey….sol> --verifier <Halo2Verifier….sol
 If Nightfall's key is in `.toolchain/nightfall-key`, the generator is also run on it, and its two
 texts are compared with these files (`corpus/nightfall-key/README.md`).
 
+**The Nightfall contracts:** `docs/NIGHTFALL.md` has the result for block sizes 8 and 64, the commands to
+repeat it, and what it does not show. To write the contracts of the certified generator for any key:
+`.lake/build/bin/midfall-generate <directory of the key> <output directory>`.
+
 ## A new circuit
 
 That the Lean generator prints the Rust generator's contract is checked by comparing the files, for

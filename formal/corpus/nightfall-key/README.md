@@ -46,3 +46,6 @@ writes its two texts beside it.
 |---|---|---|
 | the pinned Rust generator | equal | equal |
 | the Lean generator `Midfall.gen` | equal | equal |
+
+The program works for the key of `block_size_64` too: the digest is the deployed one, `0x48a1c47e…6a65d45c`,
+and the Lean generator prints the two deployed files. `docs/NIGHTFALL.md` has all commands.

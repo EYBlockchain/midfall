@@ -1023,6 +1023,9 @@ phases below depend on them.
    - The key is inside `Supported`, by computing every condition (`midfall-corpus --supported`), and
      `gen` accepts it in the `raised` layout too.
    - The key is not stored in the repository. `tools/gates.py` runs the comparison where it exists.
+   - Later the same day, `block_size_64` too: the same program rebuilt its key, with the deployed digest,
+     and `Midfall.gen` prints its two files byte for byte. `docs/NIGHTFALL.md` says how to repeat both
+     (the user: "document it and explain how to reproduce"); `midfall-generate` writes the contracts.
    - A comment in `Midfall/Statements.lean` still says that `gen` was not run on this key. That file is
      trusted, so its change waits for the user's yes. The statements do not change.
 

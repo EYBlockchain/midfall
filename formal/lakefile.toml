@@ -158,6 +158,13 @@ name = "midfall-deployed-key"
 srcDir = "test/corpus"
 root = "DeployedKey"
 
+# Write the contracts of the certified generator (test/corpus/Generate.lean). Not a default target:
+# `midfall-generate <directory of a key> <output directory>`.
+[[lean_exe]]
+name = "midfall-generate"
+srcDir = "test/corpus"
+root = "Generate"
+
 # Are the points of a key points of the curves (test/corpus/Points.lean)? Not a default target:
 # `midfall-points <directory of a circuit>...`.
 [[lean_exe]]
