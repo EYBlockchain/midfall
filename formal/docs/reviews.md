@@ -204,8 +204,9 @@ assumptions on the curve and the encoding, and `spillcheck`: no error in a defin
 - Wrong or missing explanations, among them the reason for `Linked` in `Algebra` and two rows of the
   table in §3. Corrected.
 
-**Not read by any audit:** how a verifying key is exported from Rust and imported; whether all
-assumptions together have one model in Lean; the EVM's bytecode (PLAN §3, decisions 93 and 94).
+**Not read by any audit:** how a verifying key is exported from Rust and imported; the EVM's bytecode
+(PLAN §3, decisions 93 and 94). That all assumptions together have one model in Lean, the third
+item of this list at first, is now proved (decision 105).
 
 ### Your three answers
 

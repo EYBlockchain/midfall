@@ -63,6 +63,30 @@ tools/gates.py --key <Halo2VerifyingKey….sol> --verifier <Halo2Verifier….sol
 If Nightfall's key is in `.toolchain/nightfall-key`, the generator is also run on it, and its two
 texts are compared with these files (`corpus/nightfall-key/README.md`).
 
+**The Nightfall contracts:** `docs/NIGHTFALL.md` has the result for block sizes 8 and 64, the commands to
+repeat it, and what it does not show. To write the contracts of the certified generator for any key:
+`.lake/build/bin/midfall-generate <directory of the key> <output directory>`.
+
+## A new circuit
+
+That the Lean generator prints the Rust generator's contract is checked by comparing the files, for
+each key. When both texts are equal, the theorems speak of the Rust contract.
+
+1. In Rust, write the key and the two contracts to `DIR/<circuit>/`, with the function `emit` of
+   `corpus/pin-outputs/helper/src/main.rs` (the pinned generator, `33281c58`). `DIR` holds one folder
+   for each circuit.
+2. Run the Lean generator on the key and compare, byte for byte:
+
+```sh
+lake build midfall-corpus
+.lake/build/bin/midfall-corpus --stage DIR
+```
+
+Look for `both texts EQUAL` on the line of each circuit. When a text differs, the line says where, and
+the exit code is 1; the same when the generator refuses the key. `skipped` means that the options are
+outside version 1 and that nothing was compared. In these cases no theorem speaks of the contract. For a
+contract with other names than Rust's, such as Nightfall's, see `corpus/nightfall-key/README.md`.
+
 ## Before a deployment
 
 The contract that goes on chain is the Rust generator's. The theorems are about the text that the Lean

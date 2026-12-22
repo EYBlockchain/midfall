@@ -1023,12 +1023,27 @@ phases below depend on them.
    - The key is inside `Supported`, by computing every condition (`midfall-corpus --supported`), and
      `gen` accepts it in the `raised` layout too.
    - The key is not stored in the repository. `tools/gates.py` runs the comparison where it exists.
+   - Later the same day, `block_size_64` too: the same program rebuilt its key, with the deployed digest,
+     and `Midfall.gen` prints its two files byte for byte. `docs/NIGHTFALL.md` says how to repeat both
+     (the user: "document it and explain how to reproduce"); `midfall-generate` writes the contracts.
    - A comment in `Midfall/Statements.lean` said that `gen` was not run on this key. Corrected with
      decision 99.
 
+98. **Equality with the Rust generator's output is checked by comparing the files, and is not proved**
+    (2026-12-22; the user: "I thought it just suffices to compare line by line"). ADR 0002 stands.
+   - For a while that day a proof for all keys was wanted ("yes, prove it, ignoring whitespace and
+     comments"). It was stopped when it was clear what it adds: for a key at hand, comparing the two
+     outputs is stronger, because it uses the real Rust output. A proof would only spare that
+     comparison for future keys, and it would make a Lean copy of the Rust generator trusted.
+   - What was done before the stop: a design (`docs/RUST-TEXT.md`), and a proof that the key contract
+     is what Rust's own template prints, byte for byte, for every plan. The proof is not in the tree;
+     a copy is in `.toolchain/rust-equality`, which git ignores.
+   - **The method for a new circuit** is in `README.md`, "A new circuit": run both generators on its key
+     and compare. When the texts are equal, the nine theorems speak of the Rust contract.
+
 99. **The three statements about the mathematics are shorter, and the security statement is stronger**
-    (2026-12-22; the user, on a review of the finished development: "Apply the fixes"). Decision 98 is
-    of the same day and on another branch.
+    (2026-12-22; the user, on a review of the finished development: "Apply the fixes"). Decision 98
+    was made the same day on another branch, now merged.
    - `Algebra`, `CertifiedGenerator` and `SoundDespiteFailures` each repeated ten instance arguments,
      five objects and six assumptions. They are now one `S : Setting` and one `S.Faithful I P`
      (`Midfall/Spec/Setting.lean`). For the first two nothing else changed: each is equivalent to its
@@ -1100,6 +1115,40 @@ phases below depend on them.
       the compiled contract. Nothing new for the register of bugs.
     - `fastSmul` replaces the byte model's multiplication in the test, for speed. It is compared with the
       model on known answers, not proved equal.
+
+105. **The hypotheses of the main theorem can hold together: proved** (2026-12-22, my decision under the
+    goal; a review in the parallel session had named it as the largest gap).
+   - Why: if two assumptions contradicted each other, the theorem would be true and say nothing. It has
+     happened with an earlier text of one clause (`holdsOld_unsatisfiable`).
+   - `hypotheses_hold` (`Midfall/Proofs/Witness/`): for every hash and every supported input whose
+     points are points, there are contracts, a chain, the mathematics and a call for which every
+     hypothesis of `CertifiedGenerator` is true. The three standard axioms.
+   - The first group is every point that the precompiles accept. It has exactly `r` elements, because
+     the curve has at most `2p + 1 < r²` points. That the byte model computes mathlib's group law is
+     proved for both curves.
+   - **Not shown:** a call that is accepted (it needs a valid proof); that BLS12-381 with the ate pairing
+     is such an example. The pairing of the example comes from discrete logarithms.
+   - `midfall-points` computes the condition on the points for each recorded key and Nightfall's. That
+     `sG2` is a multiple of `g2` cannot be computed; it is what a setup is.
+   - Two comments in trusted files were wrong and are corrected, with the user's yes ("fix both comments
+     and commit locally"): "No object in this library satisfies `Holds`" (`Eip2537.lean`), and
+     "prime-order curves" in `affineDouble` (`Externals.lean`), where only the subgroups have prime
+     order. No definition changed. The fingerprint of `Midfall/Spec` has a new value.
+106. **A text is the text of one tree only: proved** (2026-12-22, my decision under the goal). It was the
+    risk that `docs/SKELETON.md` §10 left open when `PrintedText` was designed.
+   - Why: the theorems speak of trees, and a text is deployed. `PrintedText` says that the text has the
+     tokens of the verified trees. If another tree had the same tokens, solc could read that one.
+   - `tokensOf_inj`: two trees with the same tokens are equal. `gen_onlyTrees`: the text of a generated
+     verifier has the tokens of `A.headGuard` and `A.main` and of no other tree. Proved with a parser
+     that the statements do not mention. The three standard axioms.
+   - It holds of every text that the reader accepts, so also of the Rust generator's file when its
+     tokens are the same. The comparison of the files (decision 98) then gives equal trees.
+   - **Still trusted:** that solc splits a text into the tokens the reader finds, and follows Yul's
+     grammar as `tokensOf` writes it (`Midfall/Spec/Text.lean`); tested against solc's own syntax tree.
+   - Two comments in trusted files were out of date and are corrected, with the user's yes: "it is not
+     proved" at the end of the module text of `Midfall/Spec/Text.lean`, and "no instance proves it,
+     because the library has no concrete BLS12-381 codec" in `Midfall/Spec/Assumptions/Codec.lean`. No
+     definition changed. The fingerprint of `Midfall/Spec` has a new value.
 
 ## 4. Who does what
 

@@ -71,8 +71,10 @@ the Yul they contain.
 **Not covered.** The text of a refused contract may still compile. Text that solc refuses may be
 accepted (a number above 256 bits, two variables of one name): then there is no contract. The
 statement says nothing on the values of the constants beyond their use in the two blocks: with a
-wrong `EXPECTED_VK_LENGTH` the constructor reverts, and there is no contract either. That two
-different trees never have the same tokens is Yul's grammar; it is not proved.
+wrong `EXPECTED_VK_LENGTH` the constructor reverts, and there is no contract either.
+
+That two different trees never have the same tokens is proved, for tokens that come from a text
+(`tokensOf_inj` in `Midfall/Proofs/Text/Unique.lean`): nobody has to believe it.
 
 ## References
 PLAN §3 decisions 59 and 75; `docs/SKELETON.md` §10; SPEC §9, "Text to tree". The Yul grammar is in

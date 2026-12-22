@@ -63,6 +63,9 @@ writes its two texts beside it.
 | the pinned Rust generator | equal | equal |
 | the Lean generator `Midfall.gen` | equal | equal |
 
+The program works for the key of `block_size_64` too: the digest is the deployed one, `0x48a1c47e…6a65d45c`,
+and the Lean generator prints the two deployed files. `docs/NIGHTFALL.md` has all commands.
+
 **Result on Nightfall's proofs (2026-12-22, `nightfall_4_PV` at `d894c0f6`).** Each public input of these
 calls is Nightfall's, the accumulator included, and the setup is the one in the deployed contract.
 

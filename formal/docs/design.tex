@@ -86,8 +86,8 @@ techniques that keep the proofs manageable, and says where the guarantee stops. 
 assessment: what is well designed, what is not, and what to change, with code. All nine theorems are proved. Several
 links stay outside the proofs: that our Lean copy of the Rust verifier is faithful, that the Solidity
 compiler is correct, that the elliptic-curve precompiles follow their specification, and that the text equals the
-one the Rust generator prints. The last is tested on 23 circuits and on the key of the contract deployed for
-Nightfall.
+one the Rust generator prints. The last is tested on 23 circuits and on the keys of
+Nightfall's contracts, for block sizes 8 and 64.
 \end{abstract}
 
 {\small\setlength{\columnsep}{2em}\begin{multicols}{2}\tableofcontents\end{multicols}}
@@ -1395,11 +1395,17 @@ So the printer need not be trusted. The reader must be. The claim one has to bel
 the result says, or refuses the text. We compared it with the compiler's own syntax tree on 81 texts, and all 665{,}921 tokens agree. The review found one text, which $\gen$ never
 prints, for which the claim was false; the reader now refuses it (Section~\ref{sec:probe}).
 
+\paragraph{The text is the text of one tree only.} Equal tokens would be worth little if another tree could have the same ones. This is excluded by
+\code{tokensOf\_inj}: two trees with the same tokens, which come from a text, are equal. Hence \code{gen\_onlyTrees}: the two assembly blocks of a generated verifier
+can be read as \code{A.headGuard} and \code{A.main} and as nothing else. The proof writes a parser and shows that it returns each tree from its tokens. The statements do not mention the parser, so nobody
+has to believe it. The theorem holds of every text that the reader accepts: if the Rust generator's file has the same tokens, it is the text of the same trees.
+
 \subsection{Byte identity is a test}
 
 That our text equals the Rust generator's cannot be a theorem, since the Rust
 program is not a Lean object. It is compared with recorded outputs. On the 23 recorded circuits inside the supported class, both texts, verifier and key contract, are equal
-byte for byte, in the layout \code{pin}. On the key of the deployed Nightfall contract they are equal to the two deployed files (Section~\ref{sec:status}).
+byte for byte, in the layout \code{pin}. On the keys of Nightfall's contracts, for block sizes 8 and 64, they are equal to
+the four files (Section~\ref{sec:status}).
 
 \subsection{Two layouts}
 
@@ -1437,8 +1443,8 @@ links between ``Lean says so'' and ``the chain is safe'', and what an error in e
  & The Solidity compiler and the EVM & outside the proof & The bytecode differs from the text. \\
  & For one contract: compiled Lean ran $\gen$ correctly & Lean's compiler, for that run & That text may not be an output of the proved function. \\
 \midrule
-\textbf{Tested} & Lean text $=$ Rust text & 23 circuits and the deployed key & The theorems hold for the Lean text only. \\
- & No memory collision in layout \code{pin} & a run for each contract; done for the deployed one & Variables are overwritten, and the verdict can be wrong. \\
+\textbf{Tested} & Lean text $=$ Rust text & 23 circuits and Nightfall's two keys & The theorems hold for the Lean text only. \\
+ & No memory collision in layout \code{pin} & a run for each contract; done for Nightfall's block size 8, not for 64 & Variables are overwritten, and the verdict can be wrong. \\
 \midrule
 \textbf{Assumed} & The precompiles follow their specification on the real curve (a chain with the Osaka rules) & hypothesis; known answers and sampled group laws & The theorem says nothing on that chain. \\
  & The verifier points to the generated key contract & hypothesis $\Linked$ & The contract may run foreign code. \\
@@ -1509,7 +1515,7 @@ run of $\gen$ on Nightfall's key. The fingerprints of two trusted entries change
 \section{Critical assessment}\label{sec:assess}
 
 This section judges the development as a reviewer would. None of the findings breaks one of the nine theorems. The first made a sentence in a trusted file false. The next four are about
-what the theorems are worth to a reader. The others are about simplicity and upkeep. Four of them are corrected in the version you are reading, and their headings say so: we keep them because the
+what the theorems are worth to a reader. The others are about simplicity and upkeep. Six of them are corrected in the version you are reading, and their headings say so: we keep them because the
 reasons matter more than the changes.
 
 \subsection{What is well designed}
@@ -1573,21 +1579,21 @@ def isProbe (ts : List Tok) : Bool :=
 \code{PrintedText} then needs the same bound for the generator's numbers, for every memory map (\code{probe\_above}). Two edited contracts were added to the texts that the tests expect the reader to refuse.
 What is left is a matter of the layout \code{pin}: whether \code{solc} keeps variables of the \emph{constructor} from \code{0x80} on is not tested in the contract (Section~\ref{sec:text}).
 
-\subsection{Nothing shows that the hypotheses can hold together}\label{sec:nonvac}
+\subsection{Nothing showed that the hypotheses can hold together (proved since)}\label{sec:nonvac}
 
-The headline assumes a setting that is faithful to the input and to the chain. If the six conditions of \code{Faithful} contradicted each other, the headline would be true and empty. No theorem excludes this, and the review log lists it as not
-audited. The risk is real: an earlier text of one clause of \code{Eip2537.Holds} \emph{was} unsatisfiable, which the file now proves (\code{holdsOld\_unsatisfiable}).
+The headline assumes a setting that is faithful to the input and to the chain. If these conditions contradicted each other, the headline would be true and empty.
+The risk was real: an earlier text of one clause of \code{Eip2537.Holds} \emph{was} unsatisfiable, which the file proves (\code{holdsOld\_unsatisfiable}).
 
-What we can say today:
+The theorem \code{hypotheses\_hold} (\code{Proofs/Witness/}) now excludes it. For every hash, and for every supported input whose commitments and setup are points of the curves, there are
+contracts, a chain, the mathematics and a call for which \emph{every} hypothesis of the headline is true. The example avoids Miller loops:
 \begin{itemize}
-\item The abstract half is satisfiable. We compiled a toy model: $\mathbb{Z}/r$ written multiplicatively for all three groups, with multiplication as the pairing.
-\item The byte model behaves like a group on samples of real curve points: identity, doubling, inverses, order $r$, and twelve random sums and multiples.
-\item Neither is a proof that \code{Eip2537.Holds} has a model.
+\item $G_1$ is the set of all points that the precompiles accept. It has exactly $r$ elements, because the curve has at most $2p+1<r^2$ points.
+\item $G_2$ is the set of multiples of the generator that the input names, and the pairing is defined by discrete logarithms, which exist in a cyclic group. It is not computable, and it need not be.
+\item The hard lemma is that the byte model of the precompiles computes the group law of mathlib, on both curves.
 \end{itemize}
+A test (\code{midfall-points}) computes the condition on the points for every recorded key and for Nightfall's.
 
-\emph{Proposal.} Prove one theorem: some \code{Setting} is \code{Faithful}. A witness that avoids Miller loops: $G_1$ is the $r$-torsion of the curve in mathlib's Weierstrass
-points, $G_2$ the powers of the standard generator, and the pairing is defined by discrete logarithms, which exist in a cyclic group. It is not computable, and it need not be. The hard lemma is that
-the byte model's addition is mathlib's group law. Two of the projects in Section~\ref{sec:related} have such a witness for their own premises, and it is the first thing we would add.
+\emph{What it does not show:} that some call is accepted, for which one needs a valid proof; and that BLS12-381 with the ate pairing is such an example. That stays an assumption about the chain.
 
 \subsection{The headline was hard to read (corrected)}\label{sec:telescope}
 
@@ -1644,11 +1650,11 @@ theorem soundDespiteFailures_of {gen : Generator} (hM : Statements.FailureMonoto
 
 It is stronger and not a rewording: it implies the old one, which we checked in the same way. We would make it the first statement a reader sees.
 
-\subsection{The headline speaks of trees, and the text is two steps away}
+\subsection{The headline speaks of trees, and the text was two steps away (proved since)}
 
 \code{Contract.Accepts} runs \code{A.headGuard} and \code{A.main}, which are Yul syntax trees. What is deployed is a string. \code{PrintedText} says that the string has the \emph{tokens} of the
-trees. To conclude that it has these trees one needs that different trees have different tokens. The file says that this is Yul's grammar and that it is not proved. The project's own estimate for the
-proof is about 300 lines. \emph{Proposal:} prove it, and state one theorem whose subject is the two strings. A reader of the present statements has to notice the gap and close it alone.
+trees. That no other tree has these tokens was left to Yul's grammar, and is now a theorem (\code{gen\_onlyTrees}, Section~\ref{sec:text}). What remains is a matter of presentation: no single statement has the two strings as
+its subject, so a reader puts the headline and these two theorems together.
 
 \subsection{The supported class is defined with the generator}\label{sec:supported}
 
@@ -1802,7 +1808,7 @@ Nothing prevents the next drift. We found most of the wrong names with a script 
 
 \subsection{What to do next}
 
-The four small corrections are made. What remains, in the order we would do it:
+The four small corrections are made, and the two proofs that this list asked for first are done. What remains, in the order we would do it:
 
 \begin{center}\small
 \begin{tabularx}{\textwidth}{@{}rYll@{}}
@@ -1810,8 +1816,8 @@ The four small corrections are made. What remains, in the order we would do it:
  & Change & Gain & Effort \\
 \midrule
 1 & Push the branch and let the CI run & the work survives a disk failure & minutes \\
-2 & Prove that the hypotheses can hold together & the headline is known not to be empty & large \\
-3 & Prove that tokens determine the tree; state the headline for the two strings & one theorem from text to verdict & medium \\
+2 & Run Rust and the port on proofs for many more circuits, above all changed ones; 198 calls are done & the main gap gets smaller (Section~\ref{sec:found}) & medium \\
+3 & State the headline for the two strings & one theorem from text to verdict & small \\
 4 & Publish the list of trusted definitions, and fingerprint definitions instead of files & a review of 5{,}000 lines, not 38{,}000 & small \\
 5 & Define the supported class without the generator & users can tell whether their key is in it & medium \\
 6 & Lower gates once; one function for the check and its reason; named states in the proofs & fewer places to change & medium \\
@@ -1909,7 +1915,7 @@ Question & Where we are ahead & Where others are ahead \\
 How many keys does one proof cover? & all supported ones & leanVM, CompStark: also all \\
 What does ``accepts'' mean? & & leanVM, Aspis, CompStark: knowledge soundness. A bug in the Rust verifier is reproduced faithfully by our contract \\
 How close to what runs? & & leanVM, EquiVM, Blanc, WHIR: machine code or bytecode \\
-Are the hypotheses satisfiable? & & leanVM: a theorem for its linked-binary statements. Aspis: a concrete accepted run \\
+Are the hypotheses satisfiable? & a theorem for every supported key; leanVM has one too & Aspis: a concrete accepted run \\
 Is it obvious what to read? & & leanVM \\
 Is the existing deployed text covered? & yes, by a test of equality & ZKsync: extracted from it \\
 What happens when calls fail? & a theorem for every pattern of failure & Blanc, Solidus: exact gas \\
@@ -1921,23 +1927,50 @@ What happens when calls fail? & a theorem for every pattern of failure & Blanc, 
 
 The nine statements are proved for \code{Midfall.gen}. No proof is left open, and none uses compiled code in place of the kernel.
 
-\paragraph{The deployed Nightfall contract.} The theorems apply to it, under the usual assumptions. We ran $\gen$ on Nightfall's own key, and it printed the two deployed files byte for byte
-(202{,}201 and 78{,}585 bytes), once the two contracts are renamed as Nightfall does. The key itself is not published. It was put together again from the deployed
+\paragraph{The Nightfall contracts.} The theorems apply to them, under the usual assumptions. We ran $\gen$ on Nightfall's own keys for block sizes 8 and 64, and it printed the four files byte for byte
+(for block size 8: 202{,}201 and 78{,}585 bytes), once the contracts are renamed as Nightfall does. \code{docs/NIGHTFALL.md} has the commands to repeat this with standard tools.
+The files are for the fee token id 12345, which Nightfall calls the default and test one; a deployment with another id has contracts of its own. The keys themselves are not published. Each was put together again from its
 key contract, which holds the commitments, and from Nightfall's circuit, which gives the constraint system. A hash over all of it is part of the contract, and the hash of the
 rebuilt key is the same. \textbf{What remains assumed}: the three events, the precompiles, the link between the two contracts, the Solidity compiler, the trust in this
-one compiled run of $\gen$, and that nobody knows the secret of the setup. The key is not in the repository, so the CI cannot repeat the run.
+one compiled run of $\gen$, and that nobody knows the secret of the setup. The keys are not in the repository, so the CI cannot repeat the run.
 
-\paragraph{What it has found.} Writing precise statements is a form of review. There is a register of 79 findings, which says how each was
-found (\code{docs/contract-improvements.md}). Most are hygiene or hardening. Three examples show how proofs find things.
-\begin{itemize}
-\item The proof that contract and Rust verifier read a proof in the same order needed a hypothesis: no fixed column is opened at two rotations. One recorded circuit violates it. We ran
-  the Rust verifier on an honest proof for that circuit, and it panicked. This was fixed in the original project after our pinned commit.
-\item The coverage proof of the transcript needed a buffer to be large enough. For keys with more than 67 public inputs and a certain arrangement of phases it is not. $\gen$ refuses them. That Rust prints a contract
-  for them is known from reading only. The deployed contract is not of this kind.
-\item Stating each stage of Algebra showed four conditions on keys that our own generator did not test. It does now.
-\end{itemize}
-Two more defects of the Rust generator were found by reading and then reproduced: for some valid circuits it crashes, or prints a contract that
-the Solidity compiler refuses. Both fail safely. None of the findings is known to let a bad proof through the deployed contract, apart from the events A1 and A3.
+\subsection{What was found, and what the proofs can miss}\label{sec:found}
+
+Writing precise statements is a form of review. The register \code{docs/contract-improvements.md} has 79 findings.
+
+\paragraph{Is the contract correct?} The proofs did not find it equal to the Rust verifier: they are equal \emph{outside} the events A1 to A3
+(Section~\ref{sec:claims}), and these concern the deployed contracts too. Every other bad case became a condition under which $\gen$ refuses a key.
+So the theorem says ``correct outside these cases'', not ``nothing was wrong''. The register \code{docs/contract-improvements.md} says how each finding was made. Most are hygiene. The main ones, all on other circuits than Nightfall's:
+
+\begin{center}\footnotesize
+\begin{tabularx}{\textwidth}{@{}lYYl@{}}
+\toprule
+ & What is wrong & Effect & Evidence \\
+\midrule
+F38 & Rust generator: the transcript buffer is too small for a key with more than 67 public inputs, several advice phases and no challenge after the first
+  & The contract overwrites its own key. Valid proofs are rejected; whether a bad one could pass was not analysed. & read in Rust \\
+F1 & Rust generator: from about 168 public inputs, a table has no room in the memory layout & Valid proofs are rejected. & read in Rust \\
+F19, F20 & Rust generator: a constant slot, or a removed name, is used after its check & It panics, or \code{solc} refuses its output. & reproduced \\
+A5 & The Rust verifier itself: it miscounts the values of a fixed column opened at two rotations & It panics on honest proofs. Fixed upstream after our pinned commit. & reproduced \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+$\gen$ refuses the keys of F38, F1 and A5. Nightfall's key has 19 public inputs and opens each fixed column once, so none of the three concerns it.
+F38 came out of the coverage proof, which needed the buffer to be large enough. A5 came out of the algebra proof, which needed both sides to read a proof in the same order.
+No finding is known to let a bad proof through the deployed contracts, apart from A1 and A3.
+
+\paragraph{Can it catch every translation bug?} Between the Lean port and the text of the contract, yes, under the assumptions and outside the events: any other difference
+in what the two accept would contradict the theorem. Four kinds of error lie outside that stretch.
+\begin{enumerate}
+\item \textbf{From Rust to the Lean port.} This is the main gap. The port was audited and tested, on 198 calls with an accumulator among others, not proved. A mistake in it could hide a real difference between Rust and the contract.
+\item \textbf{Errors that both verifiers share.} We prove that they agree, not that the proof system is sound.
+\item \textbf{Below the source text.} The compiler, the EVM and the precompiles are trusted. The shared memory of layout \code{pin} was measured for
+  Nightfall's block size 8 only, not for block size 64.
+\item \textbf{The deployment.} The bytecode on the chain was not compared with the files, nor the key with the intended circuit.
+\end{enumerate}
+The best next step for the first gap is to run Rust and the port on proofs for many more circuits, above all changed ones. Then comes a comparison with a
+translation of the Rust code by a tool such as Aeneas.
 
 \subsection{Building and checking}
 
@@ -2099,6 +2132,8 @@ Theorem & What it says & File, under \code{Midfall/} \\
 \code{gen\_algebra} & meaning $\iff$ Reference & \code{Proofs/Algebra/Main.lean} \\
 \code{gen\_coverage} & every supported key & \code{Proofs/Coverage/Main.lean} \\
 \code{gen\_printedText} & the texts say the trees & \code{Proofs/Text/Stage.lean} \\
+\code{gen\_onlyTrees}, \code{tokensOf\_inj} & and no other trees & \code{Proofs/Text/Unique.lean} \\
+\code{hypotheses\_hold}, \code{exists\_faithful} & the headline's hypotheses can hold together & \code{Proofs/Witness/} \\
 \midrule
 \code{sound}, \code{holds\_of\_check} & Theorem~\ref{thm:sound} & \code{Proofs/Lowering/Sound.lean} \\
 \code{toAstL\_toCstL} & the two readings of a builder agree & \code{Proofs/Text/Link.lean} \\

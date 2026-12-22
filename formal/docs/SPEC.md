@@ -574,6 +574,13 @@ So a challenge in the domain can never make the contract accept a proof Rust rej
 | Shell model | lowering | The Solidity outside `assembly` behaves as §12 says, and solc compiles the assembly as its Yul. The second part needs the memory-safe promise: kept by the `raised` layout, tested per artifact for `pin` (§12.1, register F14). |
 | Port fidelity | meaning of the result | `verifyMsgs` is the Rust verifier. |
 
+**These assumptions do not contradict each other.** `Midfall.Witness.exists_faithful` gives, for every
+input whose points are points, groups, a pairing, codecs, a key and precompiles for which the first
+six rows of the table hold. `hypotheses_hold` adds the other hypotheses of the main theorem. The points
+are those of BLS12-381; the pairing is defined from discrete logarithms and is not the ate pairing.
+That the real chain satisfies the assumptions is not proved, and cannot be here (PLAN §3, decision
+101).
+
 ## 3. Layers
 
 ```
@@ -1557,6 +1564,11 @@ def gen (H : Hash) (I : GenInput) : Except GenError Artifacts := do
   Side conditions, checked by `gen`: comments without line breaks, identifiers that are not keywords
   and do not collide with a constant's name, every constant's name bound to the value written
   (`textOk`, `Midfall/Gen/Printable.lean`).
+  **No other tree has these tokens** (decision 106; `gen_onlyTrees`,
+  `Midfall/Proofs/Text/Unique.lean`): `tokensOf` is injective on trees that a text can say. So the
+  text of a generated verifier, read by Yul's grammar, is the verified trees and nothing else. This
+  holds of every text the reader accepts: if the Rust generator's file has the same tokens, it is
+  the text of the same trees.
 - **Fixpoints are a search with a checked result.** The two layout iterations run with the Rust
   bounds. `Plan.build` then checks that the layout it returns is self-consistent (recomputing the
   payload from it gives the same lengths and operand widths) and fails otherwise. Correctness

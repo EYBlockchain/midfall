@@ -348,8 +348,17 @@ import Midfall.Proofs.Text.Verifier
 import Midfall.Proofs.Text.Key
 import Midfall.Proofs.Text.Printed
 import Midfall.Proofs.Text.Stage
+import Midfall.Proofs.Text.Grammar
+import Midfall.Proofs.Text.Unique
 import Midfall.Proofs.Lowering.Assemble
 import Midfall.Proofs.Main
+import Midfall.Proofs.Witness.Curves
+import Midfall.Proofs.Witness.Generic
+import Midfall.Proofs.Witness.Law
+import Midfall.Proofs.Witness.Bytes
+import Midfall.Proofs.Witness.Group
+import Midfall.Proofs.Witness.Main
+import Midfall.Proofs.Witness.Headline
 import Midfall.Examples.ExcA
 import Midfall.Examples.ExcB
 import Midfall.Examples.ExcC

@@ -2,10 +2,12 @@ import Midfall.Proofs.Lowering.MayFail
 import Midfall.Proofs.Lowering.Window
 import Midfall.Proofs.Lowering.Assemble
 import Midfall.Proofs.Main
+import Midfall.Proofs.Witness.Headline
 import Midfall.Proofs.Coverage.Cursor
 import Midfall.Proofs.Algebra.Rules
 import Midfall.Proofs.Text.Link
 import Midfall.Proofs.Text.Stage
+import Midfall.Proofs.Text.Unique
 import Midfall.Proofs.Coverage.Sections.Transcript.OfPlan
 import Midfall.Proofs.Coverage.Sections.Key
 import Midfall.Proofs.Coverage.Sections.Sites
@@ -405,6 +407,9 @@ open Midfall.Examples
 #print axioms Midfall.Proofs.Text.printed_of_textOk
 #print axioms Midfall.Proofs.Text.printed_of_assemble
 #print axioms Midfall.Proofs.Text.gen_printedText
+#print axioms Midfall.Proofs.Text.Unique.tokensOf_inj
+#print axioms Midfall.Proofs.Text.Unique.tree_unique
+#print axioms Midfall.Proofs.Text.Unique.gen_onlyTrees
 -- Coverage, section by section
 #print axioms Midfall.Proofs.Coverage.lin_ok
 #print axioms Midfall.Proofs.Coverage.main_accepted
@@ -557,3 +562,5 @@ open Midfall.Examples
 #print axioms Midfall.Proofs.Algebra.Stages.validate_sem
 #print axioms Midfall.Proofs.Algebra.Stages.acc_sem
 #print axioms Midfall.Proofs.Algebra.Stages.acc_refines
+#print axioms Midfall.Witness.exists_faithful
+#print axioms Midfall.Witness.hypotheses_hold
