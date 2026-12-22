@@ -1057,6 +1057,21 @@ phases below depend on them.
      and commit locally"): "No object in this library satisfies `Holds`" (`Eip2537.lean`), and
      "prime-order curves" in `affineDouble` (`Externals.lean`), where only the subgroups have prime
      order. No definition changed. The fingerprint of `Midfall/Spec` has a new value.
+102. **A text is the text of one tree only: proved** (2026-12-22, my decision under the goal). It was the
+    risk that `docs/SKELETON.md` §10 left open when `PrintedText` was designed.
+   - Why: the theorems speak of trees, and a text is deployed. `PrintedText` says that the text has the
+     tokens of the verified trees. If another tree had the same tokens, solc could read that one.
+   - `tokensOf_inj`: two trees with the same tokens are equal. `gen_onlyTrees`: the text of a generated
+     verifier has the tokens of `A.headGuard` and `A.main` and of no other tree. Proved with a parser
+     that the statements do not mention. The three standard axioms.
+   - It holds of every text that the reader accepts, so also of the Rust generator's file when its
+     tokens are the same. The comparison of the files (decision 98) then gives equal trees.
+   - **Still trusted:** that solc splits a text into the tokens the reader finds, and follows Yul's
+     grammar as `tokensOf` writes it (`Midfall/Spec/Text.lean`); tested against solc's own syntax tree.
+   - Two comments in trusted files were out of date and are corrected, with the user's yes: "it is not
+     proved" at the end of the module text of `Midfall/Spec/Text.lean`, and "no instance proves it,
+     because the library has no concrete BLS12-381 codec" in `Midfall/Spec/Assumptions/Codec.lean`. No
+     definition changed. The fingerprint of `Midfall/Spec` has a new value.
 
 ## 4. Who does what
 

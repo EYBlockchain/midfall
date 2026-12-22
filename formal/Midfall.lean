@@ -347,6 +347,8 @@ import Midfall.Proofs.Text.Verifier
 import Midfall.Proofs.Text.Key
 import Midfall.Proofs.Text.Printed
 import Midfall.Proofs.Text.Stage
+import Midfall.Proofs.Text.Grammar
+import Midfall.Proofs.Text.Unique
 import Midfall.Proofs.Lowering.Assemble
 import Midfall.Proofs.Main
 import Midfall.Proofs.Witness.Curves

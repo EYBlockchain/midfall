@@ -7,6 +7,7 @@ import Midfall.Proofs.Coverage.Cursor
 import Midfall.Proofs.Algebra.Rules
 import Midfall.Proofs.Text.Link
 import Midfall.Proofs.Text.Stage
+import Midfall.Proofs.Text.Unique
 import Midfall.Proofs.Coverage.Sections.Transcript.OfPlan
 import Midfall.Proofs.Coverage.Sections.Key
 import Midfall.Proofs.Coverage.Sections.Sites
@@ -406,6 +407,9 @@ open Midfall.Examples
 #print axioms Midfall.Proofs.Text.printed_of_textOk
 #print axioms Midfall.Proofs.Text.printed_of_assemble
 #print axioms Midfall.Proofs.Text.gen_printedText
+#print axioms Midfall.Proofs.Text.Unique.tokensOf_inj
+#print axioms Midfall.Proofs.Text.Unique.tree_unique
+#print axioms Midfall.Proofs.Text.Unique.gen_onlyTrees
 -- Coverage, section by section
 #print axioms Midfall.Proofs.Coverage.lin_ok
 #print axioms Midfall.Proofs.Coverage.main_accepted

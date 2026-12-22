@@ -888,7 +888,8 @@ structural printer. The trust is of the same kind: in both, a reviewer must beli
 small Lean function reads Yul text as solc does. B's own risk is two different trees with the
 same canonical tokens; `tokensOf` writes every bracket and comma, so this is the unambiguity
 of Yul's grammar, and it can be closed later by proving `tokensOf` injective (about 300 lines,
-not needed for v1). Judgement: B is the cheaper way with the same trust. The comparison with
+not needed for v1; done since, `tokensOf_inj` in `Midfall/Proofs/Text/Unique.lean`, PLAN decision
+102). Judgement: B is the cheaper way with the same trust. The comparison with
 solc's own parser stays as a test in both.
 
 **The points decision 59 asked to settle.**

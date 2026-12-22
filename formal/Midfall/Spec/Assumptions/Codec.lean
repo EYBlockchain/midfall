@@ -47,8 +47,10 @@ on equal-length lists of digits below the base (`ofLowDigits_inj`) and that the 
 below `256 ^ size` (`ofLowDigits_lt_pow`).
 
 ## Assumptions
-`G1CodecLaws c` is the named assumption (SPEC §2.6). It is a hypothesis structure, not a class:
-no instance proves it, because the library has no concrete BLS12-381 codec. Its fields:
+`G1CodecLaws c` is the named assumption (SPEC §2.6). It is a hypothesis structure, not a class: it
+is not proved of the codec that Rust and the chain use. An example on the points of BLS12-381
+satisfies it (`curveCodec_laws` in `Midfall/Proofs/Witness/Main.lean`); its 48-byte form is not
+Rust's. The fields:
 * `eipRoundtrip`, `compressedRoundtrip` (decoder first): whatever the decoder accepts, the
   encoder re-emits byte for byte. Real-world meaning: the 128-byte EIP-2537 form and the
   48-byte compressed form (Rust `to_bytes` and `read` on `G1Projective`,

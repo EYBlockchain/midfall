@@ -1557,6 +1557,11 @@ def gen (H : Hash) (I : GenInput) : Except GenError Artifacts := do
   Side conditions, checked by `gen`: comments without line breaks, identifiers that are not keywords
   and do not collide with a constant's name, every constant's name bound to the value written
   (`textOk`, `Midfall/Gen/Printable.lean`).
+  **No other tree has these tokens** (decision 102; `gen_onlyTrees`,
+  `Midfall/Proofs/Text/Unique.lean`): `tokensOf` is injective on trees that a text can say. So the
+  text of a generated verifier, read by Yul's grammar, is the verified trees and nothing else. This
+  holds of every text the reader accepts: if the Rust generator's file has the same tokens, it is
+  the text of the same trees.
 - **Fixpoints are a search with a checked result.** The two layout iterations run with the Rust
   bounds. `Plan.build` then checks that the layout it returns is self-consistent (recomputing the
   payload from it gives the same lengths and operand widths) and fails otherwise. Correctness
