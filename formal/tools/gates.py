@@ -14,7 +14,8 @@
    `Classical.choice` and `Quot.sound`.
 4. The test programs run, in parallel. Those that compare with the deployed Nightfall contracts
    need the two paths and are skipped, and reported as skipped, without them. With solc in
-   `.toolchain/solc`: solc's reading of the texts, and its use of memory (`tools/spillcheck`).
+   `.toolchain/solc`: solc's reading of the texts, its use of memory (`tools/spillcheck`), and the
+   check to run before a deployment (`tools/release.py`) on pairs that it must refuse or pass.
 
 Exit code 0 only if nothing failed. Nothing is written except the fingerprints when asked.
 """
@@ -30,7 +31,7 @@ TARGETS = ["Midfall", "midfall-conformance", "midfall-text-test", "midfall-qvm-d
            "midfall-nightfall", "midfall-corpus", "midfall-pcs-corpus",
            "midfall-steps-corpus", "midfall-accumulator-corpus", "midfall-shell-corpus",
            "midfall-schedule", "midfall-stage", "midfall-printed-text",
-           "midfall-deployed-key"]
+           "midfall-deployed-key", "midfall-accumulator-proofs"]
 # Files that Lean cannot check for us: what the theorems say. The Reference verifier and the model
 # of Yul are trusted too; they are large, so their directories are fingerprinted as wholes.
 # From `Ir` those that a definition in the statements uses; `tools/TrustedClosure.lean` checks that
@@ -210,6 +211,18 @@ def main():
             "corpus, shell": ["midfall-shell-corpus", "corpus/pin-outputs"],
             "printed text": ["midfall-printed-text", "corpus/pin-outputs",
                              *([a.key, a.verifier] if a.key and a.verifier else [])]}
+    # proofs with an accumulator: the port of Rust's verifier and the contract against Rust's verdicts
+    runs["pairing, known answers"] = ["midfall-accumulator-proofs", "--pairing"]
+    for f in sorted((ROOT / "corpus/accumulator-proofs").glob("*.json")):
+        runs[f"accumulator proofs, {f.stem}"] = ["midfall-accumulator-proofs",
+            *(["--refused"] if f.stem.endswith("fixed-tail") else []), f"corpus/pin-outputs/{f.stem}", str(f)]
+    # Nightfall's proofs are not in the repository; corpus/nightfall-key/README.md says how to get them
+    for name, d in (("8", "nightfall-key"), ("64", "nightfall-key-b64")):
+        own = ROOT / ".toolchain" / d
+        if (own / "calls.json").exists():
+            runs[f"nightfall's proofs, block size {name}"] = [
+                "midfall-accumulator-proofs", str(own), str(own / "calls.json")]
+        else: print(f"Nightfall's proofs, block size {name}: SKIPPED (no .toolchain/{d}/calls.json)")
     if a.key and a.verifier:
         runs |= {"nightfall": ["midfall-nightfall", a.key, a.verifier],
                  "nightfall, last stage": ["midfall-stage", a.key, a.verifier],
@@ -232,7 +245,10 @@ def main():
             cmds["solc's memory"] = [
                 sys.executable, "-I", "tools/spillcheck/selftest.py", str(solc[-1]), "corpus/pin-outputs",
                 *([a.key, a.verifier] if a.key and a.verifier else [])]
-        else: print("solc: not in .toolchain/solc, its reading of the texts and its use of memory are SKIPPED")
+            cmds["release check, known answers"] = [
+                sys.executable, "-I", "tools/release_selftest.py", str(solc[-1]),
+                *([a.key, a.verifier] if a.key and a.verifier else [])]
+        else: print("solc: not in .toolchain/solc, its reading of the texts, its use of memory and the release check are SKIPPED")
         with cf.ThreadPoolExecutor(4) as ex:
             jobs = {k: ex.submit(subprocess.run, c, cwd=ROOT, text=True,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)

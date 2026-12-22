@@ -20,7 +20,7 @@ words `stack[0 … depth)`.
 * `Fit.own`: the interpreter's own layout has the interpreter's memory.
 * `QPre.of_above`: the start facts, when every slot above the payload is meaningful.
 * `hasQ_*`: the slots the arms read are meaningful at the bound.
-* `dle_spill`, `dle_numer`, `dle_sel`: the arms' writes keep the bound's slots.
+* `dle_spill`, `dle_pop`, `dle_numer_sel`: the arms' writes keep the bound's slots.
 
 ## Proof strategy
 Slot facts: `DSet.has_write_iff` three times and linear arithmetic on the consecutive layout.

@@ -153,7 +153,8 @@ of the key's queries and counts.
 ## 7. Limits
 
 * The conditions are sufficient, not necessary.
-* The deployed Nightfall key was not tested (see above).
+* The deployed Nightfall key is inside the class, but that test needs a copy of the key, which is not
+  in the repository. The CI skips it.
 * The Lagrange table shares the region `data` with the window after it, so the check of the code would
   not see an overlap. The planner's test (`PlanError.lagrangeTable`) and the condition `lagrange` are
   what prevents it.

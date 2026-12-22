@@ -1,6 +1,10 @@
 #![allow(dead_code, unused_imports, unexpected_cfgs, clippy::all)]
 //! Drives the pinned Solidity verifier generator through its PUBLIC API only.
 mod conformance_json;
+#[cfg(feature = "truncated-challenges")]
+mod calls;
+#[cfg(feature = "truncated-challenges")]
+mod accumulator_proofs;
 mod circuits { pub mod poseidon; pub mod rsa_signature; pub mod sha_preimage; pub mod hybrid_mt; #[cfg(feature = "truncated-challenges")] pub mod ivc;
   pub mod ecc_ops; pub mod bitcoin_signature; pub mod ethereum_signature; pub mod native_gadget; pub mod membership;
   pub mod schnorr_sig; pub mod shapes; pub mod defects; }
@@ -268,6 +272,8 @@ fn main() {
                     Err(e) => println!("defect2 {tag}: PANIC {e}") }
             }
         }
+        #[cfg(feature = "truncated-challenges")]
+        "accumulator-proofs" => accumulator_proofs::run(out),
         "srs" => for k in a[4..].iter().map(|k| k.parse::<u32>().unwrap()) {
             let mut b = Vec::new(); srs(k).write_custom(&mut b, SerdeFormat::RawBytesUnchecked).unwrap();
             put(out, &format!("{}{k}", a[3]), b);

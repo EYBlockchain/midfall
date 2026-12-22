@@ -15,7 +15,7 @@ generator prints. Layer: coverage (SPEC §3).
 ## Main statements
 * `lines_ok`: lines that satisfy `StepsWf` for the whole scope are accepted.
 * `inputList_ok`: the inputs one by one.
-* `sharedPrefix_ok`: the shared prefix once, then a loop over the last words.
+* `sharedLoop_ok`: after the shared prefix, the loop over the last words.
 * `inputs_ok`: **the table of the factors is accepted.**
 
 ## Proof strategy

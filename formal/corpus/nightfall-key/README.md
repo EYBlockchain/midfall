@@ -23,7 +23,7 @@ commitments, the domain, the setup points and the digest.
 * `aggregation/`: the folder of that name in Moonlight at `a7fc1be`, the commit that Nightfall pins,
   without the `[dev-dependencies]` of its `Cargo.toml`;
 * `export/Cargo.toml`: `export-Cargo.toml.txt`, with `PIN_TREE` replaced; `export/src/`: `main.rs`,
-  and `conformance_json.rs` from `../pin-outputs/helper/src/`.
+  `nightfall_calls.rs`, and `conformance_json.rs` and `calls.rs` from `../pin-outputs/helper/src/`.
 
 Then
 
@@ -35,8 +35,24 @@ and, in `formal/`,
     lake build midfall-deployed-key
     .lake/build/bin/midfall-deployed-key .toolchain/nightfall-key <key .sol> <verifier .sol>
 
-`tools/gates.py` runs the last command when it is given the two contracts and finds that folder,
-which git ignores. The key is not stored in the repository.
+**Nightfall's own proofs.** With two more arguments, the deployed verifier and Nightfall's Foundry test
+of it, the program also writes `calls.json`: the two proofs in that test (a full block and a padded
+one), 37 changed copies of them, and what the pinned Rust verifier and the deployed contract (in `revm`)
+say of each. The environment variable `SOLC` names the compiler. For the block size 64, use the files of
+that size and the folder `formal/.toolchain/nightfall-key-b64`.
+
+    target/release/nightfall-key <key .sol> formal/.toolchain/nightfall-key \
+      <Halo2VerifierFee12345B8.sol> <MoonlightStatefulWrapVerifierB8.t.sol>
+
+    lake build midfall-accumulator-proofs
+    .lake/build/bin/midfall-accumulator-proofs .toolchain/nightfall-key .toolchain/nightfall-key/calls.json
+
+To check the pair as before a deployment, which also looks at the setup and at solc's use of memory,
+use `tools/release.py .toolchain/nightfall-key <key .sol> <verifier .sol> --solc <solc>`.
+
+`tools/gates.py` runs `midfall-deployed-key` when it is given the two contracts and finds that folder, and
+`midfall-accumulator-proofs` when it finds a `calls.json`. Git ignores the folders. Neither the key nor
+the proofs are stored in the repository.
 
 **Result (2026-12-22, Rust 1.90.0):** 27 fixed and 18 permutation commitments; the digest is the
 deployed one, `0x0ef49337…7044ed1f`. The program also runs the pinned Rust generator on the key, and
@@ -46,3 +62,11 @@ writes its two texts beside it.
 |---|---|---|
 | the pinned Rust generator | equal | equal |
 | the Lean generator `Midfall.gen` | equal | equal |
+
+**Result on Nightfall's proofs (2026-12-22, `nightfall_4_PV` at `d894c0f6`).** Each public input of these
+calls is Nightfall's, the accumulator included, and the setup is the one in the deployed contract.
+
+| Block size | Calls | Accepted by the port, by the meaning of our contract, by Rust and by the deployed contract | Differences |
+|---|---|---|---|
+| 8 | 39 | the 2 proofs of Nightfall | 0 |
+| 64 | 39 | the 2 proofs of Nightfall | 0 |

@@ -244,12 +244,12 @@ def AlgebraParts (gen : Generator) : Prop :=
 
 /-- **The parts give `Statements.Algebra`.** -/
 theorem algebra_of_parts {gen : Generator} (h : AlgebraParts gen) : Statements.Algebra gen := by
-  intro G₁ G₂ Gₜ _ _ _ _ _ _ _ _ _ _ E c₂ vk params product H I A fmp W P call hgen hlink hE
-    hrc hvk hcodec hP hholds hx hfmp
+  intro S H I A fmp W P call hgen hlink hS hx hfmp
   obtain ⟨K, k₁, Tacc, h1, h2, h3, p1, ps, pc⟩ :=
-    h E c₂ vk params product H I A fmp W P call hgen hlink hE hrc hvk hcodec hP hholds hfmp
-  obtain ⟨hs, hcpl⟩ := algebra_call E H (Features.of I.render) params vk I.ni
-    I.config.accumulator K k₁ Tacc _ call.calldata hcodec.compressedRoundtrip h1 h2 h3 p1 ps pc
+    h S.E S.c₂ S.vk S.params S.product H I A fmp W P call hgen hlink hS.noDummies hS.constants
+      hS.input hS.codec hS.honest hS.curve hfmp
+  obtain ⟨hs, hcpl⟩ := algebra_call S.E H (Features.of I.render) S.params S.vk I.ni
+    I.config.accumulator K k₁ Tacc _ call.calldata hS.codec.compressedRoundtrip h1 h2 h3 p1 ps pc
   constructor
   · intro hM
     rcases hs hM with h | h | h

@@ -596,7 +596,7 @@ theorem checkL_append (C : Ctx) (fs : Option (List String)) (ys : List ACode) :
     (neither leaving), then `xs ++ ys` goes from `S` to above `T2`.
 
     Hypotheses: the two triples. What it does not say: anything about code with a `leave` (an `Acc`
-    triple has none). Used to compose the triples of straight-line pieces in the examples. -/
+    triple has none). Used to compose the sections of the main block (`main_accepted`). -/
 theorem Acc.append {C : Ctx} {fs : Option (List String)} {S T1 T2 : SState} :
     ∀ {xs ys : List ACode}, Acc C fs S xs T1 → Acc C fs T1 ys T2 → Acc C fs S (xs ++ ys) T2
   -- Strategy: induction on `xs` with `Acc.cons`; the head's triple is read off the list's.

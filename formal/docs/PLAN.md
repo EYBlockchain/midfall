@@ -1023,8 +1023,83 @@ phases below depend on them.
    - The key is inside `Supported`, by computing every condition (`midfall-corpus --supported`), and
      `gen` accepts it in the `raised` layout too.
    - The key is not stored in the repository. `tools/gates.py` runs the comparison where it exists.
-   - A comment in `Midfall/Statements.lean` still says that `gen` was not run on this key. That file is
-     trusted, so its change waits for the user's yes. The statements do not change.
+   - A comment in `Midfall/Statements.lean` said that `gen` was not run on this key. Corrected with
+     decision 99.
+
+99. **The three statements about the mathematics are shorter, and the security statement is stronger**
+    (2026-12-22; the user, on a review of the finished development: "Apply the fixes"). Decision 98 is
+    of the same day and on another branch.
+   - `Algebra`, `CertifiedGenerator` and `SoundDespiteFailures` each repeated ten instance arguments,
+     five objects and six assumptions. They are now one `S : Setting` and one `S.Faithful I P`
+     (`Midfall/Spec/Setting.lean`). For the first two nothing else changed: each is equivalent to its
+     old text, which was checked by a proof outside the tree.
+   - `SoundDespiteFailures` no longer excludes A2, in which the Rust verifier accepts. It implies the
+     old statement, by the same kind of check. For a circuit without an accumulator one exclusion is
+     left, A1.
+   - The proofs inside `Proofs/Algebra` keep their form: only `algebra_of_parts` takes a setting apart.
+   - Comments in the trusted files that were wrong or out of date are corrected (`Statements.lean`,
+     `Supported.lean`), and so are headers that named lemmas which do not exist.
+   - The trusted files changed, so `tools/statements.sha256` has new values.
+
+100. **The reader asks where the constructor's probe writes** (2026-12-22; the same answer of the user).
+   - Finding H7. One more test in `isProbe`; `probe_above` proves it of every memory map.
+
+101. **The text that goes on chain is the Rust generator's** (2026-12-22; the user, asked which of the
+    two texts will be deployed: "Rust's output"). This confirms ADR 0002, against the reviewer's
+    advice to deploy the Lean generator's text. What it means for the claims:
+   - The theorems are about the text of `Midfall.gen`. They reach a deployed contract only if `gen`,
+     run on the same key and options, prints the same bytes. This is known for the recorded outputs
+     and for the Nightfall pair (decision 97), and for no other contract until it is compared.
+   - The Rust generator does not print the layout `raised` at the pin, so a deployed contract has the
+     layout `pin`. Its step from the Yul to the bytecode rests on `tools/spillcheck`, run on that
+     contract (F14).
+   - **A gap.** `midfall-deployed-key` compares one contract with `gen`, but with Nightfall's
+     contract names written into it. On `poseidon`, `ivc-decider` and `shape-7` the trusted reader
+     finds the theorems' blocks and payload, and the program still fails, on the names alone. (Closed
+     by decision 103.)
+
+102. **The pin stays at `33281c58`** (2026-12-22; the user, asked which Rust commit the next deployment
+    uses: "Stay on the pin"). The ten generator fixes on `origin/v2/bundle` are not followed. They were
+    read one by one, for what they change in a contract whose text equals that of `gen`:
+   - The overlap of the Lagrange table (F1): `gen` refuses the keys that have it. Scalars out of range
+     and wrong quotient bytecode: excluded by the theorems.
+   - The higher memory base (F14): `tools/spillcheck` stands in for it, for each contract.
+   - Typed errors, exact call gas, probes at deployment, the build number: they do not change which
+     proofs are accepted. The key's digest in the batching hash: hardening, and A3 stays.
+   - The check of the setup's G2 point: nothing here does this, and no theorem can notice a setup whose
+     secret is known, because the Rust verifier accepts the same forged proofs. The fix changes no
+     template, so the check can be made outside the generator.
+
+   What would reopen this: a change of the Rust verifier (`proofs/src`), or a wish for typed errors or
+   bounded gas for their own sake. The typed errors touch 13 of the 18 templates.
+
+103. **One command says whether a pair of contracts may be deployed** (2026-12-22; the user, asked whether
+    to build a release check for each new contract: "Build it"). `tools/release.py` asks whether the
+    proofs build, whether `gen` prints the same two files, whether the setup is approved, and whether
+    solc's memory is apart from the verifier's. README, "Before a deployment".
+   - The comparison is `midfall-deployed-key`, made general: the names of the contracts are taken from the
+     files. It keeps its name because `Statements.lean` names it, and that file is trusted and stays as it is.
+   - The files must be equal, comments included, although the trusted reader ignores comments. A
+     difference that the reader accepts is still a sign that something else was generated.
+   - The approved setups are the Filecoin ceremony's and Midnight's production setup. The list is in
+     `test/corpus/DeployedKey.lean`. **Open to veto:** which setups are on it.
+   - `tools/release_selftest.py` runs it on twelve cases with a known answer; nine must be refused. It is
+     one of the gates.
+
+104. **The port and the contract are run on proofs with an accumulator** (2026-12-22; the user, asked whether
+     to test the port on such proofs: "Yes, do it", and that Nightfall has an accumulator). Until then the
+     port had been compared with Rust on proofs without one only, and Nightfall's contract by its text only.
+    - `test/accumulator/` computes the pairing (the ate pairing, about 200 lines, with known answers) and
+      makes from it the `Setting` of the theorems. The missing proofs, that the points are a group and the
+      pairing is bilinear, are left out in `unsafe` code. Lean's logic sees an unknown setting, so no
+      axiom is added.
+    - A yes of the program for the port is proved to be `Setting.RustAccepts` (`port_sound`). A no is not.
+    - Calls: 120 of our own with the pinned prover (`corpus/accumulator-proofs`), and 78 from the four proofs in
+      Nightfall's tests, for the block sizes 8 and 64. Nightfall's are not stored in the repository.
+    - Result: no difference between the port, the meaning of our contract, the pinned Rust verifier and
+      the compiled contract. Nothing new for the register of bugs.
+    - `fastSmul` replaces the byte model's multiplication in the test, for speed. It is compared with the
+      model on known answers, not proved equal.
 
 ## 4. Who does what
 
@@ -1077,6 +1152,7 @@ formal/
                                            Artifacts, Call, Linked, Contract.Accepts
       Verdict.lean                         Meaning.run, Meaning.Accepts
       Precompiles.lean                     HonestPrecompiles
+      Setting.lean                         the abstract objects and the six assumptions, bundled
       Exclusions.lean                      the three excluded events
       Supported.lean                       the supported class
       Assumptions/                         Eip2537.Holds, G1CodecLaws, and their support

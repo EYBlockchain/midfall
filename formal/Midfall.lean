@@ -46,6 +46,7 @@ import Midfall.Spec.Input
 import Midfall.Spec.Shell
 import Midfall.Spec.Verdict
 import Midfall.Spec.Precompiles
+import Midfall.Spec.Setting
 import Midfall.Spec.Accumulator
 import Midfall.Spec.Supported
 import Midfall.Spec.Text

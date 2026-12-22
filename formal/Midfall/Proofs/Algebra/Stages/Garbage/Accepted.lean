@@ -90,8 +90,8 @@ theorem accepted_shape {W : ExecEnv} (hE : EntrySplit H I p Q A W Pc) (fmp v : U
   · exact ⟨hsh.1, (h1 hsh.1 hsh.2).symm.trans h⟩
   · rw [h2 hsh] at h; cases h
 
-/-- **The accumulator's check changes no variable but `success`**, on any calldata. So `r` is still
-    the modulus when the transcript starts. -/
+/-- **The accumulator's check keeps the value of `r`**, on any calldata. So `r` is still the modulus
+    when the transcript starts. It says nothing about the other variables. -/
 theorem acc_next {V V' : Vars} {σ σ' : Store}
     (h : semL C env ω (accC p) V σ = .next V' σ') : look V' "r" = look V "r" := by
   refine look_next ?_ h

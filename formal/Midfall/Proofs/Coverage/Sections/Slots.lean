@@ -20,7 +20,7 @@ tracks its own scratch only. Layer: coverage (SPEC §3, §11).
 * `isMain_ofRegions`: the assembler's layout is one.
 * `MainMap.ok_iff`: the assembler's test of the map, as inequalities.
 * `has_noneD`, `persD_data`, `persD_vk`, `persD_sel`, `persD_elim`: reading `persD`.
-* `persD_write`: **a write keeps `persD`.** `persD_mono`: without the selector sums it is lower.
+* `persD_write`: **a write keeps `persD`.**
 
 ## Proof strategy
 `persD` is `noneD` with two or three whole regions written, so membership is the closed form of a

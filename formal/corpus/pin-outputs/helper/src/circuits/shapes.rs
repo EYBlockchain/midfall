@@ -386,6 +386,7 @@ fn supported_shape_evm_cases() -> [ShapeFuzzCase; 7] {
         },
     ]
 }
+pub fn public_words_with(instances: Vec<F>) -> impl Circuit<F, Params = ()> + Clone { PublicWordsCircuit { instances } }
 pub fn public_words(n: usize) -> impl Circuit<F, Params = ()> { PublicWordsCircuit { instances: vec![F::ZERO; n] } }
 pub fn shapes() -> Vec<(&'static str, u32, impl Circuit<F>)> {
     supported_shape_evm_cases().iter().map(|c| (c.name, c.k, ShapeFuzzCircuit::new(c.spec, c.seed))).collect()

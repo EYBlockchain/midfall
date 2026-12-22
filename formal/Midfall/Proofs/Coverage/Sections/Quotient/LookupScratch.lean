@@ -17,7 +17,8 @@ loop. Layer: coverage (SPEC §3).
 * `has_ds`: what is meaningful in `Ds`.
 * `ds_le`, `ds_store`: more words, one more word.
 * `count_ok`: **the rule for a loop with a counter that takes any known values.**
-* `tab_load`, `tab_store`: a word of a table, at `add(t, shl(5, i))`, can be read and written.
+* `tab_load`: a word of a table, at `add(t, shl(5, i))`, can be read. `word_store`: a word of the
+  stack region can be written, at any known address.
 
 ## Proof strategy
 In `Ds` nothing but its own words meets the stack region, because the interpreter's bound kills the

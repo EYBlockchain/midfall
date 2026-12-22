@@ -20,9 +20,10 @@ kinds, and each says so:
   fit;
 * *version 1's*: the Lean generator does not do more yet.
 
-No condition says that the generator, its planner or its checker succeeds. The last one,
-`quotient`, is made of tests of the quotient compiler on the gates, one gate at a time
-(`Midfall/Gen/Plan/Quotient/Condition.lean`).
+No condition says that the generator, its planner or its checker succeeds. But the last one,
+`quotient`, cannot be read without the generator: it runs the planner on the key and makes six tests
+of the quotient compiler, one gate at a time (`Midfall/Gen/Plan/Quotient/Condition.lean`). For its
+sake this file imports the compiler.
 
 **Evidence that the class is not too small** (tests, not proofs): `midfall-corpus --supported`
 computes every condition on each recorded circuit and compares with what the generator does.

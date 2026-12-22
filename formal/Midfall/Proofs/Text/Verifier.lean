@@ -94,21 +94,40 @@ theorem toAstL_mainIntro (low : Nat) (main : List Cst) :
 /-- The statements of the probe, after the layout guard if the layout has one. -/
 def probeCst (p : LayoutPlan) : List Cst := toCstL (guardPC p.mode ++ probePC p.probe 0)
 
-/-- The probe's test finds the three numbers, with and without the layout guard. -/
-theorem isProbe_probe (s m n : Nat) : isProbe (tokensOf (probe s m n)) = true ∧
-    isProbe (tokensOf (probeGuard s ++ probe s m n)) = true := by
+/-- The probe's test finds the three numbers, with and without the layout guard. Hypotheses: the two
+    scratch areas start at `0x80` or later, as the reader asks. -/
+theorem isProbe_probe {s m : Nat} (hs : 0x80 ≤ s) (hm : 0x80 ≤ m) (n : Nat) :
+    isProbe (tokensOf (probe s m n)) = true ∧
+      isProbe (tokensOf (probeGuard s ++ probe s m n)) = true := by
   constructor
   · rw [isProbe, show assigned (tokensOf (probe s m n)) = [s, 0, m, 0] from rfl]
-    refine List.any_eq_true.2 ⟨.num n, ?_, by simp⟩
+    refine Bool.and_eq_true_iff.2 ⟨decide_eq_true ⟨hs, hm⟩,
+      List.any_eq_true.2 ⟨.num n, ?_, by simp⟩⟩
     simp [probe, tokensOf, stmtToks, exprToks, argToks, commas]
   · rw [isProbe, show assigned (tokensOf (probeGuard s ++ probe s m n)) = [s, 0, m, 0] from rfl]
-    refine List.any_eq_true.2 ⟨.num n, ?_, by simp⟩
+    refine Bool.and_eq_true_iff.2 ⟨decide_eq_true ⟨hs, hm⟩,
+      List.any_eq_true.2 ⟨.num n, ?_, by simp⟩⟩
     simp [probe, probeGuard, tokensOf, stmtToks, exprToks, argToks, commas]
+
+/-- **Both scratch areas of the probe start at `0x80` or later**, for every memory map: the first is
+    the base of the low regions, `0x80` or `0x1000`; the second is behind the key's data, which is
+    behind the transcript buffer, which starts at that base. No hypothesis. -/
+theorem probe_above (p : LayoutPlan) :
+    0x80 ≤ p.probe.scratch ∧ 0x80 ≤ p.probe.msmScratch := by
+  have hlow : 0x80 ≤ p.low := by
+    unfold LayoutPlan.low
+    cases p.mode <;> decide
+  refine ⟨hlow, ?_⟩
+  change 0x80 ≤ p.selectorAccMptr
+  simp only [LayoutPlan.selectorAccMptr, LayoutPlan.commsBase, LayoutPlan.evalsMptr,
+    LayoutPlan.window, LayoutPlan.thetaMptr, LayoutPlan.challengeMptr, LayoutPlan.vkMptr,
+    LayoutPlan.transcriptEnd, List.foldl_cons, List.foldl_nil]
+  omega
 
 /-- The tree of the probe is the reader's `probe` for the plan's numbers, after the layout guard in
     the layout `raised`: it passes the reader's test. -/
 theorem isProbe_probeCst (p : LayoutPlan) : isProbe (tokensOf (toAstL (probeCst p))) = true := by
-  have h := isProbe_probe p.probe.scratch p.probe.msmScratch (32 * (5 * p.probe.msmTerms))
+  have h := isProbe_probe (probe_above p).1 (probe_above p).2 (32 * (5 * p.probe.msmTerms))
   unfold probeCst
   cases hm : p.mode with
   | pin => exact h.1

@@ -12,7 +12,7 @@ and checked, for every opening schedule. Layer 2 (`Ir`) of SPEC §5.3.
 ## Main definitions
 * `pairingInputsPC S site`: the sub-block. It uses four precompile call sites, from `site`:
   a scalar multiplication, an addition, a scalar multiplication, an addition.
-* `lowSlot`, `mulCall`, `addCall`: a word of the frame, and the two kinds of call.
+* `lowAdr`, `mulCall`, `addCall`: the address of a word of the frame, and the two kinds of call.
 
 `pairingInputsPC` prints, for a frame at `0x80`,
 

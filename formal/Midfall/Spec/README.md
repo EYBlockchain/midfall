@@ -9,6 +9,7 @@ which is the place to start. Design: `docs/SPEC.md` §2, §9.1, §12.
 | `Shell.lean` | What it returns (`Artifacts`); the Solidity shell model, the layout guard, a call and its start state, `Linked`; the contract's two verdicts (`Contract.Accepts`, `Contract.AcceptsDespiteFailures`) |
 | `Verdict.lean` | The generated code's meaning read as a verdict (`Meaning.Accepts`), from the state the shell hands to the generated code |
 | `Precompiles.lean` | `HonestPrecompiles`: the precompile function is the byte-level EIP-2537/EIP-198 model of `Externals.lean` |
+| `Setting.lean` | `Setting`: the groups, formats, key and setup that a statement is about; `Setting.Faithful`: **the six assumptions about the world**, in one list; the three events and Rust's verdict in a setting |
 | `Supported.lean` | `Supported`: the inputs on which the generator must succeed, 23 conditions, each with its reason |
 | `Accumulator.lean` | `AccSupported`: the accumulator encodings of version 1 |
 | `Text.lean` | The trusted reader of the two printed texts (`readVerifier`, `readKey`), the tokens a Yul tree is written with (`tokensOf`), and `Printed`, what they say together |
@@ -16,5 +17,5 @@ which is the place to start. Design: `docs/SPEC.md` §2, §9.1, §12.
 | `Externals.lean` | The byte-level model of the precompiles the verifier calls |
 | `Assumptions/` | Named assumptions: `Eip2537.Holds`, the G1 codec laws, the pairing, the moduli |
 
-Reading order: `Input`, `Shell`, `Text`, `Verdict`, `Precompiles`, `Supported`, `Exclusions`, then
+Reading order: `Input`, `Setting`, `Shell`, `Text`, `Verdict`, `Precompiles`, `Exclusions`, `Supported`, then
 `Externals` and `Assumptions/` as needed.

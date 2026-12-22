@@ -151,8 +151,9 @@ name = "midfall-shell-corpus"
 srcDir = "test/nightfall"
 root = "ShellCorpus"
 
-# The generator on the key of the deployed Nightfall contracts (test/corpus/DeployedKey.lean). Not a
-# default target: `midfall-deployed-key <directory of the key> <key contract .sol> <verifier .sol>`.
+# The generator on the key of a pair of contracts printed by Rust, compared with the pair, and the
+# setup in it (test/corpus/DeployedKey.lean). `tools/release.py` runs it. Not a default target:
+# `midfall-deployed-key <directory of the key> <key contract .sol> <verifier .sol>`.
 [[lean_exe]]
 name = "midfall-deployed-key"
 srcDir = "test/corpus"
@@ -165,3 +166,17 @@ root = "DeployedKey"
 name = "midfall-printed-text"
 srcDir = "test/corpus"
 root = "PrintedText"
+
+# The pairing of BLS12-381 and the setting of the theorems made of the real curves, for the test below.
+[[lean_lib]]
+name = "AccumulatorTest"
+srcDir = "test/accumulator"
+roots = ["AtePairing", "Curves"]
+
+# Proofs that carry an accumulator, through the port of the Rust verifier and through the meaning of
+# the generated contract, with the pairing computed (test/accumulator/). Not a default target:
+# `midfall-accumulator-proofs <directory of the key> <calls.json> …`.
+[[lean_exe]]
+name = "midfall-accumulator-proofs"
+srcDir = "test/accumulator"
+root = "ProofsMain"

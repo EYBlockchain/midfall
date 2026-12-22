@@ -41,8 +41,8 @@ them, the other two are tested by the quotient's planner.
 
 ## Not covered
 * The Rust generator tests that memory regions in use at the same time do not overlap
-  (`self.map.validate()`, `layout/memory.rs:1022`). There is no such test here, and no refusal: it
-  is a fact to prove about `LayoutPlan`.
+  (`self.map.validate()`, `layout/memory.rs:1022`). The planner has no such test. The last stage of
+  the generator has one, and refuses a map that fails it (`MainMap.ok`, `Midfall.Gen.Assemble`).
 
 ## References
 `proofs/solidity-verifier/src/lowering` at the pin `33281c58`: `artifacts.rs:115-330` (the render

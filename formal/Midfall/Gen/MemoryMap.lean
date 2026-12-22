@@ -39,8 +39,9 @@ None. That the map is the generator's is tested: `test/nightfall/ShellPieces.lea
 contract, `test/nightfall/ShellCorpus.lean` on the outputs for other circuits.
 
 **Not covered.** The Rust code also validates the map (that no two regions alive at once overlap,
-`memory.rs:942-1028`); nothing here does. In this project the check of the code (`checkL`) is what
-excludes a harmful overlap.
+`memory.rs:942-1028`); nothing in this file does. The last stage of the generator tests the order of
+the regions (`MainMap.ok`, `Midfall.Gen.Assemble`), and the check of the code (`checkL`) excludes a
+harmful overlap of the scratch regions.
 
 ## References
 SPEC §6, §9.1. Rust, in `proofs/solidity-verifier/src/lowering`: `layout/memory.rs:581-939` (the

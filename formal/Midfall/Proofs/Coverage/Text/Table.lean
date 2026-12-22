@@ -18,7 +18,8 @@ coverage (SPEC §3).
 ## Main statements
 * `constTable_constLines`: the section declares `declared`.
 * `nodup_scope`: no name is declared twice, nor is it a variable of `verifyProof`.
-* `fmtOk_name`: a number can be written as a name if it is the value in the list.
+* `fmtOk_const`, `fmtOk_at`: a number can be written as a name exactly if it is the value in the
+  list.
 * `nameOk_tab`: a variable whose name starts with a small letter is no constant.
 
 ## Proof strategy

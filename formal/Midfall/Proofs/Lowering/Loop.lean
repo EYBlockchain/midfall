@@ -10,8 +10,7 @@ itself (`loopChk`), and a meaning that runs exactly `n` iterations without evalu
 
 ## Main definitions
 * `Sub L o lv`: every state in `o` is weakened into `lv` (leave exits accumulate by joins).
-* `bodyRes`, `postRes`, `stepRes`: the meaning of one body block, post block, iteration, at an
-  oracle.
+* `bodyRes`, `stepRes`: the meaning of one body block, and of one iteration, at an oracle.
 
 ## Main statements
 * `loopChk_acc`: leave states accumulated by the loop check end up in its result.

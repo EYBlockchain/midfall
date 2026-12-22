@@ -123,6 +123,12 @@ A named event, defined on the calldata's own challenges, on which the contract a
 **Reference verifier** may give different verdicts.
 _Avoid_: side condition, degenerate case, negligible event
 
+**Setting**:
+The abstract mathematics a statement is about, in one record: three groups with a pairing, the formats
+of their points, a verifying key and a setup. It is *faithful* to an input and a chain when the six
+assumptions of `Setting.Faithful` hold.
+_Avoid_: model, environment, instance
+
 **Lowering theorem**:
 The statement that the emitted code computes the **Meaning** of the IR exactly, with no
 **Exclusion**.

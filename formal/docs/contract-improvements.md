@@ -61,6 +61,7 @@ check that does not check what it claims; **low** = latent, unreachable with tod
 | D3 | Native-gate choice made by counting substrings | structure | info | read in code |
 | D4 | The printed text depends on template mechanics | structure | info | reproduced byte for byte |
 | D5 | Lookup sections guarded by two different expressions | structure | info | read in code; equivalent today |
+| D6 | **Nobody checks the setup's secret point** | hardening | high with a bad setup | read in code, and seen in the recorded contracts; neither generator checks; `tools/release.py` does, before a deployment |
 | F1 | Lagrange table missing from the memory layout | generator bug | medium | read in code; the Lean generator refuses such keys |
 | F2 | `selector_accumulators` has the wrong lifetime | generator bug | low | read in code |
 | F3 | Linearization trace scratch not in the layout | generator bug | low | read in code; trace builds only |
@@ -104,6 +105,7 @@ check that does not check what it claims; **low** = latent, unreachable with tod
 | H4 | The printer could write a text that says something else than its tree | our printer | medium | fixed: the generator refuses such a tree |
 | H5 | The Lean generator accepted keys for which its contract and the Rust verifier would differ | our generator | medium | fixed: four more refusals |
 | H6 | The trusted reader could take the statement `leave` for a number | our trusted reader | medium | fixed: the reader refuses such a constant |
+| H7 | The trusted reader accepted a constructor probe that overwrites solc's memory | our trusted reader | medium | fixed: the reader asks for scratch areas from `0x80` on |
 | F14 | The memory layout starts where solc puts spilled stack variables; `memory-safe` is false | compiler hazard | latent: the two share memory in the deployed build but never collide (measured) | shell model; fixed in the Lean generator (decision 33) |
 | E1 | Sepolia demo cannot be regenerated | hygiene | info | |
 | E2 | Nested CI workflow probably never runs | hygiene | low | not confirmed |
@@ -555,6 +557,28 @@ are now printed from a plan record and compared byte for byte):
   (`src/lowering/protocol/mod.rs:346`). The render model stores both as separate public
   fields, and its test fixtures set them separately (`render/models.rs:1035`, `:1076`).
 - The Lean plan record has one list and derives the count from it.
+
+### D6. Nobody checks the setup's secret point
+
+- **Found by:** a review of the design (2026-12-22). To run the meaning of a whole contract on a recorded
+  proof, the reviewer needed the pairing, and computed it with the secret of the test setup, which is
+  in `corpus/pin-outputs/*/params.json`. So a contract had been generated, and all nine theorems hold of
+  it, although anyone who reads this repository can forge proofs for it. A search then found no word
+  about this in the specification, and a fix in Rust on another branch (`4ec6baa1` on
+  `origin/v2/bundle`).
+- **What:** the key contract contains `-s·G2`, where `s` is the secret of the setup. It comes from the
+  file that the generator is given (`src/lowering/vk.rs:75`). The generator does not look at it, and
+  `scripts/ensure_srs_assets.sh` downloads that file without comparing a digest.
+- **Effect:** with a setup whose secret is known, the last pairing equation can be solved for the last
+  point of the proof, whatever the rest of the proof says. The Rust verifier, given the same setup,
+  accepts such a proof too. The theorems compare the contract with that verifier, so they hold, and say
+  nothing about this.
+- **Seen:** `midfall-deployed-key --setup` names the setup of a key contract. The deployed Nightfall
+  contract has the point of the Filecoin ceremony, as recorded in `corpus/conformance/poseidon`.
+- **What is done (PLAN §3 decision 103):** `tools/release.py` refuses every setup but two. The two
+  points were compared with files recorded in this repository, not with what the ceremonies published.
+- **Better:** compare the two points with the ceremonies' own transcripts, once; check the digest of a
+  setup file after the download.
 
 ## F. Generator bugs and hazards
 
@@ -1337,3 +1361,26 @@ a check that is too strict, hides the bugs that the rest of this file is about.
   another list of tokens (no `leave`, seven more zeros).
 - **Status:** fixed: the reader refuses a constant with a reserved name, and
   `midfall-printed-text` has this change among its controls. PLAN §3 decision 92.
+
+### H7. The trusted reader accepted a constructor probe that overwrites solc's memory
+
+- **What:** the constructor first tests the precompiles, in an assembly block with two scratch areas.
+  The reader (`isProbe` in `Midfall/Spec/Text.lean`) compared the block with a fixed one "for some
+  three numbers", two of which are the addresses of the areas, and asked nothing of the numbers. Its
+  docstring said that the block "reverts or does nothing else, so what is deployed does not depend on
+  it". With the first area at 0 that is false: the area covers the word `0x40`, where solc keeps its
+  free-memory pointer. The constructor goes on with the pointer 0 and copies the code to be deployed
+  over the place where it had put the key's address.
+- **Effect:** none on a contract of `gen`, whose areas start at `0x80` or `0x1000`. No theorem was
+  wrong: `Linked` does not hold of the contract that such a text deploys. But the reader is trusted,
+  and the sentence a reviewer had to believe was false.
+- **Found by:** a review of the finished development, which asked of each free number in the reader's
+  fixed text what happens for its worst value. Confirmed by a run. In a recorded contract (`poseidon`)
+  `let scratch := 0x80` was changed to `0x00`. The reader gave the same tokens for both texts, and
+  solc 0.8.30 and 0.8.35 (`--optimize --via-ir`) compile both. The creation codes were run in a small
+  EVM interpreter with stubs for the precompiles: the original deploys code that contains the key's
+  address twice, the changed one deploys code that does not contain it.
+- **Status:** fixed: the reader asks for `0x80 ≤ s` and `0x80 ≤ m`, and `probe_above` proves this of
+  every contract of `gen`. `midfall-printed-text` has two such changes among its controls. For the
+  layout `pin`, whether solc keeps variables of the constructor from `0x80` on is still a matter of
+  F14. PLAN §3 decision 100.

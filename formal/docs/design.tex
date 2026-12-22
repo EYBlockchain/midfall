@@ -1,11 +1,14 @@
-% The certified verifier-contract generator: design and proofs.
-% At most ten pages. ASCII source; compiles with pdflatex, xelatex or tectonic.
-% Sources of every figure: formal/docs/{ARCHITECTURE,STAGES,COVERAGE,reviews,contract-improvements,SPEC,PLAN}.md
-% and the Lean files named in the text. Line counts: wc -l on 22 December 2026, comments included.
+% The certified verifier-contract generator: design, proofs, boundaries and an assessment.
+% UTF-8 source (the Lean listings contain Unicode). Built and checked with tectonic only:
+%     tectonic -X compile design.tex
+% Every listing marked "SRC:" quotes the named file of the tree this document is in; a line "..." marks a cut.
+% Listings marked "PROPOSAL" are not in the library: they were compiled against it.
+% Reviewed commit: 49e411ca, plus the corrections of PLAN section 3, decisions 99 and 100. Line counts are of 22 December 2026; "code lines" are neither blank nor comment.
 \documentclass[10pt,a4paper]{article}
 \usepackage[T1]{fontenc}
 \usepackage[margin=2.25cm]{geometry}
-\usepackage{amsmath,amssymb,amsthm,booktabs,tabularx,xcolor,enumitem,microtype,listings,tikz}
+\usepackage{multicol}
+\usepackage{amsmath,amssymb,amsthm,booktabs,tabularx,longtable,array,xcolor,enumitem,microtype,listings,tikz}
 \usetikzlibrary{arrows.meta,positioning}
 \usepackage[hidelinks]{hyperref}
 
@@ -22,22 +25,49 @@
 \newcommand{\sem}[1]{[\![#1]\!]}
 \newcommand{\erase}[1]{\lfloor #1\rfloor}
 \newcommand{\Inv}{\mathsf{Inv}}
-\newcommand{\Post}{\mathsf{Post}}
 \newcommand{\chk}{\mathsf{check}}
 \newcommand{\Linked}{\mathsf{Linked}}
 
-\lstset{basicstyle=\ttfamily\small,columns=fullflexible,keepspaces=true,mathescape=true,
-  backgroundcolor=\color{soft},frame=single,framerule=0pt,framesep=5pt,
-  aboveskip=6pt,belowskip=6pt,xleftmargin=5pt,xrightmargin=5pt}
+\lstdefinelanguage{lean}{morekeywords={def,theorem,structure,inductive,abbrev,where,match,with,fun,do,let,
+  if,then,else,by,import,open,namespace,end,instance,return,mutual,class,deriving,noncomputable},
+  sensitive=true,morecomment=[l]{--},morecomment=[n]{/-}{-/},morestring=[b]"}
+\lstset{basicstyle=\ttfamily\footnotesize,columns=fullflexible,keepspaces=true,
+  backgroundcolor=\color{soft},frame=single,framerule=0pt,framesep=5pt,showstringspaces=false,
+  keywordstyle=\color{ink}\bfseries,commentstyle=\color{gray}\itshape,
+  aboveskip=6pt,belowskip=6pt,xleftmargin=5pt,xrightmargin=5pt,
+  literate={∀}{{$\forall$}}1 {∃}{{$\exists$}}1 {→}{{$\to$}}1 {↔}{{$\leftrightarrow$}}2 {∧}{{$\wedge$}}1
+   {∨}{{$\vee$}}1 {¬}{{$\neg$}}1 {≤}{{$\le$}}1 {≠}{{$\neq$}}1 {∈}{{$\in$}}1 {∉}{{$\notin$}}1
+   {⟨}{{$\langle$}}1 {⟩}{{$\rangle$}}1 {σ}{{$\sigma$}}1 {ω}{{$\omega$}}1 {α}{{$\alpha$}}1 {β}{{$\beta$}}1
+   {γ}{{$\gamma$}}1 {π}{{$\pi$}}1 {₀}{{$_0$}}1 {₁}{{$_1$}}1 {₂}{{$_2$}}1 {ₜ}{{$_t$}}1 {←}{{$\leftarrow$}}2
+   {·}{{$\cdot$}}1 {×}{{$\times$}}1 {ℕ}{{$\mathbb{N}$}}1 {τ}{{$\tau$}}1 {⁻}{{$^-$}}1 {¹}{{$^1$}}1 {…}{{\ldots}}1}
+% listings under XeTeX: treat the Unicode characters above as letters (tectonic is a XeTeX engine).
+\makeatletter
+\ifdefined\XeTeXrevision
+\lst@InputCatcodes
+\def\lst@DefEC{\lst@CCECUse \lst@ProcessLetter
+ ^^ac^^b7^^b9^^d7%
+ ^^^^2200^^^^2203^^^^2192^^^^2194^^^^2227^^^^2228^^^^2264^^^^2260^^^^2208^^^^2209^^^^27e8^^^^27e9%
+ ^^^^03c3^^^^03c9^^^^03b1^^^^03b2^^^^03b3^^^^03c0^^^^03c4^^^^2080^^^^2081^^^^2082^^^^209c^^^^2190^^^^2115%
+ ^^^^207b^^^^2026%
+ ^^00}
+\lst@RestoreCatcodes
+\fi
+\makeatother
+\lstnewenvironment{lean}{\lstset{language=lean}}{}
+\lstnewenvironment{yul}{\lstset{language={}}}{}
+
 \setlist{nosep,leftmargin=1.4em}
 \setlist[itemize]{label=$\bullet$}
 \setlength{\parskip}{3pt plus 1pt}
 \setlength{\parindent}{0pt}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
 \renewcommand{\arraystretch}{1.12}
+\setcounter{tocdepth}{2}
+\makeatletter\renewcommand*\l@subsection{\@dottedtocline{2}{1.5em}{2.9em}}\makeatother
 
 \title{\vspace{-1.4cm}\textbf{A Certified Generator for Halo2 Verifier Contracts}\\[2pt]
-  \large Design, proof techniques and boundaries}
+  \large Design, proofs, boundaries and an assessment}
 \author{Midfall formal verification notes}
 \date{22 December 2026}
 
@@ -49,16 +79,23 @@
 \noindent
 Midfall proves statements with a Halo2-style proof system and checks the proofs on Ethereum with
 a Solidity contract that a Rust program generates for each circuit. We have written a second
-generator, in Lean~4, that is built to print the same contract and comes with theorems. For every circuit on which it
-succeeds, the contract accepts a call exactly when the Rust verifier accepts the proof in it, outside three
-named events. This note explains the nine statements, the techniques that keep their proofs manageable, and where
-the guarantee stops. All nine are proved. Several links stay outside the proofs. The main ones are that our Lean copy of the
-Rust verifier is faithful, that the Solidity compiler is correct, and that the text equals the one the Rust
-generator prints. The last is tested on 23 circuits, and on the key of the contract deployed for
-Nightfall, where the output is the deployed text.
+generator, in Lean~4, that is built to print the same contract and comes with theorems. For every circuit on
+which it succeeds, the contract accepts a call exactly when the Rust verifier accepts the proof in it, outside
+three named events. This document states the nine theorems, shows the Lean code they are about, explains the
+techniques that keep the proofs manageable, and says where the guarantee stops. It ends with a critical
+assessment: what is well designed, what is not, and what to change, with code. All nine theorems are proved. Several
+links stay outside the proofs: that our Lean copy of the Rust verifier is faithful, that the Solidity
+compiler is correct, that the elliptic-curve precompiles follow their specification, and that the text equals the
+one the Rust generator prints. The last is tested on 23 circuits and on the key of the contract deployed for
+Nightfall.
 \end{abstract}
 
-\section{The problem}
+{\small\setlength{\columnsep}{2em}\begin{multicols}{2}\tableofcontents\end{multicols}}
+
+\clearpage
+\section{Introduction}
+
+\subsection{The problem}
 
 A zero-knowledge \emph{verifier} is a short program that reads a proof and answers yes or no.
 Midfall has two of them. The \emph{Rust verifier} (\code{proofs/src}) is the reference. The
@@ -72,78 +109,320 @@ prints one for each \emph{verifying key}, the public description of a circuit. A
 is a bug in every contract it prints, and a wrong ``yes'' can cost real funds. Testing samples
 proofs. It cannot cover the proofs an attacker would build.
 
-We use Lean~4, which is both a programming language and a \emph{proof assistant}: programs, statements
-about them and proofs live in the same files, and a small kernel checks every proof. Whatever way a
-proof was found, only the kernel and the statement have to be trusted.
+\subsection{The approach}
 
-\paragraph{Verified, not certifying.} There are two ways to obtain a guarantee about generated code.
-A \emph{certifying} generator emits a proof along with each output. A \emph{verified} generator is
-proved correct once, for all inputs, like the CompCert C compiler~\cite{compcert}. We built the
-second kind: a Lean function
+There are two ways to obtain a guarantee about generated code. A \emph{certifying} generator emits a
+proof along with each output. A \emph{verified} generator is proved correct once, for all inputs, like
+the CompCert C compiler~\cite{compcert}. We built the second kind: a Lean function
 \[
   \gen : \mathsf{Hash} \to \mathsf{Input} \to \mathsf{Error} + \mathsf{Artifacts}
 \]
-(\code{Midfall.gen}) and theorems about every input on which it succeeds. It may inspect its own output and refuse to
-answer. That is still a verified generator, because the inspection is itself proved to be sound.
+(\code{Midfall.gen}) and theorems about every input on which it succeeds. It may inspect its own output
+and refuse to answer. That is still a verified generator, because the inspection is itself proved to be sound.
 
-\paragraph{Same bytes.} The Lean generator is meant to print, byte for byte, what the Rust generator
-prints at a pinned commit (\code{33281c58}), so that the theorems can apply to contracts that already exist. On the 23 recorded
-circuits that it accepts, the texts are equal. This is a test and not a theorem
+The Lean generator is meant to print, byte for byte, what the Rust generator prints at a pinned commit
+(\code{33281c58}), so that the theorems can apply to contracts that already exist. That is a test and not a theorem
 (Section~\ref{sec:text}). The Rust code is not modified.
 
+\subsection{How to read this document}
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lY@{}}
+\toprule
+If you want to know & Read \\
+\midrule
+what is claimed, and what it rests on & Sections~\ref{sec:claims} and~\ref{sec:bounds} \\
+how the generator works, as a program & Sections~\ref{sec:arch}, \ref{sec:gen} and~\ref{sec:slice} \\
+why the proofs are feasible & Sections~\ref{sec:check}, \ref{sec:accept} and~\ref{sec:alg}; the running example is Section~\ref{sec:slice} \\
+what is wrong with it, and what to do next & Section~\ref{sec:assess} \\
+how it compares with other projects & Section~\ref{sec:related} \\
+where things are, how to build and check & Section~\ref{sec:status} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Lean code in shaded boxes is quoted from the library: commit \code{49e411ca}, with the corrections that the review in
+Section~\ref{sec:assess} led to. A line \code{...} marks a cut, and comments are usually cut without a mark. Listings called \emph{proposals} are not in the library. We compiled them against it.
+
+\section{Background and vocabulary}\label{sec:background}
+
+\paragraph{The proof system.} A \emph{circuit} is a table of $n=2^k$ rows over the scalar field $\mathbb{F}_r$ of the curve
+BLS12-381, with \emph{gates} (polynomial equations between neighbouring cells), a \emph{permutation argument} (some cells are
+equal), \emph{lookups} (some values are in a table), and \emph{trash arguments} (equations combined with a challenge
+$\tau$). The prover commits to the columns as polynomials, one curve point each. The verifier reads the
+commitments, derives random-looking \emph{challenges} by hashing everything read so far (the \emph{transcript}), reads
+claimed evaluations at a random point $x$ and its rotations $x\omega^i$, checks the circuit's equations on those numbers, and
+checks the evaluations against the commitments. The last step, the \emph{multi-point opening}, ends in one equation between
+\emph{pairings}, a bilinear map on curve points.
+
+An \emph{accumulator} is a pairing equation left over by an inner proof. A circuit that verifies another proof can expose it
+among its public inputs, and the verifier of the outer proof then has to check it too.
+
+\paragraph{The EVM.} A contract works on 256-bit words, with byte-addressed \emph{memory} that starts at zero for
+each call, and read-only \emph{calldata}. A run ends by returning bytes or by reverting. \emph{Precompiles} are
+built-in functions at small addresses: modular exponentiation (5) and the BLS12-381 operations of
+EIP-2537~\cite{eip2537}: addition \code{0x0b}, multi-scalar multiplication (MSM) \code{0x0c}, pairing check \code{0x0f}. \emph{Yul} is
+the structured assembly that Solidity embeds in \code{assembly} blocks: variables, \code{if}, \code{for}, \code{switch}, functions, and
+the EVM's instructions. The Solidity compiler \code{solc} may use memory too, from \code{0x80} on, and keeps a \emph{free-memory
+pointer} at \code{0x40}.
+
+\paragraph{Lean.} Lean~4 is a programming language and a \emph{proof assistant}: programs, statements
+about them and proofs live in the same files, and a small kernel checks every proof. Whatever way a
+proof was found, only the kernel and the statement have to be trusted.
+
+\begin{table}[h]
+\small
+\begin{tabularx}{\textwidth}{@{}lYl@{}}
+\toprule
+Term & Meaning here & Lean name \\
+\midrule
+annotated code & Yul in which each memory access carries the name of the cell it is meant to touch & \code{ACode} \\
+region, slot & a named block of 32-byte words; one word of it & \code{Region}, \code{Slot} \\
+store & a function from slots to words: memory without addresses & \code{Store} \\
+erasure & annotated code with the annotations dropped: plain Yul & \code{emitL} \\
+meaning & annotated code with the addresses dropped: a function on stores & \code{semL} \\
+check & the procedure that confirms the annotations & \code{checkL} \\
+static state & what the check knows at a point of the code & \code{SState} \\
+the Reference & the Lean port of the Rust verifier & \code{Midfall.Halo2}, \code{Midfall.Reference} \\
+the planner & the part of the generator that computes counts and addresses & \code{Plan.build} \\
+builder & a function from a record of numbers to a piece of decorated code & \code{...PC} \\
+layout \code{pin}, \code{raised} & data from \code{0x80} on, as Rust prints; data from \code{0x1000} on, with a guard & \code{LayoutMode} \\
+\bottomrule
+\end{tabularx}
+\caption{The vocabulary. \code{formal/GLOSSARY.md} has more.}\label{tab:vocab}
+\end{table}
 \section{What is claimed}\label{sec:claims}
 
-The claims are nine Lean propositions in one file, \code{Statements.lean}. Besides them the file has only a few definitions and two
-short proofs that combine statements. The main one splits in two at an intermediate object, the
-\emph{meaning} of the generated code: a total function on 256-bit words that mentions neither
-Yul nor memory addresses.
+The claims are nine Lean propositions in one file, \code{Midfall/Statements.lean}. This section gives them in Lean and in words.
 
-Write $A$ for the artifacts, $W$ for the chain state, $P$ for the behaviour of the precompiles (the
-EVM's built-in curve operations), $H$ for the hash, and $c$ for a call. $\Linked(A,W)$ says that the
-verifier contract points to a deployed key contract that holds the generated data. If $\gen_H(I)=\ok\,A$ and $\Linked(A,W)$, then
-\begin{align*}
-\mbox{\textbf{Lowering:}}\quad & \mbox{the contract returns \code{true} on } c \iff
-  \mathrm{value}(c)=0 \,\wedge\, \mathsf{Meaning}_A(W,P,H,c)=\mathsf{accept},\\
-\mbox{\textbf{Algebra:}}\quad & \mathsf{Meaning}_A(W,P,H,c)=\mathsf{accept} \iff
-  \mbox{the Rust verifier accepts the proof carried by } c .
-\end{align*}
-Lowering is about code. It holds for \emph{any} precompile behaviour and \emph{any} hash function. Algebra is about
-mathematics and never sees an address. Together they give the headline. Table~\ref{tab:nine} lists all nine.
-Each is proved for \code{Midfall.gen}, with no hypothesis beyond those written in the statement.
+\subsection{The objects}
 
-\begin{table}[t]
+A \code{Generator} is a function, and the statements are predicates on generators. They are proved for one, \code{Midfall.gen}.
+
+% SRC: Midfall/Statements.lean
+\begin{lean}
+abbrev Generator := Halo2.Hash → GenInput → Except GenError Artifacts
+\end{lean}
+
+The input is the verifying key with its points as bytes, the two setup points, and options. The output holds the
+two printed texts, and the objects that the texts are meant to denote.
+
+% SRC: Midfall/Spec/Input.lean
+\begin{lean}
+structure GenInput where
+  vk : VerifyingKey (Fr r) Bytes
+  srs : RawSrs
+  config : GeneratorConfig
+  render : RenderOptions
+\end{lean}
+% SRC: Midfall/Spec/Shell.lean
+\begin{lean}
+structure Artifacts where
+  verifierSol : String          -- the two texts
+  vkSol : String
+  code : List ACode             -- the main assembly block, annotated
+  headCode : List ACode         -- the first block: one test of the calldata's shape
+  ctx : Ctx                     -- the memory map and the helper functions
+  headGuard : Block EVM.Op      -- the two blocks as Yul
+  main : Block EVM.Op
+  payload : List UInt8          -- the bytes of the key contract
+\end{lean}
+
+\paragraph{The contract accepts.} \code{Shell.code A fmp} wraps the two Yul blocks in a model of what \code{solc} puts around
+them: the dispatcher on the function selector, the rejection of value, the getter of the key's address. \code{fmp} is the value that
+\code{solc} gives to the free-memory pointer, which we do not know. The contract accepts a call if \emph{some} run of this
+code halts by returning the word 1:
+
+% SRC: Midfall/Spec/Shell.lean
+\begin{lean}
+def Contract.Accepts (A : Artifacts) (fmp : U256) (W : ExecEnv) (P : Precompiles)
+    (H : Halo2.Hash) (call : Call) : Prop :=
+  ∃ V' st', Run (evmWithExternal (Midfall.Ir.ordinaryCalls P) ExternalCreates.none
+      ExternalGas.any) (Shell.code A fmp) (Shell.callState W H call) V' st' .halt ∧
+    st'.halted = some (.ret, abiTrue)
+\end{lean}
+
+\code{Run} is the relation of the Yul semantics of the powdr project~\cite{powdr}. \code{P} is the behaviour of the precompiles: a function from
+an address and the input bytes to an optional answer. \code{ExternalGas.any} lets the instruction \code{gas()} return anything.
+\code{Contract.AcceptsDespiteFailures} is the same with \code{mayFail P} for \code{ordinaryCalls P}: any precompile call may also fail, as it
+does when gas runs out.
+
+\paragraph{The key contract.} The verifier reads the key from a second contract, whose address is an immutable of the first.
+\code{Linked} says that this account holds the generated bytes. The byte \code{0xfe} in front makes the account's code invalid as a program.
+
+% SRC: Midfall/Spec/Shell.lean
+\begin{lean}
+structure Linked (A : Artifacts) (W : ExecEnv) : Prop where
+  code : W.extCodeOf (W.immutable vkImmutableWord) = 0xfe :: A.payload
+  notOne : (W.immutable vkImmutableWord).toNat % 2 ^ 160 ≠ 1
+\end{lean}
+
+\paragraph{The meaning accepts.} Between the contract and the mathematics stands the \emph{meaning} of the generated code
+(Section~\ref{sec:check}): a total function on 256-bit words that mentions neither Yul nor memory addresses.
+
+% SRC: Midfall/Spec/Verdict.lean
+\begin{lean}
+def Meaning.Accepts (A : Artifacts) (fmp : U256) (W : ExecEnv) (P : Precompiles)
+    (H : Halo2.Hash) (call : Call) : Prop :=
+  Shell.Selects call.calldata ∧
+    ∃ w σ, Meaning.run A fmp W P H call = .returned w σ ∧
+      Midfall.Ir.Bytes.wordBytes w = abiTrue
+\end{lean}
+
+\paragraph{The Rust verifier accepts.} The contract does not receive a Rust proof. It receives the same data in the EVM's format:
+points uncompressed, scalars most significant byte first. \code{repack} is that conversion. The Reference accepts a calldata if it is
+the conversion of some proof that the Rust verifier accepts, and if the accumulator, when there is one, satisfies its pairing equation.
+
+% SRC: Midfall/Reference/Accepts.lean
+\begin{lean}
+def Accepts (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁) (ni : Nat)
+    (acc : Option AccumulatorEncoding) (cd : Bytes) : Prop :=
+  ∃ (π : Bytes) (inst : Array (Fr p)),
+    inst.size = ni ∧
+    verify (Gₜ := Gₜ) E H F params vk inst π = .ok () ∧
+    repack (Gₜ := Gₜ) E H F vk inst π = some cd ∧
+    accumulatorOk E params vk acc inst
+\end{lean}
+
+\subsection{The headline and its two halves}
+
+% SRC: Midfall/Statements.lean
+\begin{lean}
+def Lowering (gen : Generator) : Prop :=
+  ∀ (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
+    (P : Precompiles) (call : Call),
+    gen H I = .ok A → Linked A W →
+    (Contract.Accepts A fmp W P H call ↔ call.value = 0 ∧ Meaning.Accepts A fmp W P H call)
+\end{lean}
+
+\code{Lowering} is about code. It holds for \emph{any} precompile behaviour and \emph{any} hash function. \code{Algebra} is about
+mathematics: under the hypotheses below, the meaning accepts exactly when the Reference does. Together they give the headline.
+
+% SRC: Midfall/Statements.lean
+\begin{lean}
+def CertifiedGenerator (gen : Generator) : Prop :=
+  ∀ (S : Setting) (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
+    (P : Precompiles) (call : Call),
+    gen H I = .ok A → Linked A W → S.Faithful I P → ¬ S.Excluded H I call.calldata →
+    (I.render.layout = .raised → fmp.toNat ≤ I.layoutBase) →
+    (Contract.Accepts A fmp W P H call ↔ call.value = 0 ∧ S.RustAccepts H I call.calldata)
+\end{lean}
+
+In words: take any mathematical setting, any hash, any input on which $\gen$ succeeds, any chain state linked to the
+output, and any call. If the setting is faithful to the input and to the chain, outside three events, and when \code{solc} reserved no more memory than the layout
+leaves free, the contract accepts the call exactly when no value is sent and the Rust verifier accepts the proof in it.
+
+A \code{Setting} is the abstract mathematics in one record. A statement for every setting holds for BLS12-381 because it holds for all groups:
+
+% SRC: Midfall/Spec/Setting.lean
+\begin{lean}
+structure Setting where
+  {G₁ : Type}
+  {G₂ : Type}
+  {Gₜ : Type}
+  [group₁ : Group G₁] [group₂ : Group G₂] [groupₜ : Group Gₜ]
+  [order₁ : PrimeOrderWith G₁ r] [order₂ : PrimeOrderWith G₂ r] [orderₜ : PrimeOrderWith Gₜ r]
+  [module₁ : Module (ZMod r) (Additive G₁)] [module₂ : Module (ZMod r) (Additive G₂)]
+  [moduleₜ : Module (ZMod r) (Additive Gₜ)] [pairing : AdmissiblePairing G₁ G₂ Gₜ]
+  E : VerifierEnv r G₁ G₂ Gₜ
+  c₂ : G2Enc G₂
+  vk : VerifyingKey (Fr r) G₁
+  params : ParamsVerifierKZG G₁ G₂
+  product : Midfall.Yul.PairingProduct
+\end{lean}
+
+\code{E} and the next field say how points are written and which field constants are used; \code{vk} and \code{params} are the key and the setup;
+\code{product} answers the pairing check on bytes. What makes a setting the right one is a list of six assumptions:
+
+% SRC: Midfall/Spec/Setting.lean
+\begin{lean}
+structure Faithful (S : Setting) (I : GenInput) (P : Precompiles) : Prop where
+  noDummies : S.E.dummyQueries = false
+  constants : RustConstants S.E
+  input : Decodes S.E S.c₂ I S.vk S.params
+  codec : G1CodecLaws S.E.g1
+  honest : HonestPrecompiles P S.product
+  curve : Eip2537.Holds S.E.g1 S.c₂ S.product
+\end{lean}
+
+The two halves meet in a two-line proof (\code{certifiedGenerator\_of}): rewrite with Lowering, then with Algebra.
+
+\begin{table}[h]
+\small
+\begin{tabularx}{\textwidth}{@{}lYY@{}}
+\toprule
+Field & What it says & Why it is there \\
+\midrule
+\code{noDummies} & the optional extra queries of the Rust verifier are off & Midfall does not use them \\
+\code{constants} & the scalar field's constants are those of the Rust library & the port is generic in them \\
+\code{input} & the bytes in the input encode the key and the setup points that the Reference uses & ties the generator's input to the Reference's \\
+\code{codec} & encoding a point and decoding it gives the point back, in both formats; widths are fixed & the point codec is abstract \\
+\code{honest} & the precompiles answer as the byte-level model says & otherwise a chain could answer anything \\
+\code{curve} & the byte-level model computes the group operations of $G_1$, $G_2$ and the pairing & the groups are abstract \\
+\bottomrule
+\end{tabularx}
+\caption{The six assumptions of \code{Setting.Faithful}. None of them is an axiom: they appear in the statement.}\label{tab:hyps}
+\end{table}
+
+The last one is the most demanding. Its clauses for addition and for a one-term multiplication are:
+
+% SRC: Midfall/Spec/Assumptions/Eip2537.lean
+\begin{lean}
+  g1Add : ∀ P₁ P₂ : G₁,
+    g1AddOutput (g1AddFrame (c.toEip P₁) (c.toEip P₂)) = some (c.toEip (P₁ * P₂))
+  g1Msm1 : ∀ (Q : G₁) (s : Fr p),
+    g1MsmOutput (g1MsmFrame [(c.toEip Q, frToInputBE s)]) = some (c.toEip (gsmul s Q))
+\end{lean}
+
+Here \code{g1AddOutput} is an executable model of the precompile, on bytes, with the real curve's equation. Section~\ref{sec:nonvac} returns to
+the question of whether anything satisfies all of this.
+
+\subsection{The other six statements}
+
+\begin{table}[h]
 \small
 \begin{tabularx}{\textwidth}{@{}lY@{}}
 \toprule
 Statement & In plain words \\
 \midrule
-\code{CertifiedGenerator} & \textbf{The headline.} The contract returns \code{true} exactly when no value is sent and the Rust
-  verifier accepts the proof in the call, outside the three events below. \\
-\code{Lowering} & The contract returns \code{true} exactly when no value is sent and its meaning accepts. \\
-\code{Algebra} & The meaning accepts exactly when the Rust verifier does, outside the three events. \\
-\code{FailureMonotone} & A precompile call can fail, for instance when gas runs out. A failed call can cause a rejection
-  and never an acceptance. \\
-\code{SoundDespiteFailures} & If the contract returns \code{true}, whatever the gas, then the Rust verifier accepts, outside the
-  three events. \\
-\code{MemorySafe} & In the layout \code{raised}, the main assembly block neither reads nor writes the memory that the Solidity compiler
-  may use for itself (Section~\ref{sec:text}). \\
-\code{GuardFailsClosed} & In the layout \code{raised}, if the compiler reserved more memory than the layout leaves free, the contract never returns \code{true}. \\
-\code{PrintedText} & The two printed texts say what the other statements speak about. \\
 \code{Coverage} & $\gen$ succeeds on every supported input. Without this, a generator that always fails would satisfy all the others. \\
+\code{FailureMonotone} & If the contract accepts in a world where precompile calls may fail, it accepts in the ordinary world. A failed call can cause a rejection
+  and never an acceptance. \\
+\code{GuardFailsClosed} & In the layout \code{raised}, if \code{solc} reserved more memory than the layout leaves free, the contract never returns \code{true}. \\
+\code{SoundDespiteFailures} & If the contract returns \code{true}, whatever the gas, then the Rust verifier accepts, unless
+  event A1 or A3 below occurs. No condition on \code{fmp}. \\
+\code{MemorySafe} & In the layout \code{raised}, the main assembly block neither reads nor writes the memory that \code{solc}
+  may use for itself. \\
+\code{PrintedText} & An independent reader finds in the two printed texts exactly the code and the bytes that the other statements speak about. \\
 \bottomrule
 \end{tabularx}
-\caption{The nine statements. The theorem for a statement is named after it: \code{gen\_certified}, \code{gen\_lowering},
-\code{gen\_coverage}, and so on. They are in \code{Proofs/Main.lean} and in the folder of each part.}\label{tab:nine}
+\caption{The other six statements. The theorem for a statement is named after it: \code{gen\_certified}, \code{gen\_lowering},
+\code{gen\_coverage}, and so on (Appendix~\ref{app:index}).}\label{tab:nine}
 \end{table}
 
-\paragraph{What the headline assumes.} Beyond $\gen_H(I)=\ok\,A$ and $\Linked$: the input encodes the verifying key and setup points that the
-Rust verifier uses; the precompiles answer every call as their specification says, and points are encoded as it says; the reference verifier runs with Rust's
-field constants, and with its optional dummy queries off; the call is not one of the three events; and, for the layout \code{raised} only, the compiler reserved
-at most \code{0xf80} bytes of memory.
+% SRC: Midfall/Statements.lean
+\begin{lean}
+def Coverage (gen : Generator) : Prop :=
+  ∀ (H : Halo2.Hash) (I : GenInput), Supported I → ∃ A, gen H I = .ok A
+def FailureMonotone (gen : Generator) : Prop :=
+  ∀ (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
+    (P : Precompiles) (call : Call),
+    gen H I = .ok A → Linked A W →
+    Contract.AcceptsDespiteFailures A fmp W P H call → Contract.Accepts A fmp W P H call
+def MemorySafe (gen : Generator) : Prop :=
+  ∀ (H : Halo2.Hash) (I : GenInput) (A : Artifacts),
+    gen H I = .ok A → WindowUntouched (Linked A) 0x80 I.layoutBase A.main
+def PrintedText (gen : Generator) : Prop :=
+  ∀ (H : Halo2.Hash) (I : GenInput) (A : Artifacts), gen H I = .ok A → Text.Printed A
+\end{lean}
 
-\paragraph{The three events.}\label{par:excl} Comparing the two programs to write the statement showed that the
-equivalence is false in three cases. They were found by reading the code, not by running an attack. The theorem names
-them instead of hiding them in an assumption.
+For the layout \code{pin}, \code{I.layoutBase} is \code{0x80}, so the window is empty and \code{MemorySafe} says nothing.
+
+\subsection{The three events}\label{sec:events}
+
+Comparing the two programs to write the statement showed that the equivalence is false in three cases. They were found by reading the
+code, not by running an attack. The theorem names them instead of hiding them in an assumption.
 
 \begin{center}\small
 \begin{tabularx}{\textwidth}{@{}lYll@{}}
@@ -160,21 +439,56 @@ A3. Cancelling pairings & Two pairing equations both fail, but the random combin
 \end{tabularx}
 \end{center}
 
+% SRC: Midfall/Spec/Exclusions.lean
+\begin{lean}
+def Excluded (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁) (ni : Nat)
+    (acc : Option AccumulatorEncoding) (cd : Bytes) : Prop :=
+  LookupZeroDenominator (Gₜ := Gₜ) E H F vk ni cd ∨
+    EvalChallengeInDomain E H F params vk ni acc cd ∨
+    AccPairingCancels E H F params vk ni acc cd
+\end{lean}
+
+Each event is a statement about the Reference alone. A1, for instance, says that the calldata carries a proof on which the Reference's run
+stops at the panic of the lookup inversion. The file proves sanity facts about them: A3 cannot happen without an
+accumulator (\code{accPairingCancels\_none}), and it implies that both separate equations fail (\code{accPairingCancels\_both\_fail}).
+
 The third shows the kind of reasoning involved. Rust checks $E_1=1$ and $E_2=1$ in a group of prime
 order; the contract checks one combination $E_1\cdot E_2^{\alpha}=1$ with $\alpha\neq0$ derived by
 hashing. If exactly one equation fails, so does the combination. If both fail, it can hold for one
-unlucky $\alpha$. (The event needs a circuit with an \emph{accumulator}, a pairing equation that an inner proof left to
-be checked; $E_2$ is that equation.) We expect all three events to be negligibly rare when challenges behave like random
-numbers, but that is a cryptographic argument, and nothing here proves it. The direction matters too: only
-A1 and A3 can make the contract say yes where Rust says no. A2 can only turn away a valid proof.
+unlucky $\alpha$. We expect all three events to be negligibly rare when challenges behave like random
+numbers, but that is a cryptographic argument, and nothing here proves it.
 
-\section{Architecture}
+\paragraph{The direction matters.} Only A1 and A3 can make the contract say yes where Rust says no. A2 speaks of proofs that Rust
+accepts, so it can only turn away a valid one. The security statement therefore excludes two events, and it is the first one to read:
+
+% SRC: Midfall/Statements.lean
+\begin{lean}
+def SoundDespiteFailures (gen : Generator) : Prop :=
+  ∀ (S : Setting) (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
+    (P : Precompiles) (call : Call),
+    gen H I = .ok A → Linked A W → S.Faithful I P →
+    ¬ S.LookupZeroDenominator H I call.calldata → ¬ S.AccPairingCancels H I call.calldata →
+    Contract.AcceptsDespiteFailures A fmp W P H call → S.RustAccepts H I call.calldata
+\end{lean}
+
+For a circuit without an accumulator, A3 cannot happen, and one exclusion is left.
+
+\subsection{What the statements do not say}
+
+\begin{itemize}
+\item \textbf{Nothing about soundness of the proof system.} If the Rust verifier accepted a false proof, so would the contract, and the
+  theorem would still hold.
+\item \textbf{Nothing about bytecode.} The last object the theorems reach is the Solidity text, through the reader of Section~\ref{sec:text}.
+\item \textbf{Nothing about gas or deployment.} Too little gas can only reject. How much is enough, constructors, ownership and code-size limits are out of scope.
+\item \textbf{Nothing about the Rust generator.} That its text is ours is a test.
+\end{itemize}
+\section{Architecture}\label{sec:arch}
 
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}[font=\small,>=Stealth,
   box/.style={draw=ink,rounded corners=2pt,fill=soft,align=center,minimum height=8mm,inner sep=4pt},
-  thm/.style={align=left,text width=5.7cm,font=\footnotesize},
   lab/.style={font=\footnotesize,align=left}]
 \node[box,text width=4.3cm] (in) {input: verifying key, setup points, options};
 \node[box,text width=4.3cm,below=5.5mm of in] (plan) {plan: counts, offsets, memory layout, quotient program};
@@ -198,23 +512,225 @@ pivot: annotated code is both what gets printed and what carries the meaning.}
 \label{fig:arch}
 \end{figure}
 
-Figure~\ref{fig:arch} shows the two columns of the design. On the left, the generator works in two steps. The \emph{planner} turns the key into
-three records of plain data: all counts, offsets and addresses of the main assembly block, of the Solidity around it, and of the key contract.
-The \emph{last stage} (\code{assemble}) has \emph{builders} turn the records into \emph{annotated code}, runs every check on the
-result, and prints. On the right, the proof climbs from the Yul semantics to the reference verifier.
+Figure~\ref{fig:arch} shows the two columns of the design. On the left, the generator works in two steps. The \emph{planner}
+turns the key into three records of plain data: all counts, offsets and addresses of the main assembly block, of the Solidity
+around it, and of the key contract. The \emph{last stage} (\code{assemble}) has \emph{builders} turn the records into
+annotated code, runs every check on the result, and prints. On the right, the proof climbs from the Yul semantics to the
+reference verifier.
 
-Three choices shape the rest. First, the last stage does not trust the planner. Whatever the records are, a result of this
-stage satisfies five of the nine statements: \code{Lowering}, \code{FailureMonotone}, \code{GuardFailsClosed}, \code{MemorySafe} and \code{PrintedText}. A mistake in the planner can make $\gen$ refuse a key
-or print code for the wrong function. \code{Coverage} rules out the first for supported keys, and \code{Algebra} the second. Second, decisions that affect the
-text but not its correctness, such as which circuit gates get native code, are plain data too. The proofs hold for any value of that
-data, so the Rust generator's heuristics are ported without being reasoned about. Third, there is one of each
-tool: one code type, one check, one soundness theorem, one printer.
+\subsection{Four decisions that shape the rest}
 
-The Yul semantics is an existing Lean formalisation from the powdr project. The reference verifier is a
-Lean port of the Rust one. It is not proved equal to the Rust source, which has no formal semantics here;
-it was audited line by line, and it replays two recorded Rust runs with every traced value equal.
+\paragraph{The last stage does not trust the planner.} Whatever the records are, a result of this stage satisfies five of the nine
+statements: \code{Lowering}, \code{FailureMonotone}, \code{GuardFailsClosed}, \code{MemorySafe} and \code{PrintedText}. A mistake in the
+planner can make $\gen$ refuse a key or print code for the wrong function. \code{Coverage} rules out the first for supported
+keys, and \code{Algebra} the second.
 
-\section{The central technique: annotated code and a proved check}\label{sec:check}
+\paragraph{Choices that do not affect correctness are data.} Which circuit gates get native code, for instance, is decided by a gas
+heuristic. The decision is an argument of the compiler, and the proofs hold for any value of it. So the Rust generator's
+heuristics are ported without being reasoned about.
+
+\paragraph{One of each tool.} There is one code type, one check, one soundness theorem and one printer.
+
+\paragraph{Abstract mathematics.} Groups, pairing and hash are parameters: any groups of prime order $r$ with a bilinear,
+non-degenerate pairing, and any function from bytes to 32 bytes. The proof needs no curve arithmetic. The concrete curve enters through
+the hypotheses of Table~\ref{tab:hyps}.
+
+The reasons, and the alternatives that were rejected, are in eight short decision records (\code{docs/adr/}).
+
+\subsection{Layers and sizes}
+
+\begin{table}[h]
+\small
+\begin{tabularx}{\textwidth}{@{}lYrrl@{}}
+\toprule
+Folder of \code{Midfall/} & Role & Code & Comments & Trusted? \\
+\midrule
+\code{Statements.lean} & the nine statements & 94 & 347 & yes \\
+\code{Spec} & shell, events, supported class, precompile model, text reader & 3{,}625 & 3{,}206 & what the statements use \\
+\code{Reference} & the port of the Rust verifier, and facts about it & 11{,}993 & 8{,}296 & what the statements use \\
+\code{Ir} & annotated code: type, erasure, meaning, check, printed form, builders & 5{,}751 & 4{,}373 & type, erasure, meaning \\
+\code{Gen} & planner, quotient compiler, assembly, printing & 3{,}444 & 2{,}973 & no \\
+\code{Proofs} & the proofs & 69{,}143 & 23{,}927 & no \\
+\code{Examples} & small worked examples & 2{,}092 & & no \\
+\midrule
+ & of \code{Proofs}: \code{Algebra} 30{,}062, \code{Coverage} 24{,}026, \code{Quotient} 4{,}765, \code{Lowering} 4{,}438,
+  \code{Text} 1{,}916, \code{Yul} 1{,}546, \code{Grouping} 1{,}166, other 1{,}210 & & & \\
+\bottomrule
+\end{tabularx}
+\caption{Lines of Lean in the library: 96{,}142 of code in 559 files. The Yul semantics is a vendored package of 3{,}696 more.}\label{tab:sizes}
+\end{table}
+
+The proportions say where the difficulty is. Lowering, which one would expect to dominate, is the smallest of the large proofs, because it is
+done once for the check and not per block. Coverage, which only says that the generator does not refuse, costs a third of the proofs.
+
+\subsection{Four trees for one language}\label{sec:trees}
+
+The same Yul code exists in four forms, each made for one use.
+
+\begin{center}\small
+\begin{tikzpicture}[font=\small,>=Stealth,node distance=9mm and 26mm,
+  box/.style={draw=ink,rounded corners=2pt,fill=soft,align=center,minimum height=8mm,inner sep=4pt,text width=4.2cm}]
+\node[box] (p) {\code{PCode}: what builders write\\annotations \emph{and} formatting};
+\node[box,right=of p,fill=warm] (a) {\code{ACode}: what is checked\\annotations only};
+\node[box,below=of p] (c) {\code{Cst}: what is printed\\formatting only};
+\node[box,right=of c] (y) {\code{Stmt}: what runs\\plain Yul};
+\draw[->] (p)--node[above]{\code{toACode}}(a);
+\draw[->] (p)--node[left]{\code{toCst}}(c);
+\draw[->] (a)--node[right]{\code{emit}}(y);
+\draw[->] (c)--node[above]{\code{toAst}}(y);
+\end{tikzpicture}
+\end{center}
+
+The square commutes, so the printed tree cannot drift away from what was verified:
+
+% SRC: Midfall/Proofs/Text/Link.lean
+\begin{lean}
+theorem toAstL_toCstL : ∀ (pcs : List PCode),
+    toAstL (toCstL pcs) = emitL (toACodeL pcs)
+\end{lean}
+
+Section~\ref{sec:repr} asks whether four are needed.
+
+\section{The generator, step by step}\label{sec:gen}
+
+\subsection{Two calls}
+
+% SRC: Midfall/Gen/Generator.lean
+\begin{lean}
+def gen : Generator := fun H I =>
+  match Plan.build H I with
+  | .error e => .error e.toGen
+  | .ok A => assemble I A.main A.shell A.key
+\end{lean}
+
+\subsection{The planner}
+
+% SRC: Midfall/Gen/Plan/Build.lean
+\begin{lean}
+def Plan.build (H : Hash) (I : GenInput) : Except BuildError Contracts := do
+  let p₀ ← (Plan.of I ⟨0, 0, 0, 0⟩).mapError .plan
+  if p₀.accTail ≠ 0 then throw (.plan .accumulatorTail)
+  p₀.complete H
+def Plan.complete (H : Hash) (p₀ : Plan) : Except BuildError Contracts := do
+  let (p, q) ← (p₀.compiled H).mapError .quotient
+  let b ← q.block.mapError .quotient
+  (p.contracts H q b).mapError .key
+def compiled (H : Hash) : Except Quotient.CError (Plan × CompiledQuotient) := do
+  let p' ← p.withSizes
+  .ok (p', ← p'.compile H)
+\end{lean}
+
+\begin{enumerate}
+\item \textbf{Read the key} (\code{Plan.of}). It tests the key's shape, counts everything that a proof contains (commitments, evaluations, public
+  inputs), fixes their positions in calldata and memory, and groups the evaluations by the set of rotations at which each polynomial is opened.
+\item \textbf{Compile the circuit's equations} (\code{compiled}). This runs twice, because the program contains the addresses of the
+  evaluations, and in memory these stand after the program (Section~\ref{sec:qvm}).
+\item \textbf{Emit the native parts} (\code{q.block}): the gates that are not run by the interpreter.
+\item \textbf{Make the three records} (\code{contracts}): \code{KeyPlan}, its code hash, \code{ShellPlan} and \code{MainPlan}.
+\end{enumerate}
+
+\code{MainPlan} is a good summary of the main block. It has one field for each section:
+
+% SRC: Midfall/Gen/Main.lean
+\begin{lean}
+structure MainPlan where
+  mode : Spec.LayoutMode
+  siA : Nat                      -- the frame of the helper scalar_inv
+  key : VkLoadPlan
+  acc : Option AccPlan
+  transcript : TranscriptPlan
+  lagrange : LagrangePlan
+  qHelpers : List PFn
+  qCfg : QCfg
+  prog : List QInstr             -- the interpreter's program
+  quotient : QParts
+  lin : LinPlan
+  opening : OpeningSchedule
+  fEval : FEvalPlan
+  pairing : PairingPlan
+\end{lean}
+
+\subsection{From records to code}
+
+A builder is an ordinary function from its record to decorated code. The main block is the list of what the builders return, in the
+order of the Rust template:
+
+% SRC: Midfall/Gen/Main.lean
+\begin{lean}
+def parts : List MainPart :=
+  .code (guardPC P.mode) :: P.helperParts ++
+  [.code rAndSuccessPC,
+   .gap keyGap,
+   .code (vkLoadPC P.key :: P.accPart),
+   .gap [.blank],
+   .code (transcriptPC P.transcript),
+   .code (lagrangePC P.lagrange P.lagrangeSite),
+   .fns qHelpersTrivia P.qHelpers (some bar),
+   .code [quotientBlockPC P.qCfg P.prog P.quotient],
+   .code [linearizationPC P.lin],
+   .gap [.blank],
+   .code [P.opening.openingPC P.openingSite P.fEval.sets.length
+     (fEvalBodyPC P.fEval P.openingSite)],
+   .code (finalPairingPC P.pairing P.acc.isSome P.pairingSite),
+   .gap returnGap,
+   .code (finalPC P.pairing.lowMptr)]
+\end{lean}
+
+\begin{table}[h]
+\small
+\begin{tabularx}{\textwidth}{@{}rlY@{}}
+\toprule
+ & Section & What it does \\
+\midrule
+1 & guard & in layout \code{raised}: reject if \code{solc} uses memory above \code{0x1000} \\
+2 & \code{r}, \code{success} & the modulus; a flag that becomes 0 when a precompile call fails \\
+3 & key & check the key contract's code hash, copy the key to memory \\
+4 & accumulator & range-check and assemble the accumulator's two points, if there is one \\
+5 & transcript & absorb public inputs and proof, derive all challenges, copy points and evaluations to memory \\
+6 & Lagrange & $x^n$, the Lagrange values at $x$, the evaluation of the public inputs; one inversion for all \\
+7 & quotient & run the interpreter on the circuit's equations \\
+8 & linearization & $x^{n-1}$ and $1-x^n$ \\
+9 & opening & combine all openings into the two points of one pairing equation, with one large MSM \\
+10 & pairing & merge the accumulator, if any; call the pairing precompile; test \code{success} \\
+11 & return & store 1 and return it \\
+\bottomrule
+\end{tabularx}
+\caption{The eleven sections of the main block. The same cut is used by the coverage proof.}\label{tab:sections}
+\end{table}
+
+\subsection{The last stage}
+
+% SRC: Midfall/Gen/Assemble.lean
+\begin{lean}
+def assemble (I : GenInput) (M : MainPlan) (S : ShellPlan) (K : KeyPlan) :
+    Except GenError Artifacts := do
+  let lines := shellLines S (partsCst M.parts)
+  recordsAgree I.render.layout M S K lines
+  assembleParts I.render.layout (stageParts M S K lines)
+\end{lean}
+
+\code{recordsAgree} makes nine tests on the records: same layout mode, values that fit their places, no two live regions overlapping, calldata
+positions of the canonical encoding, and a test that the printed text reads back as its code. \code{assembleParts} runs the check of
+Section~\ref{sec:check} on both assembly blocks:
+
+% SRC: Midfall/Gen/Assemble.lean
+\begin{lean}
+    needAccepted "the first block" (checkL C none ⟨["shell_selector"], [], C.L.entryD 0 0, true, []⟩
+      0 p.headCode)
+    ...
+    needAccepted "the main block" (checkL C none
+      ⟨["vk", "shell_selector"], [], C.L.entryD 0x80 (lowBase mode), true, []⟩ 0 code)
+    .ok { verifierSol := p.verifierSol, vkSol := p.vkSol, code, headCode := p.headCode,
+          ctx := C, headGuard := emitL p.headCode, main := toAstL (partsCst p.main)
+          payload := p.payload.toList }
+\end{lean}
+
+\subsection{How it fails}
+
+The planner has 20 named refusals (\code{PlanError}), the quotient compiler has its own (\code{CError}), and the last stage gives a sentence. Each refusal in the source is
+labelled as Rust's own or as added here. Failing is always safe: there is then no contract. \code{Coverage} says for which keys it does not happen.
+
+\section{Annotated code and its proved check}\label{sec:check}
 
 \subsection{Why not prove the contract block by block?}
 
@@ -229,40 +745,127 @@ simple procedure can confirm it. Proving that procedure correct once replaces th
 This is the idea behind verified validators in CompCert~\cite{compcert} and verified static
 analysis~\cite{cousot}.
 
-\subsection{A worked example}
+\subsection{The code type}
+
+Expressions carry a slot at each memory read, and the number of words at each hash:
+
+% SRC: Midfall/Ir/Expr.lean
+\begin{lean}
+inductive AExpr
+  | lit (c : Nat)
+  | var (x : String)
+  | load (a : AExpr) (r : RegionName) (i : Nat)              -- mload(a), meant to be r[i]
+  | cd (a : AExpr)                                           -- calldataload(a)
+  | op1 (o : Op1) (a : AExpr)
+  | op2 (o : Op2) (a b : AExpr)
+  | op3 (o : Op3) (a b n : AExpr)
+  | keccak (a n : AExpr) (r : RegionName) (i w : Nat)        -- of the w words from r[i]
+  | rom (o : RomOp) (a : AExpr) (w : Nat)                    -- read-only memory, value w
+  | ext (o : ExtOp) (a : AExpr)
+  | cdsize
+\end{lean}
+
+Statements are 17 constructs (Appendix~\ref{app:acode}). The ones that carry annotations are:
+
+% SRC: Midfall/Ir/Code.lean
+\begin{lean}
+  | store (a : AExpr) (r : RegionName) (i : Nat) (e : AExpr)
+  | copyCd (dst : AExpr) (r : RegionName) (i : Nat) (src : AExpr) (w : Nat)
+  | forN (n : Nat) (init : List ACode) (c : AExpr) (post body : Nat → List ACode)
+  | call (decl : Bool) (rets : List String) (f : String) (args : List AExpr) (inst : List ACode)
+  | callRevert (site : Nat) (io : CallIO)
+  | callFlag (site : Nat) (x : String) (io : CallIO)
+\end{lean}
+
+A loop carries its number of passes, and its body is a function of the pass, so that the annotations may differ from pass to pass. A call of a Yul function
+carries the function's body annotated for this call. A precompile call carries its number and the slots of its input and output; it comes in
+two kinds, one that reverts on failure and one that clears a flag.
+
+A \emph{layout} gives each region its place. Below, \code{rom} is the region of the key, whose bytes are part of the layout.
+
+% SRC: Midfall/Ir/Layout.lean
+\begin{lean}
+structure Layout where
+  region  : RegionName → Region
+  bounded : ∀ r, (region r).base + 32 * (region r).words < 2 ^ 32
+  rom : Option Rom := none
+  tabs : List (RegionName × List Nat) := []
+\end{lean}
+
+\subsection{Two readings}
+
+\emph{Erasure} drops the annotations and returns Yul. The \emph{meaning} drops the addresses instead, and works on a store. For the store
+instruction and the loop:
+
+% SRC: Midfall/Ir/Code.lean
+\begin{lean}
+def ACode.emit : ACode → List (Stmt EVM.Op)
+  | .store a _ _ e => [.exprStmt (.builtin .mstore [a.toYul, e.toYul])]
+  | .forN _ init c post body => [.forLoop (emitL init) c.toYul (emitL (post 0)) (emitL (body 0))]
+\end{lean}
+% SRC: Midfall/Ir/Sem.lean
+\begin{lean}
+def ACode.sem (C : Ctx) (env : ExecEnv) (ω : Oracle) : ACode → Vars → Store →
+    Res
+  | .store _ r i e, V, σ => .next V (σ.set (.mem r i) (e.eval env V σ))
+  | .forN n init _ post body, V, σ =>
+      match semL C env ω init V σ with
+      | .next Vi σi => blockRes V (forIter (iterStep
+          (fun i W τ => blockRes W (semL C env ω (body i) W τ))
+          (fun i W τ => blockRes W (semL C env ω (post i) W τ))) n 0 Vi σi)
+      | r => blockRes V r
+\end{lean}
+
+The first ignores the slot, the second ignores the address. The meaning of the loop does not even look at the loop condition. It
+simply runs $n$ passes. That the condition agrees is the check's business. A result is one of four things:
+
+% SRC: Midfall/Ir/Sem.lean
+\begin{lean}
+inductive Res
+  | next (V : Vars) (σ : Store)
+  | leave (V : Vars) (σ : Store)
+  | reject
+  | returned (w : U256) (σ : Store)
+\end{lean}
+
+\subsection{A worked example}\label{sec:toy}
 
 The following Yul copies three calldata words to memory and rejects if the last one is zero.
 
-\begin{lstlisting}
+\begin{yul}
 for { let i := 0 } lt(i, 3) { i := add(i, 1) } {
     mstore(add(0x1000, mul(i, 0x20)), calldataload(add(4, mul(i, 0x20)))) }
 let z := mload(0x1040)
 if iszero(z) { revert(0, 0) }
-\end{lstlisting}
+\end{yul}
 
-In the generator it is a value of the type \code{ACode}, lightly abbreviated here. The annotations are
-underlined: the loop count, and a \emph{slot} (region name and index) at each memory access.
+With annotations, lightly abbreviated: the loop count 3, slot \code{buf[j]} at the store and slot \code{buf[2]} at the load.
 
-\begin{minipage}{\textwidth}
-\begin{lstlisting}
-forN $\underline{\texttt{3}}$ [i := 0] (i < 3) [i := i + 1]
-  (fun j => [ store (0x1000 + i * 0x20) $\underline{\texttt{"buf" j}}$ (calldataload (4 + i * 0x20)) ]),
-letE z (load 0x1040 $\underline{\texttt{"buf" 2}}$),
+\begin{yul}
+forN 3 [i := 0] (i < 3) [i := i + 1]
+  (fun j => [ store (0x1000 + i * 0x20) "buf" j (calldataload (4 + i * 0x20)) ]),
+letE z (load 0x1040 "buf" 2),
 ifNZ (iszero z) [ revert0 ]
-\end{lstlisting}
-\end{minipage}
+\end{yul}
 
-\emph{Erasure} $\erase{p}$ drops the annotations and returns exactly the Yul above. The \emph{meaning}
-$\sem{p}$ drops the addresses instead. It is a function on a \emph{store} $\sigma$ (a word for each
-slot): set $\sigma(\code{buf}_j)$ to the $j$-th calldata word for $j=0,1,2$, then reject if
+Its meaning is a function on a store $\sigma$: set $\sigma(\code{buf}_j)$ to the $j$-th calldata word for $j=0,1,2$, then reject if
 $\sigma(\code{buf}_2)=0$.
 
 \subsection{The check}
 
-The check walks the code once, carrying a \emph{static state} $S$ with three main parts: the variables in
-scope, the variable values known at generation time, and the set $D$ of \emph{meaningful} slots, those
-whose memory currently holds the store's value. On the example, with the region \code{buf} of three words
-at \code{0x1000}:
+The check walks the code once, carrying a \emph{static state}:
+
+% SRC: Midfall/Ir/Check.lean
+\begin{lean}
+structure SState where
+  ns : List String               -- the variables in scope
+  K  : List (String × U256)      -- the variables whose value is known now
+  D  : DSet                      -- the slots whose memory holds the store's value
+  clean : Bool                   -- no precompile call has failed unnoticed
+  flags : List String            -- the variables that are 0 if one has
+\end{lean}
+
+We call the slots of $D$ \emph{meaningful}. On the example, with the region \code{buf} of three words at \code{0x1000}:
 
 \begin{center}\small
 \begin{tabularx}{\textwidth}{@{}lYl@{}}
@@ -278,16 +881,37 @@ loop exit & $i=3$, so the condition is false after exactly 3 passes & $\{0,1,2\}
 \end{tabularx}
 \end{center}
 
-A write also removes from $D$ every other slot whose bytes it overlaps, which is how reuse of
-memory is handled. The check refuses the same program with a loop to 2 ($\code{buf}_2$ is read but was never written), with a
-loop to 4 (the last write leaves the region), and with annotations that are off by one (they disagree with the computed
-address).
+The rule for a store is the heart of the matter. The address must be known and be that of the slot. The write then removes from $D$ every other slot whose bytes it
+overlaps, which is how reuse of memory is handled.
+
+% SRC: Midfall/Ir/Check.lean
+\begin{lean}
+  | .store a r i e =>
+      if !(a.ok C.L S && e.ok C.L S) then fail (if !a.ok C.L S then a.why C.L S else e.why C.L S)
+      else if !(slotOk C.L r i && (!C.L.isRom r || e.fits C.L S.K r i)) then
+        fail s!"mstore: slot {r}[{i}] outside its region, read-only, or not the table's value"
+      else if a.stat S.K = some (BitVec.ofNat 256 (C.L.addr r i)) then
+        .ok ⟨some { S with D := S.D.write C.L r i 1 }, none⟩
+      else fail s!"mstore address is not statically the address {C.L.addr r i} of {r}[{i}]"
+\end{lean}
+
+The check refuses the example with a loop to 2 ($\code{buf}_2$ is read but was never written), with a loop to 4 (the last write leaves the
+region), and with annotations that are off by one (they disagree with the computed address).
 
 \subsection{Soundness, proved once}
 
-The \emph{invariant} $\Inv(S,\sigma,V,s)$ ties the three views together. It says that the Yul variables $V$ are
-those in scope, that the known ones have their known values, that every meaningful slot of $S$ holds
-$\sigma$'s word in the memory of the EVM state $s$, and that the call has not halted.
+The \emph{invariant} $\Inv(S,\sigma,V,s)$ ties the three views together.
+
+% SRC: Midfall/Proofs/Lowering/Inv.lean
+\begin{lean}
+def Inv (L : Layout) (env : ExecEnv) (S : SState) (σ : Store) (V : Vars) (st : EvmState) : Prop :=
+  V.map Prod.fst = S.ns ∧ S.ns.Nodup ∧ KOk S.K V ∧ DInv L S.D σ st.memory ∧ st.halted = none ∧
+    st.env = env ∧ FlagInv S σ V ∧ RomVar L env S.ns V
+\end{lean}
+
+In words: the Yul variables $V$ are those in scope, without repetition; the known ones have their known values; every meaningful slot
+holds $\sigma$'s word in the memory of the EVM state $s$; the call has not halted; the flags tell the truth about failed calls; and the variable that
+holds the key contract's address designates an account with the generated bytes.
 
 \begin{theorem}[Soundness of the check, \code{sound}]\label{thm:sound}
 Suppose $\chk(S,p)=\ok\,R$ and $\Inv(S,\sigma,V,s)$. Then, for every behaviour $P$ of the precompiles,
@@ -302,10 +926,23 @@ every run of $\erase{p}$ from $(V,s)$ ends in a state $s'$ such that
 Moreover, at least one such run exists.
 \end{theorem}
 
-(Two routine details are left out: the call sites must be numbered in program order, and a function body may
-also end by \code{leave}.) The proof is an induction on the code with one case for each of the 17 constructs: assignment, store,
-copy, conditional, counted loop, helper-function call, precompile call, and so on. Three of them show the
-pattern.
+Two routine details are left out: the call sites must be numbered in program order, and a function body may also end by \code{leave}. The proof is
+an induction on the code. Its Lean text is a table of contents, one lemma for each construct:
+
+% SRC: Midfall/Proofs/Lowering
+\begin{lean}
+theorem sound (W : World) (C : Ctx) : (x : ACode) → Sound1 W C x
+  | .letE x e => sound_letE W C x e
+  | .store a r i e => sound_store W C a r i e
+  | .block b => sound_block W C b (soundL W C b)
+  | .forN n init ce post body =>
+      sound_forN W C n init ce post body (soundL W C init) (fun i => soundL W C (post i))
+        (fun i => soundL W C (body i))
+  | .callFlag s x io => sound_callFlag W C s x io
+  ...
+\end{lean}
+
+Three of the cases show the pattern.
 
 \begin{itemize}
 \item \textbf{Store.} The check has computed the address and matched it with slot $r_i$. Writing 32 bytes
@@ -328,15 +965,178 @@ When $\gen$ succeeds, Theorem~\ref{thm:sound} therefore applies to the whole ass
 
 \subsection{Calls that fail}\label{sec:fail}
 
-The Lean theorem is stated for any \emph{world}, a description of what a precompile call may do. In the ordinary world a call
-answers as $P$ says. In the second world it may also fail, as it does without gas. The proof is done once, and both worlds are
-instances.
+The Lean theorem is stated for any \emph{world}, a description of what a precompile call may do. There are two:
+
+% SRC: Midfall/Ir/World.lean
+\begin{lean}
+def ordinaryCalls (P : Precompiles) : ExternalCalls where
+  Call req st resp := some (responseOf (P req.target req.input) st) = some resp
+def mayFail (P : Precompiles) : ExternalCalls where
+  Call req st resp := resp = failedResponse st ∨ resp = responseOf (P req.target req.input) st
+\end{lean}
 
 A failed call reverts at once at some sites. At others it clears a flag that is tested later. The meaning
-records a flagged failure in a \emph{ghost cell}, a variable that exists only in the proof. The check
-verifies that no \code{return} is reachable while that cell could be set. So a run that returns had no
+records a flagged failure in a \emph{ghost cell}, a slot that exists only in the proof:
+
+% SRC: Midfall/Ir/Sem.lean
+\begin{lean}
+  | .callFlag s x io, V, σ => match ω s (BitVec.ofNat 256 io.addr) (io.input σ) with
+      | none => .next (vset V x 0) (σ.set ghost 1)
+      | some out => .next (vset V x (b2w (io.lenOk out))) (Store.setOut σ io out)
+\end{lean}
+
+The check verifies that no \code{return} is reachable while that cell could be set (the fields \code{clean} and \code{flags}). So a run that returns had no
 failed call, and it is also a run of the ordinary world. This gives failure monotonicity for every accepted
 program, again with no work per block.
+\section{One section through every layer}\label{sec:slice}
+
+The linearization section is the smallest that computes something. It is a good place to see how the pieces fit, because everything about it fits on three pages.
+Let $n=2^k$ be the number of rows of the circuit. The section computes $x^{n-1}$ and $1-x^n$, which the last MSM needs.
+
+\subsection{What is printed}
+
+For the recorded circuit \code{poseidon}, with $k=6$:
+
+% SRC: corpus/pin-outputs/poseidon/Halo2Verifier.sol
+\begin{yul}
+{
+    let x := mload(X_MPTR)
+    let k := 6
+    // Compute both x^n and x^(n-1) with the same squaring walk:
+    // x_pow_2i tracks x^(2^i), while x_pow_2i_minus1 tracks
+    // x^(2^i - 1).
+    let x_pow_2i := x
+    let x_pow_2i_minus1 := 1
+    for { let idx := 0 } lt(idx, k) { idx := add(idx, 1) } {
+        x_pow_2i_minus1 := mulmod(
+            mulmod(x_pow_2i_minus1, x_pow_2i_minus1, r),
+            x,
+            r
+        )
+        x_pow_2i := mulmod(x_pow_2i, x_pow_2i, r)
+    }
+    let x_split := x_pow_2i_minus1
+    let one_minus_x_n := addmod(1, sub(r, x_pow_2i), r)
+
+    // PCS block 5 interprets this 2-word payload as scalar
+    // metadata, not as a materialized G1 point.
+    mstore(QUOTIENT_MPTR, x_split)
+    mstore(add(QUOTIENT_MPTR, 0x20), one_minus_x_n)
+}
+\end{yul}
+
+\subsection{What the builder says}
+
+The builder depends on four numbers and nothing else.
+
+% SRC: Midfall/Ir/Blocks/Linearization.lean
+\begin{lean}
+structure LinPlan where
+  k : Nat                 -- the circuit has 2^k rows
+  dataBase : Nat          -- CHALLENGE_MPTR: where the region data starts
+  xMptr : Nat             -- X_MPTR
+  quotMptr : Nat          -- QUOTIENT_MPTR
+
+def linearizationPC (p : LinPlan) : PCode :=
+  let r := pv "r"
+  let q := dataIx p.dataBase p.quotMptr
+  let hi := pv "x_pow_2i"
+  let lo := pv "x_pow_2i_minus1"
+  .pre linBannerTrivia (.block
+    [.letE "x" (.load (pn "X_MPTR" p.xMptr) "data" (dataIx p.dataBase p.xMptr)),
+     .letE "k" (pd p.k),
+     .pre [c' "Compute both x^n and x^(n-1) with the same squaring walk:",
+           c' "x_pow_2i tracks x^(2^i), while x_pow_2i_minus1 tracks",
+           c' "x^(2^i - 1)."]
+       (.letE "x_pow_2i" (pv "x")),
+     .letE "x_pow_2i_minus1" (pd 1),
+     .forN p.k [.letE "idx" (pd 0)] (.op2 .lt (pv "idx") (pv "k"))
+       (fun _ => [.assign "idx" (padd (pv "idx") (pd 1))])
+       (fun _ =>
+         [.assign "x_pow_2i_minus1" (.brk (pmulmod (pmulmod lo lo r) (pv "x") r)),
+          .assign "x_pow_2i" (pmulmod hi hi r)]) .line,
+     .letE "x_split" lo,
+     .letE "one_minus_x_n" (.op3 .addmod (pd 1) (.op2 .sub r hi) r),
+     .pre [.blank,
+           c' "PCS block 5 interprets this 2-word payload as scalar",
+           c' "metadata, not as a materialized G1 point."]
+       (.store (pn "QUOTIENT_MPTR" p.quotMptr) "data" q (pv "x_split")),
+     .store (padd (pn "QUOTIENT_MPTR" p.quotMptr) (ph 0x20)) "data" (q + 1)
+       (pv "one_minus_x_n")])
+\end{lean}
+
+It is close to the text. \code{pv} is a variable, \code{pd} a decimal number, \code{ph} a hexadecimal one, \code{pn} a named constant. \code{.brk} and \code{.line} are formatting.
+\code{"data" q} is the annotation: the region and the index of the word. It is computed from the address and is not trusted, since the check compares the two.
+
+\subsection{Why the check accepts it, for every key}
+
+The coverage theorem for the section (Section~\ref{sec:accept} explains the triple \code{Acc}):
+
+% SRC: Midfall/Proofs/Coverage/Sections/Lin.lean
+\begin{lean}
+theorem lin_ok (h : IsMain C.L m) (hm : m.ok = true) (P : LinPlan) (hP : LinFacts m P)
+    (ns : List String) (hns : ∀ x ∈ ns, x ∈ allNames) (hr : "r" ∈ ns) :
+    Acc C none (cutS C.L ns true true) [(linearizationPC P).toACode] (cutS C.L ns true true) := by
+\end{lean}
+
+From every state in which the key's data and the main region are meaningful and \code{r} is known, the check accepts the section and ends in such a state again. The bound
+inside the loop, before pass $j$, knows \code{idx}, \code{k} and \code{r}:
+
+% SRC: Midfall/Proofs/Coverage/Sections/Lin.lean
+\begin{lean}
+def linT (L : Layout) (ns : List String) (k j : Nat) : SState :=
+  lb ("idx" :: linNames ns) [("idx", BitVec.ofNat 256 j), ("k", BitVec.ofNat 256 k),
+    ("r", BitVec.ofNat 256 frMod)] (persD L true)
+\end{lean}
+
+The body writes no memory, so the step from pass $j$ to $j+1$ is only $\code{idx}+1$. The two stores write words of the main region, which stay
+meaningful. The proof needs one fact from the plan (\code{LinFacts}): the three addresses lie inside that region. It says nothing about the
+\emph{values} of the variables.
+
+\subsection{What it computes}
+
+The algebra theorem for the same code:
+
+% SRC: Midfall/Proofs/Algebra/Stages/Linearization.lean
+\begin{lean}
+def linStage (k : Nat) (x : Scal) : Scal × Scal := (x ^ (2 ^ k - 1), 1 - x ^ 2 ^ k)
+
+theorem linearization_refines (C : Ctx) (env : ExecEnv) (ω : Oracle) (p : LinPlan) :
+    Refines (linW p)
+      (fun (x : Scal) σ => σ (.mem "data" (dataIx p.dataBase p.xMptr)) = wd x)
+      (fun (b : Scal × Scal) σ => σ (.mem "data" (dataIx p.dataBase p.quotMptr)) = wd b.1 ∧
+        σ (.mem "data" (dataIx p.dataBase p.quotMptr + 1)) = wd b.2)
+      (fun x => some (linStage p.k x))
+      (semL C env ω [(linearizationPC p).toACode]) := by
+\end{lean}
+
+If the word at \code{X\_MPTR} is the field element $x$, then the section ends normally, the two words at \code{QUOTIENT\_MPTR} are $x^{n-1}$ and
+$1-x^n$, and no other slot changes (\code{linW} names the two). The loop invariant is that before pass $j$ the variables are $x^{2^j-1}$ and $x^{2^j}$:
+
+% SRC: Midfall/Proofs/Algebra/Stages/Linearization.lean
+\begin{lean}
+def loopV (p : LinPlan) (x : Scal) (V : Vars) (j : Nat) (w : U256) : Vars :=
+  ("idx", w) :: ("x_pow_2i_minus1", wd (x ^ (2 ^ j - 1))) :: ("x_pow_2i", wd (x ^ 2 ^ j)) ::
+    ("k", BitVec.ofNat 256 p.k) :: ("x", wd x) :: V
+
+theorem pow_step (x : Scal) (j : Nat) :
+    x ^ (2 ^ j - 1) * x ^ (2 ^ j - 1) * x = x ^ (2 ^ (j + 1) - 1) := by
+  have h : 2 ^ (j + 1) - 1 = (2 ^ j - 1) + (2 ^ j - 1) + 1 := by
+    have := Nat.one_le_two_pow (n := j); rw [Nat.pow_succ]; omega
+  rw [h, pow_succ, pow_add]
+theorem pow_dbl (x : Scal) (j : Nat) : x ^ 2 ^ j * x ^ 2 ^ j = x ^ 2 ^ (j + 1) := by
+  rw [← pow_add, ← Nat.two_mul, ← Nat.pow_succ']
+\end{lean}
+
+\code{mulmod} on words became multiplication in $\mathbb{F}_r$, and nothing about addresses had to be shown. This is the central economy of the
+design. The same code has two short proofs that never meet. \textbf{Coverage knows the addresses and not the values; Algebra knows the values and not the
+addresses.} Theorem~\ref{thm:sound} joins them.
+
+\subsection{Why the Reference agrees}
+
+The Reference computes the same two numbers inside its linearization, from its own $x$. The comparison (\code{linearize\_ok},
+\code{linearize\_err}) says that the queries it builds are those the contract's stages predict, and that it can fail only at the lookup inversion. That failure is
+the event A1, and this is the only place where A1 enters.
 
 \section{Coverage: the check accepts for every key}\label{sec:accept}
 
@@ -344,51 +1144,67 @@ Soundness needs the check to have accepted. For one concrete key we simply run i
 acceptance for \emph{every} supported key, where the number of commitments or evaluation points is a
 variable and the check cannot be run. The method is that of abstract interpretation~\cite{cousot}.
 
-\paragraph{Triples.} Order static states by knowledge: $S\sqsubseteq S'$ if $S'$ knows at least as much as $S$ (more known values,
+\subsection{Triples}
+
+Order static states by knowledge: $S\sqsubseteq S'$ if $S'$ knows at least as much as $S$ (more known values,
 more meaningful slots). The check is \emph{monotone}: what it accepts from $S$, it accepts from any
 $S'\sqsupseteq S$, with a result that knows at least as much (\code{checkL\_mono}). We can then reason with lower
 bounds, in the style of Hoare triples:
-\[
-  \{S\}\;p\;\{T\} \;:=\; \text{from every } S'\sqsupseteq S \text{ the check accepts } p
-  \text{ and ends in some } R\sqsupseteq T .
-\]
-Triples compose in sequence. For a loop of symbolic length $n$ one supplies a family $T_0,\dots,T_n$ and proves
-$\{T_j\}\;\mathsf{body}_j\;\{T_{j+1}\}$ for a generic $j$.
 
-\paragraph{One bound at every cut.} The main block is cut into eleven sections: layout guard, modulus and flag, key, accumulator,
-transcript, Lagrange values, quotient, linearization, multi-point opening, final pairing, return. All cuts after the
-key is loaded share one form of bound (\code{cutS}). It promises four things: which names are in scope; that the
-variable \code{r} is the field modulus; that every slot of the key data and of the main data region is meaningful; and that the variable \code{success}
-is 0 if a call failed and this has not been tested yet. Between the quotient and the opening it adds the sums that the quotient leaves for later. It promises nothing else. So a
-section may use all other memory as scratch space, and need not know what another one did. The eleven triples compose to the check of the whole
-block (\code{main\_accepted}). Before the proofs we ran each section's check from its bound on the 23 recorded circuits, to see that the bounds were right.
+% SRC: Midfall/Proofs/Coverage/Triples.lean
+\begin{lean}
+def Acc (C : Ctx) (fs : Option (List String)) (S : SState) (cs : List ACode) (T : SState) : Prop :=
+  ∀ S', SLe C.L S S' → ∃ R, checkL C fs S' 0 cs = .ok R ∧ R.lv = none ∧ OLe C.L (some T) R.nx
+\end{lean}
 
-\paragraph{The smallest section.} Let $n=2^k$ be the number of rows of the circuit. The linearization section computes $x^{n-1}$ and $1-x^n$, which the
-last curve operation needs. With shortened names, it is:
+From every state above $S$ the check accepts the code and ends above $T$. Triples compose in sequence (\code{Acc.append}). For a loop of symbolic length $n$ one supplies a
+family $T_0,\dots,T_n$ and proves $\{T_j\}\;\mathsf{body}_j\;\{T_{j+1}\}$ for a generic $j$ (\code{Acc1.forN}).
 
-\begin{lstlisting}
-let x := mload(X_MPTR)   let k := <k>   let b := x   let a := 1
-for { let i := 0 } lt(i, k) { i := add(i, 1) } {
-    a := mulmod(mulmod(a, a, r), x, r)          // a = x^(2^j - 1) before pass j
-    b := mulmod(b, b, r) }                      // b = x^(2^j)     before pass j
-mstore(QUOTIENT_MPTR, a)
-mstore(add(QUOTIENT_MPTR, 0x20), addmod(1, sub(r, b), r))
-\end{lstlisting}
+\subsection{One bound at every cut}
 
-Its triple (\code{lin\_ok}) starts and ends at the bound of the cut. The bound inside the loop is $T_j$: ``$i=j$, the values of $k$ and \code{r} are known,
-and the slots of the cut are meaningful''. The body writes no memory, so the step from $T_j$ to $T_{j+1}$ is only $i+1=j+1$. The two stores
-write words of the main data region, which are meaningful afterwards. The proof needs one fact from the plan: the three addresses lie inside that region.
-The proof says nothing about the \emph{values} of $a$ and $b$. They come back in Section~\ref{sec:alg}, for the same code.
+All cuts after the key is loaded share one form of bound:
 
-\paragraph{The rest of Coverage.} The planner must refuse no supported key, and the other tests of the last
-stage must pass too. The hard part is the bytecode compiler (Section~\ref{sec:qvm}).
+% SRC: Midfall/Proofs/Coverage/Sections/Cuts.lean
+\begin{lean}
+def cutS (L : Layout) (ns : List String) (sel clean : Bool) : SState :=
+  ⟨ns, [("r", BitVec.ofNat 256 frMod)], persD L sel, clean, if clean then [] else ["success"]⟩
+\end{lean}
 
-\paragraph{Which keys are supported.} \code{Supported} is a list of 23 conditions on the input alone, each of which can be computed. Most of them are
-refusals of the Rust generator too, or hold for every key that Rust makes. Others refuse keys for which Rust prints a contract. These are
-keys that use options we left out (an embedded key, an external quotient contract, debug traces); accumulators with extra scalars for fixed bases;
-keys whose data would not fit a table or a buffer of the contract, for instance more than 173 public inputs and blinding rows together;
-keys with a fixed column opened at two rotations, for which the Rust verifier panics on honest proofs; and gates that need a bytecode instruction
-whose compilation we did not prove. Of 25 recorded circuits, 23 are inside. The other two are \code{ethereum-signature} (the fixed column) and one with extra scalars.
+It promises four things: which names are in scope; that the variable \code{r} is the field modulus; that every slot of the key data and of
+the main data region is meaningful (\code{persD}), and between the quotient and the opening also the sums that the quotient leaves for later; and that the variable
+\code{success} is 0 if a call failed and this has not been tested yet. It promises nothing else. So a section may use all other memory as scratch space, and need not
+know what another one did.
+
+The composition is a structure with one field for each section of Table~\ref{tab:sections}. It is the best map of the coverage proof.
+
+% SRC: Midfall/Proofs/Coverage/Sections/Main.lean
+\begin{lean}
+structure SectionsOk (C : Ctx) (M : MainPlan) : Prop where
+  guard : Acc C none (entryS C.L M.mode) (sec M).guard (entryS C.L M.mode)
+  rs : Acc C none (entryS C.L M.mode) (sec M).rs (preKeyS C.L M.mode)
+  key : Acc C none (preKeyS C.L M.mode) (sec M).key (cutS C.L baseNames false true)
+  acc : Acc C none (cutS C.L baseNames false true) (sec M).acc (cutS C.L baseNames false true)
+  tr : Acc C none (cutS C.L baseNames false true) (sec M).tr
+    (cutS C.L (tNames M.transcript) false true)
+  ...
+  opening : Acc C none (cutS C.L (tNames M.transcript) true true) (sec M).opening
+    (cutS C.L (tNames M.transcript) false false)
+  pairing : Acc C none (cutS C.L (tNames M.transcript) false false) (sec M).pairing
+    (cutS C.L (tNames M.transcript) false true)
+  ...
+theorem main_accepted {C : Ctx} {M : MainPlan} (h : SectionsOk C M) :
+    ∃ R, checkL C none (entryS C.L M.mode) 0 (partsCode M.parts) = .ok R := by
+\end{lean}
+
+Before the proofs we ran each section's check from its bound on the 23 recorded circuits, to see that the bounds were right.
+
+\subsection{The rest of Coverage}
+
+The planner must refuse no supported key (\code{build\_ok}), and the other tests of the last stage must pass too (\code{assemble\_ok}). The hard part is the bytecode compiler
+(Section~\ref{sec:qvm}). The supported class is a list of 23 conditions on the input alone, each of which can be computed (Appendix~\ref{app:supported}). Most of them are
+refusals of the Rust generator too, or hold for every key that Rust makes. Of 25 recorded circuits, 23 are inside. The other two are \code{ethereum-signature}, for which the
+Rust verifier panics on honest proofs, and one whose accumulator has extra scalars for fixed bases, which version~1 does not support.
+
 The conditions are sufficient and not all necessary. A condition that is stronger than needed makes \code{Coverage} promise less. It never makes a
 wrong contract.
 
@@ -399,30 +1215,64 @@ a program stored in the key contract and dispatches on it with a \code{switch}. 
 program has 101 instructions and 4{,}559 bytes. Interpreters look like the
 worst case for a static check, because control flow depends on data.
 
+\subsection{The interpreter}
+
 \paragraph{The data is known.} The program is fixed at generation time, so the check can know it too. A
-\emph{read-only region} has bytes that are part of the layout. A read from it carries its value, so the program
+\emph{read-only region} has bytes that are part of the layout. A read from it carries its value (\code{AExpr.rom}), so the program
 counter, the opcode and the operands are known at every pass, and a \code{switch} on a known value needs only
 the selected arm checked. The interpreter loop becomes a counted loop like any other. This is partial evaluation of the check
 with respect to the program, in the spirit of Futamura's specialisation of interpreters~\cite{futamura}. These
 constructs are part of Theorem~\ref{thm:sound}.
 
 \paragraph{One fact comes from the chain.} The program is copied from the key contract, whose address is chosen
-at deployment. The invariant has a clause for it: the variable that holds this address designates an account whose code is the
-generated data. $\Linked$ provides it at the start, and the check refuses any assignment to that variable.
+at deployment. The invariant has a clause for it (\code{RomVar}). $\Linked$ provides it at the start, and the check refuses any assignment to that variable.
+
+The machine has a stack whose top is in a register, a table of constants, one accumulator, and one more for each selector. It has eighteen opcodes (Appendix~\ref{app:qvm}).
 
 \begin{theorem}[Interpreter, \code{block\_ok} and \code{block\_sem}]
-For every well-formed program over the machine's eighteen instructions, the check accepts the interpreter block, and the
+For every well-formed program over the eighteen opcodes, the check accepts the interpreter block, and the
 block's meaning is the run of a simple reference machine on that program.
 \end{theorem}
 
 ``Well-formed'' is a computable test: the stack discipline is respected and all operands are in range. The deployed program uses eleven of
-the instructions. Some instructions call native code printed for the circuit. The theorem takes what that code does as a parameter, and further theorems
-supply it for the gates and for the permutation and lookup arguments. As an experiment we decoded the deployed program from its key contract. The check
-accepts the interpreter block for it in a fifth of a second; after changing one byte of the program, it refuses.
+the opcodes. Three of the eighteen call native code printed for the circuit. The theorem takes what that code does as a parameter, and further theorems
+supply it for the gates and for the permutation and lookup arguments.
 
-\paragraph{The compiler, in small passes.} The other half is the compiler from circuit equations to instructions,
-about 6{,}900 lines of Rust with many fused instructions. In Lean it is a sequence of small passes, each with
-one theorem, following CompCert and CakeML~\cite{cakeml}:
+\subsection{The compiler}
+
+The other half is the compiler from circuit equations to instructions. In Rust it recognises many fused forms and works partly on text. In Lean it is a sequence of small
+passes, each with one theorem, following CompCert and CakeML~\cite{cakeml}. It works on expressions over the verifier's memory:
+
+% SRC: Midfall/Gen/Plan/Quotient/Expr.lean
+\begin{lean}
+inductive QExpr (F : Type)
+  | const (c : F)
+  | mem (m : QMem)
+  | add (a b : QExpr F)
+  | mul (a b : QExpr F)
+  | neg (a : QExpr F)
+\end{lean}
+
+% SRC: Midfall/Gen/Plan/Quotient/Program.lean
+\begin{lean}
+def compile (cs : ConstraintSystem (Fr p)) (deg : Nat) (L : QLayout) (forms : List Form) :
+    Except CError (Program p) := do
+  let gates ← gateIds cs L
+  let counts ← countsOf cs deg
+  if gates.length ≠ forms.length then .error (.formCount gates.length forms.length)
+  if !inlineFirst forms then .error .inlineOrder
+  let targets := gates.map (·.target) ++ List.replicate counts.total .main
+  let gs := gaps (fun _ => none) 0 targets
+  let tl := tails (selectorCols cs).length targets
+  let (code, consts) ← gatesC 0 (forms.zip (gates.zip gs)) []
+  let code ← compact (code ++ tailC counts)
+  if let some e := code.findSome? refusal then .error e
+  let depth ← maxDepth 0 0 0 code
+  .ok { code, consts, gates, gaps := gs, tails := tl, maxPower := maxPower gs tl
+        natives := forms.count .native, maxStack := depth }
+\end{lean}
+
+\code{forms} says for each gate whether it is native or bytecode. It is an argument, so no proof depends on the gas heuristic that chooses it.
 
 \begin{center}\small
 \begin{tabularx}{\textwidth}{@{}lYl@{}}
@@ -434,7 +1284,7 @@ Flatten & The constant plus the list of (coefficient, term) pairs sums to that v
 Fuse & A pass that recognises a shape splits the list: \emph{shape found $+$ terms left $=$ all terms}. & \code{findBlockF\_splits} \\
 Emit & Running the code for $e$ pushes the value of $e$ and leaves the rest of the stack alone. & \code{emitC\_ok} \\
 Compact & A run of additions may be replaced by one counted instruction. & \code{compact\_ok} \\
-Fold & Each group of equations ends with the powers of the challenge that the reference verifier uses (below). & \code{folded}, \code{grouped\_spec} \\
+Fold & Each group of equations ends with the powers of the challenge that the reference verifier uses. & \code{folded}, \code{grouped\_spec} \\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -443,50 +1293,80 @@ In the last pass, the $N$ equations $e_0,\dots,e_{N-1}$ are combined with powers
 that share a selector $s$ go to one bucket. After the bucket's latest equation $\ell$ it holds
 $B_s=\sum_{j\le\ell,\,j\in s} e_j\,y^{\ell-j}$, and a last factor $y^{N-1-\ell}$ aligns all buckets. The passes are proved
 against a machine on field elements. One simulation, with a case per instruction, relates it to the machine on words (\code{run\_sim}).
-The compiler refuses the instructions whose compilation is not proved.
+The compiler refuses the instructions whose compilation is not proved. The result is \code{compile\_correct}: running the program adds to the accumulators the
+gate values that the Reference computes.
 
 \paragraph{Compiling twice.} The program contains the addresses of the proof's evaluations, and in memory these stand \emph{after} the program. So its length
 must be known before its content. The planner compiles once as if the program had length zero, learns the length, fixes the memory map, and compiles again.
 Coverage must show that the second program has the length of the first. The proof (\code{quotientProgram\_up}) shows that moving every address by one number moves the
 addresses in the program and changes nothing else. An address below \code{0x10000} takes two bytes before and after, so the length is the same. That
-addresses stay below this limit is part of the 23 conditions. If the two lengths ever differed, a test of the planner (\code{checkMap}) would return an
-error. There would be no contract, and not a wrong one.
+addresses stay below this limit is part of the supported class. If the two lengths ever differed, a test of the planner (\code{checkMap}) would return an
+error.
 
 \section{The algebra theorem}\label{sec:alg}
 
 This half compares two algorithms. It goes through a \emph{typed program}: the contract's algorithm in the contract's order, on
 field and group elements instead of words. Part~1 shows that the words are values, part~2 that the values give Rust's verdict.
 
-\paragraph{The form of a statement about code.} The typed program has one stage for each section that computes something. A stage is a function $f$ that may have no value, and
-then the section must reject. Let $\rho_{\mathrm{in}}$ and $\rho_{\mathrm{out}}$ say which typed value stands in which word of the store, and let $F$ be a set of slots.
-\begin{definition}[\code{Refines}]
-The meaning $m$ of a section \emph{refines} $f$ if, from every store $\sigma$ with $\rho_{\mathrm{in}}(a,\sigma)$: when $f(a)=b$, $m$ ends
-normally in a store $\sigma'$ with $\rho_{\mathrm{out}}(b,\sigma')$ and $\sigma'=\sigma$ outside $F$; when $f(a)$ has no value, $m$ rejects.
-\end{definition}
-(The Lean version also carries two facts about variables: \code{success} is 1 and \code{r} is the modulus.)
+\subsection{Part 1: the form of a statement about code}
 
-For the linearization section shown in Section~\ref{sec:accept} (\code{linearization\_refines}):
-\begin{itemize}
-\item the stage is $f(x)=(x^{n-1},\,1-x^{n})$ with $n=2^k$, and it always has a value;
-\item $\rho_{\mathrm{in}}$ says that the word at \code{X\_MPTR} is $x$; $\rho_{\mathrm{out}}$ says that the two words at \code{QUOTIENT\_MPTR} are the
-  two results; $F$ is these two slots;
-\item before pass $j$ the variables hold $a=x^{2^j-1}$ and $b=x^{2^j}$. One pass keeps this, because $(x^{2^j-1})^2\cdot x=x^{2^{j+1}-1}$ and
-  $(x^{2^j})^2=x^{2^{j+1}}$. After $k$ passes the two stores write the results.
-\end{itemize}
-Here \code{mulmod} on words became multiplication in the scalar field $\mathbb{F}_r$, and nothing about addresses had to be shown. The same code thus has two short
-proofs that never meet. Coverage knows the addresses and not the values; Algebra knows the values and not the addresses.
+The typed program has one stage for each section that computes something. A stage is a function $f$ that may have no value, and
+then the section must reject.
 
-\paragraph{The frame rule.} Refinements compose in sequence. What an early section stored and a late one needs must survive those between. If a relation looks at no slot of $F$,
-it holds after the section because it held before (\code{Refines.step}). As in separation logic, a section never lists what it leaves alone.
+% SRC: Midfall/Proofs/Algebra/Stages/Refine.lean
+\begin{lean}
+def Refines {α β : Type} (W : Slot → Prop) (Sin : α → Store → Prop) (Sout : β → Store → Prop)
+    (f : α → Option β) (m : Meaning) : Prop :=
+  ∀ a V σ, Flags V → Sin a σ →
+    match f a with
+    | some b => ∃ V' σ', m V σ = .next V' σ' ∧ Flags V' ∧ Sout b σ' ∧
+        ∀ k, ¬ W k → σ' k = σ k
+    | none => m V σ = .reject
+\end{lean}
 
-\paragraph{Two kinds of input.} On calldata that encodes messages of the right kinds, every scalar and point is a value, no call fails, and the sections chain
-(\code{chain\_refines}). For any other calldata the contract must reject, and here nothing is typed yet. The proof reads an accepting run instead and recovers what must have been
+\code{Sin} and \code{Sout} say which typed value stands in which word; \code{W} is the set of slots that may change; \code{Flags} says that \code{success} is 1
+and \code{r} is the modulus. Refinements compose (\code{Refines.comp}). What an early section stored and a late one needs must survive those between. If a relation looks at no
+slot of \code{W}, it holds after the section because it held before. As in separation logic, a section never lists what it leaves alone.
+
+\begin{table}[h]
+\small
+\begin{tabularx}{\textwidth}{@{}lYl@{}}
+\toprule
+Stage & It has no value when & Theorem \\
+\midrule
+accumulator \code{accT} & a limb is out of range, or a point is refused & \code{acc\_refines} \\
+transcript \code{transcriptT} & never, on messages of the scheduled kinds & \code{transcript\_refines} \\
+Lagrange \code{lagrangeT} & $x^n=1$ & \code{lagrange\_refines} \\
+quotient \code{quotientT} & never & \code{quotient\_refines} \\
+linearization \code{linStage} & never & \code{linearization\_refines} \\
+opening \code{openingT} & an inversion gets 0 & \code{opening\_refines} \\
+batching \code{batchT} & never & \code{batch\_refines} \\
+verdict \code{checkT} & (a proposition: the pairing equation) & \code{verdict\_refines} \\
+\bottomrule
+\end{tabularx}
+\caption{The typed stages. \code{chain\_refines} composes them. \code{docs/STAGES.md} has the relations between them.}\label{tab:stages}
+\end{table}
+
+\paragraph{Two kinds of input.} On calldata that encodes messages of the right kinds, every scalar and point is a value, no call fails, and the sections chain.
+For any other calldata the contract must reject, and here nothing is typed yet. The proof reads an accepting run instead and recovers what must have been
 true (\code{garbage}). The lengths and the scalars were tested by the code. The points were not: the contract leaves that to the precompile that receives them. So the
 proof shows that every point of the proof is an input of some call that answered, and the planner refuses a key for which a point would not be.
 
-\paragraph{Same verdict.} Part~2 compares the typed program with the reference verifier, stage by stage: accumulator, transcript, Lagrange values, quotient, linearization,
-multi-point opening, pairing. This is where the contract's shortcuts are justified, such as one batched inversion for many and one pairing check for two. It is also where the events
-of Section~\ref{sec:claims} enter, each in exactly one place: A2 at the Lagrange values, A1 at the linearization, A3 at the last pairing.
+\subsection{Part 2: the same verdict}
+
+Part~2 compares the typed program with the reference verifier, stage by stage. This is where the contract's shortcuts are justified, such as one batched inversion for many and
+one pairing check for two. It is also where the events of Section~\ref{sec:events} enter, each in exactly one place: A2 at the Lagrange values, A1 at the
+linearization, A3 at the last pairing. The first two are visible as fields of the structure \code{StageAgrees}:
+
+% SRC: Midfall/Proofs/Algebra/Stages/Split.lean
+\begin{lean}
+  lagrange_none : ∀ inst rd tr alg t₁, M1 inst rd tr alg t₁ →
+    (S.lagrange inst rd = none ↔ alg.x ^ vk.n = 1)
+  ...
+  linearize_err : ∀ inst rd tr alg t₁ lg e, M1 inst rd tr alg t₁ →
+    S.lagrange inst rd = some lg → linearizeAt E F vk inst tr alg = .error e →
+    e = Fault.panic lookupInvertSite
+\end{lean}
 
 \paragraph{An example of a shortcut.} The verifier needs the inverses of many values $a_1,\dots,a_m$, and an
 inversion is expensive on chain. The contract computes the running products $p_i=a_1\cdots a_i$, inverts only $p_m$,
@@ -495,40 +1375,53 @@ and walks back: $a_i^{-1}=p_{i-1}\,p_i^{-1}$ and $p_{i-1}^{-1}=a_i\,p_i^{-1}$. P
 neither can be shown, an exclusion appears. This is how A2 arises: one of
 the inverted values is $x^n-1$, so the contract rejects when $x^n=1$, and Rust need not.
 
-\paragraph{Abstract mathematics.} Groups, pairing and hash are abstract: any groups of prime order $r$ with a bilinear, non-degenerate pairing,
-and any function from bytes to 32 bytes. The proof therefore needs no curve arithmetic. The concrete curve
-enters through hypotheses: the encoding of points obeys a few laws, and the precompiles behave as EIP-2537~\cite{eip2537} prescribes.
+\section{From syntax to text, and the Solidity compiler}\label{sec:text}
 
-\section{From syntax to bytes, and the Solidity compiler}\label{sec:text}
+\subsection{A reader instead of a trusted printer}
 
-\paragraph{One value, two readings.} A builder produces code decorated with comments, blank lines and number formats.
-Dropping the decorations gives the annotated code the theorems are about. Dropping the annotations gives the tree
-that is printed. Both readings erase to the same Yul (\code{toAstL\_toCstL}), so the printed tree cannot drift away from what
-was verified.
-
-\paragraph{A reader instead of a trusted printer.} The last step, from tree to string, is covered by a small \emph{reader} (\code{Spec/Text.lean}), which
+The last step, from tree to string, is covered by a small \emph{reader} (\code{Spec/Text.lean}, 232 lines of code), which
 uses nothing of the printer. It is simpler than a parser. It drops comments, splits the assembly into tokens, replaces named constants by their values, compares
-the Solidity around the assembly character by character with a fixed text, and refuses anything unusual. \code{PrintedText} says that the reader finds in the two printed texts exactly the
-tokens of the proved code and the bytes of the key data. So the printer need not be trusted. The reader must be: when it accepts a text, the Solidity compiler sees the same tokens, or refuses the
-text. We compared it with the compiler's own syntax tree on 81 texts, and all 665{,}921 tokens agree.
+the Solidity around the assembly line by line with a fixed text, and refuses anything unusual.
 
-\paragraph{Byte identity is a test.} That our text equals the Rust generator's cannot be a theorem, since the Rust
-program is not a Lean object. It is compared with recorded outputs. On the 23 recorded circuits inside the supported class, both texts, verifier and key contract, are equal byte for byte, in the layout \code{pin} described next. The deployed Nightfall
-contract is a separate test with a limit of its own (Section~\ref{sec:status}).
+% SRC: Midfall/Spec/Text.lean
+\begin{lean}
+def Printed (A : Artifacts) : Prop :=
+  (∃ fr, readVerifier A.verifierSol = some fr ∧
+    fr.head = tokensOf A.headGuard ∧ fr.main = tokensOf A.main) ∧
+  readKey A.vkSol = some A.payload
+\end{lean}
 
-\paragraph{Two layouts.} Solidity's compiler may keep variables in memory from \code{0x80} on, provided that
+So the printer need not be trusted. The reader must be. The claim one has to believe, stated in the file, is: when it accepts a text, the Solidity compiler sees in it what
+the result says, or refuses the text. We compared it with the compiler's own syntax tree on 81 texts, and all 665{,}921 tokens agree. The review found one text, which $\gen$ never
+prints, for which the claim was false; the reader now refuses it (Section~\ref{sec:probe}).
+
+\subsection{Byte identity is a test}
+
+That our text equals the Rust generator's cannot be a theorem, since the Rust
+program is not a Lean object. It is compared with recorded outputs. On the 23 recorded circuits inside the supported class, both texts, verifier and key contract, are equal
+byte for byte, in the layout \code{pin}. On the key of the deployed Nightfall contract they are equal to the two deployed files (Section~\ref{sec:status}).
+
+\subsection{Two layouts}
+
+Solidity's compiler may keep variables in memory from \code{0x80} on, provided that
 assembly blocks marked \code{memory-safe} stay out of that range. The contract printed by Rust carries the mark, yet
-its own data starts at \code{0x80}. We compiled the deployed contract with two compiler versions and executed the last intermediate code on a few inputs, with the curve operations replaced by stubs:
-the two uses share memory and never collided. The Lean generator offers two layouts. \code{pin} reproduces the existing bytes and
-relies on that test for each contract. \code{raised} moves the data up to \code{0x1000} and adds a guard that rejects every call if the
-compiler reserved more than the space below. For \code{raised}, the statements \code{MemorySafe} and \code{GuardFailsClosed} replace the test. For \code{pin}, \code{MemorySafe} says nothing.
+its own data starts at \code{0x80}. We compiled the deployed contract with two compiler versions and executed the last intermediate code on a few inputs, with the curve
+operations replaced by stubs: the two uses share memory and never collided. The Lean generator offers two layouts.
 
-\section{Boundaries}\label{sec:bounds}
+\begin{itemize}
+\item \code{pin} reproduces the existing bytes and relies on that test for each contract. For it, \code{MemorySafe} says nothing.
+\item \code{raised} moves the data up to \code{0x1000} and adds a guard that rejects every call if the
+compiler reserved more than the space below. The statements \code{MemorySafe} and \code{GuardFailsClosed} replace the test.
+\end{itemize}
+
+\paragraph{Why memory safety assumes $\Linked$.} The interpreter executes data copied from the key contract. If that contract's
+address held foreign code, the interpreter would execute that code instead, and nothing could be promised about the memory it touches.
+\section{Boundaries: what the guarantee rests on}\label{sec:bounds}
 
 A theorem is worth what its assumptions are worth. Table~\ref{tab:bounds} lists the
 links between ``Lean says so'' and ``the chain is safe'', and what an error in each would mean.
 
-\begin{table}[t]
+\begin{table}[!t]
 \footnotesize
 \begin{tabularx}{\textwidth}{@{}l>{\hsize=1.05\hsize}Y>{\hsize=.85\hsize}Y>{\hsize=1.1\hsize}Y@{}}
 \toprule
@@ -538,7 +1431,7 @@ links between ``Lean says so'' and ``the chain is safe'', and what an error in e
   extensionality, choice, quotients) & A bug in the kernel could let a false theorem through. \\
 \midrule
 \textbf{Trusted} & The statements and their definitions say what we mean & reading; two separate audits & The theorem is true and says something else. \\
- & The Lean port is the Rust verifier & line-by-line audit; replay of two recorded runs & The contract agrees with the port and not with Rust. \\
+ & The Lean port is the Rust verifier & line-by-line audit; replay of two recorded runs; the same verdict on 198 calls with an accumulator & The contract agrees with the port and not with Rust. \\
  & The Yul semantics, and our model of the Solidity around the assembly & review & The deployed contract may do what no theorem describes. \\
  & The reader sees what the compiler sees & comparison on 81 texts & The deployed text could hold other code than the proved one. \\
  & The Solidity compiler and the EVM & outside the proof & The bytecode differs from the text. \\
@@ -547,7 +1440,7 @@ links between ``Lean says so'' and ``the chain is safe'', and what an error in e
 \textbf{Tested} & Lean text $=$ Rust text & 23 circuits and the deployed key & The theorems hold for the Lean text only. \\
  & No memory collision in layout \code{pin} & a run for each contract; done for the deployed one & Variables are overwritten, and the verdict can be wrong. \\
 \midrule
-\textbf{Assumed} & The precompiles follow their specification on the real curve (a chain with the Osaka rules) & hypothesis & The theorem says nothing on that chain. \\
+\textbf{Assumed} & The precompiles follow their specification on the real curve (a chain with the Osaka rules) & hypothesis; known answers and sampled group laws & The theorem says nothing on that chain. \\
  & The verifier points to the generated key contract & hypothesis $\Linked$ & The contract may run foreign code. \\
  & The input encodes the intended key & hypothesis & The contract verifies another circuit. \\
 \midrule
@@ -559,42 +1452,483 @@ links between ``Lean says so'' and ``the chain is safe'', and what an error in e
 \caption{What the guarantee rests on, and what an error in each part would mean.}\label{tab:bounds}
 \end{table}
 
-Three points are easy to misread.
+\subsection{What a reviewer has to read}\label{sec:tcb}
+
+Proofs need no reading, since the kernel checks them. Nor do the planner, the builders, the compiler, the check and the printer: a mistake there would have made a
+theorem unprovable, not false. What needs human eyes is what the statements mention.
+
+Counted by file, that is about 38{,}000 lines with comments, and the earlier version of this document said so. Counted by \emph{definition} it is much less. We walked from the
+eight statements other than \code{Coverage} through every definition they unfold to, without entering proofs:
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lrrY@{}}
+\toprule
+Where & Definitions & Code lines & What \\
+\midrule
+\code{Statements} & 14 & 62 & the statements \\
+\code{Spec} & 298 & 1{,}006 & precompile model 393, reader 205, shell 107, input 97, events 92, setting 45, other 67 \\
+\code{Ir} & 141 & 317 & the code type, its erasure and its meaning \\
+\code{Reference} & 578 & 2{,}501 & the port of the Rust verifier \\
+Yul semantics (vendored) & 275 & 1{,}137 & \\
+\midrule
+Total & 1{,}306 & 5{,}023 & \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\code{Coverage} adds the supported class, and with it a large part of the generator (Section~\ref{sec:supported}). It is a claim about usefulness and not about safety, so it can be
+reviewed apart.
+
+\subsection{Audits and tests}
+
+\paragraph{Audits.} Two separate audits by other AI models, by reading and small experiments, looked for holes. The first read the statements and found one in the reader, which is
+closed. The second read the port against Rust, the meaning of the code type, the supported class and the memory test. It found no error in a
+definition, and one in the memory test, which could pass without having checked anything; that is fixed too. There has been no audit by a person outside the project.
+
+\paragraph{Tests.} \code{tools/gates.py} runs everything a change must pass: no \code{sorry} and no non-standard axiom, import rules, a fingerprint of the trusted files, the builds, and
+the test programs. They compare the printed texts with recorded Rust outputs, replay two recorded Rust runs through the Reference, and run each section's meaning against the typed stages.
+
+\paragraph{Proofs with an accumulator.} Nightfall's public inputs carry an accumulator, and the two recorded runs do not. \code{midfall-accumulator-proofs}
+therefore runs whole calls. The curve and the pairing are computed, not replaced by a toy. Each call goes through the Lean port and through the meaning of the generated contract; the answers are compared
+with the pinned Rust verifier's and with those of the compiled contract in an EVM. There are 120 calls with our own proofs, for the three forms of accumulator, and 78 made from the four proofs
+in Nightfall's tests (block sizes 8 and 64). There was no difference. One form, the tail of fixed bases, is refused by our generator: its 47 calls test the port only. That is a sample, not a proof.
+
+\paragraph{What this revision re-checked.} For the assessment in Section~\ref{sec:assess} we checked the following on the reviewed commit, independently of the project's own scripts.
+
 \begin{itemize}
-\item \textbf{Equivalence is relative.} If the Rust verifier accepted a false proof, so would the contract, and the theorem
-  would still hold. Soundness of the proof system is a separate question.
-\item \textbf{The proof stops at the source text.} We do not verify the EVM bytecode. A compiler bug
-  is outside the guarantee.
-\item \textbf{A test is a test.} Text equality on 23 circuits says nothing about circuits outside them. If the two generators
-  differed on some key, the theorems would hold for the Lean output only.
+\item The library builds from source without errors (559 modules, with prebuilt dependencies).
+\item The theorems have exactly the types in \code{Statements.lean} and use only \code{propext}, \code{Classical.choice} and \code{Quot.sound}.
+\item No \code{sorry}, \code{admit}, \code{axiom}, \code{native\_decide}, \code{unsafe}, \code{partial} or \code{implemented\_by} is used in the library.
+\item The precompile model gives the ten known answers in \code{Externals.lean}, and sampled group laws hold in it on real curve points. That is a sample.
+\item $\gen$ on the rebuilt Nightfall key prints the two deployed files.
 \end{itemize}
 
-\paragraph{What a reviewer has to read.} Proofs need no reading, since the kernel checks them. Nor do the planner, the
-builders, the compiler, the check and the printer: a mistake there would have made a theorem unprovable, not false. What needs human eyes is
-what the statements mention: the statement file (576 lines, most of them explanation), the definitions behind it (about 7{,}600 lines: the Solidity shell, the
-events, the supported class, the precompile model, the reader), five files of the code type (1{,}700 lines), the Yul semantics (5{,}700 lines), and the port of the Rust verifier, the largest
-piece at 22{,}700 lines. All counts include comments. Two separate audits by other AI
-models, by reading and small experiments, looked for holes. The first read the statements and found one in the reader, which is
-closed. The second read the port against Rust, the meaning of the code type, the supported class and the memory test. It found no error in a
-definition, and one in the memory test, which could pass without having checked anything; that is fixed too.
+After the corrections we ran \code{tools/gates.py} as a whole, with the two deployed Nightfall contracts. All its checks pass, among them the comparison with the Rust outputs for the 23 recorded circuits and the
+run of $\gen$ on Nightfall's key. The fingerprints of two trusted entries changed, \code{Statements.lean} and \code{Spec}, as intended; the other seven did not.
 
-\paragraph{Why memory safety assumes $\Linked$.} The interpreter executes data copied from the key contract. If that contract's
-address held foreign code, the interpreter would execute that code instead, and nothing could be promised about the memory it touches.
+\section{Critical assessment}\label{sec:assess}
+
+This section judges the development as a reviewer would. None of the findings breaks one of the nine theorems. The first made a sentence in a trusted file false. The next four are about
+what the theorems are worth to a reader. The others are about simplicity and upkeep. Four of them are corrected in the version you are reading, and their headings say so: we keep them because the
+reasons matter more than the changes.
+
+\subsection{What is well designed}
+
+\begin{itemize}
+\item \textbf{The check is proved once.} Lowering costs 4{,}438 lines of proof for a contract of 3{,}500 lines, and none of them mentions a block of the contract. The alternative, one proof per
+  block and per key, is what earlier work did.
+\item \textbf{The planner is outside the trusted base and outside five proofs.} One can rewrite it without touching them.
+\item \textbf{Addresses and values never meet in one proof.} Section~\ref{sec:slice} shows the effect: two proofs of about a page.
+\item \textbf{Exceptions have names.} The three events are definitions with proved sanity facts, and each enters the proof in one place.
+\item \textbf{The printer is checked by a reader} that shares no code with it.
+\item \textbf{The hygiene is good.} Three axioms, no escape hatches, no unproved statement. The raised resource limits are in eight files, all of them parts of the Reference, of the assumptions
+  or of the vendored semantics, and none in \code{Coverage} or \code{Algebra}.
+\item \textbf{Bugs are recorded with how they were found.} The register has 79 findings (Section~\ref{sec:status}).
+\end{itemize}
+
+\subsection{The trusted reader accepted a text that deploys differently (corrected)}\label{sec:probe}
+
+The constructor runs a \emph{probe}: it calls the precompiles on points at infinity, so that deployment fails on a chain without them. The reader compares the probe with a fixed
+piece of code ``for some three numbers''. Two of them are the addresses of its scratch memory. In the reviewed commit the numbers had no bound.
+
+% OLD: Midfall/Spec/Text.lean at 49e411ca
+\begin{lean}
+def isProbe (ts : List Tok) : Bool :=
+  match assigned ts with
+  | [s, _, m, _] => ts.any fun
+    | .num n => ts == tokensOf (probe s m n) || ts == tokensOf (probeGuard s ++ probe s m n)
+    | _ => false
+  | _ => false
+\end{lean}
+
+The file said that the probe ``reverts or does nothing else, so what is deployed does not depend on it''. That is false when the scratch area covers the free-memory pointer at \code{0x40}. We took
+the recorded contract for \code{poseidon} and changed one line:
+
+\begin{yul}
+-            let scratch := 0x80
++            let scratch := 0x00
+\end{yul}
+
+\begin{itemize}
+\item \code{readVerifier} accepted both texts, with the same tokens for both assembly blocks.
+\item \code{solc} 0.8.30 and 0.8.35 compile both (\code{-{}-optimize -{}-via-ir}). In the edited one the probe sets \code{solc}'s free-memory pointer to 0. The constructor then copies the
+  deployed code over the place where it had put the key's address.
+\item We ran the four creation codes in a small EVM interpreter with stubbed precompiles. The original deploys code that contains the authorised key address twice. The edited one deploys code that
+  does not contain it.
+\end{itemize}
+
+$\gen$ never prints such a text: its scratch areas start at \code{0x80} or \code{0x1000}. No theorem was affected either, because $\Linked$ is false for such a contract, and we expect it to reject every
+call. But a reviewer was asked to believe a false sentence. The correction is one conjunct:
+
+% SRC: Midfall/Spec/Text.lean
+\begin{lean}
+def isProbe (ts : List Tok) : Bool :=
+  match assigned ts with
+  | [s, _, m, _] => decide (0x80 ≤ s ∧ 0x80 ≤ m) && ts.any fun
+    | .num n => ts == tokensOf (probe s m n) || ts == tokensOf (probeGuard s ++ probe s m n)
+    | _ => false
+  | _ => false
+\end{lean}
+
+\code{PrintedText} then needs the same bound for the generator's numbers, for every memory map (\code{probe\_above}). Two edited contracts were added to the texts that the tests expect the reader to refuse.
+What is left is a matter of the layout \code{pin}: whether \code{solc} keeps variables of the \emph{constructor} from \code{0x80} on is not tested in the contract (Section~\ref{sec:text}).
+
+\subsection{Nothing shows that the hypotheses can hold together}\label{sec:nonvac}
+
+The headline assumes a setting that is faithful to the input and to the chain. If the six conditions of \code{Faithful} contradicted each other, the headline would be true and empty. No theorem excludes this, and the review log lists it as not
+audited. The risk is real: an earlier text of one clause of \code{Eip2537.Holds} \emph{was} unsatisfiable, which the file now proves (\code{holdsOld\_unsatisfiable}).
+
+What we can say today:
+\begin{itemize}
+\item The abstract half is satisfiable. We compiled a toy model: $\mathbb{Z}/r$ written multiplicatively for all three groups, with multiplication as the pairing.
+\item The byte model behaves like a group on samples of real curve points: identity, doubling, inverses, order $r$, and twelve random sums and multiples.
+\item Neither is a proof that \code{Eip2537.Holds} has a model.
+\end{itemize}
+
+\emph{Proposal.} Prove one theorem: some \code{Setting} is \code{Faithful}. A witness that avoids Miller loops: $G_1$ is the $r$-torsion of the curve in mathlib's Weierstrass
+points, $G_2$ the powers of the standard generator, and the pairing is defined by discrete logarithms, which exist in a cyclic group. It is not computable, and it need not be. The hard lemma is that
+the byte model's addition is mathlib's group law. Two of the projects in Section~\ref{sec:related} have such a witness for their own premises, and it is the first thing we would add.
+
+\subsection{The headline was hard to read (corrected)}\label{sec:telescope}
+
+In the reviewed commit, the most important definition in the project was this:
+
+% OLD: Midfall/Statements.lean at 49e411ca
+\begin{lean}
+def CertifiedGenerator (gen : Generator) : Prop :=
+  ∀ {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
+    [PrimeOrderWith G₁ r] [PrimeOrderWith G₂ r] [PrimeOrderWith Gₜ r]
+    [Module (ZMod r) (Additive G₁)] [Module (ZMod r) (Additive G₂)]
+    [Module (ZMod r) (Additive Gₜ)] [AdmissiblePairing G₁ G₂ Gₜ]
+    (E : VerifierEnv r G₁ G₂ Gₜ) (c₂ : G2Enc G₂) (vk : VerifyingKey (Fr r) G₁)
+    (params : ParamsVerifierKZG G₁ G₂) (product : Midfall.Yul.PairingProduct)
+    (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
+    (P : Precompiles) (call : Call),
+    gen H I = .ok A → Linked A W → E.dummyQueries = false → RustConstants E →
+    Decodes E c₂ I vk params → G1CodecLaws E.g1 → HonestPrecompiles P product →
+    Eip2537.Holds E.g1 c₂ product →
+    ¬ Reference.Excluded E H (Features.of I.render) params vk I.ni I.config.accumulator
+      call.calldata →
+    ...
+\end{lean}
+
+The same prefix, ten instance arguments and thirteen variables, stood in two more statements, those of the algebra and of security. A reviewer had to compare the three by eye. The form of Section~\ref{sec:claims} replaces it. Since the statements are trusted, a rewording needs a proof. We copied the old definitions, word for word, to a
+file outside the library, and proved there
+
+% PROPOSAL
+\begin{lean}
+theorem algebra_same (gen : Generator) : Statements.Algebra gen ↔ Old.Algebra gen
+theorem certified_same (gen : Generator) :
+    Statements.CertifiedGenerator gen ↔ Old.CertifiedGenerator gen
+\end{lean}
+
+with the usual three axioms, so nothing is lost. The bundle stops at the statements. Inside the proofs the long prefix remains: the class of the pairing alone is a named instance
+argument in 76 files.
+
+\subsection{The security statement was weaker than it had to be (corrected)}\label{sec:a2}
+
+\code{SoundDespiteFailures} is the statement that matters for funds: if the contract says \code{true}, whatever the gas, then Rust accepts. In the reviewed commit it excluded all three events. But A2 contains the
+fact that Rust accepts, so there is nothing to exclude, and the library had already proved that fact. The new proof is the old one after a case distinction:
+
+% SRC: Midfall/Statements.lean
+\begin{lean}
+theorem soundDespiteFailures_of {gen : Generator} (hM : Statements.FailureMonotone gen)
+    (hC : Statements.CertifiedGenerator gen) (hG : Statements.GuardFailsClosed gen) :
+    Statements.SoundDespiteFailures gen := by
+  intro S H I A fmp W P call hgen hlink hS h1 h3 hacc
+  by_cases h2 : S.EvalChallengeInDomain H I call.calldata
+  · exact Setting.rustAccepts_of_evalChallengeInDomain h2
+  have hx : ¬ S.Excluded H I call.calldata := fun h => h.elim h1 fun h => h.elim h2 h3
+  ...                 -- as before
+\end{lean}
+
+It is stronger and not a rewording: it implies the old one, which we checked in the same way. We would make it the first statement a reader sees.
+
+\subsection{The headline speaks of trees, and the text is two steps away}
+
+\code{Contract.Accepts} runs \code{A.headGuard} and \code{A.main}, which are Yul syntax trees. What is deployed is a string. \code{PrintedText} says that the string has the \emph{tokens} of the
+trees. To conclude that it has these trees one needs that different trees have different tokens. The file says that this is Yul's grammar and that it is not proved. The project's own estimate for the
+proof is about 300 lines. \emph{Proposal:} prove it, and state one theorem whose subject is the two strings. A reader of the present statements has to notice the gap and close it alone.
+
+\subsection{The supported class is defined with the generator}\label{sec:supported}
+
+\code{Supported} should tell the user of the generator which keys it accepts. Some of its 23 conditions use definitions of the planner (\code{keyChecks}, \code{CountsAgree}, \code{PointSetsFixed}, \code{phaseChallenges}), which one can still read. The last one goes further:
+
+% SRC: Midfall/Gen/Plan/Quotient/Condition.lean
+\begin{lean}
+def Compilable (I : GenInput) : Prop :=
+  ∀ p, Plan.of I ⟨0, 0, 0, 0⟩ = .ok p → QuotientOk I.vk.cs I.vk.csDegree p.qWords
+\end{lean}
+
+It runs the planner, and \code{QuotientOk} runs the first compilation and the gas heuristic. So a file of \code{Spec} imports the generator, against the direction of the layers.
+One cannot evaluate the condition without the compiler. The docstring of the class said that ``no condition says that the generator, its planner or its checker succeeds''. That is true to the letter, and it hid the
+dependence; it now adds that this one condition runs the planner. The theorem \code{compile\_total} has the same character: if each gate compiles alone and the shared limits hold, the whole compiles. It is a composition lemma, and not totality on a class
+that one could describe without the compiler.
+
+\emph{Proposal.} State a syntactic condition on gate polynomials (a grammar of supported shapes, with bounds on their number), prove that it implies \code{QuotientOk}, and take \code{QuotientOk} out of
+the class. Other conditions carry magic numbers (28, 65, 56, 173, 67, $2^{15}$, 8). The first six are sizes of the Rust contract's tables and buffers, or bounds for the proof. The 8 is only the number of
+table names that we wrote down.
+
+\subsection{Too many representations}\label{sec:repr}
+
+\paragraph{Four statement trees.} \code{PCode} is \code{ACode} with formatting: the same constructors, five more for decoration, and extra arguments for number formats. Fifty theorems in \code{Ir} do nothing but
+compute the erasure of one builder (\code{..\_toACode}). One type with a parameter for decorations would give erasure as a \code{map}. The price is induction over a parametrised nested type. We have not tried it.
+
+\paragraph{Two lowerings of the same polynomials.} The interpreter's path lowers a gate to \code{QExpr}, and the native path to \code{NExpr}, by two functions with the same tests, the same errors and
+the same recursion:
+
+% SRC: Midfall/Gen/Plan/Quotient
+\begin{lean}
+  | .sum a b => do               -- lower, in Expr.lean
+      let x ← lower cs L a
+      let y ← lower cs L b
+      .ok (.add x y)
+  ...
+  | .sum a b => do               -- lowerN, in Gate.lean
+      let x ← lowerN a
+      let y ← lowerN b
+      .ok (.sum x y)
+\end{lean}
+
+Lowering once to the richer type and forgetting the names afterwards removes one of them, and is the cheapest merge.
+
+\paragraph{Printed comments inside the logic.} About 870 of the 3{,}860 code lines of the builders are comments to be printed in the contract. That is the price of byte identity. They could be data, keyed by
+section, and the builders would shrink to the code.
+
+\subsection{Weak spots in the core}
+
+\paragraph{The check is written twice.} For expressions, \code{AExpr.ok} decides and \code{AExpr.why} explains, with the same case distinction. For calls it is \code{ioOk} and \code{ioWhy}. If they drift apart, the
+error message lies. One function that returns the reason does both. For expressions we proved it equal to the old one, in three lines:
+
+% PROPOSAL
+\begin{lean}
+def ask (b : Bool) (msg : String) : Except String Unit := if b then .ok () else .error msg
+def chk (L : Layout) (S : SState) : AExpr → Except String Unit
+  | .lit _ | .cdsize => .ok ()
+  | .var x => ask (x ∈ S.ns) s!"variable {x} not in scope"
+  | .load a r i => do
+      chk L S a
+      ask (a.stat S.K = some (BitVec.ofNat 256 (L.addr r i))) s!"mload address is not that of {r}[{i}]"
+      ask (slotOk L r i) s!"slot {r}[{i}] outside its region"
+      ask (S.D.has L r i) s!"slot {r}[{i}] read but not meaningful (overwritten since)"
+  | .op2 _ a b => do chk L S a; chk L S b
+  ...
+theorem chk_eq (L : Layout) (S : SState) (e : AExpr) : (chk L S e).isOk = e.ok L S := by
+  induction e <;> simp only [chk, AExpr.ok, ask_isOk, seq_isOk, Bool.and_assoc, *] <;> rfl
+\end{lean}
+
+\paragraph{Strings where names are meant.} Regions and variables are strings (\code{abbrev RegionName := String}). A typing error in \code{"data"} becomes a failed check, in the best case. An inductive type of
+regions would make it a type error.
+
+\paragraph{Positional states.} A state of the check is written as an anonymous constructor with five fields, as in the definition of \code{cutS} in Section~\ref{sec:accept}, and the reader has to remember their order. Field names cost nothing here.
+
+\paragraph{Loops are functions of the pass.} \code{forN} stores a function from \code{Nat} to code, so the check compares the erasures of all passes with the first (\code{stmtsBeq}) before it starts. A loop body with
+annotations that are expressions in the loop index would make them equal by construction.
+
+\subsection{The proofs are sound but not uniform}
+
+The top of both large proofs is good: one form of statement each, short proofs, and structures that serve as tables of contents. Below that level, idioms multiply. In \code{Coverage} there are more than fifty rules for some six
+forms of statement. In \code{Algebra} at least five definitions mean ``runs normally, ends in $Q$, changes only $W$''. Four inductions over the code differ only in the predicate they carry.
+
+\paragraph{The tutorial does not use the tools.} \code{Lin.lean} is introduced as the worked example, but it was written before the tactics of \code{Steps.lean}. Two of its nine statements read:
+
+% SRC: Midfall/Proofs/Coverage/Sections/Lin.lean
+\begin{lean}
+      refine Acc.cons (Acc1.letE_low (K' := [("k", BitVec.ofNat 256 P.k),
+        ("r", BitVec.ofNat 256 frMod)]) (by simp [AExpr.ok])
+        (by simp [hnew "x_pow_2i" (by decide)]) (hf _ (by decide))
+        (KLe.kset_fresh _ (by simp [look_cons]))) ?_
+      refine Acc.cons (Acc1.letE_low (K' := [("k", BitVec.ofNat 256 P.k),
+        ("r", BitVec.ofNat 256 frMod)]) rfl
+        (by simp [hnew "x_pow_2i_minus1" (by decide)]) (hf _ (by decide))
+        (KLe.kset_fresh _ (by simp [look_cons]))) ?_
+\end{lean}
+
+With the tactics, the whole body is one line per statement of the program. This version compiles, with the same theorem statement:
+
+% PROPOSAL
+\begin{lean}
+    sletU
+    slet P.k
+    sletU
+    sletU
+    step hl                       -- the loop
+    sletU
+    sletU
+    sstore (hD _ (by omega))
+    sstore (hD _ (by omega))
+\end{lean}
+
+\paragraph{Code transcribed by hand.} Both proofs about a section start by restating its code: \code{have hcode : (linearizationPC P).toACode = .block [...] := rfl}. There are 20 such transcriptions in 18 files. A
+change of one line in a builder has to be repeated in each. A lemma \code{..\_toACode} per builder, tagged for the simplifier, would hold the code once.
+
+\paragraph{Nested pairs as states.} The algebra chain passes its state as a tuple of tuples, and its glue is written \code{h.1.1.1.1.1.key} and \code{b.1.1.1.1.1.1.1}. Named structures would make inserting a
+section a local change.
+
+We estimate that doing all of this removes 4 to 5\% of the two proofs. The gain is not size. It is that a second person could change them.
+
+\subsection{Documentation had drifted (corrected)}
+
+The library has one comment line for every two of code, and most of it is good. By the project's own rule, a comment that claims more than is proved is a defect. In the reviewed commit we found these and a few smaller
+ones. All are corrected.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}P{5.2cm}Y@{}}
+\toprule
+Where & What was wrong \\
+\midrule
+\code{acc\_next} (\code{Garbage/Accepted.lean}) & said that the block ``changes no variable but \code{success}''; it is proved for \code{r} only \\
+\code{linearization\_refines} & said that the block ends ``with the same variables''; the statement gives some variables with \code{success} and \code{r} \\
+\code{probe} (\code{Spec/Text.lean}) & Section~\ref{sec:probe} \\
+two files of \code{Gen}, ``Not covered'' & said that no test excludes overlapping regions; \code{Assemble.lean} has one (\code{MainMap.ok}) \\
+\code{Supported}, the header & did not say that one condition runs the planner (Section~\ref{sec:supported}) \\
+nine module headers & named ten lemmas or modules that do not exist \\
+\code{COVERAGE.md}, \code{Statements.lean} & said that $\gen$ had not been run on the deployed key \\
+\code{README.md} & said that a clean build takes 45~s (ours: 397~s, busy machine, six threads), and forbade a command that the CI uses \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Nothing prevents the next drift. We found most of the wrong names with a script that looks up each name in the lists of main definitions and statements. It could run with the other checks.
+
+\subsection{The repository}
+
+\begin{itemize}
+\item \textbf{The work is in one place.} The reviewed commit is on one local branch. No remote has it, and so the CI workflow it adds has never run.
+\item \textbf{A fresh checkout does not build from the README.} It asks for a copy of another branch's packages. The CI workflow has a way that should work without it. The README now names it, and nobody has tried it.
+\item \textbf{Six \code{prototype} folders} with 469 files remain beside the library, with seven copies of the Yul semantics in total. They explain how the design was found. A tag would do that as well.
+\item \textbf{2{,}036 of 11{,}975 declarations} (13{,}558 of 91{,}878 lines) are not reached from the nine theorems. A part of them serves the examples and the test programs. We did not separate the rest.
+\end{itemize}
+
+\subsection{What to do next}
+
+The four small corrections are made. What remains, in the order we would do it:
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}rYll@{}}
+\toprule
+ & Change & Gain & Effort \\
+\midrule
+1 & Push the branch and let the CI run & the work survives a disk failure & minutes \\
+2 & Prove that the hypotheses can hold together & the headline is known not to be empty & large \\
+3 & Prove that tokens determine the tree; state the headline for the two strings & one theorem from text to verdict & medium \\
+4 & Publish the list of trusted definitions, and fingerprint definitions instead of files & a review of 5{,}000 lines, not 38{,}000 & small \\
+5 & Define the supported class without the generator & users can tell whether their key is in it & medium \\
+6 & Lower gates once; one function for the check and its reason; named states in the proofs & fewer places to change & medium \\
+7 & An audit by someone outside the project & & \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\section{Related work}\label{sec:related}
+
+We looked at some thirty projects in December 2026, in their papers, READMEs and sources. We built none of them and re-checked no proof. ``Proved'' below means that the project's statement
+says so. Sizes and dates are of the copies we read.
+
+\subsection{Verified verifiers}
+
+\begin{table}[!t]
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}P{2.45cm}P{4.6cm}P{2.7cm}P{2.6cm}Y@{}}
+\toprule
+Project & What is proved & For which inputs & Down to & What it leaves out \\
+\midrule
+\textbf{This work} (Lean~4) & the contract accepts $\iff$ the Rust verifier accepts, outside three events & every supported key & Solidity text & soundness of the proof system; \code{solc}; precompiles assumed \\
+\midrule
+leanVM~\cite{leanvm} (Lean~4) & the compiled verifier returns 1 $\iff$ the specification accepts, with memory confinement; the specification is separately proved knowledge sound & every bytecode, proof and public input; one binary per target & x86-64 and AArch64 machine code & CPU model, loader, the caller; soundness across recursion levels. Not for the EVM \\
+Aspis~\cite{aspis} (Lean~4) & a bound on the probability that the Rust verifier accepts and no witness can be extracted & one statement & Rust source, through Charon and Aeneas; runs on Solana & the translation, \code{rustc}, the runtime. Self-reported, one author \\
+ZKsync verifier~\cite{zksync} (EasyCrypt) & the Yul function \code{fun\_verify} is equivalent to a verifier on field elements & one key, given as axioms & Yul & soundness and completeness (their words); memory and gas model \\
+WHIR script on Bitcoin Cash~\cite{bch} (Lean~4) & the 116 functions of one deployed script meet their specifications; a valid witness is accepted & one artifact & CashVM bytecode & we found no ``accepts $\Rightarrow$ valid'' for the whole script \\
+CompStark~\cite{compstark} (Lean~4) & completeness and knowledge soundness of a STARK verifier; a fast version equals the specification & every constraint system and configuration & a Lean program & compiled by Lean; no contract \\
+\bottomrule
+\end{tabularx}
+\caption{Verifiers with machine-checked theorems, as their authors state them.}\label{tab:related}
+\end{table}
+
+\paragraph{ZKsync} is the closest in subject: a deployed Yul verifier, with a proof by refinement in layers, from extracted code up to field elements. Its final statement is an equivalence of two programs, like our
+headline:
+
+\begin{yul}
+lemma verify_total_spec (inputs_on_curve: bool):
+  equiv [ Verifier_1261.fun_verify ~ Verify.high: ...
+\end{yul}
+
+The key is part of the program and its points are axioms, so another key means another proof. Memory reasoning is done by hand for each block. That is the cost our check removes. In return, their upper level is a short readable
+verifier, where ours is a port of a large one.
+
+\paragraph{leanVM} is the strongest result we found. Its theorem reaches machine code, and a second theorem says that what is accepted is true, in a model of the hash. Its statement (\code{VerifyCorrect}) quantifies
+over all bytecodes, as ours does over all keys. What we should take from it is less the mathematics than the presentation. The tree has four folders: what to read to reimplement (\code{Spec}), what to read to be convinced
+(\code{Security}), what ties it to the binary (\code{Bridge}), and \code{Proofs}, which nobody needs to read. A script checks that the statement files import no proof. A page marks every link as \emph{proved}, \emph{checked} or
+\emph{trusted}. And for the statements about the linked binary there is a theorem that the hypotheses hold together.
+
+\paragraph{Aspis} shows the other direction one can go: a probability bound for the implementation itself, rather than equality with a reference.
+
+\subsection{Verified compilers and bytecode}
+
+Our proof stops at the Solidity text. Several projects could carry it further.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}P{3.4cm}YY@{}}
+\toprule
+Project & What it gives & For us \\
+\midrule
+powdr \code{yul-compiler}~\cite{powdrc} & Yul to EVM bytecode, forward simulation; built on the Yul semantics we use & same semantics; we have not tried whether it accepts our contracts \\
+Solidus~\cite{solidus} & \code{solc}'s optimised Yul to bytecode, with gas, for all accepted programs; pre-alpha & replaces the back end and keeps \code{solc}'s front end trusted \\
+Verity~\cite{verity} & a contract language down to Yul; \code{solc} trusted below & stops where we stop \\
+EquiVM~\cite{equivm} & given bytecode refines a readable specification, contract by contract & translation validation of one deployed contract \\
+Blanc~\cite{blanc} & deployed bytecode, exact gas, no added axioms & the same, with gas \\
+Verifereum~\cite{verifereum} (HOL4) & an EVM semantics; its proof guide lists BLS12-381 addition, MSM and pairing as done & evidence for the hypothesis \code{Eip2537.Holds} \\
+ArkLib~\cite{arklib} & security of protocols (sum-check, FRI, KZG and others) & the missing step from ``Rust accepts'' to ``the statement is true'' \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Verified generators}
+
+The method is older than the subject. CompCert~\cite{compcert} and CakeML~\cite{cakeml} established verified compilation; from them we take proved validators and
+small passes. Fiat-crypto~\cite{fiat} generates field arithmetic that is correct by construction, and like us it lets generation fail. Vale~\cite{vale} verifies assembly with a proved condition generator.
+In zero knowledge, ZKCrypt~\cite{zkcrypt} compiled descriptions of proof goals to implementations with machine-checked guarantees as early as 2012, and a verified implementation of MPC-in-the-Head~\cite{mpcith} was
+extracted from EasyCrypt.
+
+\subsection{What is new here, and what is not}
+
+\begin{itemize}
+\item We know of no other machine-checked \emph{generator} from verifying keys to on-chain verifiers, and hence of no other coverage theorem for one. The other generators we met (PSE's Halo2 generator~\cite{pse},
+  Axiom's \code{snark-verifier}, \code{snarkjs}, Barretenberg) make no claim of verification. This rests on our search and not on a proof. Private or unindexed work could change it.
+\item We know of no other verified bytecode interpreter \emph{inside} a verifier contract, together with its compiler.
+\item This is \textbf{not} the first verified on-chain verifier (ZKsync, Aspis), \textbf{not} the first verifier proved for all programs (leanVM, CompStark), and \textbf{not} the first verified generation of zero-knowledge code
+  (ZKCrypt).
+\end{itemize}
+
+\subsection{How we compare}
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lYY@{}}
+\toprule
+Question & Where we are ahead & Where others are ahead \\
+\midrule
+How many keys does one proof cover? & all supported ones & leanVM, CompStark: also all \\
+What does ``accepts'' mean? & & leanVM, Aspis, CompStark: knowledge soundness. A bug in the Rust verifier is reproduced faithfully by our contract \\
+How close to what runs? & & leanVM, EquiVM, Blanc, WHIR: machine code or bytecode \\
+Are the hypotheses satisfiable? & & leanVM: a theorem for its linked-binary statements. Aspis: a concrete accepted run \\
+Is it obvious what to read? & & leanVM \\
+Is the existing deployed text covered? & yes, by a test of equality & ZKsync: extracted from it \\
+What happens when calls fail? & a theorem for every pattern of failure & Blanc, Solidus: exact gas \\
+\bottomrule
+\end{tabularx}
+\end{center}
 
 \section{Where the work stands}\label{sec:status}
 
 The nine statements are proved for \code{Midfall.gen}. No proof is left open, and none uses compiled code in place of the kernel.
-The proofs take about 105{,}000 lines: 47{,}500 for Algebra, 35{,}000 for Coverage, 7{,}000 for the bytecode compiler, 6{,}600 for Lowering, and the rest for the text and for
-facts about Yul. The generator has 7{,}600 lines, and the code type with its builders and its check 11{,}700. The low cost of Lowering is the effect of proving the check once.
 
-\paragraph{The deployed Nightfall contract.} The theorems apply to it. We ran $\gen$ on Nightfall's own key, and it printed the two deployed files byte for byte
-(202{,}201 and 78{,}585 bytes), once the two contracts are renamed as Nightfall does. The key itself is not published. We put it together again from the deployed
+\paragraph{The deployed Nightfall contract.} The theorems apply to it, under the usual assumptions. We ran $\gen$ on Nightfall's own key, and it printed the two deployed files byte for byte
+(202{,}201 and 78{,}585 bytes), once the two contracts are renamed as Nightfall does. The key itself is not published. It was put together again from the deployed
 key contract, which holds the commitments, and from Nightfall's circuit, which gives the constraint system. A hash over all of it is part of the contract, and the hash of the
-rebuilt key is the same. \textbf{The usual assumptions remain}: the three events, the precompiles, the link between the two contracts, the Solidity compiler, and the trust in this
-one compiled run of $\gen$.
+rebuilt key is the same. \textbf{What remains assumed}: the three events, the precompiles, the link between the two contracts, the Solidity compiler, the trust in this
+one compiled run of $\gen$, and that nobody knows the secret of the setup. The key is not in the repository, so the CI cannot repeat the run.
 
-\paragraph{What it has found.} Writing precise statements is a form of review. A register lists 77 findings with the way each was
-found. Most are hygiene or hardening. Three examples show how proofs find things.
+\paragraph{What it has found.} Writing precise statements is a form of review. There is a register of 79 findings, which says how each was
+found (\code{docs/contract-improvements.md}). Most are hygiene or hardening. Three examples show how proofs find things.
 \begin{itemize}
 \item The proof that contract and Rust verifier read a proof in the same order needed a hypothesis: no fixed column is opened at two rotations. One recorded circuit violates it. We ran
   the Rust verifier on an honest proof for that circuit, and it panicked. This was fixed in the original project after our pinned commit.
@@ -605,16 +1939,179 @@ found. Most are hygiene or hardening. Three examples show how proofs find things
 Two more defects of the Rust generator were found by reading and then reproduced: for some valid circuits it crashes, or prints a contract that
 the Solidity compiler refuses. Both fail safely. None of the findings is known to let a bad proof through the deployed contract, apart from the events A1 and A3.
 
-\section{Related work}
+\subsection{Building and checking}
 
-CompCert~\cite{compcert} and CakeML~\cite{cakeml} established verified compilation; from them we take proved validators and
-small passes. Fiat-crypto~\cite{fiat} generates field arithmetic that is correct by construction, and like us it lets
-generation fail. Vale~\cite{vale} verifies assembly with a proved condition generator. The earlier proofs of on-chain verifiers
-that we studied treat one contract or one key at a time. The difference here is a theorem about the generator, for all supported keys, in which memory
-reasoning is done once.
+\begin{yul}
+cd formal
+export PATH="$PWD/.toolchain/lean-4.35.0-darwin_aarch64/bin:$PATH"
+lake build                      # the library; dependencies must be there, prebuilt
+tools/gates.py                  # all checks: axioms, imports, fingerprints, builds, tests
+\end{yul}
 
-\begin{thebibliography}{9}\small\setlength{\itemsep}{1pt}
-\bibitem{compcert} X.~Leroy. Formal verification of a realistic compiler. \emph{Communications of the ACM}, 52(7), 2009.
+\code{README.md} says how to set up the dependencies. The last build step prints the axioms of 425 theorems (\code{Midfall/Proofs/Checks.lean}).
+
+\paragraph{Before a deployment.} What goes on chain is the text of the Rust generator, so every new contract needs a comparison of its own. One command makes it:
+\begin{yul}
+tools/release.py KEY_DIR KEY.sol VERIFIER.sol --solc SOLC
+\end{yul}
+It answers \code{MAY BE DEPLOYED} only if the proofs build, $\gen$ prints the same two files for the key, the setup is an approved one, and \code{tools/spillcheck} finds no clash
+between \code{solc}'s memory and the verifier's. The question about the setup is one that no theorem can answer. Someone who knows the secret of a setup can make a proof of anything, and
+the Rust verifier accepts it. The recorded contracts of our corpus are of this kind: their secret is in the repository, and the nine theorems hold of all that $\gen$ prints. The deployed Nightfall contract has the point of the Filecoin
+ceremony, as far as a file in this repository says.
+
+\subsection{Reading order}
+
+\begin{enumerate}
+\item \code{Midfall/Statements.lean}: the claims.
+\item \code{Midfall/Spec/Shell.lean}, \code{Verdict.lean}, \code{Exclusions.lean}: what the words in them mean.
+\item \code{Midfall/Ir/Code.lean}, \code{Sem.lean}, \code{Check.lean}: the code type with its two readings and its check.
+\item The files of Section~\ref{sec:slice}: the builder \code{Linearization.lean}, its coverage proof \code{Lin.lean} and its algebra proof
+  \code{Linearization.lean}.
+\item \code{Midfall/Gen/Generator.lean}, \code{Gen/Assemble.lean}, \code{Gen/Main.lean}: the generator from the top.
+\item \code{Midfall/Proofs/Main.lean}: how the nine theorems are put together.
+\end{enumerate}
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lY@{}}
+\toprule
+Document in \code{formal/docs/} & What it is for \\
+\midrule
+\code{ARCHITECTURE.md} & claims, trust and status, in short \\
+\code{SPEC.md}, \code{PLAN.md} & the full specification; the phases, with a numbered log of decisions \\
+\code{COVERAGE.md}, \code{STAGES.md} & maps of the two large proofs \\
+\code{adr/} & eight decision records \\
+\code{contract-improvements.md} & the register of findings \\
+\code{reviews.md}, \code{trials.md} & the review points, with the audits; the experiments made before committing to the design \\
+\code{port-audit.md} & the audit of the Reference against the Rust source \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\clearpage
+\appendix
+
+\section{The supported class}\label{app:supported}
+
+The fields of \code{Supported} (\code{Midfall/Spec/Supported.lean}). \emph{Rust}: the Rust generator refuses or panics too. \emph{Key}: true of every key that Rust makes. \emph{V1}: our generator does not do more yet.
+\emph{Size}: a table or buffer of the contract. \emph{Proof}: needed by a proof.
+
+{\small
+\begin{longtable}{@{}P{3.1cm}P{10.6cm}l@{}}
+\toprule
+Field & The key or the options satisfy & Kind \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\code{inV1} & separate key contract, inline quotient, no diagnostics & V1 \\
+\code{advice} & there is an advice column & Rust \\
+\code{instanceColumns} & there are exactly two instance columns, the committed one and the public inputs & Rust \\
+\code{instanceQueriesCur} & every instance query is at the current row & Rust \\
+\code{accumulator} & the accumulator's encoding fits the public inputs and the key & Rust \\
+\code{accNoTail} & the accumulator ends the public inputs: no scalars for fixed bases & V1 \\
+\code{keyShape} & the parts of the key fit together (numbers of commitments, widths of points, indices of queries) & Key \\
+\code{domain} & $\omega$ has order exactly $2^k$; its inverse and the barycentric weight are right & Key \\
+\code{challengePhase} & the phase of every challenge has an advice column & Key \\
+\code{permutation} & every column of the permutation argument is read in the current row & Key \\
+\code{degree} & the recorded degree is that of the constraints & Key \\
+\code{lookups} & the inputs of every lookup can be cut into chunks & Rust \\
+\code{blinding} & the blinding rows can be counted & Rust \\
+\code{counts} & contract and Rust verifier count the messages of a proof alike. Fails if a fixed column is opened at two rotations; the Rust verifier then panics on honest proofs & added \\
+\code{rotations} & different rotations are different rows modulo $2^k$ & added \\
+\code{opening} & no polynomial is opened twice at one rotation; at most 28 rotations, 65 polynomials in one point set, 56 members and 8 point sets & Size \\
+\code{adviceOpened} & every advice column is opened somewhere & Rust \\
+\code{pointSetsFixed} & the number of point sets does not depend on $x$ & added \\
+\code{lagrange} & the public inputs (at least one) and the blinding factors are at most 173 together & Size \\
+\code{firstRun} & at most 67 public inputs, or one advice phase, or a challenge right after the first phase & Size \\
+\code{gateReads} & if there are gate polynomials, one of them reads an advice cell & Proof \\
+\code{size} & the counts of the key add up to at most $2^{15}$ & Proof \\
+\code{quotient} & the quotient compiler accepts the gates, lookups and trash arguments (six tests) & V1 \\
+\end{longtable}}
+
+The deployed key has 19 public inputs, 43 polynomials in its largest point set, 5 point sets, and counts that add up to 171.
+
+\section{The seventeen constructs of annotated code}\label{app:acode}
+
+{\small
+\begin{longtable}{@{}P{2.3cm}P{5.2cm}P{7.9cm}@{}}
+\toprule
+\code{ACode} & Yul & What the check asks \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\code{letE x e} & \code{let x := e} & $e$ passes; $x$ is new \\
+\code{assign x e} & \code{x := e} & $e$ passes; $x$ is in scope, and is not the key's address \\
+\code{store a r i e} & \code{mstore(a, e)} & $a$ is known and is the address of \code{r[i]}; the slot is inside its region and not read-only \\
+\code{copyCd} & \code{calldatacopy} & the same for a range of slots \\
+\code{copyM} & \code{mcopy} & the same, and the source slots are meaningful \\
+\code{revert0} & \code{revert(0, 0)} & nothing; no state follows \\
+\code{block b} & \code{\{ b \}} & the body passes; its names go out of scope \\
+\code{ifNZ c b} & \code{if c \{ b \}} & if $c$ is known, the taken branch; otherwise both, and the two states are joined \\
+\code{forN n} & \code{for} & the condition is known and true before each of the $n$ passes, false after them; every pass passes \\
+\code{call} & \code{f(...)}, with or without results & the annotated body erases to the function's body and passes \\
+\code{leave} & \code{leave} & inside a function \\
+\code{callRevert} & \code{if iszero(staticcall(...))} \code{\{ revert(0, 0) \}}, and the same for the answer's length & addresses and lengths are known and those of the slots; the input is meaningful \\
+\code{callFlag x} & \code{x := staticcall(...)}, and the length test & the same; $x$ becomes a flag and the state is no longer clean \\
+\code{ret a r i} & \code{return(a, 32)} & \code{r[i]} is meaningful; the state is clean \\
+\code{switch} & \code{switch e} & if $e$ is known, the taken arm; otherwise all arms, joined \\
+\code{codeCopy} & \code{extcodecopy(vk, dst, 1, ...)} & the destination is the key's region; the account is the variable \code{vk} \\
+\code{pop e} & \code{pop(e)} & $e$ passes \\
+\end{longtable}}
+
+\section{The instructions of the quotient machine}\label{app:qvm}
+
+\code{QInstr} has sixteen constructors. The last one stands for three opcodes, so there are eighteen. $t$ is the top of the stack.
+
+{\small
+\begin{longtable}{@{}P{4.6cm}P{11.0cm}@{}}
+\toprule
+Constructor & Effect \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\code{pushMem p} & push the word at address $p$ \\
+\code{add}, \code{mul}, \code{neg} & field operations on the stack \\
+\code{pushConstU8 c}, \code{addConstU8 c}, \code{mulConstU8 c} & push, add to $t$, or multiply $t$ by constant number $c$ \\
+\code{addMemU16 p}, \code{mulMemU16 p} & add or multiply $t$ by the word at $p$ \\
+\code{addConstMem p c}, \code{addProd p q} & add to $t$ a constant times a word, or a product of two words \\
+\code{runProdConst ts} & add to $t$ a counted run of products (constant, word, word) \\
+\code{lin7 ts} & add a linear combination of seven words \\
+\code{modarith7 m} & a fused form for arithmetic on numbers of seven limbs \\
+\code{foldSelector idx gap} & end of an equation: add $t$ to bucket \code{idx}, shifted by $y^{\mathrm{gap}}$ \\
+\code{native n} & call native code: the permutation argument, the lookups, or gate number $k$ \\
+\end{longtable}}
+
+\section{Index of the main theorems}\label{app:index}
+
+{\small
+\begin{longtable}{@{}P{5.0cm}P{4.6cm}P{5.7cm}@{}}
+\toprule
+Theorem & What it says & File, under \code{Midfall/} \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\code{gen\_certified} & the headline & \code{Proofs/Main.lean} \\
+\code{gen\_lowering} & contract $\iff$ meaning & \code{Proofs/Main.lean} \\
+\code{gen\_failureMonotone}, \code{gen\_guardFailsClosed}, \code{gen\_memorySafe} & Table~\ref{tab:nine} & \code{Proofs/Main.lean}, from \code{Proofs/Lowering/} \\
+\code{gen\_soundDespiteFailures} & Table~\ref{tab:nine} & \code{Proofs/Main.lean} \\
+\code{gen\_algebra} & meaning $\iff$ Reference & \code{Proofs/Algebra/Main.lean} \\
+\code{gen\_coverage} & every supported key & \code{Proofs/Coverage/Main.lean} \\
+\code{gen\_printedText} & the texts say the trees & \code{Proofs/Text/Stage.lean} \\
+\midrule
+\code{sound}, \code{holds\_of\_check} & Theorem~\ref{thm:sound} & \code{Proofs/Lowering/Sound.lean} \\
+\code{toAstL\_toCstL} & the two readings of a builder agree & \code{Proofs/Text/Link.lean} \\
+\code{checkL\_mono} & the check is monotone & \code{Proofs/Coverage/Mono.lean} \\
+\code{main\_accepted} & the eleven triples compose & \code{Proofs/Coverage/Sections/Main.lean} \\
+\code{block\_ok}, \code{block\_sem} & the interpreter & \code{Proofs/Coverage/Blocks/}, \code{Proofs/Algebra/Meaning/} \\
+\code{compile\_correct}, \code{compile\_wf}, \code{compile\_total} & the compiler & \code{Proofs/Quotient/} \\
+\code{chain\_refines}, \code{garbage} & part 1 of Algebra & \code{Proofs/Algebra/Stages/} \\
+\code{linearize\_ok}, \code{linearize\_err}, \code{opening\_sound}, \code{opening\_complete} & part 2 of Algebra & \code{Proofs/Algebra/Stages/} \\
+\end{longtable}}
+
+\begin{thebibliography}{99}\small\setlength{\itemsep}{1pt}
+\bibitem{compcert} X.~Leroy. Formal verification of a realistic compiler. \emph{Communications of the ACM}, 52(7):107--115, 2009.
 \bibitem{cakeml} R.~Kumar, M.~O.~Myreen, M.~Norrish, S.~Owens. CakeML: a verified implementation of ML. \emph{POPL}, 2014.
 \bibitem{cousot} P.~Cousot, R.~Cousot. Abstract interpretation: a unified lattice model for static analysis of programs by
   construction or approximation of fixpoints. \emph{POPL}, 1977.
@@ -623,7 +2120,26 @@ reasoning is done once.
 \bibitem{fiat} A.~Erbsen, J.~Philipoom, J.~Gross, R.~Sloan, A.~Chlipala. Simple high-level code for cryptographic arithmetic:
   with proofs, without compromises. \emph{IEEE S\&P}, 2019.
 \bibitem{vale} B.~Bond et al. Vale: verifying high-performance cryptographic assembly code. \emph{USENIX Security}, 2017.
+\bibitem{zkcrypt} J.~B.~Almeida, M.~Barbosa, E.~Bangerter, G.~Barthe, S.~Krenn, S.~Zanella B\'eguelin. Full proof cryptography: verifiable
+  compilation of efficient zero-knowledge protocols. \emph{ACM CCS}, 2012.
+\bibitem{mpcith} J.~B.~Almeida et al. Machine-checked ZKP for NP relations: formally verified security proofs and
+  implementations of MPC-in-the-Head. \emph{ACM CCS}, 2021.
 \bibitem{eip2537} EIP-2537: Precompile for BLS12-381 curve operations. Ethereum Improvement Proposals.
+\bibitem{powdr} powdr labs. yul-semantics. \url{https://github.com/powdr-labs/yul-semantics}.
+\bibitem{powdrc} powdr labs. yul-compiler. \url{https://github.com/powdr-labs/yul-compiler} (330923e, 2026).
+\bibitem{leanvm} leanVM, folder \code{formal}. \url{https://github.com/leanEthereum/leanVM} (9c35d83, 2026).
+\bibitem{aspis} Aspis ZK. \url{https://github.com/DJBarker87/aspisZK} (3ff8c677, 2026).
+\bibitem{zksync} Nethermind. Verification of the ZKsync on-chain verifier.
+  \url{https://github.com/NethermindEth/zksync-verification} (5cfe29f, 2024).
+\bibitem{bch} zk-verifier-bench, folder \code{formal/cashvm}. \url{https://github.com/mr-zwets/zk-verifier-bench} (c2b6aa0, 2026).
+\bibitem{compstark} zkSecurity. CompStark. \url{https://github.com/zksecurity/CompStark} (ac82a70, 2026).
+\bibitem{solidus} Paradigm. Solidus. \url{https://github.com/paradigmxyz/solidus} (32c7cdb, 2026).
+\bibitem{verity} Verity. \url{https://github.com/lfglabs-dev/verity} (372bd2b, 2026).
+\bibitem{equivm} EquiVM. \url{https://github.com/argotorg/EquiVM} (ad41a1b, 2026); paper: arXiv:2607.26306.
+\bibitem{blanc} S.~Baek. Verifying deployed bytecode against executable EVM semantics, with exact gas and no added axioms. arXiv:2610.19764, 2026.
+\bibitem{verifereum} Verifereum. \url{https://github.com/verifereum/verifereum}.
+\bibitem{arklib} ArkLib. \url{https://github.com/Verified-zkEVM/ArkLib} (0dff559, 2026).
+\bibitem{pse} PSE. halo2-solidity-verifier. \url{https://github.com/privacy-scaling-explorations/halo2-solidity-verifier} (9e99730, 2024).
 \end{thebibliography}
 
 \end{document}

@@ -42,7 +42,8 @@ no parser. It compares the tokens of a text with the tokens a tree is written wi
   statement.
 * **The Solidity around the blocks** is compared character by character with the text written out in
   `readVerifier` and `readKey`; the holes are the contract's name, the constants, and, in the
-  constructor's probe, three numbers and whether the layout guard stands before it. The end of a
+  constructor's probe, three numbers (two are addresses, from `0x80` on) and whether the layout
+  guard stands before it. The end of a
   block is the line `        }` at which every brace opened in the block is closed.
 * **Layout.** Between two tokens, spaces and line ends mean nothing to solc. The tabs it also allows
   are refused.
@@ -282,8 +283,20 @@ def readConsts : List (List Char) → List (String × Nat) × List (List Char)
 
 /-- **The constructor's probe**, for three numbers: the addresses `s` and `m` of its two scratch
     areas and the length `n` of the longest input. It stores, copies and compares a word, and calls
-    three precompiles on points at infinity; it reverts or does nothing else, so what is deployed
-    does not depend on it. No other theorem speaks of it. -/
+    three precompiles on points at infinity. Then it reverts, or the constructor goes on. No other
+    theorem speaks of it.
+
+    What a reviewer must believe is that a constructor that goes on deploys what it would deploy
+    without the probe. The probe declares names of its own and changes memory, nothing else, and
+    memory only from `s` and from `m` on. That is harmless only where solc keeps nothing:
+    * below `0x80` are solc's own words, among them the free-memory pointer at `0x40`. The reader
+      asks for `0x80 ≤ s` and `0x80 ≤ m` (`isProbe`). Without this test it accepted a probe at 0,
+      and the contract deployed was another one (register H7);
+    * from `0x80` to the free-memory pointer solc may keep variables. In the layout `raised` the
+      guard before the probe reverts if they reach `s` (`probeGuard`); in the layout `pin` nothing
+      in the contract tests it (register F14).
+    An address so high that an area would wrap around to low memory is no danger: the first write
+    there costs more gas than there is. -/
 def probe (s m n : Nat) : Block EVM.Op :=
   let num (n : Nat) : Expr EVM.Op := .lit (.number n)
   let zero (at' : String) (n : Nat) : Block EVM.Op :=
@@ -322,10 +335,11 @@ def probeGuard (s : Nat) : Block EVM.Op :=
     (yul% { revert(0, 0) })]
 
 /-- The tokens are the probe's, with or without the layout guard, for some three numbers: the first
-    and the third number assigned in them, and any of their numbers. -/
+    and the third number assigned in them, and any of their numbers. The first two, the addresses of
+    the scratch areas, are at least `0x80`: the words below are solc's (`probe` says why). -/
 def isProbe (ts : List Tok) : Bool :=
   match assigned ts with
-  | [s, _, m, _] => ts.any fun
+  | [s, _, m, _] => decide (0x80 ≤ s ∧ 0x80 ≤ m) && ts.any fun
     | .num n => ts == tokensOf (probe s m n) || ts == tokensOf (probeGuard s ++ probe s m n)
     | _ => false
   | _ => false

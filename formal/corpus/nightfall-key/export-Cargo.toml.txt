@@ -5,13 +5,14 @@ edition = "2024"
 publish = false
 [dependencies]
 moonlight-aggregation = { path = "../aggregation" }
-halo2_solidity_verifier = { path = "PIN_TREE/proofs/solidity-verifier", features = ["truncated-challenges"] }
+halo2_solidity_verifier = { path = "PIN_TREE/proofs/solidity-verifier", features = ["truncated-challenges", "evm"] }
 midnight-proofs = { workspace = true }
 midnight-curves = { workspace = true }
 midnight-circuits = { workspace = true }
 ff = "0.13"
 group = "0.13"
 hex = "0.4.3"
+num-bigint = "0.4"
 ruint = "1"
 sha3 = "0.10.8"
 serde_json = "1"

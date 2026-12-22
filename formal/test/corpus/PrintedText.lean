@@ -227,6 +227,11 @@ def verifierControls : List Control :=
    ⟨"the layout guard for another address", "", "            let scratch := 0x80",
      "            if gt(mload(0x40), 0x1000) { revert(0, 0) }\n            let scratch := 0x80",
      .refused⟩,
+   -- below 0x80 are solc's own words: the constructor would deploy other code (register H7)
+   ⟨"the probe's first scratch area at 0", "", "            let scratch := 0x80",
+     "            let scratch := 0x00", .refused⟩,
+   ⟨"the probe's second scratch area at 0x40", "", "            let msm_scratch :=",
+     "            let msm_scratch := 0x40 //", .refused⟩,
    ⟨"a return in the probe", "", "            let msm_scratch :=",
      "            return(0, 0)\n            let msm_scratch :=", .refused⟩,
    ⟨"a precompile's address changed in the probe", "", "staticcall(gas(), 0x0b,",

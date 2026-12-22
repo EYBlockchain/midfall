@@ -129,12 +129,13 @@ theorem lin_loop (C : Ctx) (env : ExecEnv) (ω : Oracle) (p : LinPlan) (x : Scal
 
     In words: take any plan, context, environment and oracle, variables with the flags, and a
     store whose word at `X_MPTR` is the word of the field element `x`. Then the block ends
-    normally with the same variables; the two words at `QUOTIENT_MPTR` are the words of
-    `x^(n-1)` and `1 - x^n`; every other slot is unchanged.
+    normally; `success` and `r` have their values still (`Flags`); the two words at
+    `QUOTIENT_MPTR` are the words of `x^(n-1)` and `1 - x^n`; every other slot is unchanged.
 
     Hypotheses: none on the plan. The input relation is the one fact the block reads.
 
-    What it does not say: where `x` came from (the transcript stage), or that `QUOTIENT_MPTR` is
+    What it does not say: that other variables are unchanged (`Refines` asks for the flags only);
+    where `x` came from (the transcript stage); or that `QUOTIENT_MPTR` is
     not the address of something still needed (the composition's frame conditions say that).
 
     Used by: the composition of the good path (`Stages/Glue/Chain.lean`). -/

@@ -7,10 +7,10 @@ import Midfall.Proofs.Coverage.Sections.OfBuild
 
 ## Purpose
 Tasks P1 to P4 of `docs/COVERAGE.md`. `Plan.of` reads the lists off a key and refuses a key that
-does not fit. This file proves, refusal by refusal, that the conditions of the proposed `Supported`
-exclude it. The two conditions on the opening argument are the plain ones of
-`Midfall.Proofs.Coverage.Sections.Plain`; the planner's own tests are on its point sets, and the
-file shows that the plain ones imply them. Layer: coverage (SPEC §3, §11), half C1.
+does not fit. This file proves, refusal by refusal, that the conditions of `Supported` exclude it.
+The two conditions on the opening argument are the plain ones of `Midfall.Spec.Supported`
+(`OpeningFits`, `AdviceOpened`); the planner's own tests are on its point sets, and the file shows
+that the plain ones imply them. Layer: coverage (SPEC §3, §11), half C1.
 
 ## Main definitions
 * `listsOf I`: the lists read off the key, with no refusal.

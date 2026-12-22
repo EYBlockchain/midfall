@@ -324,7 +324,10 @@ and the rest of the constraint-system code:
 ### 2.4 Theorems
 
 In the tree each statement is a `Prop` about a generator, in `Midfall/Statements.lean`
-(`Statements.Lowering gen`, and so on). Below, the binders are left out.
+(`Statements.Lowering gen`, and so on). Below, the binders are left out. In the tree the abstract
+objects `G₁ … Gₜ E c₂ vk params product` are the fields of one `S : Setting`, and the six
+hypotheses `hdummy` to `hcurve` are the fields of `S.Faithful I P` (`Midfall/Spec/Setting.lean`,
+PLAN.md §3, decision 99). Unfolded, they are what is written here.
 
 ```lean
 /-- What the generated code computes on a call, read as accept or reject. -/
@@ -458,10 +461,14 @@ With it, and with `certified_generator`, the on-chain reading is:
 - **Returns `true` implies the Rust verifier accepts**, whatever the gas. In Lean:
 
   ```lean
-  theorem sound_despite_failures … (hx : ¬ Excluded E H F params vk ni acc call.calldata) :
+  theorem sound_despite_failures …
+      (h1 : ¬ LookupZeroDenominator E H F vk ni call.calldata)              -- A1
+      (h3 : ¬ AccPairingCancels E H F params vk ni acc call.calldata) :     -- A3
       Contract.AcceptsDespiteFailures A fmp W P H call →      -- for every `fmp`
         Reference.Accepts E H F params vk ni acc call.calldata
   ```
+  A2 is not excluded: it is the event that the Rust verifier accepts (§2.5). The first form excluded
+  all three (PLAN.md §3, decision 99).
 - **The Rust verifier accepts implies returns `true`**, for a call given enough gas. How much is
   enough is not proved.
 
@@ -549,7 +556,7 @@ theorem complete … : Reference.Accepts … call.calldata →
 ```
 
 So a challenge in the domain can never make the contract accept a proof Rust rejects, and
-`sound_despite_failures` needs to exclude A1 and A3 only.
+`sound_despite_failures` excludes A1 and A3 only.
 
 ### 2.6 Named assumptions
 
@@ -2034,6 +2041,7 @@ proof. Tests never stand in for a proof and no theorem cites one.
 | --- | --- | --- |
 | Block execution | The block's emitted code in the Yul interpreter (`Interp.run`, adequate for the relation), from generated stores, with toy precompile and hash functions; compared with the block's meaning | A meaning that does not match the code. Valid because the lowering theorem is for every precompile function and hash |
 | Replay | `Meaning.run` on a corpus call, with the precompile and Keccak answers recorded from the same call in revm as its tables; the verdict and chosen slots compared with revm and with the Rust trace | A wrong meaning on real data, without implementing the curve in Lean |
+| Replay with the curve (2026-12-22) | The port and `Meaning.run` on calls with an accumulator, with precompiles that compute, pairing included (`test/accumulator/`); the verdicts compared with the pinned Rust verifier and with the compiled contract in revm | A port that is not Rust, on the part that the traces do not reach; a wrong meaning on real data |
 | Static footprint | The literal addresses a block's code can write, collected from its syntax, compared with its signature | A signature that forgets a write, which is how the Lagrange overlap went unseen in Rust |
 | Mutation | Each rejecting call of the corpus through the replay | A meaning that accepts too much |
 
@@ -2400,7 +2408,9 @@ removed the compiler proof at the price of `Coverage` for that part (ADR 0008).
    the prototype's second round.
 7. **Speed of execution in Lean.** Memory is a function from addresses to bytes, so the
    interpreter slows down as stores accumulate. Whether whole-program replay is practical, or
-   needs a map-backed store proved equal to the function, is to be measured.
+   needs a map-backed store proved equal to the function, is to be measured. For the meaning of a
+   whole contract it is practical: an accepted call takes seconds, most of them in the curve's
+   arithmetic (2026-12-22, `test/accumulator/`).
 8. **`Reference.Accepts` restated** without a calldata layout (§2.3). Open to your veto.
 9. **The native-to-messages theorem now holds for every hash** (`verify_iff_msgs`,
    `acceptsProof_iff`; done 2026-12-21). Closed.

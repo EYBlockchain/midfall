@@ -37,7 +37,7 @@ All statements are in `Midfall/Statements.lean`, each a `Prop` about a generator
 | `Coverage` | `gen` succeeds on every supported input | the input is in the supported class |
 | `FailureMonotone` | If the call returns `true` when precompile calls may fail, it returns `true` when none fails | `Linked` |
 | `GuardFailsClosed` | In layout `raised`, if solc reserved memory past the layout's base, no call returns `true` | `Linked` |
-| `SoundDespiteFailures` | Returning `true`, whatever the gas, implies that Rust accepts, unless excluded | as `CertifiedGenerator` |
+| `SoundDespiteFailures` | Returning `true`, whatever the gas, implies that Rust accepts, unless A1 or A3 occurs (in A2 Rust accepts) | as `CertifiedGenerator`, without the bound on solc's memory |
 | `PrintedText` | A small trusted reader finds in the two printed texts the Yul and the key bytes that the other statements speak of | `gen` succeeded |
 | `MemorySafe` | In a linked deployment, the main block neither writes nor depends on memory between `0x80` and the layout's base | `Linked` (PLAN §3, decision 56) |
 
@@ -148,8 +148,11 @@ Field and group are abstract (ADR 0004): any prime-order groups with a pairing, 
 | --- | --- | --- |
 | Proved | The statements of §2, for the Lean generator | Lean, with the axioms `propext`, `Classical.choice`, `Quot.sound` only; no `sorry`, no `native_decide` |
 | Tested | The Lean generator's text equals the Rust generator's | CI on a corpus, per ADR 0002; never a theorem |
-| Tested | The Reference is the Rust verifier | conformance replays of Rust traces; line-by-line audit (`port-audit.md`) |
+| Tested | The Reference is the Rust verifier | conformance replays of Rust traces; the same verdict on 198 calls with an accumulator, Nightfall's four recorded proofs among them (`midfall-accumulator-proofs`); line-by-line audit (`port-audit.md`) |
+| Tested | The meaning of the generated contract is what the compiled contract does | the same verdict as the contract in `revm` on 151 of these calls (the generator refuses the key of the other 47) |
 | Tested | In layout `pin`, solc's own memory use does not collide with the verifier's | per compiled contract (`tools/spillcheck`); layout `raised` does not need it |
+| Tested | A given pair of contracts, printed by Rust, is the text of the Lean generator | per pair, before its deployment (`tools/release.py`, PLAN §3 decision 103) |
+| Assumed | Nobody knows the secret of the setup in the key contract | no theorem can notice it: the Rust verifier accepts the same forged proofs. `tools/release.py` accepts two ceremony setups and no other (register, D6) |
 | Proved | Both printed texts say what the verified trees and the key's bytes say, as a small reader reads them (`gen_printedText`) | Lean, as above |
 | Assumed | solc reads a text as that reader does, or refuses it | the reader is `Midfall/Spec/Text.lean`, about 240 lines of code; run on 38 recorded outputs and the deployed pair, with 69 changed texts and trees (`midfall-printed-text`); compared with solc's own syntax tree (`tools/solctokens.py`) |
 | Assumed | The Yul semantics (vendored from powdr) and the model of the Solidity shell around the assembly blocks | read and reviewed (SPEC §4, §12) |
@@ -165,7 +168,7 @@ Field and group are abstract (ADR 0004): any prime-order groups with a pairing, 
 | Part | State |
 | --- | --- |
 | Statements, exclusions, shell model, supported class | written; two composition theorems proved |
-| Reference verifier | ported, audited, replays two Rust traces |
+| Reference verifier | ported, audited, replays two Rust traces; agrees with Rust on 198 calls with an accumulator |
 | Code type, check, meaning, soundness in three worlds, failure monotonicity for any accepted code, memory-safety reduction, block theorem, text link | proved, in the tree |
 | Read-only region, `switch`, key load | proved, in the tree (milestone M2) |
 | A vertical slice of the deployed contract, end to end | proved (milestone M1) |

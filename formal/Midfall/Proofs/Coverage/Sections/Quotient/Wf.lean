@@ -12,7 +12,7 @@ the files `Plan….lean`. Layer: coverage (SPEC §3).
 ## Main definitions
 * `NamedWf`: the seven words that the native bodies read by name are data words.
 * `PermWf`: a permutation argument's record is well formed.
-* `LookupWf`: a list of lookup records is well formed.
+* `LookupsWf`: a list of lookup records is well formed.
 * `PartsWf`: the generated parts are made from such records.
 * `QuotFacts`: **what the quotient block needs.**
 

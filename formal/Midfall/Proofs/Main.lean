@@ -83,8 +83,8 @@ theorem gen_certified : Statements.CertifiedGenerator gen :=
   certifiedGenerator_of gen_lowering Algebra.gen_algebra
 
 /-- **`SoundDespiteFailures` for the certified generator.** If a call returns `true`, whatever its
-    gas and whatever memory solc reserved, then the Rust verifier accepts, outside the excluded
-    events.
+    gas and whatever memory solc reserved, then the Rust verifier accepts, unless a lookup
+    denominator is zero (A1) or two failing pairing checks cancel (A3).
     No bound on the free-memory pointer is assumed. -/
 theorem gen_soundDespiteFailures : Statements.SoundDespiteFailures gen :=
   soundDespiteFailures_of gen_failureMonotone gen_certified gen_guardFailsClosed

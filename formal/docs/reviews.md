@@ -142,7 +142,8 @@ A condition too many makes `gen` refuse more keys. It never makes a wrong contra
    (`tools/TrustedClosure.lean`). `Coverage` also asks the planner in `Gen/` some questions; an error
    there could misstate the class, but not make a wrong contract.
 2. **The port of the Rust verifier** (`Reference/`): that it is Rust's `proofs/src`. Audited line by
-   line (`port-audit.md`), and replays two recorded Rust runs. Not a theorem.
+   line (`port-audit.md`), and replays two recorded Rust runs. It gives Rust's verdict on 198 calls with an
+   accumulator, Nightfall's four recorded proofs among them (2026-12-22, `test/accumulator/`). Not a theorem.
 3. **The semantics of Yul** (vendored) and the model of the Solidity around the two assembly blocks.
 4. **The reader of the texts** (`Spec/Text.lean`, about 240 lines of code): that solc understands a text as
    this reader does, or refuses it. Compared with solc's own syntax tree on 81 texts.

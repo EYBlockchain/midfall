@@ -26,6 +26,9 @@ so no extracted program. The internal layout, lowering plan and render model hav
 `ivc-decider--acc-point-pair` uses Nightfall's exact `GeneratorConfig` (19 instances, pair at 11) on a circuit with 16
 instances: it is a text sample, not a usable verifier. The generator does not detect the mismatch.
 
+The mode `accumulator-proofs` of the same program writes the calls in `../accumulator-proofs` (its README says more); it
+changes nothing here. It came later: the outputs in this folder were made without it.
+
 `defects/`: written by `pin-corpus.base defect OUT`. The two `*-shared` verifiers do not compile (undeclared `var3`);
 the two `*-control` verifiers do. This directory was generated twice as well, with equal bytes.
 
@@ -619,8 +622,10 @@ b4f58a646aefc8064b10858e4346ca8158d882800c13832222fac6adf7917f1c  defects/limb-p
 2a0f3627e30f3ec310e2b4a684d44ae4d096a668944d4ebc0ff18b05f65e2583  defects/limb-product-native-shared/Halo2VerifyingKey.sol
 7034eafb6cce44d9770067fc2c44f74b27fa64dcd348bd55c8ec3049a3ea8dab  helper/Cargo.lock.txt
 bcd15eb28359038fd362411c7006e5180c905736e8731767a401abfa33123afe  helper/Cargo.toml.txt
+6257667f729b090ed6bbcf27fe4d0eb8cc285b294c63d27767775b2ae4411baa  helper/src/accumulator_proofs.rs
+8b1357affa431a7e12f46c443935cfd90aff215492d40f752873ffae932e3014  helper/src/calls.rs
 d492bdd8e03a9c033c611806d369fe310e1523e7cd8f578031f6443ae92a8a30  helper/src/conformance_json.rs
-c3736a1b68dd8207f18ab03e19296a8e2003a730224183c9f631e0da056b6a51  helper/src/main.rs
+7b902744cdc723794333cd5b934084a0771b38a645fea09130fb6a6b58efefb1  helper/src/main.rs
 e6f372d190e2600435f960f87116071ceedd2f6ed9029d6f3c33eddb99b8152c  helper/src/circuits/bitcoin_signature.rs
 ae75f402acca57acb64f47dd024d8ae4f27cd83d31c16a3c967681c1a816eb27  helper/src/circuits/defects.rs
 a6addfa1759bd74c7a0c56e80a14ac0bd58fce4ab5c56f8dc823ab5941aaa179  helper/src/circuits/ecc_ops.rs
@@ -633,6 +638,6 @@ c02689750546ad370d4fcbd4b11bc005b72b9d2e0338a6f43099fbce8085d28c  helper/src/cir
 c6fb2aa7c62f3303502304b4bcfe4defde90ae10856bf65ac4303f7442d1ded7  helper/src/circuits/rsa_signature.rs
 8671ac633eb29ed6a09bfba1f85a8ce274be41e45fe3556a905d656ad1b9c914  helper/src/circuits/schnorr_sig.rs
 924badc0320de7654865e33702a32c83c04a08757e4bf86c3d05b8f92be89c97  helper/src/circuits/sha_preimage.rs
-bad7ee7cac9e9fe0d2d9d955ae219f6b08fb24a14d660076afd48ed0c23b8a6d  helper/src/circuits/shapes.rs
+8200b2c2436b60cfc0bcfbd15d54ef39992bf8b5b635058d677ed4e5c63f661d  helper/src/circuits/shapes.rs
 2959f371252f74ee5aef9913643f26bc7863ec76424a951373ef25cbf6653a3d  Cargo.lock.pin-workspace
 ```

@@ -4,8 +4,13 @@
 //! circuit: `VerifyingKey::read` runs its `configure`, which has no parameter, and hashes the whole
 //! key. That hash must be word 0 of the deployed contract; if it is not, nothing is written.
 //!
-//! Usage: nightfall-key KEY.sol OUT_DIR   (see README.md)
+//! Usage: nightfall-key KEY.sol OUT_DIR [VERIFIER.sol TESTS.t.sol]   (see README.md)
+//!
+//! With the last two arguments it also writes `calls.json`: Nightfall's own proofs, and changed
+//! copies of them, with the verdicts of the pinned Rust verifier and of the deployed contract.
+mod calls;
 mod conformance_json;
+mod nightfall_calls;
 use conformance_json::*;
 use group::{Curve, Group, UncompressedEncoding, prime::PrimeCurveAffine};
 use halo2_solidity_verifier::*;
@@ -152,5 +157,10 @@ fn main() {
     putj("proof_evaluation_counts.json", &json!({"committed_instance":e.committed_instance,"computed_instance":e.computed_instance,"advice":e.advice,"fixed":e.fixed,
       "simple_selector_fixed":e.simple_selector_fixed,"permutation_common":e.permutation_common,"permutation_product":e.permutation_product,"permutation_sets":e.permutation_sets,
       "lookup_multiplicity":e.lookup_multiplicity,"lookup_helper":e.lookup_helper,"lookup_accumulator":e.lookup_accumulator,"trash":e.trash,"dummy":e.dummy}));
+    if let [_, _, _, verifier, tests] = &a[..] {
+        let read = |p: &str| fs::read_to_string(p).unwrap();
+        let enc = cfg.accumulator.unwrap();
+        putj("calls.json", &nightfall_calls::calls(&vk, params.verifier_params(), enc, ni, &sol, &read(verifier), &read(tests)));
+    }
     println!("written to {}", out.display());
 }

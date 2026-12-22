@@ -6,7 +6,8 @@ halo2 verifier accepts, outside three rare events (`Midfall/Statements.lean`,
 `Midfall/Proofs/Main.lean`). That its text is the Rust generator's, byte for byte, is a test.
 The design is in `docs/`: start with `docs/ARCHITECTURE.md` (what is claimed, what is trusted,
 what is done), then `docs/PLAN.md` (phases, decisions) and `docs/SPEC.md` (statements and proof
-architecture). `docs/design.pdf` is a ten-page introduction. Decisions are in `docs/adr/`,
+architecture). `docs/design.pdf` is a longer account of all of it, with code, a critical assessment and a
+comparison with other projects. Decisions are in `docs/adr/`,
 terms in `GLOSSARY.md`, findings on the contract and the Rust generator in
 `docs/contract-improvements.md`, the reports of the review points in `docs/reviews.md`.
 
@@ -16,29 +17,38 @@ project. What was copied, from where, and what it contains is in
 
 ## Build
 
-The toolchain is in `.toolchain/` (there is no elan). Put it first on `PATH`:
+There are two ways to get the toolchain and the dependencies. On the machine where this was developed
+they are copies in `.toolchain/` and `.lake/packages/`, and nothing is downloaded; this section
+describes that way. The CI (`.github/workflows/formal.yml`) downloads them: it installs Lean with
+`elan`, gets mathlib with `lake exe cache get` and compiles the other dependencies. The workflow has not
+run yet, so the second way is untested.
+
+Put the toolchain first on `PATH`:
 
 ```sh
 cd formal
 export PATH="$PWD/.toolchain/lean-4.35.0-darwin_aarch64/bin:$PATH"
 lake build                                              # library and conformance runner
 lake exe midfall-conformance corpus/conformance/poseidon   # replay a Rust trace
+lake exe midfall-accumulator-proofs corpus/pin-outputs/public-words-8--acc-point-pair \
+  corpus/accumulator-proofs/public-words-8--acc-point-pair.json   # calls with an accumulator
 ```
 
 Dependencies (mathlib, ArkLib, VCVio, CompPoly, batteries, …) are not fetched. They sit
 prebuilt in `.lake/packages/`, a copy-on-write clone of the earlier project's packages,
-checked out at the revisions in `lake-manifest.json`. Do not run `lake update` or
-`lake exe cache get`. To set them up on a fresh checkout, with `BASELINE` a checkout of the branch
-`formal/baseline`:
+checked out at the revisions in `lake-manifest.json`. Never run `lake update`, which would change the
+revisions, and do not run `lake exe cache get` over these copies. To set them up on a fresh checkout,
+with `BASELINE` a checkout of the branch `formal/baseline`:
 
 ```sh
 cp -cR $BASELINE/formal/.lake/packages .lake/packages
 cp -cR $BASELINE/formal/vendor/yul-semantics vendor/yul-semantics
 ```
 
-A clean build of this package takes about 45 s and compiles no dependency. If
-`lake build` starts compiling mathlib or ArkLib files, stop it: the manifest or a
-package checkout no longer matches.
+A clean build of this package compiles about 560 files and no dependency. It takes some 40 minutes of
+processor time: 397 s with six threads on a ten-core machine (measured on 2026-12-22, with other work
+running). If `lake build` starts compiling mathlib or ArkLib files, stop it: the manifest or a package
+checkout no longer matches.
 
 ## Checks
 
@@ -52,6 +62,29 @@ tools/gates.py --key <Halo2VerifyingKey….sol> --verifier <Halo2Verifier….sol
 
 If Nightfall's key is in `.toolchain/nightfall-key`, the generator is also run on it, and its two
 texts are compared with these files (`corpus/nightfall-key/README.md`).
+
+## Before a deployment
+
+The contract that goes on chain is the Rust generator's. The theorems are about the text that the Lean
+generator prints. `tools/release.py` answers, for one pair of contracts, whether they are the same, and
+two more questions:
+
+```sh
+tools/release.py KEY_DIR KEY.sol VERIFIER.sol --solc SOLC [--runs 200]
+```
+
+`KEY_DIR` has the verifying key and the generator's settings in the format of `corpus/pin-outputs`,
+written by the program in `corpus/pin-outputs/helper`. The answer is `MAY BE DEPLOYED` only if
+
+* the proofs build in this checkout;
+* the Lean generator, run on the key, prints the same two files, byte for byte, up to the names of the
+  contracts, and the trusted reader finds in them what the theorems speak of;
+* the setup is one of the two approved ones. No theorem can say this: with a setup whose secret is
+  known anyone can forge proofs, and the Rust verifier accepts them too (register, D6);
+* `tools/spillcheck` finds no clash between solc's memory and the verifier's. This is a test.
+
+It cannot see whether the bytecode on the chain was compiled from these files with these settings, nor
+whether the key is the one of the intended circuit. It takes half a minute for the Nightfall pair.
 
 ## Layout
 
@@ -72,12 +105,16 @@ Midfall/
     Externals.lean           byte model of the EIP-2537 and EIP-198 precompiles
 test/conformance/            runner that replays Rust transcripts against the port
 test/corpus/                 the recorded circuits as generator inputs
+test/accumulator/            proofs with an accumulator: port, contract and Rust side by side
 test/nightfall/              the deployed Nightfall contracts, printed from Lean and checked
-tools/gates.py               every check, in one command
+tools/gates.py               every check on a change, in one command
+tools/release.py             may this pair of contracts be deployed?
 corpus/conformance/          exported Rust bundles it reads
 vendor/yul-semantics/        pinned fork of powdr-labs/yul-semantics (ADR 0005)
 corpus/pin-outputs/          34 outputs of the Rust generator at the pin (MANIFEST.md)
-corpus/nightfall-key/        how to rebuild the key of the deployed Nightfall contracts
+corpus/accumulator-proofs/   calls whose public inputs carry an accumulator, with Rust's verdicts
+corpus/nightfall-key/        how to rebuild the key of the deployed Nightfall contracts, and to
+                             take Nightfall's own proofs from its tests
 test/text/  test/qvm/        comparisons with the deployed contract, which is read in place
 docs/                        design: ARCHITECTURE first, then PLAN, SPEC, ADRs, inventories
 prototype*/                  prototypes, kept as a record (separate Lake packages)
