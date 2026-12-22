@@ -1,0 +1,207 @@
+\section{A catalogue of the techniques}\label{sec:techniques}
+
+The previous sections used the same few ideas again and again. This one lists them, each with the problem that it solves and a piece of code. It is meant for someone who wants to add to the library, or to do something similar elsewhere.
+
+\subsection{Test in the program, and read the test off in the proof}\label{sec:certify}
+
+\textbf{Problem.} The planner is large and full of heuristics. To prove that its output has some property is expensive.
+
+\textbf{Idea.} Do not prove it. Let the generator test the property on its output and return an error if it fails. Then ``\gen\ succeeded'' implies the property, for any planner.
+
+\need{7.6}
+\src{Midfall/Gen/Assemble.lean}
+\begin{lean}
+def need (b : Bool) (why : String) : Except GenError Unit :=
+  if b then .ok () else .error ⟨why⟩
+def isOneGuard : List ACode → Bool
+  | [.ifNZ _ [.revert0]] => true
+  | _ => false
+\end{lean}
+\need{8.0}
+\src{Midfall/Proofs/Lowering/Assemble.lean}
+\begin{lean}
+theorem need_ok {α : Type} {b : Bool} {why : String} {f : Unit → Except GenError α} {a : α}
+    (h : (need b why >>= f) = .ok a) : b = true ∧ f () = .ok a := by
+  cases b
+  · cases h
+  · exact ⟨rfl, h⟩
+theorem isOneGuard_spec {p : List ACode} (h : isOneGuard p = true) :
+    ∃ c, p = [.ifNZ c [.revert0]] := by
+  unfold isOneGuard at h
+  split at h
+  · exact ⟨_, rfl⟩
+  · cases h
+theorem assembleParts_facts {I : GenInput} {p : Parts} {A : Artifacts}
+    (h : assembleParts I.render.layout p = .ok A) :
+    MainChecked I A ∧ HeadChecked A ∧
+    (I.render.layout = .raised → ∃ rest,
+      A.code = .ifNZ (.op2 .gt (.load (.lit 0x40) "fmp" 0) (.lit (lowBase .raised))) [.revert0]
+        :: rest) ∧
+    A.headCode = p.headCode ∧ A.code = partsCode p.main := by
+  ...
+  next hsmall =>
+  obtain ⟨hfp, h⟩ := need_ok h
+  obtain ⟨hguard, h⟩ := need_ok h
+  obtain ⟨hs0, h⟩ := need_ok h
+  obtain ⟨hhead, h⟩ := needAccepted_ok h
+  obtain ⟨hlay, h⟩ := need_ok h
+  obtain ⟨hsites, h⟩ := need_ok h
+  obtain ⟨hmain, h⟩ := needAccepted_ok h
+  ...
+\end{lean}
+
+A Boolean function \code{isOneGuard}, a theorem that says what \code{true} means, and one line in the final proof for each test. This is the approach of \emph{certifying} compilers, and of translation validation~\cite{tv}. It is used for the check, the memory map, the numbering of calls, and the printed text.
+
+\textbf{The price} is \code{Coverage}. A test that always fails would make all other theorems true and useless. So for each test one must also prove that it passes on supported inputs. Where a direct proof is as easy as this second one, we do not test.
+
+\subsection{One object, two readings}
+
+\textbf{Problem.} Two descriptions of the same code, one to print and one to reason about, drift apart.
+
+\textbf{Idea.} Have one syntax tree and two functions on it. \code{emitL} gives the Yul and \code{semL} the meaning (Section~\ref{sec:check}). The annotations that the two need are in the tree. Whoever writes a builder writes once.
+
+Because \code{ACode} is an inductive type, a theorem about all programs is one recursive function with a case for each constructor. \code{sound}, \code{check\_mono}, \code{mono\_sem} and \code{ghost\_sticky} all have this form. A new construct needs a line in each. Lean reports the missing ones.
+
+\subsection{Lower bounds instead of exact states}
+
+\textbf{Problem.} The check computes a precise state with growing lists. To follow it exactly in a proof is hopeless.
+
+\textbf{Idea.} Prove once that knowing more does not hurt (\code{check\_mono}). Then speak of lower bounds only (Section~\ref{sec:accept}). A bound says what the next section needs and forgets the rest. The rule that turns one computation into a triple is
+
+\need{11.8}
+\src{Midfall/Proofs/Coverage/Triples.lean}
+\begin{lean}
+theorem Acc1.of_check {C : Ctx} {fs : Option (List String)} {S T : SState}
+    {x : ACode} (h : ∃ R, x.check C fs S = .ok R ∧ R.lv = none ∧ OLe C.L (some T) R.nx) :
+    Acc1 C fs S x T := by
+  obtain ⟨R, hR, hlv, hnx⟩ := h
+  intro S' hS
+  obtain ⟨R', hR', hle⟩ := check_mono C x fs S S' R hR hS
+  refine ⟨R', hR', ?_, hnx.trans hle.1⟩
+  have h2 := hle.2
+  rw [hlv] at h2
+  exact OLe.of_none h2
+\end{lean}
+
+\subsection{Refinement with a frame}
+
+\textbf{Problem.} After each section one would have to repeat what all earlier sections have stored.
+
+\textbf{Idea.} Each theorem names the slots that may change (\code{W}), and says once and for all that others do not. A relation that looks at none of them is carried on by one lemma (\code{Stable}, Section~\ref{sec:alg}).
+
+\subsection{Invariants for counted loops}
+
+\textbf{Problem.} A loop runs $n$ times, for an unknown $n$.
+
+\textbf{Idea.} The annotated loop has its count in the syntax, so its meaning is a function by recursion on $n$ and needs no fixed point. The rule is an ordinary induction:
+
+\need{8.0}
+\src{Midfall/Proofs/Algebra/Rules.lean}
+\begin{lean}
+theorem forIter_inv (step : Nat → Vars → Store → Res) (I : Nat → Vars → Store → Prop) :
+    ∀ (k i : Nat), (∀ j, i ≤ j → j < i + k → ∀ V σ, I j V σ →
+      ∃ V' σ', step j V σ = .next V' σ' ∧ I (j + 1) V' σ') →
+    ∀ V σ, I i V σ → ∃ V' σ', forIter step k i V σ = .next V' σ' ∧ I (i + k) V' σ' := by
+  intro k
+  induction k with
+  | zero => intro i _ V σ h; exact ⟨V, σ, rfl, h⟩
+  | succ k ih =>
+      intro i hs V σ h
+      obtain ⟨V1, σ1, h1, hI1⟩ := hs i (Nat.le_refl _) (by omega) V σ h
+      obtain ⟨V2, σ2, h2, hI2⟩ := ih (i + 1) (fun j hj1 hj2 => hs j (by omega) (by omega)) V1 σ1 hI1
+      refine ⟨V2, σ2, ?_, by rw [show i + (k + 1) = i + 1 + k by omega]; exact hI2⟩
+      simp only [forIter, h1]
+      exact h2
+\end{lean}
+
+The invariant \code{I} may depend on the pass. In most uses it is an equation: ``the state before pass $j$ is this one''. Then the proof of a pass is a computation by \code{simp}.
+
+\subsection{Compare both with a formula}
+
+\textbf{Problem.} Two loops compute the same thing in different orders.
+
+\textbf{Idea.} Do not relate the loops. Give a closed formula and prove that each computes it. Examples are \code{folded} and \code{grouped\_spec} (Section~\ref{sec:quotproof}).
+
+\subsection{Split a list, whatever the reason}
+
+\textbf{Problem.} A recogniser for fused instructions has many conditions, and they change when gas prices do.
+
+\textbf{Idea.} State only that ``what was taken plus what is left is what was there'' (\code{Splits}). The conditions do not occur in the statement, so the proof does not depend on them.
+
+\subsection{Simulation, with the machine in between}
+
+\textbf{Problem.} A compiler from field expressions to code on 256-bit words has two difficulties at once.
+
+\textbf{Idea.} Put a machine on field elements between them. The passes are proved without words. The step to words is one relation (\code{Sim}) and one case for each instruction, proved once.
+
+\subsection{Worlds and a ghost}
+
+\textbf{Problem.} A precompile call may fail for lack of gas, and the EVM model does not say when.
+
+\textbf{Idea.} Make the answers a parameter, the oracle, and prove soundness for all worlds at once. Add a cell to the store that no code can see and that records a failure (Section~\ref{sec:failproof}). A run in which it is 0 is a run of the world without failures.
+
+\subsection{Leave the exceptions as cases}
+
+\textbf{Problem.} The contract and Rust differ on some proofs that nobody can produce. An assumption ``this does not happen'' at the start is easy to get wrong, and may even be false.
+
+\textbf{Idea.} Prove ``the same verdict, \emph{or} the event E happens'', where E is defined precisely, as in \code{Part2Sound}:
+
+\need{7.6}
+\src{Midfall/Proofs/Algebra/Stages/Parts.lean}
+\begin{lean}
+  ...
+  ∀ (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)),
+    inst.size = ni → ms.map Msg.slot = K → Tacc inst ms →
+    (verifyMsgs (Gₜ := Gₜ) E H F params vk inst ms = .ok () ∧ accumulatorOk E params vk acc inst)
+      ∨ A1Msgs E H F vk inst ms ∨ PairingCancelsOn E H F params vk acc inst ms
+\end{lean}
+
+The events then appear in the headline, where a reader sees them, and nothing is assumed about them.
+
+\subsection{Parameters instead of axioms}
+
+\textbf{Problem.} Keccak, the curve and the pairing are not formalised here, or are too expensive to compute with.
+
+\textbf{Idea.} The theorems hold for every hash function \code{H}, and for all groups with the stated properties. These are hypotheses in the statement and no \code{axiom} in the library. \code{\#print axioms} shows only Lean's three standard ones. The hypotheses can be met (Section~\ref{sec:witness}).
+
+\subsection{Facts records between the planner and the proofs}
+
+\textbf{Problem.} A section's proof needs a few inequalities about addresses. If it takes them from the planner, a change in the planner breaks it.
+
+\textbf{Idea.} For each section, a small structure of facts about its record: \code{LinFacts}, \code{TrFacts}, \code{OpenFacts}. The section's proof uses only this. One lemma, such as \code{LinFacts.of\_plan}, derives it from the planner. When the planner changes, only this lemma is looked at.
+
+\subsection{A parser as a proof tool}
+
+\textbf{Problem.} Show that a function (here, from trees to tokens) is injective.
+
+\textbf{Idea.} Write an inverse. It need not be efficient, and nobody has to trust it, because it does not occur in the statement (Section~\ref{sec:textproof}).
+
+\subsection{What is left to automation}
+
+\begin{itemize}
+\item \code{omega} decides linear arithmetic over natural numbers. Almost every goal about addresses ends there. This is why the cuts and the memory map are stated as inequalities.
+\item \code{simp} evaluates: the meaning of a straight piece of code, the check of a statement, a list lookup.
+\item \code{decide} evaluates a closed Boolean in Lean's kernel, for example that the modulus printed in the contract is the one of the specification:
+
+\need{4.2}
+\src{Midfall/Proofs/Domain.lean}
+\begin{lean}
+theorem r_frMod : r = Midfall.Ir.frMod := by decide +kernel
+\end{lean}
+
+\item \code{grind} closes goals about sets of slots, after a small macro (\code{slots}) has unfolded them.
+\end{itemize}
+
+\code{native\_decide} would run compiled code and trust the compiler. It is forbidden, and \code{tools/gates.py} searches for it, for \code{sorry} and for \code{axiom}.
+
+\subsection{Test before proving}
+
+\textbf{Problem.} A wrong statement is found late, at the end of a long proof.
+
+\textbf{Idea.} Every definition is a program, so run it first. The bounds at the cuts were tested on 23 circuits before their proofs. The compiler's theorems are evaluated on a small circuit (\code{Proofs/Quotient/Example.lean}), with several ways to split the gates. The port of the Rust verifier is compared with recorded runs of Rust. A test finds a wrong statement in seconds. The proof then shows that there is no exception.
+
+\subsection{Protect what is trusted}
+
+\textbf{Problem.} A change to a definition in a statement changes what is proved, and no proof fails.
+
+\textbf{Idea.} The files and folders that the statements other than \code{Coverage} depend on are listed, with their hashes, in \file{tools/statements.sha256}. A program computes from Lean's environment which files these are, and fails if one is missing from the list. A change is shown to a person before the new value is accepted.

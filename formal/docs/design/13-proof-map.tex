@@ -1,0 +1,100 @@
+\section{How the proof is organised}\label{sec:proofmap}
+
+The nine theorems have proofs of a few lines each. The work is in about 80{,}000 lines of lemmas below them. This section says where they are and why they are cut as they are. The next ones explain each piece, from the smallest complete example to the largest.
+
+\subsection{Two questions about the same code}
+
+The generator builds annotated code. Two questions are asked about it, and different proofs answer them.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lYY@{}}
+\toprule
+& Does the check accept it? & What does it compute? \\
+\midrule
+Statement & \code{Coverage} & \code{Algebra} \\
+About & addresses, scopes, loop counts & field elements, points, challenges \\
+Looks at & the function \code{checkL} & the function \code{semL} \\
+Does not see & the values of the data & the addresses (except those inside the quotient's program, which are data), or Yul \\
+Quantifies over & all inputs in the supported class & all inputs for which \gen\ succeeds \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+A third question, whether Yul does what the meaning says, needs no answer for each piece of code. Theorem~\ref{thm:sound} answers it for everything the check accepts. So the two large proofs share little: a few facts about the plan, the facts about the quotient compiler, and the function \code{assemble}, which runs the check on the code that Algebra is about.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,>=Stealth,
+  b/.style={draw=ink,rounded corners=2pt,fill=soft,align=center,inner sep=5pt,text width=3.7cm,minimum height=1.15cm},
+  t/.style={draw=ink,rounded corners=2pt,fill=warm,align=center,inner sep=5pt,text width=3.7cm,minimum height=0.9cm}]
+\node[b] (cov) at (0,0) {the builders' code passes the check};
+\node[b] (low) at (4.8,0) {the check is sound for Yul};
+\node[b] (alg) at (9.6,0) {the meaning computes what the Reference does};
+\node[t] (tc) at (0,-2) {\code{Coverage}};
+\node[t] (tl) at (4.8,-2) {\code{Lowering}, \code{MemorySafe}, \code{FailureMonotone}, \code{GuardFailsClosed}};
+\node[t] (ta) at (9.6,-2) {\code{Algebra}};
+\node[t] (th) at (4.8,-3.9) {\code{CertifiedGenerator}};
+\draw[->] (cov) -- (tc); \draw[->] (low) -- (tl); \draw[->] (alg) -- (ta);
+\draw[->] (tl) -- (th); \draw[->] (ta) |- (th);
+\end{tikzpicture}
+\end{center}
+
+\code{PrintedText} is apart from this: it is about the last step, from tree to text. \code{SoundDespiteFailures} follows from the others (Section~\ref{sec:nine}). \code{Coverage} is not used by the headline. Without it, the headline would still be true, but might be about a generator that always fails.
+
+\subsection{The final file}
+
+\code{Proofs/Main.lean} shows how little is left at the top. Every fact about lowering comes from one lemma, \code{gen\_facts}: if \gen\ succeeds, then the check has accepted what it returned.
+
+\need{10.1}
+\src{Midfall/Proofs/Main.lean}
+\begin{lean}
+theorem gen_facts : ∀ H I A, gen H I = .ok A → GenFacts I A := fun _ _ _ h =>
+  have ⟨_, _, ha⟩ := gen_ok.mp h
+  genFacts_of_assemble ha
+theorem gen_lowering : Statements.Lowering gen := lowering_of_facts gen_facts
+theorem gen_memorySafe : Statements.MemorySafe gen := memorySafe_of_facts gen_facts
+theorem gen_failureMonotone : Statements.FailureMonotone gen := failureMonotone_of_facts gen_facts
+theorem gen_guardFailsClosed : Statements.GuardFailsClosed gen :=
+  guardFailsClosed_of_facts gen_facts
+\end{lean}
+
+And the headline is two of the nine statements, one after the other (the proof is explained in Section~\ref{sec:headline}).
+
+\subsection{The library by size}
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lrrY@{}}
+\toprule
+Folder of \code{Midfall/Proofs} & Files & Code lines & Contents \\
+\midrule
+\code{Algebra} & 213 & 32{,}872 & stage by stage, the meaning computes a mathematical function; the Reference computes the same (Section~\ref{sec:alg}) \\
+\code{Coverage} & 171 & 29{,}402 & for every supported input the check accepts (Section~\ref{sec:accept}) \\
+\code{Quotient} & 28 & 5{,}629 & the compiler from equations to bytecode, and the direct one (Section~\ref{sec:quotproof}) \\
+\code{Lowering} & 19 & 4{,}771 & the check is sound; from there to the whole contract (Section~\ref{sec:lowering}) \\
+\code{Text} & 13 & 2{,}608 & what the reader reads from the printed text (Section~\ref{sec:textproof}) \\
+\code{Yul} & 7 & 1{,}573 & rules for runs of Yul programs \\
+\code{Grouping} & 8 & 1{,}166 & the multi-open plan groups the queries as the Reference does \\
+\code{Witness} & 7 & 842 & the hypotheses can be met (Section~\ref{sec:witness}) \\
+other & 11 & 1{,}325 & the nine theorems and what they share \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Lowering is the part one might expect to be the largest: it relates a mathematical function to a program with memory, loops and calls. It is the smallest of the large proofs, since it is proved for the language and not for the program. Coverage and Algebra are large because they are about the program, one block at a time.
+
+\subsection{How to read a proof file}
+
+Every file starts with a comment that says what it proves, how, and what it assumes. Each main theorem has a \emph{reading guide}: the statement in words, why each hypothesis is there, what the theorem does \emph{not} say, and who uses it. For \code{shell\_lowering}, with cuts:
+
+\need{9.3}
+\begin{yul}
+    * Statement: for an output `A` with the facts `f`, and a chain state `W` where the verifier is
+      linked to its key: some run of the whole contract on `call` returns the ABI word `true` if and
+      only if the call carries no value and the meaning of the generated code accepts. [...]
+    * Hypotheses: `f`, the generator's facts about `A` [...] `hl`, the code at the address in the
+      immutable is the key's, and that address is not 1: a deployment fact. [...]
+    * It does not say: that accepting is right (`Statements.Algebra`); how much gas the call needs;
+      whether a call that is not accepted reverts or returns `false`.
+    * Used by `lowering_of_facts` and `guardFailsClosed_of_facts`.
+\end{yul}
+
+In long proofs the comment \code{-{}- Strategy:} names the steps, and the steps are marked \code{-{}- (1)}, \code{-{}- (2)} in the text.

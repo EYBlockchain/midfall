@@ -1,0 +1,271 @@
+\section{The three events, and the supported keys}\label{sec:events}
+
+\subsection{Where the two verifiers differ}
+
+Comparing the two programs to write the statement showed that the equivalence is false in three cases. They were found by reading the
+code, not by running an attack. The theorem names them instead of hiding them in an assumption.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lYll@{}}
+\toprule
+Event & What happens & Rust & Contract \\
+\midrule
+A1. Zero lookup denominator & A challenge makes a denominator of a lookup zero. Rust must invert it and panics; the contract
+  avoids the inversion and continues. & rejects & may accept \\
+A2. Challenge in the domain & The evaluation point $x$ satisfies $x^n=1$ in a proof that Rust accepts. &
+  accepts & rejects \\
+A3. Cancelling pairings & Two pairing equations both fail, but the random combination the contract
+  checks holds. & rejects & may accept \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\need{8.4}
+\src{Midfall/Spec/Exclusions.lean}
+\begin{lean}
+def Excluded (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁) (ni : Nat)
+    (acc : Option AccumulatorEncoding) (cd : Bytes) : Prop :=
+  LookupZeroDenominator (Gₜ := Gₜ) E H F vk ni cd ∨
+    EvalChallengeInDomain E H F params vk ni acc cd ∨
+    AccPairingCancels E H F params vk ni acc cd
+\end{lean}
+
+Each event is a statement about the Reference alone. None of them mentions the contract, so a reader can judge them without knowing the generated code. This is on purpose. An exclusion such as ``the cases in which the contract is wrong''
+would make every theorem true.
+
+\need{14.0}
+\subsection{A1: a zero denominator in a lookup}
+
+\src{Midfall/Spec/Exclusions.lean}
+\begin{lean}
+def LookupZeroDenominator (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (ni : Nat) (cd : Bytes) : Prop :=
+  ∃ (π : Bytes) (inst : Array (Fr p)) (ms₁ ms₂ : List (Msg (Fr p) G₁))
+    (tr : VerifierTrace (Fr p) G₁) (alg : Verifier.AlgebraRead (Fr p) G₁) (t₁ : Transcript),
+    inst.size = ni ∧
+    runUpToAlgebra E H F vk inst π = .ok ((tr, alg), t₁) ∧
+    t₁.log.toList.mapM (logDispatch E) = some ms₁ ∧
+    linearizeAt E F vk inst tr alg = .error (Fault.panic lookupInvertSite) ∧
+    cd = calldataOf E.g1 (ms₁ ++ ms₂) (inst.toList.map frWord)
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Spec/Exclusions.lean}
+\rd{inst.size = ni ∧}{There are a proof $\pi$ and the right number of public inputs, such that}
+\rd{runUpToAlgebra E H F vk inst π = .ok ((tr, alg), t₁) ∧}{Rust's verifier reads the proof without error up to the point where it computes the circuit's equations;}
+\rd{t₁.log.toList.mapM (logDispatch E) = some ms₁ ∧}{$ms_1$ are the messages it has read so far;}
+\rd{linearizeAt E F vk inst tr alg = .error (Fault.panic lookupInvertSite) ∧}{then it panics, at one named line of Rust: the inversion in \code{logup.rs:460};}
+\rd{cd = calldataOf E.g1 (ms₁ ++ ms₂) (inst.toList.map frWord)}{and the calldata is the translation of those messages, followed by any others.}
+\end{reading}
+
+The messages $ms_2$ that Rust never reads are free, since the panic comes first. Rust accepts no calldata of this kind (\code{not\_accepts\_of\_A1}, in \code{Proofs/Algebra/Schedule/Replay.lean}).
+
+\need{13.1}
+\subsection{A2: the evaluation point is a row of the circuit}
+
+\src{Midfall/Spec/Exclusions.lean}
+\begin{lean}
+def EvalChallengeInDomain (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁) (ni : Nat)
+    (acc : Option AccumulatorEncoding) (cd : Bytes) : Prop :=
+  ∃ (π : Bytes) (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)),
+    Carries (Gₜ := Gₜ) E H F vk ni cd π inst ms ∧
+    verify (Gₜ := Gₜ) E H F params vk inst π = .ok () ∧
+    accumulatorOk E params vk acc inst ∧
+    ∃ x, evalChallenge E H F vk inst π = some x ∧ x ^ vk.n = 1
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Spec/Exclusions.lean}
+\rd{Carries (Gₜ := Gₜ) E H F vk ni cd π inst ms ∧}{The calldata carries the proof $\pi$ with these public inputs;}
+\rd{verify (Gₜ := Gₜ) E H F params vk inst π = .ok () ∧ accumulatorOk E params vk acc inst ∧}{Rust \emph{accepts} it, and its accumulator;}
+\rd{∃ x, evalChallenge E H F vk inst π = some x ∧ x \^{} vk.n = 1}{and the challenge $x$ of that run satisfies $x^n=1$.}
+\end{reading}
+
+The second line makes the event narrow. Where Rust rejects too, there is nothing to exclude. It is also why the security statement does not need A2. When exactly does the contract reject for this reason? It inverts $x^n-1$ and the differences $x-\omega^i$ for some rotations $i$, and reverts if one of
+them is zero. A lemma says that this is the case $x^n=1$ and no other, whatever the rotations are:
+
+\need{11.8}
+\src{Midfall/Spec/Exclusions.lean}
+\begin{lean}
+theorem contractLagrangeRevert_iff {K : Type} [Field K] (x ω : K) (n : ℕ) (hω : ω ^ n = 1)
+    (S : List ℤ) :
+    (x ^ n - 1 = 0 ∨ ∃ i ∈ S, x - ω ^ i = 0) ↔ x ^ n = 1 := by
+  constructor
+  · rintro (h | ⟨i, -, h⟩)
+    · exact sub_eq_zero.mp h
+    · rw [sub_eq_zero.mp h, ← zpow_natCast, ← zpow_mul, mul_comm, zpow_mul, zpow_natCast, hω,
+        one_zpow]
+  · intro h
+    exact Or.inl (sub_eq_zero.mpr h)
+\end{lean}
+
+\subsection{A3: two wrong pairings that cancel}
+
+This one needs an accumulator. Rust then checks two pairing equations. The contract merges them with a coefficient $\alpha$, which it derives by hashing the four points:
+
+\need{11.0}
+\src{Midfall/Spec/Exclusions.lean}
+\begin{lean}
+def batchPreimage (codec : G1Codec G₁) (KL KR AL AR : G₁) : Bytes :=
+  wordToBytesBE accPairingBatchDomainTag ++ codec.toEip KR ++ codec.toEip KL ++
+    codec.toEip AR ++ codec.toEip AL
+def batchAlpha (H : Hash) (codec : G1Codec G₁) (KL KR AL AR : G₁) : Fr p :=
+  let a := frOfDigest (p := p) (H (batchPreimage codec KL KR AL AR))
+  if a = 0 then 1 else a
+def batchedPairingCheck (params : ParamsVerifierKZG G₁ G₂) (α : Fr p) (KL KR AL AR : G₁) :
+    Prop :=
+  rustPairingCheck params (KL * gsmul α AL) (KR * gsmul α AR)
+\end{lean}
+
+\need{8.0}
+\src{Midfall/Spec/Exclusions.lean}
+\begin{lean}
+def PairingCancelsOn (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁)
+    (acc : Option AccumulatorEncoding) (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) :
+    Prop :=
+  match acc with
+  | none => False
+  | some enc =>
+      match prepareMsgs (Gₜ := Gₜ) E H F vk inst ms,
+          readAcc (G₂ := G₂) (Gₜ := Gₜ) E.g1 vk enc inst with
+      | .ok g, some a =>
+          let fb := selfVkFixedBases (P := P) vk
+          let KL := g.left.eval
+          let KR := g.right.eval
+          let AL := a.lhs.eval fb
+          let AR := a.rhs.eval fb
+          batchedPairingCheck params (batchAlpha H E.g1 KL KR AL AR) KL KR AL AR ∧
+            ¬ (rustPairingCheck params KL KR ∧ rustPairingCheck params AL AR)
+      | _, _ => False
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Spec/Exclusions.lean}
+\rd{| none => False}{Without an accumulator the event does not exist.}
+\rd{prepareMsgs (Gₜ := Gₜ) E H F vk inst ms}{Run Rust's verifier up to its pairing equation. That gives two points $K_L,K_R$.}
+\rd{readAcc (G₂ := G₂) (Gₜ := Gₜ) E.g1 vk enc inst}{Read the accumulator from the public inputs. That gives $A_L,A_R$.}
+\rd{batchedPairingCheck params (batchAlpha H E.g1 KL KR AL AR) KL KR AL AR ∧}{The merged equation holds,}
+\rd{¬ (rustPairingCheck params KL KR ∧ rustPairingCheck params AL AR)}{but the two separate ones do not both hold.}
+\end{reading}
+
+How bad can this be? Two lemmas answer. Write the \emph{defect} of a pair $(L,R)$ for the value of its pairing equation in the target group, so that the equation holds when the defect is 0. The defect of the merged equation is a combination of the two:
+
+\need{6.8}
+\src{Midfall/Spec/Exclusions.lean}
+\begin{lean}
+theorem pairingDefect_batched (params : ParamsVerifierKZG G₁ G₂) (α : Fr p)
+    (KL KR AL AR : G₁) :
+    pairingDefect params (KL * gsmul α AL) (KR * gsmul α AR) =
+      pairingDefect params KL KR + α • pairingDefect params AL AR
+\end{lean}
+
+The target group has prime order. So it is a vector space over $\mathbb{F}_r$ (of dimension 1), and in it $d_K+\alpha\,d_A=0$ with $\alpha\neq0$ is possible only if both defects are zero or both are not. The second case is A3:
+
+\need{8.0}
+\src{Midfall/Spec/Exclusions.lean}
+\begin{lean}
+theorem batchedPairingCheck_not_of_exactly_one (params : ParamsVerifierKZG G₁ G₂) (α : Fr p)
+    (hα : α ≠ 0) (KL KR AL AR : G₁)
+    (h : (rustPairingCheck params KL KR ∧ ¬ rustPairingCheck params AL AR) ∨
+      (¬ rustPairingCheck params KL KR ∧ rustPairingCheck params AL AR)) :
+    ¬ batchedPairingCheck params α KL KR AL AR := by
+  unfold batchedPairingCheck
+  simp only [rustPairingCheck_iff_defect] at h ⊢
+  rw [pairingDefect_batched]
+  rcases h with ⟨hK, hA⟩ | ⟨hK, hA⟩
+  · rw [hK, zero_add]
+    exact smul_ne_zero hα hA
+  · rw [hA, smul_zero, add_zero]
+    exact hK
+\end{lean}
+
+The proof reads as the argument: unfold, replace each equation by ``its defect is 0'', use the formula, and distinguish which of the two holds. If $d_K=0$, what is left is $\alpha\,d_A$, which is not zero. If $d_A=0$, what is left is $d_K$.
+
+So a proof with a good accumulator but a bad opening is always rejected, and so is a good opening with a bad accumulator.
+
+\paragraph{The direction matters.} Only A1 and A3 can make the contract say yes where Rust says no. A2 speaks of proofs that Rust accepts, so it can only turn away a valid one. For a circuit without an accumulator, A3 cannot happen (\code{accPairingCancels\_none}), and one exclusion is left.
+
+\subsection{Are the events bugs?}\label{sec:rare}
+
+No. Each is a real difference between the two programs, on inputs that exist. But no prover can steer a proof into one:
+each needs Keccak to give one particular value. This section gives the argument, read in the pinned Rust code and in the
+templates of the contract. It uses two standard tools: the bound on the roots of a polynomial (Schwartz--Zippel), and
+Keccak modelled as a random function. It is not in Lean.
+
+\paragraph{Facts used.} Every challenge is a Keccak digest, reduced modulo the order $r\approx2^{255}$ of the
+scalar field (\code{transcript/implementors.rs:20}). Only in the multi-opening are challenges cut to 128 bits ($x_3$ and the powers of $x_1$ and $x_4$, if the option is on)
+(\code{poly/kzg/mod.rs:240-301}); $\beta$ and $x$ are not. $\beta$ is drawn after the commitments to the advice
+columns and the multiplicities, and $x$ after every commitment but the two of the multi-opening (\code{plonk/verifier.rs:150-304}). Nightfall's
+domain has $n=2^{21}$ rows.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lYl@{}}
+\toprule
+Event & Which side is wrong, and why it cannot be steered & Odds per try \\
+\midrule
+A1 & \textbf{Rust.} The lookup identity needs $\prod_{k\ne j}(f_k(x)+\beta)$. Rust computes it as the whole product times
+  $(f_j(x)+\beta)^{-1}$ and panics when that factor is 0 (\code{logup.rs:460}). The contract multiplies the other
+  factors and checks the identity that the protocol states. On an honest proof Rust rejects and the contract accepts,
+  correctly. To reach the event, the polynomial $f_j(X)+\beta$ is fixed before $x$ is drawn. It is not zero unless
+  $\beta$ hits one value, and otherwise it has fewer than $d\,n$ roots, where $d$ is the degree of the lookup's input
+  expressions. & $d\cdot2^{21}/r\approx d\cdot2^{-234}$ \\
+A2 & \textbf{Rust.} When $x^n=1$ the contract's batch inversion of $x^n-1$ fails and it reverts
+  (\code{Lagrange.yul}). Rust's inversion leaves the zero at zero, so every Lagrange value is 0. So is the factor
+  $1-x^n$ in front of the quotient (\code{linearization/verifier.rs:65}), and Rust's check no longer involves the
+  quotient. The contract is the stricter side. $x$ is one of the $n$ roots of unity only by chance. & $2^{21}/r\approx2^{-234}$ \\
+A3 & \textbf{Neither.} The contract replaces Rust's two pairing checks by one, to save a pairing. Both of Rust's checks
+  use the same points $[1]_2$ and $[\tau]_2$ (\code{kzg/msm.rs:284-300}, called by \code{accumulator.rs:139-149}), so
+  each reads $u_i=0$ for a value $u_i$ of the scalar field, and the contract checks $u_1+\alpha u_2=0$. If either
+  $u_i\ne0$, one $\alpha$ at most passes. $\alpha$ is Keccak over a tag and the four points, after they are fixed,
+  reduced modulo $r$, and a zero is replaced by 1 (\code{FinalPairing.yul}). & $1/r\approx2^{-255}$ \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\paragraph{What follows.} Only A3 can make the deployed contract accept where Rust rejects, and A1 where Rust panics on a
+proof the protocol accepts. A cheating prover who makes $2^{80}$ tries reaches any of the three with odds below
+$2^{-150}$. Removing the events would mean changing the Rust templates, whose text is what goes on chain: revert on a zero
+denominator, and make two pairing calls. Nothing above asks for it. The bounds are about the challenges only: that the
+proof system is sound when no event occurs is a separate claim, and this document does not make it.
+
+\subsection{Which keys are supported}\label{sec:class}
+
+\code{Coverage} promises an answer for the inputs that satisfy \code{Supported}. This is a structure with 23 fields, each a condition on the input alone:
+
+\need{8.0}
+\src{Midfall/Spec/Supported.lean}
+\begin{lean}
+structure Supported (I : GenInput) : Prop where
+  inV1 : I.render.inV1 = true
+  advice : 0 < I.vk.cs.numAdviceColumns
+  instanceColumns : I.vk.cs.numInstanceColumns = 2
+  instanceQueriesCur : ∀ q ∈ I.vk.cs.instanceQueries.toList, q.2.int = 0
+  ...
+  domain : orderExactly I.vk.domain.omega (2 ^ I.vk.domain.k) ∧
+    I.vk.domain.omega * I.vk.domain.omegaInv = 1 ∧
+    I.vk.domain.barycentricWeight * ((2 ^ I.vk.domain.k : ℕ) : Fr r) = 1
+  ...
+  blinding : I.vk.cs.blindingFactors.toOption.isSome = true
+  counts : CountsAgree I.vk (Features.of I.render)
+  ...
+  firstRun : I.ni ≤ 67 ∨ I.vk.cs.phases.length ≤ 1 ∨ phaseChallenges I.vk.cs ⟨0⟩ ≠ []
+  ...
+  size : keySize I.vk ≤ 2 ^ 15
+  quotient : Gen.QuotientSupported I
+\end{lean}
+
+Every condition can be computed. For a given key a program says which one fails (\code{midfall-corpus -{}-supported}). They have four origins:
+
+\begin{itemize}
+\item \textbf{Rust refuses too.} There is no advice column, or not exactly two instance columns, or an accumulator that does not fit, or an opening argument that is too large for its tables.
+\item \textbf{True of every key that Rust makes.} The number of commitments is the number of columns, $\omega$ has the right order, the recorded degree is right. In Lean a key is just data, so these have to be said.
+\item \textbf{The contract would be wrong.} Two tables in the contract, the one for the Lagrange values and the buffer of the transcript, have a fixed size, and the key needs more. The Rust generator prints a contract all the same (Section~\ref{sec:found}); ours refuses.
+\item \textbf{Our generator or our proof does not do more yet.} For example, a scalar for each fixed base after the accumulator.
+\end{itemize}
+
+Appendix~\ref{app:supported} lists all 23. Of the 25 circuits whose Rust output we recorded, 23 are supported, and so is Nightfall's. One of the other two is \code{ethereum-signature}, for which the Rust verifier panics on honest proofs. The other has an accumulator with such extra scalars.
+
+A condition that is stronger than necessary makes \code{Coverage} promise less. It never makes a wrong contract.

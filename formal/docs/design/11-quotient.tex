@@ -1,0 +1,173 @@
+\section{The quotient interpreter and its compiler}\label{sec:qvm}
+
+The circuit's equations are evaluated by an interpreter inside the contract: a loop that fetches an opcode from
+a program stored in the key contract and dispatches on it with a \code{switch}. In the deployed contract the
+program has 101 instructions and 4{,}559 bytes. Interpreters look like the
+worst case for a static check, because control flow depends on data.
+
+\subsection{The interpreter}
+
+\paragraph{The data is known.} The program is fixed at generation time, so the check can know it too. A
+\emph{read-only region} has bytes that are part of the layout. A read from it carries its value (\code{AExpr.rom}), so the program
+counter, the opcode and the operands are known at every pass, and a \code{switch} on a known value needs only
+the selected arm checked. The interpreter loop becomes a counted loop like any other. This is partial evaluation of the check
+with respect to the program, in the spirit of Futamura's specialisation of interpreters~\cite{futamura}. These
+constructs are part of Theorem~\ref{thm:sound}.
+
+\paragraph{One fact comes from the chain.} The program is copied from the key contract, whose address is chosen
+at deployment. The invariant has a clause for it (\code{RomVar}). $\Linked$ provides it at the start, and the check refuses any assignment to that variable.
+
+The machine has a stack whose top is in a register, a table of constants, one accumulator, and one more for each selector. It has eighteen opcodes (Appendix~\ref{app:qvm}).
+
+An instruction is a constructor of a type. Some of them:
+
+\need{8.0}
+\src{Midfall/Ir/Qvm/Instr.lean}
+\begin{lean}
+inductive QInstr
+  | pushMem (p : Nat)
+  ...
+  | mul
+  ...
+  | addConstU8 (c : Nat)
+  ...
+  | addMemU16 (p : Nat)
+  ...
+  | addProd (p q : Nat)
+  ...
+  | foldSelector (idx gap : Nat)
+  ...
+\end{lean}
+
+\begin{theorem}[Interpreter, \code{block\_ok} and \code{block\_sem}]
+For every well-formed program over the eighteen opcodes, if the check accepts the native code that the program calls, it accepts the interpreter block. If moreover the key contract has the expected size and hash, the block's meaning is the run of a simple reference machine on that program.
+\end{theorem}
+
+``Well-formed'' is a computable test: the stack discipline is respected, all operands are in range, and one form of the opcode \code{modarith7} is not used. (No recorded circuit uses it.) The deployed program uses eleven of
+the opcodes. Three of the eighteen call native code printed for the circuit. The theorem takes what that code does as a parameter, and further theorems
+supply it for the gates and for the permutation and lookup arguments.
+
+\subsection{The compiler}
+
+The other half is the compiler from circuit equations to instructions. In Rust it recognises many fused forms and works partly on text. In Lean it is a sequence of small
+passes, each with one theorem, following CompCert and CakeML~\cite{cakeml}. It works on expressions over the verifier's memory:
+
+\need{8.4}
+\src{Midfall/Gen/Plan/Quotient/Expr.lean}
+\begin{lean}
+inductive QExpr (F : Type)
+  | const (c : F)
+  | mem (m : QMem)
+  | add (a b : QExpr F)
+  | mul (a b : QExpr F)
+  | neg (a : QExpr F)
+\end{lean}
+
+\need{8.0}
+\src{Midfall/Gen/Plan/Quotient/Program.lean}
+\begin{lean}
+def compile (cs : ConstraintSystem (Fr p)) (deg : Nat) (L : QLayout) (forms : List Form) :
+    Except CError (Program p) := do
+  let gates ← gateIds cs L
+  let counts ← countsOf cs deg
+  if gates.length ≠ forms.length then .error (.formCount gates.length forms.length)
+  if !inlineFirst forms then .error .inlineOrder
+  let targets := gates.map (·.target) ++ List.replicate counts.total .main
+  let gs := gaps (fun _ => none) 0 targets
+  let tl := tails (selectorCols cs).length targets
+  let (code, consts) ← gatesC 0 (forms.zip (gates.zip gs)) []
+  let code ← compact (code ++ tailC counts)
+  if let some e := code.findSome? refusal then .error e
+  let depth ← maxDepth 0 0 0 code
+  .ok { code, consts, gates, gaps := gs, tails := tl, maxPower := maxPower gs tl
+        natives := forms.count .native, maxStack := depth }
+\end{lean}
+
+\code{forms} says for each gate equation how it is computed: by code before the interpreter starts (\code{inline}, the first four), by code that the interpreter calls (\code{native}), or by bytecode. It is an argument, so no proof about the values depends on the gas heuristic that chooses it. Coverage needs one fact about the heuristic: it chooses the same gates when all addresses move by the same number.
+
+\paragraph{An example.} Take the gate equation $s\cdot\bigl((a_0+6)(a_1+a_2)+a_4a_5\bigr)$ with a selector $s$, and let the evaluation of column $i$ be at \code{0x1000} $+\,32i$. The compiler of the library returns eight instructions, 23 bytes, and the constants 6 and 1:
+
+\need{11.0}
+\begin{yul}
+push_mem_u16           0x1000            stack:  a0
+add_const_u8           const 0           stack:  a0 + 6
+push_mem_u16           0x1020            stack:  a1, a0 + 6
+add_mem_u16            0x1040            stack:  a1 + a2, a0 + 6
+mul                                      stack:  (a0 + 6)(a1 + a2)
+add_mul_mem_mem        0x1080 0x10a0     stack:  (a0 + 6)(a1 + a2) + a4 a5
+mul_const_u8           const 1           the selector's evaluation, which is 1
+fold_selector          bucket 0, gap 0   stack:  empty
+
+05 1000  0c 00  05 1020  10 1040  07  14 1080 10a0  0d 01  0b 00 0000
+\end{yul}
+
+The multiplication by 1 is useless. The Rust generator prints it, so ours does too.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lYl@{}}
+\toprule
+Pass & What is proved & Theorem \\
+\midrule
+Lower & The simpler expression has the value that the reference verifier computes for the gate. & \code{lower\_correct} \\
+Flatten & The constant plus the list of (coefficient, term) pairs sums to that value. & \code{affine\_den} \\
+Fuse & A pass that recognises a shape splits the list: \emph{shape found $+$ terms left $=$ all terms}. & \code{findBlockF\_splits} \\
+Emit & Running the code for $e$ pushes the value of $e$ and leaves the rest of the stack alone. & \code{emitC\_ok} \\
+Compact & A run of additions may be replaced by one counted instruction. & \code{compact\_ok} \\
+Fold & Each group of equations ends with the powers of the challenge that the reference verifier uses. & \code{folded}, \code{grouped\_spec} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+In the last pass, the $N$ equations $e_0,\dots,e_{N-1}$ are combined with powers of a challenge $y$. Equations
+that share a selector $s$ go to one bucket. After the bucket's latest equation $\ell$ it holds
+$B_s=\sum_{j\le\ell,\,j\in s} e_j\,y^{\ell-j}$, and a last factor $y^{N-1-\ell}$ aligns all buckets. The compiler refuses the instructions whose compilation is not proved. The result is \code{compile\_correct}: running the program adds to the accumulators the
+gate values that the Reference computes. Section~\ref{sec:quotproof} explains the proofs.
+
+\paragraph{Compiling twice.} The program contains the addresses of the proof's evaluations, and in memory these stand \emph{after} the program. So its length
+must be known before its content. The planner compiles once as if the program had length zero, learns the length, fixes the memory map, and compiles again.
+Coverage must show that the second program has the length of the first. The proof (\code{quotientProgram\_up}) shows that moving every address by one number moves the
+addresses in the program and changes nothing else. An address below \code{0x10000} takes two bytes before and after, so the length is the same. That
+addresses stay below this limit is part of the supported class. If the two lengths ever differed, a test of the planner (\code{checkMap}) would return an
+error.
+
+\subsection{The other way: one function for each equation}\label{sec:direct}
+
+The interpreter saves code and costs gas. The option \code{quotientLowering := .direct} makes the opposite choice: the verifier has one Yul
+function for each gate equation, and the key contract has no program, only a table of constants. For Nightfall's circuit a valid call then costs
+1{,}060{,}040 gas instead of 1{,}271{,}794, and the verifier has 21{,}816 bytes instead of 20{,}485. (Measured on the Rust generator's contracts. The option exists there on the branch \code{quotient-hybrid} only, which is not merged. The Lean text is equal to that of the pinned generator with the branch's direct mode added by a patch, see \code{corpus/direct-outputs}.) The nine theorems hold for both choices.
+
+It is a second small compiler, and it starts with the first pass of the interpreter's compiler and its theorem. Its own idea is the second pass. Circuits
+over a foreign field are full of long sums over neighbouring columns, $\sum_i c_i x_i$ and $\sum_{i,j} c_{i+j}\, x_i y_j$. Such a sum becomes one node:
+
+\need{11.0}
+\src{Midfall/Gen/Plan/Direct/Program.lean}
+\begin{lean}
+inductive DExpr (F : Type)
+  | const (c : F)
+  | one
+  | read (s : Read)
+  | neg (a : DExpr F)
+  | add (a b : DExpr F)
+  | mul (a b : DExpr F)
+  | sum (cs : List F) (v : Limbs F)
+  | pairs (cs : List F) (x y : Limbs F)
+\end{lean}
+
+A sum is a call of a printed helper with a loop, on a table of constants and a vector in memory. In the second form the coefficient depends on
+$i+j$ only, so the section first computes the table of the sums $\sum_{i+j=t} x_i y_j$, once for all equations of a gate, and the form is a sum over that table.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lYl@{}}
+\toprule
+Pass & What is proved & Where \\
+\midrule
+Lower & As for the interpreter. & \code{lower\_correct} \\
+Recognise & The expression with sums as nodes has the same value. & \code{Direct/Recognize} \\
+Place & The vectors are all different, and every sum and table of a gate uses one of them. (That constants have different names is \code{constName\_inj}.) & \code{clean\_program} \\
+Print & Each printed line has the value of its node, and the check accepts it. & \code{Direct/Tree} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The equations of the permutation, the lookups and the trash arguments are printed by the functions that the interpreter's contract uses. They
+have a parameter for the only difference, the way to add up: $A \leftarrow A y + e_j$ for the interpreter, $A \leftarrow A + y^{m-1-j} e_j$ here.

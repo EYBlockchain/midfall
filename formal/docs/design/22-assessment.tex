@@ -1,0 +1,305 @@
+\section{Critical assessment}\label{sec:assess}
+
+This section judges the development as a reviewer would. None of the findings breaks one of the nine theorems. The first made a sentence in a trusted file false. The next four are about
+what the theorems are worth to a reader. The others are about simplicity and upkeep. Six of them are corrected in the version you are reading, and their headings say so: we keep them because the
+reasons matter more than the changes. Numbers are those of the reviewed commit (\code{49e411ca}), unless we say otherwise.
+
+\subsection{What is well designed}
+
+\begin{itemize}
+\item \textbf{The check is proved once.} Lowering costs 4{,}438 lines of proof for a contract of 3{,}500 lines, and none of them mentions a block of the contract. The alternative, one proof per
+  block and per key, is what earlier work did.
+\item \textbf{The planner is outside the trusted base and outside five proofs.} One can rewrite it without touching them.
+\item \textbf{Addresses and values never meet in one proof.} Section~\ref{sec:slice} shows the effect: two proofs of about a page.
+\item \textbf{Exceptions have names.} The three events are definitions with proved sanity facts, and each enters the proof in one place.
+\item \textbf{The printer is checked by a reader} that shares no code with it.
+\item \textbf{The hygiene is good.} Three axioms, no escape hatches, no unproved statement. The raised limits on time and recursion are in six files, all of them parts of the Reference or of the assumptions. Two files of \code{Algebra} raise only the limit on the size of powers.
+\item \textbf{Bugs are recorded with how they were found.} The register had 77 findings at that commit (Section~\ref{sec:status}).
+\end{itemize}
+
+\subsection{The trusted reader accepted a text that deploys differently (corrected)}\label{sec:probe}
+
+The constructor runs a \emph{probe}: it calls the precompiles on points at infinity, so that deployment fails on a chain without them. The reader compares the probe with a fixed
+piece of code ``for some three numbers''. Two of them are the addresses of its scratch memory. In the reviewed commit the numbers had no bound.
+
+\need{8.4}
+\srcold{Midfall/Spec/Text.lean at 49e411ca}
+\begin{lean}
+def isProbe (ts : List Tok) : Bool :=
+  match assigned ts with
+  | [s, _, m, _] => ts.any fun
+    | .num n => ts == tokensOf (probe s m n) || ts == tokensOf (probeGuard s ++ probe s m n)
+    | _ => false
+  | _ => false
+\end{lean}
+
+The file said that the probe ``reverts or does nothing else, so what is deployed does not depend on it''. That is false when the scratch area covers the free-memory pointer at \code{0x40}. We took
+the recorded contract for \code{poseidon} and changed one line:
+
+\need{4.2}
+\begin{yul}
+-            let scratch := 0x80
++            let scratch := 0x00
+\end{yul}
+
+\begin{itemize}
+\item \code{readVerifier} accepted both texts, with the same tokens for both assembly blocks.
+\item \code{solc} 0.8.30 and 0.8.35 compile both (\code{-{}-optimize -{}-via-ir}). In the edited one the probe sets \code{solc}'s free-memory pointer to 0. The constructor then copies the
+  deployed code over the place where it had put the key's address.
+\item We ran the four creation codes in a small EVM interpreter with stubbed precompiles. The original deploys code that contains the authorised key address twice. The edited one deploys code that
+  does not contain it.
+\end{itemize}
+
+$\gen$ never prints such a text: its scratch areas start at \code{0x80} or \code{0x1000}. No theorem was affected either, because $\Linked$ is false for such a contract, and we expect it to reject every
+call. But a reviewer was asked to believe a false sentence. The correction is one conjunct:
+
+\need{8.4}
+\src{Midfall/Spec/Text.lean}
+\begin{lean}
+def isProbe (ts : List Tok) : Bool :=
+  match assigned ts with
+  | [s, _, m, _] => decide (0x80 ≤ s ∧ 0x80 ≤ m) && ts.any fun
+    | .num n => ts == tokensOf (probe s m n) || ts == tokensOf (probeGuard s ++ probe s m n)
+    | _ => false
+  | _ => false
+\end{lean}
+
+\code{PrintedText} then needs the same bound for the generator's numbers, for every memory map (\code{probe\_above}). Two edited contracts were added to the texts that the tests expect the reader to refuse.
+What is left is a matter of the layout \code{pin}: whether \code{solc} keeps variables of the \emph{constructor} from \code{0x80} on is not tested in the contract (Section~\ref{sec:text}).
+
+\subsection{Nothing showed that the hypotheses can hold together (proved since)}\label{sec:nonvac}
+
+The headline assumes a setting that is faithful to the input and to the chain. If these conditions contradicted each other, the headline would be true and empty.
+The risk was real: an earlier text of one clause of \code{Eip2537.Holds} \emph{was} unsatisfiable, which the file proves (\code{holdsOld\_unsatisfiable}).
+
+The theorem \code{hypotheses\_hold} now excludes it. Section~\ref{sec:witness} explains it.
+A test (\code{midfall-points}) computes its condition on the points for every recorded key and for Nightfall's.
+
+\emph{What it does not show:} that some call is accepted, for which one needs a valid proof; and that BLS12-381 with the ate pairing is such an example. That stays an assumption about the chain.
+
+\subsection{The headline was hard to read (corrected)}\label{sec:telescope}
+
+In the reviewed commit, the most important definition in the project was this:
+
+\need{8.0}
+\srcold{Midfall/Statements.lean at 49e411ca}
+\begin{lean}
+def CertifiedGenerator (gen : Generator) : Prop :=
+  ∀ {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
+    [PrimeOrderWith G₁ r] [PrimeOrderWith G₂ r] [PrimeOrderWith Gₜ r]
+    [Module (ZMod r) (Additive G₁)] [Module (ZMod r) (Additive G₂)]
+    [Module (ZMod r) (Additive Gₜ)] [AdmissiblePairing G₁ G₂ Gₜ]
+    (E : VerifierEnv r G₁ G₂ Gₜ) (c₂ : G2Enc G₂) (vk : VerifyingKey (Fr r) G₁)
+    (params : ParamsVerifierKZG G₁ G₂) (product : Midfall.Yul.PairingProduct)
+    (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
+    (P : Precompiles) (call : Call),
+    gen H I = .ok A → Linked A W → E.dummyQueries = false → RustConstants E →
+    Decodes E c₂ I vk params → G1CodecLaws E.g1 → HonestPrecompiles P product →
+    Eip2537.Holds E.g1 c₂ product →
+    ¬ Reference.Excluded E H (Features.of I.render) params vk I.ni I.config.accumulator
+      call.calldata →
+    ...
+\end{lean}
+
+The same prefix, ten instance arguments and twelve variables, stood in two more statements, those of the algebra and of security. A reviewer had to compare the three by eye. The form of Section~\ref{sec:nine} replaces it. Since the statements are trusted, a rewording needs a proof. We copied the old definitions, word for word, to a
+file outside the library, and proved there
+
+\need{5.9}
+\srcprop
+\begin{lean}
+theorem algebra_same (gen : Generator) : Statements.Algebra gen ↔ Old.Algebra gen
+theorem certified_same (gen : Generator) :
+    Statements.CertifiedGenerator gen ↔ Old.CertifiedGenerator gen
+\end{lean}
+
+with the usual three axioms, so nothing is lost. The bundle stops at the statements. Inside the proofs the long prefix remains: the class of the pairing alone is an instance argument in 76 files.
+
+\subsection{The security statement was weaker than it had to be (corrected)}\label{sec:a2}
+
+\code{SoundDespiteFailures} is the statement that matters for funds: if the contract says \code{true}, whatever the gas, then Rust accepts. In the reviewed commit it excluded all three events. But A2 contains the
+fact that Rust accepts, so there is nothing to exclude, and the library had already proved that fact. The new proof (Section~\ref{sec:nine}) is the old one after a case distinction.
+It is stronger and not a rewording: it implies the old one, which we checked in the same way. We would make it the first statement a reader sees.
+
+\subsection{The headline speaks of trees, and the text was two steps away (proved since)}
+
+\code{Contract.Accepts} runs \code{A.headGuard} and \code{A.main}, which are Yul syntax trees. What is deployed is a string. \code{PrintedText} says that the string has the \emph{tokens} of the
+trees. That no other tree has these tokens was left to Yul's grammar, and is now a theorem (\code{gen\_onlyTrees}, Section~\ref{sec:text}). What remains is a matter of presentation: no single statement has the two strings as
+its subject, so a reader puts the headline and these two theorems together.
+
+\subsection{The supported class is defined with the generator}\label{sec:supported}
+
+\code{Supported} should tell the user of the generator which keys it accepts. Some of its 23 conditions use definitions of the planner (\code{keyChecks}, \code{CountsAgree}, \code{PointSetsFixed}, \code{phaseChallenges}), which one can still read. The last one goes further:
+
+\need{5.0}
+\src{Midfall/Gen/Plan/Quotient/Condition.lean}
+\begin{lean}
+def Compilable (I : GenInput) : Prop :=
+  ∀ p, Plan.of I ⟨0, 0, 0, 0, 0⟩ = .ok p → QuotientOk I.vk.cs I.vk.csDegree p.qWords
+\end{lean}
+
+This is the condition for the interpreter. The direct quotient (Section~\ref{sec:direct}) has a lighter one, \code{DirectOk}: each polynomial can be read, and the
+tables are small. It runs \code{lowerN} and the search for sums, and no heuristic.
+
+The interpreter's condition runs the planner, and \code{QuotientOk} runs the first compilation and the gas heuristic. So a file of \code{Spec} imports the generator, against the direction of the layers.
+One cannot evaluate the condition without the compiler. The docstring of the class said that ``no condition says that the generator, its planner or its checker succeeds''. That is true to the letter, and it hid the
+dependence; it now adds that this one condition runs the planner. The theorem \code{compile\_total} has the same character: if each gate compiles alone and the shared limits hold, the whole compiles. It is a composition lemma, and not totality on a class
+that one could describe without the compiler.
+
+\emph{Proposal.} State a syntactic condition on gate polynomials (a grammar of supported shapes, with bounds on their number), prove that it implies \code{QuotientOk}, and take \code{QuotientOk} out of
+the class. Other conditions carry magic numbers (28, 65, 56, 173, 67, $2^{15}$, 8). The first six are sizes of the Rust contract's tables and buffers, or bounds for the proof. The 8 is only the number of
+table names that we wrote down.
+
+\subsection{Too many representations}\label{sec:repr}
+
+\paragraph{Four statement trees.} \code{PCode} is \code{ACode} with formatting: the same constructors, five more for decoration, and extra arguments for number formats. Fifty theorems in \code{Ir} do nothing but
+compute the erasure of one builder (\code{..\_toACode}). One type with a parameter for decorations would give erasure as a \code{map}. The price is induction over a parametrised nested type. We have not tried it.
+
+\paragraph{Two lowerings of the same polynomials.} The interpreter's path lowers a gate to \code{QExpr}, and the native path to \code{NExpr}, by two functions with the same tests, the same errors and
+the same recursion:
+
+\need{11.0}
+\src{Midfall/Gen/Plan/Quotient}
+\begin{lean}
+  | .sum a b => do               -- lower, in Expr.lean
+      let x ← lower cs L a
+      let y ← lower cs L b
+      .ok (.add x y)
+  ...
+  | .sum a b => do               -- lowerN, in Gate.lean
+      let x ← lowerN a
+      let y ← lowerN b
+      .ok (.sum x y)
+\end{lean}
+
+Lowering once to the richer type and forgetting the names afterwards removes one of them, and is the cheapest merge.
+
+\paragraph{Printed comments inside the logic.} About 870 of the 3{,}860 code lines of the builders are comments to be printed in the contract. That is the price of byte identity. They could be data, keyed by
+section, and the builders would shrink to the code.
+
+\subsection{Weak spots in the core}
+
+\paragraph{The check is written twice.} For expressions, \code{AExpr.ok} decides and \code{AExpr.why} explains, with the same case distinction. For calls it is \code{ioOk} and \code{ioWhy}. If they drift apart, the
+error message lies. One function that returns the reason does both. For expressions we proved it equal to the old one, in three lines:
+
+\need{8.0}
+\srcprop
+\begin{lean}
+def ask (b : Bool) (msg : String) : Except String Unit := if b then .ok () else .error msg
+def chk (L : Layout) (S : SState) : AExpr → Except String Unit
+  | .lit _ | .cdsize => .ok ()
+  | .var x => ask (x ∈ S.ns) s!"variable {x} not in scope"
+  | .load a r i => do
+      chk L S a
+      ask (a.stat S.K = some (BitVec.ofNat 256 (L.addr r i))) s!"mload address is not that of {r}[{i}]"
+      ask (slotOk L r i) s!"slot {r}[{i}] outside its region"
+      ask (S.D.has L r i) s!"slot {r}[{i}] read but not meaningful (overwritten since)"
+  | .op2 _ a b => do chk L S a; chk L S b
+  ...
+theorem chk_eq (L : Layout) (S : SState) (e : AExpr) : (chk L S e).isOk = e.ok L S := by
+  induction e <;> simp only [chk, AExpr.ok, ask_isOk, seq_isOk, Bool.and_assoc, *] <;> rfl
+\end{lean}
+
+\paragraph{Strings where names are meant.} Regions and variables are strings (\code{abbrev RegionName := String}). A typing error in \code{"data"} becomes a failed check, in the best case. An inductive type of
+regions would make it a type error.
+
+\paragraph{Positional states.} A state of the check is written as an anonymous constructor with five fields, as in the definition of \code{cutS} in Section~\ref{sec:accept}, and the reader has to remember their order. Field names cost nothing here.
+
+\paragraph{Loops are functions of the pass.} \code{forN} stores a function from \code{Nat} to code, so the check compares the erasures of all passes with the first (\code{stmtsBeq}) before it starts. A loop body with
+annotations that are expressions in the loop index would make them equal by construction.
+
+\subsection{The proofs are sound but not uniform}
+
+The top of both large proofs is good: one form of statement each, short proofs, and structures that serve as tables of contents. Below that level, idioms multiply. In \code{Coverage} there are more than fifty rules for some six
+forms of statement. In \code{Algebra} at least five definitions mean ``runs normally, ends in $Q$, changes only $W$''. Four inductions over the code differ only in the predicate they carry.
+
+\paragraph{The tutorial does not use the tools.} \code{Lin.lean} is introduced as the worked example, but it was written before the tactics of \code{Steps.lean}. Two of its nine statements read:
+
+\need{10.1}
+\src{Midfall/Proofs/Coverage/Sections/Lin.lean}
+\begin{lean}
+      refine Acc.cons (Acc1.letE_low (K' := [("k", BitVec.ofNat 256 P.k),
+        ("r", BitVec.ofNat 256 frMod)]) (by simp [AExpr.ok])
+        (by simp [hnew "x_pow_2i" (by decide)]) (hf _ (by decide))
+        (KLe.kset_fresh _ (by simp [look_cons]))) ?_
+      refine Acc.cons (Acc1.letE_low (K' := [("k", BitVec.ofNat 256 P.k),
+        ("r", BitVec.ofNat 256 frMod)]) rfl
+        (by simp [hnew "x_pow_2i_minus1" (by decide)]) (hf _ (by decide))
+        (KLe.kset_fresh _ (by simp [look_cons]))) ?_
+\end{lean}
+
+With the tactics, the whole body is one line per statement of the program. This version compiles, with the same theorem statement:
+
+\need{11.0}
+\srcprop
+\begin{lean}
+    sletU
+    slet P.k
+    sletU
+    sletU
+    step hl                       -- the loop
+    sletU
+    sletU
+    sstore (hD _ (by omega))
+    sstore (hD _ (by omega))
+\end{lean}
+
+\paragraph{Code transcribed by hand.} Both proofs about a section start by restating its code: \code{have hcode : (linearizationPC P).toACode = .block [...] := rfl}. There are 20 such transcriptions in 18 files. A
+change of one line in a builder has to be repeated in each. A lemma \code{..\_toACode} per builder, tagged for the simplifier, would hold the code once.
+
+\paragraph{Nested pairs as states.} The algebra chain passes its state as a tuple of tuples, and its glue is written \code{h.1.1.1.1.1.key} and \code{b.1.1.1.1.1.1.1}. Named structures would make inserting a
+section a local change.
+
+We estimate that doing all of this removes 4 to 5\% of the two proofs. The gain is not size. It is that a second person could change them.
+
+\subsection{Documentation had drifted (corrected)}
+
+The library has one comment line for every two of code, and most of it is good. By the project's own rule, a comment that claims more than is proved is a defect. In the reviewed commit we found these and a few smaller
+ones. All are corrected.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}P{5.2cm}Y@{}}
+\toprule
+Where & What was wrong \\
+\midrule
+\code{acc\_next} (\code{Garbage/Accepted.lean}) & said that the block ``changes no variable but \code{success}''; it is proved for \code{r} only \\
+\code{linearization\_refines} & said that the block ends ``with the same variables''; the statement gives some variables with \code{success} and \code{r} \\
+\code{probe} (\code{Spec/Text.lean}) & Section~\ref{sec:probe} \\
+two files of \code{Gen}, ``Not covered'' & said that no test excludes overlapping regions; \code{Assemble.lean} has one (\code{MainMap.ok}) \\
+\code{Supported}, the header & did not say that one condition runs the planner (Section~\ref{sec:supported}) \\
+nine module headers & named ten lemmas or modules that do not exist \\
+\code{COVERAGE.md}, \code{Statements.lean} & said that $\gen$ had not been run on the deployed key \\
+\code{README.md} & said that a clean build takes 45~s (ours: 397~s, busy machine, six threads), and forbade a command that the CI uses \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Nothing prevents the next drift. We found most of the wrong names with a script that looks up each name in the lists of main definitions and statements. It could run with the other checks.
+
+\subsection{The repository}
+
+\begin{itemize}
+\item \textbf{The work is in one place.} The reviewed commit is on one local branch. No remote has it, and so the CI workflow it adds has never run.
+\item \textbf{A fresh checkout does not build from the README.} It asks for a copy of another branch's packages. The CI workflow has a way that should work without it. The README now names it, and nobody has tried it.
+\item \textbf{Six \code{prototype} folders} with 469 files remain beside the library, with seven copies of the Yul semantics in total. They explain how the design was found. A tag would do that as well.
+\item \textbf{2{,}036 of 11{,}975 declarations} (13{,}558 of 91{,}878 lines) are not reached from the nine theorems. A part of them serves the examples and the test programs. We did not separate the rest.
+\end{itemize}
+
+\subsection{What to do next}
+
+The four small corrections are made, and the two proofs that this list asked for first are done. What remains, in the order we would do it:
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}rYll@{}}
+\toprule
+ & Change & Gain & Effort \\
+\midrule
+1 & Push the branch and let the CI run & the work survives a disk failure & minutes \\
+2 & Run Rust and the port on proofs for many more circuits, above all changed ones; 862 calls for 22 keys are done & the main gap gets smaller (Section~\ref{sec:found}) & medium \\
+3 & State the headline for the two strings & one theorem from text to verdict & small \\
+4 & Publish the list of trusted definitions, and fingerprint definitions instead of files & a review of 5{,}000 lines, not 38{,}000 & small \\
+5 & Define the supported class without the generator & users can tell whether their key is in it & medium \\
+6 & Lower gates once; one function for the check and its reason; named states in the proofs & fewer places to change & medium \\
+7 & An audit by someone outside the project & & \\
+\bottomrule
+\end{tabularx}
+\end{center}

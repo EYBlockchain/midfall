@@ -242,12 +242,14 @@ What the theorem does not say:
   (docs/COVERAGE.md). In particular an accumulator with scalars for fixed bases is refused
   (`.accumulatorTail`; docs/PLAN.md §3, decision 81).
 * It is about the meaning of the annotated code; `gen_lowering` relates the printed Yul to it.
-* Its hypotheses about groups, pairing and precompiles are for abstract groups. The library has no
-  Lean instance for the groups of BLS12-381, so no theorem says that `Eip2537.Holds` and
-  `G1CodecLaws` hold for them.
+* Its hypotheses about groups, pairing and precompiles are for abstract groups. `exists_faithful`
+  (`Proofs/Witness/Main.lean`) gives groups, a pairing and precompiles for which they hold, on the curve
+  points that the model of the precompiles accepts. The pairing there is defined by discrete logarithms.
+  No theorem says that the pairing of the real precompile is such a pairing.
 
 What the tests do not cover:
 * The typed opening runs over a toy group only, where a point is its logarithm. On points of the
   real curve, `StageOpeningTrace` compares the code with the recorded trace and with Rust's points,
-  not the typed function. No test runs a pairing on real points.
+  not the typed function. `midfall-accumulator-proofs` runs whole calls with the real curve and pairing
+  through the port and through the meaning, and not through the typed functions.
 * The recorded proofs are of one circuit; the other circuits run on made-up messages.

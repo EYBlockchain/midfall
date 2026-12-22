@@ -1,0 +1,319 @@
+\section{The objects of the statements}\label{sec:objects}
+
+The nine statements are about four verdicts on the same calldata. This section defines them, from the contract up to the mathematics:
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lYl@{}}
+\toprule
+Verdict & Meaning & Lean \\
+\midrule
+the contract accepts & some run of the Yul code returns \code{true} & \code{Contract.Accepts} \\
+the contract accepts despite failures & the same, in a world where precompile calls may fail & \code{Contract.AcceptsDespiteFailures} \\
+the meaning accepts & a function on 256-bit words, which knows no addresses, returns 1 & \code{Meaning.Accepts} \\
+the Rust verifier accepts & the Lean port of the Rust verifier accepts the proof in the calldata & \code{Setting.RustAccepts} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{The generator}
+
+A \code{Generator} is any function of the right type. The statements are predicates on generators, so they could be asked of another program too. They are proved for one, \code{Midfall.gen}.
+
+\need{4.2}
+\src{Midfall/Statements.lean}
+\begin{lean}
+abbrev Generator := Halo2.Hash → GenInput → Except GenError Artifacts
+\end{lean}
+
+\subsection{The Solidity around the assembly}\label{sec:shell}
+
+The generator prints two \code{assembly} blocks inside a Solidity contract. The first, called the \emph{head}, is one test of the calldata's shape. The \emph{main block} is everything else.
+\code{solc} surrounds them with code of its own. We model that code, the \emph{shell}, in Yul:
+
+\need{8.0}
+\src{Midfall/Spec/Shell.lean}
+\begin{lean}
+def Shell.runtime (fmp : U256) (headGuard main : Block EVM.Op) : Block EVM.Op :=
+  Shell.prologue fmp ++
+    [.cond (yulE% iszero(lt(calldatasize(), 4)))
+      [.letDecl ["shell_selector"] (some (yulE% shr(224, calldataload(0)))),
+       .switch (.var "shell_selector")
+         [(.number selectorVerifyProof, Shell.verifyProofArm headGuard main),
+          (.number selectorAuthorizedVk, Shell.getterArm)]
+         (some [])]] ++
+    (yul% { revert(0, 0) })
+def Shell.verifyProofArm (headGuard main : Block EVM.Op) : Block EVM.Op :=
+  Shell.callvalueCheck ++ Shell.abiDecodeVerifyProof ++ [.block headGuard] ++ Shell.bindVk ++
+    [.block main] ++ Shell.returnFalse
+def Shell.prologue (fmp : U256) : Block EVM.Op :=
+  [.exprStmt (.builtin .mstore [.lit (.number 64), .lit (.number fmp.toNat)])]
+def Shell.code (A : Artifacts) (fmp : U256) : Block EVM.Op :=
+  Shell.runtime fmp A.headGuard A.main
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Spec/Shell.lean}
+\rd{Shell.prologue fmp}{\code{mstore(64, fmp)}: \code{solc} sets its free-memory pointer. The value depends on how much memory \code{solc} wants for its own variables. The generator cannot know it, so it is a parameter, and each statement is for all of its values.}
+\rd{.cond (yulE\% iszero(lt(calldatasize(), 4)))}{With fewer than four bytes there is no selector: go to the last line, which reverts.}
+\rd{(.number selectorVerifyProof, Shell.verifyProofArm headGuard main)}{The function \code{verifyProof}. Any other selector but the next also ends in the last line.}
+\rd{(.number selectorAuthorizedVk, Shell.getterArm)}{The getter of the public variable \code{AUTHORIZED\_VK}. It returns the key contract's address as a word.}
+\rd{Shell.callvalueCheck}{\code{if callvalue() \{ revert(0, 0) \}}: the function takes no ether.}
+\rd{Shell.abiDecodeVerifyProof}{\code{solc}'s decoder: the offsets and lengths of the two arguments lie within the calldata.}
+\rd{[.block headGuard] ++ Shell.bindVk}{The first assembly block; then \code{vk} becomes the immutable address.}
+\rd{[.block main] ++ Shell.returnFalse}{The main block. It always ends by \code{return} or \code{revert}, so what follows never runs.}
+\end{reading}
+
+The notation \code{yul\% \{ ... \}} writes Yul in Lean. The model was compared with the code that two versions of \code{solc} produce. It is part of what one has to trust (Section~\ref{sec:bounds}).
+
+\need{11.0}
+\subsection{A call and the state it starts in}
+
+\src{Midfall/Spec/Shell.lean}
+\begin{lean}
+structure Call where
+  calldata : Midfall.Bytes
+  value : U256
+  size_lt : calldata.size < 2 ^ 256
+def Shell.callState (W : ExecEnv) (H : Halo2.Hash) (call : Call) : EvmState :=
+  { EvmState.init with
+    storage := W.storageOf W.address
+    transient := W.transientOf W.address
+    env := { W with
+      calldata := call.calldata.data.toList
+      callvalue := call.value
+      keccakOf := fun bs => H (ByteArray.mk bs.toArray) } }
+\end{lean}
+
+\code{W : ExecEnv} is the state of the chain as the call sees it: the codes, balances and storage of all accounts, the block, the values of the immutables. \code{callState} replaces three things in it: the
+calldata, the value, and the hash. All else is arbitrary. Memory starts at zero.
+
+\subsection{Precompiles and gas}
+
+A \code{Precompiles} is a function that takes an address and the bytes of the input, and returns the bytes of the answer or nothing. There are two \emph{worlds}. In the ordinary one a call answers exactly what the function says. In the
+other one it may also fail:
+
+\need{6.8}
+\src{Midfall/Ir/World.lean}
+\begin{lean}
+def ordinaryCalls (P : Precompiles) : ExternalCalls where
+  Call req st resp := some (responseOf (P req.target req.input) st) = some resp
+def mayFail (P : Precompiles) : ExternalCalls where
+  Call req st resp := resp = failedResponse st ∨ resp = responseOf (P req.target req.input) st
+\end{lean}
+
+The semantics has no gas counter. It has one instruction that shows the gas, \code{gas()}, and here it may return any number (\code{ExternalGas.any}). A contract that runs out of gas inside a precompile call sees a failed call; that is the
+second world. One that runs out elsewhere reverts, so it does not accept.
+
+\need{10.6}
+\subsection{The contract accepts}
+
+\src{Midfall/Spec/Shell.lean}
+\begin{lean}
+def Contract.Accepts (A : Artifacts) (fmp : U256) (W : ExecEnv) (P : Precompiles)
+    (H : Halo2.Hash) (call : Call) : Prop :=
+  ∃ V' st', Run (evmWithExternal (Midfall.Ir.ordinaryCalls P) ExternalCreates.none
+      ExternalGas.any) (Shell.code A fmp) (Shell.callState W H call) V' st' .halt ∧
+    st'.halted = some (.ret, abiTrue)
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Spec/Shell.lean}
+\rd{(A : Artifacts) (fmp : U256) (W : ExecEnv) (P : Precompiles) (H : Halo2.Hash) (call : Call)}{What the verdict depends on: the generated contract, \code{solc}'s free-memory pointer, the chain, the precompiles, the hash, the call.}
+\rd{∃ V' st', Run ... V' st' .halt}{There is a run of the code that ends by halting, in some state \code{st'}. \code{Run} is the relation of the Yul semantics of the powdr project~\cite{powdr}.}
+\rd{(evmWithExternal (Midfall.Ir.ordinaryCalls P) ExternalCreates.none ExternalGas.any)}{The version of the EVM: calls answer as \code{P} says, no contract is created, \code{gas()} is arbitrary.}
+\rd{(Shell.code A fmp) (Shell.callState W H call)}{The program, and the state it starts in.}
+\rd{st'.halted = some (.ret, abiTrue)}{It halted by \code{return}, with the 32 bytes of the number 1, which is how the ABI writes \code{true}.}
+\end{reading}
+
+\code{Contract.AcceptsDespiteFailures} is the same definition with \code{mayFail P} in place of \code{ordinaryCalls P}.
+
+\paragraph{Is ``some run'' the right notion?} A real EVM is deterministic, so there is one run, and it reports one amount of gas. The relation allows all amounts. If the contract accepts in
+reality, that run is among those of the relation, so it accepts in our sense. The other direction needs that all runs agree, whatever \code{gas()} returns. The proof of \code{Lowering} shows it, though the statement does not say it: every run ends as the meaning says, and the meaning does not depend on the gas.
+
+\need{8.9}
+\subsection{The key contract is linked}\label{sec:linked}
+
+\src{Midfall/Spec/Shell.lean}
+\begin{lean}
+structure Linked (A : Artifacts) (W : ExecEnv) : Prop where
+  code : W.extCodeOf (W.immutable vkImmutableWord) = 0xfe :: A.payload
+  notOne : (W.immutable vkImmutableWord).toNat % 2 ^ 160 ≠ 1
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Spec/Shell.lean}
+\rd{W.immutable vkImmutableWord}{The word that the constructor stored as the address of the key contract.}
+\rd{W.extCodeOf (...) = 0xfe :: A.payload}{The code of the account at this address is \code{0xfe} followed by the generated bytes.}
+\rd{(W.immutable vkImmutableWord).toNat \% 2 \^{} 160 ≠ 1}{The address is not 1.}
+\end{reading}
+
+The second field looks odd. The getter returns the address as a word. If the address were 1, a call of the getter would return the word 1, which is \code{true}. It could then not be told from an accepted proof. No real key contract has the address of a precompile.
+
+The verifier checks the code \emph{hash} of that account in each call. Why is this not enough, so that \code{Linked} could be dropped? Because another code with the same hash may exist. We would have to assume that nobody has
+such a collision, and in a model where \code{H} is an arbitrary function this is not even a meaningful assumption. The hypothesis says directly what the deployment has to ensure.
+
+\subsection{The meaning accepts}\label{sec:meaningaccepts}
+
+Between the contract and the mathematics stands the \emph{meaning} of the annotated code. Section~\ref{sec:check} defines it. For now, \code{semL} is a total function: it takes variables and a \emph{store}, which
+maps named slots to words, and says how the code ends.
+
+\need{8.0}
+\src{Midfall/Spec/Verdict.lean}
+\begin{lean}
+def Shell.Selects (cd : Midfall.Bytes) : Prop :=
+  4 ≤ cd.data.toList.length ∧
+    wordFrom cd.data.toList 0 >>> 224 = BitVec.ofNat 256 selectorVerifyProof
+def Meaning.run (A : Artifacts) (fmp : U256) (W : ExecEnv) (P : Precompiles) (H : Halo2.Hash)
+    (call : Call) : Res :=
+  let env := (Shell.callState W H call).env
+  match semL A.ctx env (Oracle.ordinary P) A.headCode Shell.headVars
+    (Shell.entryStore A.ctx.L fmp)
+  with
+  | .next _ σ => semL A.ctx env (Oracle.ordinary P) A.code (Shell.entryVars W) σ
+  | r => r
+def Meaning.Accepts (A : Artifacts) (fmp : U256) (W : ExecEnv) (P : Precompiles)
+    (H : Halo2.Hash) (call : Call) : Prop :=
+  Shell.Selects call.calldata ∧
+    ∃ w σ, Meaning.run A fmp W P H call = .returned w σ ∧
+      Midfall.Ir.Bytes.wordBytes w = abiTrue
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Spec/Verdict.lean}
+\rd{Shell.Selects call.calldata}{The calldata has at least four bytes, and they are the selector of \code{verifyProof}.}
+\rd{match semL ... A.headCode Shell.headVars (Shell.entryStore A.ctx.L fmp)}{Run the head from the store that holds zero everywhere and \code{fmp} at its slot.}
+\rd{.next \_ σ => semL ... A.code (Shell.entryVars W) σ}{If it ends normally, run the main block from the store it left.}
+\rd{| r => r}{Otherwise the call ends as the head did, by a rejection.}
+\rd{∃ w σ, Meaning.run A fmp W P H call = .returned w σ ∧ Midfall.Ir.Bytes.wordBytes w = abiTrue}{The run returns a word, and it is 1.}
+\end{reading}
+
+There is no relation here and no choice: \code{Meaning.run} computes. It mentions neither Yul nor addresses, and this is what makes it a good meeting point. Below it, one compares code with code. Above it, one compares numbers with field elements.
+
+\subsection{The Rust verifier accepts}\label{sec:rustaccepts}
+
+The reference is a Lean port of the Rust verifier, function by function, in \code{Midfall/Reference}. Its top is
+
+\need{9.3}
+\src{Midfall/Reference/Verdict.lean}
+\begin{lean}
+def verify (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁)
+    (inst : Array (Fr p)) (π : Bytes) : Except Fault Unit := do
+  let (g, t) ← (prepare (Gₜ := Gₜ) E F vk [[1]] [[inst.toList]]).run
+    (Transcript.initWithHash H π)
+  t.assertEmpty
+  unless DualMSM.check g params do throw (Fault.error Error.opening)
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Reference/Verdict.lean}
+\rd{(E : VerifierEnv p G₁ G₂ Gₜ)}{The mathematics: how points are written, constants of the field.}
+\rd{(H : Hash) (F : Features)}{The hash of the transcript; the compile-time options of the Rust crate.}
+\rd{(inst : Array (Fr p)) (π : Bytes) : Except Fault Unit}{The public inputs and the proof in Rust's format. The result is nothing, or a reason: an error or a panic.}
+\rd{(prepare (Gₜ := Gₜ) E F vk [[1]] [[inst.toList]]).run (Transcript.initWithHash H π)}{Read the whole proof, derive the challenges, turn the circuit's equations into one more opening, and collect the openings into two multi-scalar multiplications \code{g}. \code{[[1]]} is the committed instance column, which holds the identity.}
+\rd{t.assertEmpty}{Every byte of the proof was read.}
+\rd{unless DualMSM.check g params do throw (Fault.error Error.opening)}{The pairing equation holds.}
+\end{reading}
+
+The contract does not get a proof in Rust's format. It gets calldata. \code{repack} translates the first into the second:
+
+\need{8.0}
+\src{Midfall/Reference/Verdict.lean}
+\begin{lean}
+def readMsgs (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (π : Bytes) :
+    Option (List (Msg (Fr p) G₁)) := do
+  let (_, t) ← ((prepare (Gₜ := Gₜ) E F vk [[1]] [[inst.toList]]).run
+    (Transcript.initWithHash H π)).toOption
+  if t.buffer.size ≠ t.pos then none
+  else
+    let wG1 := (hashableG1 E.g1).width
+    let wFr := (hashableFr (p := p)).width
+    t.log.toList.mapM fun rec =>
+      if rec.1 == wG1 then (E.g1.ofCompressed? rec.2).map Msg.g1
+      else if rec.1 == wFr then (frOfRepr? (p := p) rec.2).map Msg.fr
+      else none
+def repack (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (π : Bytes) : Option Bytes :=
+  (readMsgs (Gₜ := Gₜ) E H F vk inst π).map fun ms =>
+    calldataOf E.g1 ms (inst.toList.map frWord)
+\end{lean}
+
+\code{readMsgs} runs the verifier on the proof, and looks at the log of what it read: a list of \emph{messages}, each a point or a scalar. \code{calldataOf} writes a list of messages and public inputs in the format of Section~\ref{sec:interface}. Now one can say
+what it means that \emph{a calldata} is accepted:
+
+\need{10.1}
+\src{Midfall/Reference/Accepts.lean}
+\begin{lean}
+def Accepts (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁) (ni : Nat)
+    (acc : Option AccumulatorEncoding) (cd : Bytes) : Prop :=
+  ∃ (π : Bytes) (inst : Array (Fr p)),
+    inst.size = ni ∧
+    verify (Gₜ := Gₜ) E H F params vk inst π = .ok () ∧
+    repack (Gₜ := Gₜ) E H F vk inst π = some cd ∧
+    accumulatorOk E params vk acc inst
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Reference/Accepts.lean}
+\rd{∃ (π : Bytes) (inst : Array (Fr p)),}{There are a proof in Rust's format and public inputs, such that}
+\rd{inst.size = ni ∧}{there are as many public inputs as the generator was told;}
+\rd{verify (Gₜ := Gₜ) E H F params vk inst π = .ok () ∧}{the Rust verifier accepts them;}
+\rd{repack (Gₜ := Gₜ) E H F vk inst π = some cd ∧}{the calldata is exactly their translation;}
+\rd{accumulatorOk E params vk acc inst}{the accumulator in the public inputs, if there is one, satisfies its own pairing equation.}
+\end{reading}
+
+The first conjunct is needed because the Rust verifier takes any number of public inputs. A proof for another number would count as accepted here, and the contract rejects it. The last conjunct is not a part of Rust's
+\code{verify}: whoever verifies such a proof in Rust has to call a second function. The contract does both.
+
+\code{accepts\_iff} gives an equivalent form, which the proofs use. It speaks about the list of messages and not about Rust's bytes.
+
+\subsection{The mathematics as one record}\label{sec:setting}
+
+The groups, the pairing and the encodings are parameters. A \code{Setting} holds them all:
+
+\need{8.0}
+\src{Midfall/Spec/Setting.lean}
+\begin{lean}
+structure Setting where
+  {G₁ : Type}
+  {G₂ : Type}
+  {Gₜ : Type}
+  [group₁ : Group G₁] [group₂ : Group G₂] [groupₜ : Group Gₜ]
+  [order₁ : PrimeOrderWith G₁ r] [order₂ : PrimeOrderWith G₂ r] [orderₜ : PrimeOrderWith Gₜ r]
+  [module₁ : Module (ZMod r) (Additive G₁)] [module₂ : Module (ZMod r) (Additive G₂)]
+  [moduleₜ : Module (ZMod r) (Additive Gₜ)] [pairing : AdmissiblePairing G₁ G₂ Gₜ]
+  E : VerifierEnv r G₁ G₂ Gₜ
+  c₂ : G2Enc G₂
+  vk : VerifyingKey (Fr r) G₁
+  params : ParamsVerifierKZG G₁ G₂
+  product : Midfall.Yul.PairingProduct
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Spec/Setting.lean}
+\rd{\{G₁ : Type\} \{G₂ : Type\} \{Gₜ : Type\}}{Three types, for the three groups of a pairing.}
+\rd{[group₁ : Group G₁]}{They are groups. The square brackets mean that Lean finds these arguments by itself.}
+\rd{[order₁ : PrimeOrderWith G₁ r]}{Each has $r$ elements, where $r$ is the prime order of BLS12-381's groups.}
+\rd{[module₁ : Module (ZMod r) (Additive G₁)]}{One can multiply a point by a scalar modulo $r$.}
+\rd{[pairing : AdmissiblePairing G₁ G₂ Gₜ]}{There is a map $e:G_1\times G_2\to G_t$, linear in both arguments, and not trivial.}
+\rd{E : VerifierEnv r G₁ G₂ Gₜ}{How points of $G_1$ are written as bytes, and the field's constants.}
+\rd{c₂ : G2Enc G₂}{How points of $G_2$ are written as bytes.}
+\rd{vk : VerifyingKey (Fr r) G₁}{The verifying key, with real points.}
+\rd{params : ParamsVerifierKZG G₁ G₂}{The setup points.}
+\rd{product : Midfall.Yul.PairingProduct}{The answer of the pairing precompile, as a function from bytes to yes or no.}
+\end{reading}
+
+A statement for every \code{Setting} holds for BLS12-381 because it holds for all groups. No proof uses a property of the curve that is not written here or in the assumptions of Section~\ref{sec:hyps}.
+
+With the record, the events and Rust's verdict get short names. For instance:
+
+\need{6.8}
+\src{Midfall/Spec/Setting.lean}
+\begin{lean}
+def RustAccepts : Prop :=
+  Reference.Accepts S.E H (Features.of I.render) S.params S.vk I.ni I.config.accumulator cd
+def Excluded : Prop :=
+  S.LookupZeroDenominator H I cd ∨ S.EvalChallengeInDomain H I cd ∨ S.AccPairingCancels H I cd
+\end{lean}

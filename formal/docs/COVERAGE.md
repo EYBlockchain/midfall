@@ -73,7 +73,7 @@ Files are in `Midfall/Proofs/Coverage/Sections/`; lines count documentation.
 | the Lagrange section | `lag_ok`, `LagFacts.of_plan` | `BatchInvert`, `LagrangeParts`, `Lagrange` | 900 |
 | the quotient block, with the interpreter | `quot_ok`, `QuotFacts.of_plan` | `Quotient`, `Quotient/`, `../Blocks/Quotient/` | 10,930 |
 | the quotient block, direct; it uses the native bodies of `Quotient/` | `direct_accepted` | `Direct/` | 3,730 |
-| the linearization (**the smallest complete example**) | `lin_ok` | `Lin` | 260 |
+| the linearization (**the smallest complete example**) | `lin_ok` | `Lin` | 290 |
 | the multi-open | `open_ok`, `OpenFacts.of_plan` | `Opening`, `Opening/` | 3,500 |
 | the pairings | `pair_ok`, `PairFacts.of_plan` | `PairingParts`, `Pairing` | 560 |
 | every precompile call is numbered | `sitesOk_build` | `Sites`, `Quiet`, `QuietQuotient`, `OfBuild` | 940 |

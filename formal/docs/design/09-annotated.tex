@@ -1,0 +1,360 @@
+\section{Annotated code and its proved check}\label{sec:check}
+
+\subsection{Why not prove the contract block by block?}
+
+Low-level code is hard to verify because of memory. The contract keeps hundreds of values at computed
+addresses and reuses memory between phases. A direct proof must show, at every write, that no value
+needed later is destroyed. Done by hand for each block, this dominates the effort and has to be redone
+for each change.
+
+The observation that avoids it: \emph{addresses and loop counts are known when the generator runs; only
+the data is not}. So the generator can write down which memory cell each access is meant to touch, and a
+simple procedure can confirm it. Proving that procedure correct once replaces the per-block proofs.
+This is the idea behind verified validators in CompCert~\cite{compcert} and verified static
+analysis~\cite{cousot}.
+
+\subsection{The code type}
+
+Expressions carry a slot at each memory read, and the number of words at each hash:
+
+\need{8.0}
+\src{Midfall/Ir/Expr.lean}
+\begin{lean}
+inductive AExpr
+  | lit (c : Nat)
+  | var (x : String)
+  | load (a : AExpr) (r : RegionName) (i : Nat)              -- mload(a), meant to be r[i]
+  | cd (a : AExpr)                                           -- calldataload(a)
+  | op1 (o : Op1) (a : AExpr)
+  | op2 (o : Op2) (a b : AExpr)
+  | op3 (o : Op3) (a b n : AExpr)
+  | keccak (a n : AExpr) (r : RegionName) (i w : Nat)        -- of the w words from r[i]
+  | rom (o : RomOp) (a : AExpr) (w : Nat)                    -- read-only memory, value w
+  | ext (o : ExtOp) (a : AExpr)
+  | cdsize
+\end{lean}
+
+Statements are 19 constructs (Appendix~\ref{app:acode}). The ones that carry annotations are:
+
+\need{8.0}
+\src{Midfall/Ir/Code.lean}
+\begin{lean}
+  | store (a : AExpr) (r : RegionName) (i : Nat) (e : AExpr)
+  ...
+  | copyCd (dst : AExpr) (r : RegionName) (i : Nat) (src : AExpr) (w : Nat)
+  ...
+  | forN (n : Nat) (init : List ACode) (c : AExpr) (post body : Nat → List ACode)
+  ...
+  | call (decl : Bool) (rets : List String) (f : String) (args : List AExpr) (inst : List ACode)
+  ...
+  | callRevert (site : Nat) (io : CallIO)
+  ...
+  | callFlag (site : Nat) (x : String) (io : CallIO)
+\end{lean}
+
+A loop carries its number of passes, and its body is a function of the pass, so that the annotations may differ from pass to pass. A call of a Yul function
+carries the function's body annotated for this call. A precompile call carries its number and the slots of its input and output; it comes in
+two kinds, one that reverts on failure and one that clears a flag.
+
+\subsection{Memory as named slots}
+
+The annotated code has its own idea of memory. A \emph{slot} is a word with a name: word number \code{i} of region \code{r}, or one extra cell outside memory (Section~\ref{sec:fail}). A \emph{store} gives each slot a word. It is a mathematical function, so writing one slot
+changes no other:
+
+\need{11.0}
+\src{Midfall/Ir/Layout.lean}
+\begin{lean}
+structure Region where
+  base  : Nat
+  words : Nat
+  deriving DecidableEq, Repr
+inductive Slot
+  | mem (r : RegionName) (i : Nat)
+  | var (x : String)
+  deriving DecidableEq, Repr
+abbrev Store := Slot → U256
+\end{lean}
+
+A \emph{layout} says where the regions are. Below, \code{rom} is the region of the key, whose bytes are part of the layout, and \code{tabs} lists the tables of constants that the code writes itself.
+
+\need{7.6}
+\src{Midfall/Ir/Layout.lean}
+\begin{lean}
+structure Layout where
+  region  : RegionName → Region
+  bounded : ∀ r, (region r).base + 32 * (region r).words < 2 ^ 32
+  rom : Option Rom := none
+  tabs : List (RegionName × List Nat) := []
+\end{lean}
+
+Two regions may share bytes. In the store they are different slots with different words. In memory they are one place. So a store is not a copy of memory. It says what each name \emph{ought} to hold, and at each moment only some of the names are right. Keeping track of which ones is the task of the check.
+
+\subsection{Two readings}
+
+Take an expression first. It has a Yul expression, a value, and, if its parts are known, a value that is known when the generator runs:
+
+\need{8.0}
+\src{Midfall/Ir/Expr.lean}
+\begin{lean}
+def AExpr.toYul : AExpr → Expr EVM.Op
+  | .lit c => .lit (.number c)
+  | .var x => .var x
+  | .load a _ _ => .builtin .mload [a.toYul]
+  ...
+def AExpr.eval (env : ExecEnv) (V : List (String × U256)) (σ : Store) : AExpr → U256
+  | .lit c => BitVec.ofNat 256 c
+  | .var x => (look V x).getD 0
+  | .load _ r i => σ (.mem r i)
+  | .cd a => wordFrom env.calldata (a.eval env V σ).toNat
+  ...
+def AExpr.stat (K : List (String × U256)) : AExpr → Option U256
+  | .lit c => some (BitVec.ofNat 256 c)
+  | .var x => look K x
+  | .op1 o a => match a.stat K with
+      | some u => some (o.eval u)
+      | none => none
+  ...
+  | .rom _ _ w => some (BitVec.ofNat 256 w)
+  | _ => none
+\end{lean}
+
+Look at the three lines for \code{load}. In Yul it is \code{mload} of the address. Its value is the store's word for the slot, and the address does not matter. Its static value is unknown, since memory holds data.
+
+Now statements. \emph{Erasure} drops the annotations and returns Yul. The \emph{meaning} drops the addresses instead, and works on a store. For the store
+instruction and the loop:
+
+\need{7.6}
+\src{Midfall/Ir/Code.lean}
+\begin{lean}
+def ACode.emit : ACode → List (Stmt EVM.Op)
+  ...
+  | .store a _ _ e => [.exprStmt (.builtin .mstore [a.toYul, e.toYul])]
+  ...
+  | .forN _ init c post body => [.forLoop (emitL init) c.toYul (emitL (post 0)) (emitL (body 0))]
+\end{lean}
+\need{8.0}
+\src{Midfall/Ir/Sem.lean}
+\begin{lean}
+def ACode.sem (C : Ctx) (env : ExecEnv) (ω : Oracle) : ACode → Vars → Store →
+    Res
+  ...
+  | .store _ r i e, V, σ => .next V (σ.set (.mem r i) (e.eval env V σ))
+  ...
+  | .forN n init _ post body, V, σ =>
+      match semL C env ω init V σ with
+      | .next Vi σi => blockRes V (forIter (iterStep
+          (fun i W τ => blockRes W (semL C env ω (body i) W τ))
+          (fun i W τ => blockRes W (semL C env ω (post i) W τ))) n 0 Vi σi)
+      | r => blockRes V r
+\end{lean}
+
+The first ignores the slot, the second ignores the address. The meaning of the loop does not even look at the loop condition. It
+simply runs $n$ passes. That the condition agrees is the check's business. A result is one of four things:
+
+\need{7.6}
+\src{Midfall/Ir/Sem.lean}
+\begin{lean}
+inductive Res
+  | next (V : Vars) (σ : Store)
+  | leave (V : Vars) (σ : Store)
+  | reject
+  | returned (w : U256) (σ : Store)
+\end{lean}
+
+\subsection{A worked example}\label{sec:toy}
+
+The following Yul copies three calldata words to memory and rejects if the last one is zero.
+
+\need{5.9}
+\begin{yul}
+for { let i := 0 } lt(i, 3) { i := add(i, 1) } {
+    mstore(add(0x1000, mul(i, 0x20)), calldataload(add(4, mul(i, 0x20)))) }
+let z := mload(0x1040)
+if iszero(z) { revert(0, 0) }
+\end{yul}
+
+With annotations, lightly abbreviated: the loop count 3, slot \code{buf[j]} at the store and slot \code{buf[2]} at the load.
+
+\need{5.9}
+\begin{yul}
+forN 3 [i := 0] (i < 3) [i := i + 1]
+  (fun j => [ store (0x1000 + i * 0x20) "buf" j (calldataload (4 + i * 0x20)) ]),
+letE z (load 0x1040 "buf" 2),
+ifNZ (iszero z) [ revert0 ]
+\end{yul}
+
+Its meaning is a function on a store $\sigma$: set $\sigma(\code{buf}_j)$ to the $j$-th calldata word for $j=0,1,2$, then reject if
+$\sigma(\code{buf}_2)=0$.
+
+\subsection{The check}
+
+The check walks the code once, carrying a \emph{static state}:
+
+\need{8.4}
+\src{Midfall/Ir/Check.lean}
+\begin{lean}
+structure SState where
+  ns : List String               -- the variables in scope
+  K  : List (String × U256)      -- the variables whose value is known now
+  D  : DSet                      -- the slots whose memory holds the store's value
+  clean : Bool                   -- no precompile call has failed unnoticed
+  flags : List String            -- the variables that are 0 if one has
+\end{lean}
+
+We call the slots of $D$ \emph{meaningful}: for them, memory and store agree. On the example, with the region \code{buf} of three words at \code{0x1000}:
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lYl@{}}
+\toprule
+Statement & What is verified & $D\cap\code{buf}$ afterwards \\
+\midrule
+loop, pass $j$ & $i$ is known to be $j$, so the address is $\code{0x1000}+32j$, which is slot
+  $\code{buf}_j$ as annotated; the condition holds & $\{0,\dots,j\}$ \\
+loop exit & $i=3$, so the condition is false after exactly 3 passes & $\{0,1,2\}$ \\
+\code{let z} & \code{0x1040} is slot $\code{buf}_2$, and $2\in D$ & $\{0,1,2\}$ \\
+\code{if} & the condition is unknown; both outcomes are followed & $\{0,1,2\}$ \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\paragraph{Expressions.} An expression passes if every variable is in scope, and every memory read is justified:
+
+\need{11.8}
+\src{Midfall/Ir/Check.lean}
+\begin{lean}
+def AExpr.ok (L : Layout) (S : SState) : AExpr → Bool
+  | .lit _ | .cdsize => true
+  | .var x => decide (x ∈ S.ns)
+  | .load a r i => a.ok L S && decide (a.stat S.K = some (BitVec.ofNat 256 (L.addr r i)))
+      && slotOk L r i && S.D.has L r i
+  | .cd a => a.ok L S
+  | .op1 _ a => a.ok L S
+  | .op2 _ a b => a.ok L S && b.ok L S
+  | .op3 _ a b n => a.ok L S && b.ok L S && n.ok L S
+  ...
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Ir/Check.lean}
+\rd{a.ok L S}{The address passes too.}
+\rd{decide (a.stat S.K = some (BitVec.ofNat 256 (L.addr r i)))}{Its value is known, and it is the address of the slot that the annotation names.}
+\rd{slotOk L r i}{The slot exists: \code{i} is below the number of words of the region.}
+\rd{S.D.has L r i}{The slot is meaningful now. Nothing has been written over it.}
+\end{reading}
+
+\paragraph{Stores.} The rule for a store is the heart of the matter. The address must be known and be that of the slot. The write then removes from $D$ every other slot whose bytes it
+overlaps, which is how reuse of memory is handled.
+
+\need{9.3}
+\src{Midfall/Ir/Check.lean}
+\begin{lean}
+  | .store a r i e =>
+      if !(a.ok C.L S && e.ok C.L S) then fail (if !a.ok C.L S then a.why C.L S else e.why C.L S)
+      else if !(slotOk C.L r i && (!C.L.isRom r || e.fits C.L S.K r i)) then
+        fail s!"mstore: slot {r}[{i}] outside its region, read-only, or not the table's value"
+      else if a.stat S.K = some (BitVec.ofNat 256 (C.L.addr r i)) then
+        .ok ⟨some { S with D := S.D.write C.L r i 1 }, none⟩
+      else fail s!"mstore address is not statically the address {C.L.addr r i} of {r}[{i}]"
+\end{lean}
+
+\paragraph{How $D$ is represented.} $D$ is a list of the byte intervals written so far, each with the region that was written there. An interval without a region is one that no slot may use. A slot is meaningful if every interval that meets its bytes belongs to its own region:
+
+\need{8.4}
+\src{Midfall/Ir/Layout.lean}
+\begin{lean}
+def DSet.has (L : Layout) (D : DSet) (r : RegionName) (i : Nat) : Bool :=
+  let a := L.addr r i
+  D.entries.all fun e => !e.meets a (a + 32) || decide (e.own = some r)
+def DSet.write (L : Layout) (D : DSet) (r : RegionName) (i w : Nat) : DSet :=
+  ⟨DSet.ins ⟨L.addr r i, L.addr r i + 32 * w, some r⟩
+    (D.entries.flatMap (DEntry.cut (L.addr r i) (L.addr r i + 32 * w)))⟩
+\end{lean}
+
+A write cuts its interval out of the old ones and adds itself. So one rule handles all overlaps, also those of regions that are shifted against each other. Bytes that were never written count as meaningful for every region: the store starts with what memory holds.
+
+\paragraph{Loops.} The check runs the loop. Before each of the $n$ passes the condition must be known and not zero, and afterwards it must be known and zero:
+
+\need{8.0}
+\src{Midfall/Ir/Check.lean}
+\begin{lean}
+def loopChk (L : Layout) (c : AExpr) (chkB chkP : Nat → SState → Except CErr CRes) :
+    Nat → Nat → SState → Option SState → Except CErr CRes
+  | 0, i, S, acc =>
+      if c.ok L S && decide (c.stat S.K = some 0) then .ok ⟨some S, acc⟩
+      else atE i (fail "loop condition not statically zero after the last iteration")
+  | k + 1, i, S, acc =>
+      if c.ok L S = true then
+        match c.stat S.K with
+        | some v => if v ≠ 0 then
+            bindE (atE i (chkB i S)) fun Rb =>
+            ...
+            | some Sb => bindE (atE i (chkP i Sb)) fun Rp =>
+                  ...
+                  | some Sp => loopChk L c chkB chkP k (i + 1) Sp acc'
+            else atE i (fail "loop condition statically zero before the last iteration")
+        ...
+\end{lean}
+
+\paragraph{Branches.} If the condition of an \code{if} is known, one side is checked. If not, both are, and the results are \emph{joined}: a value stays known if both sides agree on it, a slot stays meaningful if it is so on both sides. This loses knowledge and never invents any.
+
+\paragraph{Functions.} At each call the function's body is checked again, with annotations for this call. There is no contract for a function that would have to be found and proved. The price is time: the check of the deployed contract visits the body of a helper once for each call.
+
+\paragraph{What it refuses.} We ran the check on the example and on wrong versions of it. These are its answers. A path such as \code{[0, 3, 0]} says where: statement 0, pass 3, statement 0 of the body.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}YlY@{}}
+\toprule
+What was changed & Path & Message \\
+\midrule
+annotated loop count 2 & \code{[0, 2]} & loop condition not statically zero after the last iteration \\
+annotated loop count 4 & \code{[0, 3]} & loop condition statically zero before the last iteration \\
+the store annotated \code{buf[j+1]} & \code{[0, 0, 0]} & mstore address is not statically the address 4128 of buf[1] \\
+the code itself loops to 4 & \code{[0, 3, 0]} & mstore: slot buf[3] outside its region, read-only, or not the table's value \\
+the code loops to 2, and \code{buf} may hold foreign bytes at the start & \code{[1]} & slot buf[2] read but not meaningful (overwritten since) \\
+another region is written over \code{buf[1]}, then \code{buf[1]} is read & \code{[2]} & slot buf[1] read but not meaningful (overwritten since) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The first three rows have a wrong annotation and correct code. The last three have wrong code. The check does not care which side is wrong. It accepts only if they agree.
+
+The last but one row needs a remark. If all of memory counts as meaningful at the start, the check accepts a read of a word that was never written, and the meaning then reads the word that the store had at the start. Soundness allows this. The generator starts the check with every slot in $D$, except three kinds: those in the bytes that the Solidity compiler may have used, those of the key before it is loaded, and those of the tables before they are written (\code{Layout.entryD}). Other words that were never written still count as meaningful: a read of one is accepted, and gives what memory held. (A separate tool, the lint, reports such reads. It is not a condition.)
+
+\subsection{What an accepted program gives}
+
+If the check accepts a program from the state $S$, then every run of its Yul from a memory that fits $S$ ends as the meaning says, and there is such a run. This is Theorem~\ref{thm:sound}. Section~\ref{sec:lowering} states it and explains the proof. The generator runs the check on what it is about to print, and prints nothing if
+the check refuses. So for a printed contract the theorem always applies. \textbf{No block of the contract needs a lowering proof of its own.}
+
+\subsection{Where failed calls go}\label{sec:fail}
+
+A precompile call can fail. The contract treats a failure in one of two ways. In a few places it reverts at once: the inversion of a single number, and the constructor's tests. In most places it clears a variable, goes on, and tests the variable later: the calls that belong to one check are then tested once. The meaning of the second kind is
+
+\need{4.2}
+\src{Midfall/Ir/Sem.lean}
+\begin{lean}
+def ghost : Slot := .var "#fail"
+\end{lean}
+\need{5.9}
+\src{Midfall/Ir/Sem.lean}
+\begin{lean}
+  | .callFlag s x io, V, σ => match ω s (BitVec.ofNat 256 io.addr) (io.input σ) with
+      | none => .next (vset V x 0) (σ.set ghost 1)
+      | some out => .next (vset V x (b2w (io.lenOk out))) (Store.setOut σ io out)
+\end{lean}
+
+\code{ω} is the \emph{oracle}: it says how each call is answered, by the number of the call, the address and the input. If the call fails, the flag \code{x} becomes 0, and a \emph{ghost cell} becomes 1. This is the slot outside memory. No Yul corresponds to it; it lets the proofs talk about ``a call has failed''.
+
+The check follows the same event with two fields of its state. After such a call the state is not \code{clean}, and \code{x} is listed in \code{flags}, the variables that are 0 if a call failed. A test \code{if iszero(x) \{ revert(0, 0) \}} makes the state clean again. Two rules use this:
+
+\need{8.4}
+\src{Midfall/Ir/Check.lean}
+\begin{lean}
+  | .callFlag _ x io =>
+      if !S.clean then fail
+          s!"{x} := staticcall: a call is made while an earlier failure is untested"
+...
+  | .ret a r i =>
+      if !S.clean then fail "return while an earlier failure is untested"
+\end{lean}
+
+So an accepted program cannot return while a failure is untested. This is why \code{FailureMonotone} holds.

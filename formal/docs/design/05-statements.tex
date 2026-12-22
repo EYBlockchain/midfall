@@ -1,0 +1,420 @@
+\section{The nine statements}\label{sec:nine}
+
+The claims are nine Lean propositions in one file, \code{Midfall/Statements.lean}. Nothing else is claimed.
+
+\begin{table}[h]
+\small
+\begin{tabularx}{\textwidth}{@{}llYl@{}}
+\toprule
+ & Statement & In one sentence & Theorem \\
+\midrule
+1 & \code{CertifiedGenerator} & The contract accepts a call exactly when no ether is sent and the Rust verifier accepts the proof in it, outside three events. & \code{gen\_certified} \\
+2 & \code{Lowering} & The contract accepts exactly when no ether is sent and the meaning of the annotated code accepts. & \code{gen\_lowering} \\
+3 & \code{Algebra} & The meaning accepts exactly when the Rust verifier does, outside the events. & \code{gen\_algebra} \\
+4 & \code{SoundDespiteFailures} & If the contract accepts, even with failing calls, then the Rust verifier accepts, outside two events. & \code{gen\_soundDespiteFailures} \\
+5 & \code{FailureMonotone} & A failed precompile call can turn an acceptance into a rejection, and never the reverse. & \code{gen\_failureMonotone} \\
+6 & \code{GuardFailsClosed} & If \code{solc} reserved too much memory, the contract accepts nothing (layout \code{raised}). & \code{gen\_guardFailsClosed} \\
+7 & \code{MemorySafe} & The main block leaves \code{solc}'s memory alone (layout \code{raised}). & \code{gen\_memorySafe} \\
+8 & \code{PrintedText} & The two printed texts say the code and the bytes that the other statements speak of. & \code{gen\_printedText} \\
+9 & \code{Coverage} & The generator succeeds on every supported key. & \code{gen\_coverage} \\
+\bottomrule
+\end{tabularx}
+\caption{The nine statements. Each is a definition with the parameter \code{gen : Generator}, and each theorem proves one for \code{Midfall.gen}.}\label{tab:nine}
+\end{table}
+
+\begin{center}\small
+\begin{tikzpicture}[font=\small,>=Stealth,
+  box/.style={draw=ink,rounded corners=2pt,fill=soft,align=center,minimum height=7mm,inner sep=4pt},
+  top/.style={draw=ink,rounded corners=2pt,fill=warm,align=center,minimum height=7mm,inner sep=4pt}]
+\node[box] (l) at (0,0) {\code{Lowering}};
+\node[box] (a) at (3.1,0) {\code{Algebra}};
+\node[box] (g) at (6.6,0) {\code{GuardFailsClosed}};
+\node[box] (f) at (10.6,0) {\code{FailureMonotone}};
+\node[top] (c) at (1.55,1.5) {\code{CertifiedGenerator}};
+\node[top] (s) at (6.6,1.5) {\code{SoundDespiteFailures}};
+\node[box] (m) at (13.9,1.5) {\code{MemorySafe}};
+\node[box] (p) at (13.9,0.75) {\code{PrintedText}};
+\node[box] (v) at (13.9,0) {\code{Coverage}};
+\draw[->] (l)--(c); \draw[->] (a)--(c); \draw[->] (c)--(s); \draw[->] (g)--(s); \draw[->] (f)--(s);
+\end{tikzpicture}
+\end{center}
+
+Two of the nine follow from others, as the arrows show. The three on the right stand alone. Each statement gets the same treatment below: the Lean text, a translation clause by clause, then what the statement would
+cost us if it were false, whether it could be true for an empty reason, what it leaves out, and how it is proved.
+
+\need{11.4}
+\subsection{\code{CertifiedGenerator}: the headline}\label{sec:headline}
+
+\src{Midfall/Statements.lean}
+\begin{lean}
+def CertifiedGenerator (gen : Generator) : Prop :=
+  ∀ (S : Setting) (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
+    (P : Precompiles) (call : Call),
+    gen H I = .ok A → Linked A W → S.Faithful I P → ¬ S.Excluded H I call.calldata →
+    (I.render.layout = .raised → fmp.toNat ≤ I.layoutBase) →
+    (Contract.Accepts A fmp W P H call ↔ call.value = 0 ∧ S.RustAccepts H I call.calldata)
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Statements.lean}
+\rd{∀ (S : Setting) (H : Halo2.Hash) (I : GenInput) (A : Artifacts)}{Take any mathematics, any hash function, any input of the generator, any output,}
+\rd{(fmp : U256) (W : ExecEnv) (P : Precompiles) (call : Call),}{any value of \code{solc}'s free-memory pointer, any state of the chain, any behaviour of the precompiles, and any call.}
+\rd{gen H I = .ok A →}{\textbf{If} the generator, run on this input, returned this output;}
+\rd{Linked A W →}{and the verifier's immutable address holds the generated key contract (Section~\ref{sec:linked});}
+\rd{S.Faithful I P →}{and the mathematics fits the input and the precompiles: the six assumptions of Section~\ref{sec:hyps};}
+\rd{¬ S.Excluded H I call.calldata →}{and none of the three events of Section~\ref{sec:events} happens on this calldata;}
+\rd{(I.render.layout = .raised → fmp.toNat ≤ I.layoutBase) →}{and, in the layout \code{raised}, \code{solc} reserved no more memory than the layout leaves free;}
+\rd{(Contract.Accepts A fmp W P H call ↔}{\textbf{then} the contract accepts the call exactly when}
+\rd{call.value = 0 ∧ S.RustAccepts H I call.calldata)}{no ether was sent, and the calldata is the translation of a proof that the Rust verifier accepts.}
+\end{reading}
+
+\paragraph{In words.} Whatever key you give to the generator, if it prints a contract, then under the conditions above this contract and the Rust verifier give the same answer on every calldata that is sent without ether. That includes malformed calldata, calldata with a wrong length, and proofs
+built by someone who read the contract.
+
+\paragraph{If it were false.} There would be a key and a calldata on which the two disagree: either a proof is rejected although Rust accepts it, and funds are stuck, or it is accepted although Rust rejects it, and funds are lost.
+
+\paragraph{Why it is not empty.} A statement ``if \dots\ then'' is worthless when the conditions never hold. The theorem \code{hypotheses\_hold} says that they can, for every supported key whose commitments are points of the right group and whose setup is a real one (Section~\ref{sec:witness}). The call that it gives has empty calldata, so it does not show that some call is accepted. And
+the conclusion is an equivalence, so it says something for a rejected call too.
+
+\paragraph{What it does not say.} It does not say that the accepted proofs prove something true. It says nothing when an event happens. For the layout \code{pin} it says nothing about \code{solc}'s use of memory: the condition on \code{fmp} is then void, and
+the danger that the two overlap lies outside the model (Section~\ref{sec:twolayouts}).
+
+\paragraph{How it is proved.} In one line, from the next two:
+
+\need{6.8}
+\src{Midfall/Statements.lean}
+\begin{lean}
+theorem certifiedGenerator_of {gen : Generator} (hL : Statements.Lowering gen)
+    (hA : Statements.Algebra gen) : Statements.CertifiedGenerator gen := by
+  intro S H I A fmp W P call hgen hlink hS hx hfmp
+  rw [hL H I A fmp W P call hgen hlink, hA S H I A fmp W P call hgen hlink hS hx hfmp]
+\end{lean}
+
+\code{rw} replaces the left side by what \code{Lowering} says it is equivalent to, and then the meaning by what \code{Algebra} says. The two sides are now the same.
+
+\need{10.6}
+\subsection{\code{Lowering}: the code does what its meaning says}
+
+\src{Midfall/Statements.lean}
+\begin{lean}
+def Lowering (gen : Generator) : Prop :=
+  ∀ (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
+    (P : Precompiles) (call : Call),
+    gen H I = .ok A → Linked A W →
+    (Contract.Accepts A fmp W P H call ↔ call.value = 0 ∧ Meaning.Accepts A fmp W P H call)
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Statements.lean}
+\rd{gen H I = .ok A → Linked A W →}{If the generator returned \code{A}, and its key contract is where the verifier looks for it,}
+\rd{(Contract.Accepts A fmp W P H call ↔ call.value = 0 ∧ Meaning.Accepts A fmp W P H call)}{then a run of the Yul code that returns \code{true} exists exactly when no ether is sent and the meaning, a computable function, returns 1.}
+\end{reading}
+
+\paragraph{In words.} All about addresses, overlapping memory, loop conditions, calldata offsets, the order of evaluation and Solidity's dispatcher is settled here. What is left of the contract is a function on named words.
+
+\paragraph{What is remarkable is what is missing.} There is no assumption on the precompiles, on the hash, or on the key. The precompiles may answer nonsense, and the meaning then computes with the same nonsense. So the
+statement is purely about code, and no cryptographic question enters.
+
+\paragraph{If it were false.} The bugs that this excludes are those of low-level code: a value overwritten before its last use, a loop that runs once too often, an offset off by 32.
+
+\paragraph{What it does not say.} It does not say that the meaning is \emph{right}. A generator that prints \code{revert(0, 0)} for each key satisfies \code{Lowering}.
+
+\paragraph{How it is proved.} Once for the check, and not for each block of the contract (Section~\ref{sec:lowering}).
+
+\need{11.4}
+\subsection{\code{Algebra}: the meaning is the Rust verifier}
+
+\src{Midfall/Statements.lean}
+\begin{lean}
+def Algebra (gen : Generator) : Prop :=
+  ∀ (S : Setting) (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
+    (P : Precompiles) (call : Call),
+    gen H I = .ok A → Linked A W → S.Faithful I P → ¬ S.Excluded H I call.calldata →
+    (I.render.layout = .raised → fmp.toNat ≤ I.layoutBase) →
+    (Meaning.Accepts A fmp W P H call ↔ S.RustAccepts H I call.calldata)
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Statements.lean}
+\rd{gen H I = .ok A → Linked A W → S.Faithful I P → ¬ S.Excluded H I call.calldata →}{The hypotheses of the headline.}
+\rd{(I.render.layout = .raised → fmp.toNat ≤ I.layoutBase) →}{Its first statement is the guard, so the meaning too rejects if \code{fmp} is too large.}
+\rd{(Meaning.Accepts A fmp W P H call ↔ S.RustAccepts H I call.calldata)}{The function on words accepts exactly when the Rust verifier does.}
+\end{reading}
+
+\paragraph{In words.} The contract computes in another order than Rust, with other formulas and on other representations. This statement says that the result is the same. Here the mathematics happens: \code{mulmod} is multiplication in the scalar field, one
+inversion replaces many, one pairing check replaces two.
+
+\paragraph{Why \code{Linked} appears again.} The code reads the length and the hash of the key contract from the chain and compares them. The meaning does the same. If a contract with another length or hash stood at that address, the meaning would reject every call, and the equivalence would fail. That the same hash means the same code is assumed nowhere, so the statement asks for the code itself.
+
+\paragraph{How it is proved.} In two parts, through a program on field and group elements (Section~\ref{sec:alg}).
+
+\need{11.4}
+\subsection{\code{SoundDespiteFailures}: the one that protects funds}
+
+\src{Midfall/Statements.lean}
+\begin{lean}
+def SoundDespiteFailures (gen : Generator) : Prop :=
+  ∀ (S : Setting) (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
+    (P : Precompiles) (call : Call),
+    gen H I = .ok A → Linked A W → S.Faithful I P →
+    ¬ S.LookupZeroDenominator H I call.calldata → ¬ S.AccPairingCancels H I call.calldata →
+    Contract.AcceptsDespiteFailures A fmp W P H call → S.RustAccepts H I call.calldata
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Statements.lean}
+\rd{gen H I = .ok A → Linked A W → S.Faithful I P →}{As in the headline.}
+\rd{¬ S.LookupZeroDenominator H I call.calldata → ¬ S.AccPairingCancels H I call.calldata →}{Two of the three events are excluded. The third is not needed: in it Rust accepts anyway.}
+\rd{Contract.AcceptsDespiteFailures A fmp W P H call →}{If the contract returns \code{true} in a world where any precompile call may fail for any reason,}
+\rd{S.RustAccepts H I call.calldata}{then the Rust verifier accepts.}
+\end{reading}
+
+\paragraph{In words.} An attacker chooses the calldata and also the gas. By giving little gas they can make a call to a precompile fail at a point of their choice. This statement says that they gain nothing by it. It is a
+one-way statement: failures may of course make the contract reject a good proof.
+
+\paragraph{Compared with the headline.} It covers more worlds, it has one exception less, and it has no condition on \code{fmp}. Its conclusion is one direction only. If you read one statement of the nine, read this one.
+
+\paragraph{How it is proved.} From three others:
+
+\need{8.0}
+\src{Midfall/Statements.lean}
+\begin{lean}
+theorem soundDespiteFailures_of {gen : Generator} (hM : Statements.FailureMonotone gen)
+    (hC : Statements.CertifiedGenerator gen) (hG : Statements.GuardFailsClosed gen) :
+    Statements.SoundDespiteFailures gen := by
+  intro S H I A fmp W P call hgen hlink hS h1 h3 hacc
+  by_cases h2 : S.EvalChallengeInDomain H I call.calldata
+  · exact Setting.rustAccepts_of_evalChallengeInDomain h2
+  have hx : ¬ S.Excluded H I call.calldata := fun h => h.elim h1 fun h => h.elim h2 h3
+  have hrun := hM H I A fmp W P call hgen hlink hacc
+  by_cases hfmp : I.render.layout = .raised → fmp.toNat ≤ I.layoutBase
+  · exact ((hC S H I A fmp W P call hgen hlink hS hx hfmp).mp hrun).2
+  · have hraised : I.render.layout = .raised := Classical.byContradiction fun h =>
+      hfmp fun h' => absurd h' h
+    have hlt : I.layoutBase < fmp.toNat := Nat.lt_of_not_le fun h => hfmp fun _ => h
+    exact absurd hrun (hG H I A fmp W P call hgen hlink hraised hlt)
+\end{lean}
+
+The proof has four steps. (1) If the event A2 happens, Rust accepts by definition of the event, and we are done. (2) Otherwise no event happens (\code{hx}). (3) By \code{FailureMonotone} there is an accepting run without
+failures (\code{hrun}). (4) If \code{fmp} is in order, the headline turns this run into Rust's acceptance. If it is not, \code{GuardFailsClosed} says that such a run does not exist.
+
+\need{10.6}
+\subsection{\code{FailureMonotone}: failures only reject}\label{sec:failmono}
+
+\src{Midfall/Statements.lean}
+\begin{lean}
+def FailureMonotone (gen : Generator) : Prop :=
+  ∀ (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
+    (P : Precompiles) (call : Call),
+    gen H I = .ok A → Linked A W →
+    Contract.AcceptsDespiteFailures A fmp W P H call → Contract.Accepts A fmp W P H call
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Statements.lean}
+\rd{gen H I = .ok A → Linked A W →}{For a generated and linked contract,}
+\rd{Contract.AcceptsDespiteFailures A fmp W P H call →}{if there is an accepting run in which some precompile calls failed (or none),}
+\rd{Contract.Accepts A fmp W P H call}{then there is an accepting run in which every call answered as \code{P} says.}
+\end{reading}
+
+\paragraph{If it were false.} The classical bug of this kind: a contract calls a precompile, does not look at the success flag, and goes on with whatever was in memory. Then an attacker makes the call fail and prepares the memory. The statement excludes
+it for \emph{every} call in the contract, also for those whose failure is only recorded in a variable and tested much later.
+
+\paragraph{What it does not say.} Nothing about the mathematics. The hypotheses on the precompiles are absent.
+
+\paragraph{How it is proved.} The check tracks whether a failed call could have gone unnoticed, and refuses a \code{return} in that situation (Section~\ref{sec:fail}).
+
+\need{10.6}
+\subsection{\code{GuardFailsClosed}: too much reserved memory}\label{sec:guard}
+
+\src{Midfall/Statements.lean}
+\begin{lean}
+def GuardFailsClosed (gen : Generator) : Prop :=
+  ∀ (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
+    (P : Precompiles) (call : Call),
+    gen H I = .ok A → Linked A W → I.render.layout = .raised → I.layoutBase < fmp.toNat →
+    ¬ Contract.Accepts A fmp W P H call
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Statements.lean}
+\rd{I.render.layout = .raised →}{In the layout with the guard,}
+\rd{I.layoutBase < fmp.toNat →}{if \code{solc} reserved memory beyond \code{0x1000}, where the contract's own data starts,}
+\rd{¬ Contract.Accepts A fmp W P H call}{then no call is accepted.}
+\end{reading}
+
+\paragraph{In words.} The headline assumes that \code{solc} left the contract's memory free. We cannot check \code{solc}'s decision before it compiled the contract. The guard checks it at run time, as the first statement of the main block:
+
+\need{8.4}
+\src{Midfall/Spec/Shell.lean}
+\begin{lean}
+def Shell.guard : LayoutMode → Block EVM.Op
+  | .pin => []
+  | .raised =>
+      [.cond (.builtin .gt [.builtin .mload [.lit (.number 0x40)],
+          .lit (.number (lowBase .raised))])
+        [Midfall.Ir.revertYul]]
+\end{lean}
+
+If the assumption fails, one has a contract that rejects everything. This is noticed at the first test, and no proof slips through.
+
+\need{11.0}
+\subsection{\code{MemorySafe}: the promise to \code{solc}}\label{sec:memorysafe}
+
+\src{Midfall/Statements.lean}
+\begin{lean}
+def MemorySafe (gen : Generator) : Prop :=
+  ∀ (H : Halo2.Hash) (I : GenInput) (A : Artifacts),
+    gen H I = .ok A → WindowUntouched (Linked A) 0x80 I.layoutBase A.main
+def WindowUntouched (World : ExecEnv → Prop) (lo hi : Nat) (b : Block EVM.Op) : Prop :=
+  (∀ (P : Precompiles) (st : EvmState) (V' : List (String × U256)) (st' : EvmState)
+      (o : Outcome),
+    st.halted = none → World st.env →
+    ExecStmt (evmWithExternal (Midfall.Ir.ordinaryCalls P) ExternalCreates.none
+      ExternalGas.any) [] (Shell.entryVars st.env) st (.block b) V' st' o →
+    ∀ a, lo ≤ a → a < hi → st'.memory a = st.memory a) ∧
+  (∀ (P : Precompiles) (st₁ st₂ : EvmState), st₁.halted = none → World st₁.env →
+    AgreeOutside lo hi st₁ st₂ →
+    ∀ (V' : List (String × U256)) (st₁' : EvmState) (o : Outcome),
+      ExecStmt (evmWithExternal (Midfall.Ir.ordinaryCalls P) ExternalCreates.none
+        ExternalGas.any) [] (Shell.entryVars st₁.env) st₁ (.block b) V' st₁' o →
+      ∃ (V'' : List (String × U256)) (st₂' : EvmState),
+        ExecStmt (evmWithExternal (Midfall.Ir.ordinaryCalls P) ExternalCreates.none
+          ExternalGas.any) [] (Shell.entryVars st₁.env) st₂ (.block b) V'' st₂' o ∧
+          st₂'.halted = st₁'.halted)
+def AgreeOutside (lo hi : Nat) (st₁ st₂ : EvmState) : Prop :=
+  st₂ = { st₁ with memory := st₂.memory } ∧
+    ∀ a, (a < lo ∨ hi ≤ a) → st₂.memory a = st₁.memory a
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Statements.lean}
+\rd{gen H I = .ok A → WindowUntouched (Linked A) 0x80 I.layoutBase A.main}{The main block of a generated contract leaves the bytes from \code{0x80} up to the layout's base untouched, on every chain where the key contract is linked. ``Untouched'' means two things:}
+\rd{ExecStmt ... [] (Shell.entryVars st.env) st (.block b) V' st' o → ∀ a, lo ≤ a → a < hi → st'.memory a = st.memory a}{\emph{Not written.} After every run of the block the bytes of the window are what they were.}
+\rd{AgreeOutside lo hi st₁ st₂ →}{\emph{Not read.} Take two start states that differ only inside the window.}
+\rd{∃ (V'' : List (String × U256)) (st₂' : EvmState), ... st₂'.halted = st₁'.halted}{For each run from the first there is a run from the second that ends in the same way and returns the same bytes.}
+\end{reading}
+
+\paragraph{In words.} The assembly blocks carry the mark \code{"memory-safe"}. With it the programmer promises \code{solc} not to touch memory that \code{solc} manages, and \code{solc} may then keep some of its variables there. The statement says that the main block keeps this promise for the bytes from \code{0x80} up to the layout's base.
+
+\paragraph{How ``does not read'' is expressed.} A semantics does not record reads. The definition uses the idea of \emph{non-interference}: if the content of the window made a difference to the block, there would be two contents with different ends.
+
+\paragraph{What it does not say.} For the layout \code{pin} the base is \code{0x80}, the window is empty, and the statement is void. It says nothing about the memory below \code{0x80}, about the first block, or about runs in which a precompile call fails for lack of gas. It covers all of \code{solc}'s memory only if \code{solc} reserved nothing above the base; if it did, the guard rejects the call. And two harmless things satisfy the definition although \code{solc}'s rule forbids them: a read whose value is thrown away, and a write that puts back the byte that it found.
+
+\need{8.1}
+\subsection{\code{PrintedText}: the strings are these trees}\label{sec:printed}
+
+\src{Midfall/Statements.lean}
+\begin{lean}
+def PrintedText (gen : Generator) : Prop :=
+  ∀ (H : Halo2.Hash) (I : GenInput) (A : Artifacts), gen H I = .ok A → Text.Printed A
+\end{lean}
+\need{6.8}
+\src{Midfall/Spec/Text.lean}
+\begin{lean}
+def Printed (A : Artifacts) : Prop :=
+  (∃ fr, readVerifier A.verifierSol = some fr ∧
+    fr.head = tokensOf A.headGuard ∧ fr.main = tokensOf A.main) ∧
+  readKey A.vkSol = some A.payload
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Spec/Text.lean}
+\rd{∃ fr, readVerifier A.verifierSol = some fr ∧}{The reader, a function written for this purpose, accepts the first text, and finds}
+\rd{fr.head = tokensOf A.headGuard ∧ fr.main = tokensOf A.main}{in the first and second assembly block exactly the tokens of the two Yul trees that the other statements run;}
+\rd{readKey A.vkSol = some A.payload}{and in the second text a contract that deploys \code{0xfe} followed by the payload.}
+\end{reading}
+
+\paragraph{In words.} All other statements speak about syntax trees and lists of bytes. What one deploys is a string. This statement connects them. It lets us not trust the printer.
+
+\paragraph{What one has to believe instead.} That the reader sees in a text what \code{solc} sees. The reader is 232 lines long, it does not know the printer, and it refuses whatever it does not recognise. The function in full, since it is the one to check:
+
+\need{8.0}
+\src{Midfall/Spec/Text.lean}
+\begin{lean}
+def readVerifier (text : String) : Option Frame := do
+  let ls ← expectHeader (codeLines text)
+  let ls ← expect ["    address public immutable AUTHORIZED_VK;"] ls
+  let (cs, ls) := readConsts ls
+  let ls ← expect ["    bytes32 internal constant EXPECTED_VK_CODEHASH = \
+    bytes32(EXPECTED_VK_CODEHASH_WORD);"] ls
+  let (cs', ls) := readConsts ls
+  let consts := cs ++ cs'
+  guard ((namesInScope consts).Nodup ∧ consts.all fun c => !isReserved c.1)
+  let T := asmTable consts
+  let ls ← expect
+    ["    function require_eip2537_precompiles() private view {",
+     "        assembly (\"memory-safe\") {"] ls
+  let (probe, ls) ← readBody T 0 ls
+  guard (isProbe probe)
+  let ls ← expect
+    ["    }",
+     "    constructor(address authorizedVk) {",
+     "        require_eip2537_precompiles();",
+     "        require(",
+     "            authorizedVk.code.length == EXPECTED_VK_LENGTH",
+     "                && authorizedVk.codehash == EXPECTED_VK_CODEHASH,",
+     "            \"invalid vk\"",
+     "        );",
+     "        AUTHORIZED_VK = authorizedVk;",
+     "    }",
+     "    function verifyProof(",
+     "        bytes calldata proof,",
+     "        uint256[] calldata instances",
+     "    ) external view returns (bool) {",
+     "        assembly (\"memory-safe\") {"] ls
+  let (head, ls) ← readBody T 0 ls
+  let ls ← expect
+    ["        address vk = AUTHORIZED_VK;",
+     "        assembly (\"memory-safe\") {"] ls
+  let (main, ls) ← readBody T 0 ls
+  let [] ← expect ["    }", "}"] ls | none
+  return { consts, head, main }
+\end{lean}
+
+It compares every line of Solidity with a fixed text, reads the constants, and cuts out the assembly. \code{isProbe} is for the constructor's test of the precompiles.
+
+\paragraph{How it is proved.} Section~\ref{sec:textproof}. A further theorem says that no other tree has the same tokens.
+
+\need{8.1}
+\subsection{\code{Coverage}: the generator does answer}\label{sec:coveragestmt}
+
+\src{Midfall/Statements.lean}
+\begin{lean}
+def Coverage (gen : Generator) : Prop :=
+  ∀ (H : Halo2.Hash) (I : GenInput), Supported I → ∃ A, gen H I = .ok A
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Statements.lean}
+\rd{Supported I →}{If the input satisfies a list of conditions, each of which can be computed (Section~\ref{sec:class}),}
+\rd{∃ A, gen H I = .ok A}{then the generator returns a contract.}
+\end{reading}
+
+\paragraph{Why it is there.} All other statements begin with \code{gen H I = .ok A}. A generator that always fails satisfies them all. \code{Coverage} excludes this. It is about usefulness: a mistake in it costs time and never funds.
+
+\paragraph{How it is proved.} It is the longest proof but one, because it has to show, for a key of unknown size, that the check accepts a contract that nobody has printed yet (Section~\ref{sec:accept}).
+
+\subsection{What they say together}
+
+Take a contract from the generator, in the layout \code{raised}. Suppose \code{solc} and the EVM are correct, the precompiles follow EIP-2537, and the key contract is deployed at the immutable address. Then:
+
+\begin{enumerate}
+\item The text that you compile contains the Yul code that the theorems speak about (\code{PrintedText}).
+\item \code{solc} may use its memory as it likes. Either the two uses do not meet (\code{MemorySafe}), or every call is rejected (\code{GuardFailsClosed}).
+\item Whatever the calldata and the gas, if the contract returns \code{true}, the Rust verifier accepts the proof, unless one of two events of probability below $2^{-150}$ has happened (\code{SoundDespiteFailures}; the probability is an argument in prose).
+\item If the Rust verifier accepts a proof, no ether is sent, the gas suffices and \code{solc} reserved no memory beyond \code{0x1000}, then the contract returns \code{true}, unless $x^n=1$ (\code{CertifiedGenerator}; the other two events do not happen when Rust accepts, by \code{not\_accepts\_of\_A1} and \code{not\_accepts\_of\_A3}).
+\item For another circuit you do not start again (\code{Coverage}).
+\end{enumerate}
+
+In the layout \code{pin}, which is the deployed one, item 2 is a test of the compiled contract instead of a theorem.
+
+\subsection{What they do not say}
+
+\begin{itemize}
+\item \textbf{Nothing about soundness of the proof system.} If the Rust verifier accepted a false proof, so would the contract, and the theorem would still hold.
+\item \textbf{Nothing about the Rust code itself.} \code{RustAccepts} is about the port. That the port is faithful was audited and tested, not proved.
+\item \textbf{Nothing about bytecode.} The last object the theorems reach is the Solidity text, through the reader.
+\item \textbf{Nothing about gas or deployment.} Too little gas can only reject. How much is enough, constructors, ownership and code-size limits are out of scope.
+\item \textbf{Nothing about the Rust generator.} That its text is ours is a test.
+\end{itemize}

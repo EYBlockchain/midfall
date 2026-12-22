@@ -3,7 +3,8 @@
 Read this first. It says what is claimed, how the proof is organised, and where the proof
 stops. Every section points to the place in [SPEC.md](SPEC.md) that gives the definitions and
 code. Decisions and their reasons are in [PLAN.md](PLAN.md) §3 and in [adr/](adr/); the
-vocabulary is in [../GLOSSARY.md](../GLOSSARY.md); a longer account is `design.tex`.
+vocabulary is in [../GLOSSARY.md](../GLOSSARY.md); the full account, with code and with each statement
+in words, is `design.tex` (`design.pdf`).
 
 State of the text: 2026-12-22.
 
@@ -184,7 +185,7 @@ Field and group are abstract (ADR 0004): any prime-order groups with a pairing, 
 | Builders with text tests | transcript, key section, the whole interpreter block, helpers: 60 comparisons with the deployed text |
 | Whole deployed contract printed from one value, byte for byte, and its main block checked (milestone M3) | done (`test/nightfall`, `reviews.md` R1) |
 | Quotient compiler | ported; correct, well formed and total, proved (PLAN §3, decision 86) |
-| Direct quotient, an option | built and proved (PLAN §3, decision 107); the same bytes as Rust's unmerged branch on the same 23 circuits and on Nightfall's two |
+| Direct quotient, an option | built and proved (PLAN §3, decision 107); the same bytes as the pinned Rust generator with the direct mode of an unmerged branch added by a patch, on the same 23 circuits and on Nightfall's two |
 | The planner, from the key to the plans, and the generator `gen` | ported; the same bytes as Rust on 23 recorded circuits |
 | The nine statements for `gen` | proved; the trusted files are approved (`reviews.md`, R4; PLAN §3, decision 95) |
 | `gen` run on Nightfall's own key | done: both deployed files, byte for byte (PLAN §3, decision 97; `corpus/nightfall-key`) |

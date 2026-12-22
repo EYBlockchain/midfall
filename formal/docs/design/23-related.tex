@@ -1,0 +1,98 @@
+\section{Related work}\label{sec:related}
+
+We looked at some thirty projects in December 2026, in their papers, READMEs and sources. We built none of them and re-checked no proof. ``Proved'' below means that the project's statement
+says so. Sizes and dates are of the copies we read.
+
+\subsection{Verified verifiers}
+
+\begin{table}[!t]
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}P{2.45cm}P{4.6cm}P{2.7cm}P{2.6cm}Y@{}}
+\toprule
+Project & What is proved & For which inputs & Down to & What it leaves out \\
+\midrule
+\textbf{This work} (Lean~4) & the contract accepts $\iff$ the Rust verifier accepts, outside three events & every supported key & Solidity text & soundness of the proof system; \code{solc}; precompiles assumed \\
+\midrule
+leanVM~\cite{leanvm} (Lean~4) & the compiled verifier returns 1 $\iff$ the specification accepts, with memory confinement; the specification is separately proved knowledge sound & every bytecode, proof and public input; one binary per target & x86-64 and AArch64 machine code & CPU model, loader, the caller; soundness across recursion levels. Not for the EVM \\
+Aspis~\cite{aspis} (Lean~4) & a bound on the probability that the Rust verifier accepts and no witness can be extracted & one statement & Rust source, through Charon and Aeneas; runs on Solana & the translation, \code{rustc}, the runtime. Self-reported, one author \\
+ZKsync verifier~\cite{zksync} (EasyCrypt) & the Yul function \code{fun\_verify} is equivalent to a verifier on field elements & one key, given as axioms & Yul & soundness and completeness (their words); memory and gas model \\
+WHIR script on Bitcoin Cash~\cite{bch} (Lean~4) & the 116 functions of one deployed script meet their specifications; a valid witness is accepted & one artifact & CashVM bytecode & we found no ``accepts $\Rightarrow$ valid'' for the whole script \\
+CompStark~\cite{compstark} (Lean~4) & completeness and knowledge soundness of a STARK verifier; a fast version equals the specification & every constraint system and configuration & a Lean program & compiled by Lean; no contract \\
+\bottomrule
+\end{tabularx}
+\caption{Verifiers with machine-checked theorems, as their authors state them.}\label{tab:related}
+\end{table}
+
+\paragraph{ZKsync} is the closest in subject: a deployed Yul verifier, with a proof by refinement in layers, from extracted code up to field elements. Its final statement is an equivalence of two programs, like our
+headline:
+
+\need{4.2}
+\begin{yul}
+lemma verify_total_spec (inputs_on_curve: bool):
+  equiv [ Verifier_1261.fun_verify ~ Verify.high: ...
+\end{yul}
+
+The key is part of the program and its points are axioms, so another key means another proof. Memory reasoning is done by hand for each block. That is the cost our check removes. In return, their upper level is a short readable
+verifier, where ours is a port of a large one.
+
+\paragraph{leanVM} is the strongest result we found. Its theorem reaches machine code, and a second theorem says that what is accepted is true, in a model of the hash. Its statement (\code{VerifyCorrect}) quantifies
+over all bytecodes, as ours does over all keys. What we should take from it is less the mathematics than the presentation. The tree has four folders: what to read to reimplement (\code{Spec}), what to read to be convinced
+(\code{Security}), what ties it to the binary (\code{Bridge}), and \code{Proofs}, which nobody needs to read. A script checks that the statement files import no proof. A page marks every link as \emph{proved}, \emph{checked} or
+\emph{trusted}. And for the statements about the linked binary there is a theorem that the hypotheses hold together.
+
+\paragraph{Aspis} shows the other direction one can go: a probability bound for the implementation itself, rather than equality with a reference.
+
+\subsection{Verified compilers and bytecode}
+
+Our proof stops at the Solidity text. Several projects could carry it further.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}P{3.4cm}YY@{}}
+\toprule
+Project & What it gives & For us \\
+\midrule
+powdr \code{yul-compiler}~\cite{powdrc} & Yul to EVM bytecode, forward simulation; built on the Yul semantics we use & same semantics; we have not tried whether it accepts our contracts \\
+Solidus~\cite{solidus} & \code{solc}'s optimised Yul to bytecode, with gas, for all accepted programs; pre-alpha & replaces the back end and keeps \code{solc}'s front end trusted \\
+Verity~\cite{verity} & a contract language down to Yul; \code{solc} trusted below & stops where we stop \\
+EquiVM~\cite{equivm} & given bytecode refines a readable specification, contract by contract & translation validation of one deployed contract \\
+Blanc~\cite{blanc} & deployed bytecode, exact gas, no added axioms & the same, with gas \\
+Verifereum~\cite{verifereum} (HOL4) & an EVM semantics; its proof guide lists BLS12-381 addition, MSM and pairing as done & evidence for the hypothesis \code{Eip2537.Holds} \\
+ArkLib~\cite{arklib} & security of protocols (sum-check, FRI, KZG and others) & the missing step from ``Rust accepts'' to ``the statement is true'' \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Verified generators}
+
+The method is older than the subject. CompCert~\cite{compcert} and CakeML~\cite{cakeml} established verified compilation; from them we take proved validators and
+small passes. Fiat-crypto~\cite{fiat} generates field arithmetic that is correct by construction, and like us it lets generation fail. Vale~\cite{vale} verifies assembly with a proved condition generator.
+In zero knowledge, ZKCrypt~\cite{zkcrypt} compiled descriptions of proof goals to implementations with machine-checked guarantees as early as 2012, and a verified implementation of MPC-in-the-Head~\cite{mpcith} was
+extracted from EasyCrypt.
+
+\subsection{What is new here, and what is not}
+
+\begin{itemize}
+\item We know of no other machine-checked \emph{generator} from verifying keys to on-chain verifiers, and hence of no other coverage theorem for one. The other generators we met (PSE's Halo2 generator~\cite{pse},
+  Axiom's \code{snark-verifier}, \code{snarkjs}, Barretenberg) make no claim of verification. This rests on our search and not on a proof. Private or unindexed work could change it.
+\item We know of no other verified bytecode interpreter \emph{inside} a verifier contract, together with its compiler.
+\item This is \textbf{not} the first verified on-chain verifier (ZKsync, Aspis), \textbf{not} the first verifier proved for all programs (leanVM, CompStark), and \textbf{not} the first verified generation of zero-knowledge code
+  (ZKCrypt).
+\end{itemize}
+
+\subsection{How we compare}
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lYY@{}}
+\toprule
+Question & Where we are ahead & Where others are ahead \\
+\midrule
+How many keys does one proof cover? & all supported ones & leanVM, CompStark: also all \\
+What does ``accepts'' mean? & & leanVM, Aspis, CompStark: knowledge soundness. A bug in the Rust verifier is reproduced faithfully by our contract \\
+How close to what runs? & & leanVM, EquiVM, Blanc, WHIR: machine code or bytecode \\
+Are the hypotheses satisfiable? & a theorem for every supported key; leanVM has one too & Aspis: a concrete accepted run \\
+Is it obvious what to read? & & leanVM \\
+Is the existing deployed text covered? & yes, by a test of equality & ZKsync: extracted from it \\
+What happens when calls fail? & a theorem for every pattern of failure & Blanc, Solidus: exact gas \\
+\bottomrule
+\end{tabularx}
+\end{center}

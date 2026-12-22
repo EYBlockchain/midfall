@@ -1,0 +1,186 @@
+\appendix
+
+\section{The supported class}\label{app:supported}
+
+A key and its options are \emph{supported} if the following 23 conditions hold. \code{Coverage} says that the generator then succeeds. The list is in Lean first, and then in words.
+
+\need{8.0}
+\src{Midfall/Spec/Supported.lean}
+\begin{lean}
+structure Supported (I : GenInput) : Prop where
+  inV1 : I.render.inV1 = true
+  advice : 0 < I.vk.cs.numAdviceColumns
+  instanceColumns : I.vk.cs.numInstanceColumns = 2
+  instanceQueriesCur : ∀ q ∈ I.vk.cs.instanceQueries.toList, q.2.int = 0
+  accumulator : ∀ enc, I.config.accumulator = some enc →
+    AccSupported enc I.ni I.vk.fixedCommitments.size I.vk.permutation.commitments.size
+  accNoTail : ∀ enc, I.config.accumulator = some enc → I.ni = enc.offset + accPayloadWords enc.kind
+  keyShape : ∀ c ∈ keyChecks I, c.2 = true
+  domain : orderExactly I.vk.domain.omega (2 ^ I.vk.domain.k) ∧
+    I.vk.domain.omega * I.vk.domain.omegaInv = 1 ∧
+    I.vk.domain.barycentricWeight * ((2 ^ I.vk.domain.k : ℕ) : Fr r) = 1
+  challengePhase : ∀ ph ∈ I.vk.cs.challengePhase.toList, ph.val < I.vk.cs.phases.length
+  permutation : PermutationRead I.vk.cs
+  degree : I.vk.cs.degree.toOption = some I.vk.csDegree
+  lookups : ∀ l ∈ I.vk.cs.lookups.toList, (l.chunkByDegree I.vk.csDegree).toOption.isSome = true
+  blinding : I.vk.cs.blindingFactors.toOption.isSome = true
+  counts : CountsAgree I.vk (Features.of I.render)
+  rotations : RotationsApart I.vk.domain.k (openingQueries I)
+  opening : OpeningFits (openingQueries I)
+  adviceOpened : AdviceOpened I.vk.cs
+  pointSetsFixed : PointSetsFixed I.vk (Features.of I.render)
+  lagrange : ∃ b, I.vk.cs.blindingFactors.toOption = some b ∧ max I.ni 1 + b + 2 ≤ 175
+  firstRun : I.ni ≤ 67 ∨ I.vk.cs.phases.length ≤ 1 ∨ phaseChallenges I.vk.cs ⟨0⟩ ≠ []
+  gateReads : GatesRead I.vk.cs
+  size : keySize I.vk ≤ 2 ^ 15
+  quotient : Gen.QuotientSupported I
+\end{lean}
+
+In the table, \emph{Rust} means that the Rust generator refuses or panics too; \emph{Key}, that it is true of every key that Rust makes; \emph{V1}, that our generator does not do more yet;
+\emph{Size}, that a table or buffer of the contract is limited; \emph{Proof}, that a proof needs it; \emph{added}, that it is ours for another reason.
+
+{\small
+\begin{longtable}{@{}P{3.1cm}P{10.6cm}l@{}}
+\toprule
+Field & The key or the options satisfy & Kind \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\code{inV1} & separate key contract, the quotient inside the main contract (by the interpreter or by functions), no diagnostics & V1 \\
+\code{advice} & there is an advice column & Rust \\
+\code{instanceColumns} & there are exactly two instance columns, the committed one and the public inputs & Rust \\
+\code{instanceQueriesCur} & every instance query is at the current row & Rust \\
+\code{accumulator} & the accumulator's encoding fits the public inputs and the key & Rust \\
+\code{accNoTail} & the accumulator ends the public inputs: no scalars for fixed bases & V1 \\
+\code{keyShape} & the parts of the key fit together (numbers of commitments, widths of points, indices of queries) & Key \\
+\code{domain} & $\omega$ has order exactly $2^k$; its inverse and the barycentric weight are right & Key \\
+\code{challengePhase} & the phase of every challenge has an advice column & Key \\
+\code{permutation} & every column of the permutation argument is read in the current row & Key \\
+\code{degree} & the recorded degree is that of the constraints & Key \\
+\code{lookups} & the inputs of every lookup can be cut into chunks & Rust \\
+\code{blinding} & the blinding rows can be counted & Rust \\
+\code{counts} & contract and Rust verifier count the messages of a proof alike. Fails if a fixed column is opened at two rotations; the Rust verifier then panics on honest proofs & added \\
+\code{rotations} & different rotations are different rows modulo $2^k$ & added \\
+\code{opening} & no polynomial is opened twice at one rotation; at most 28 rotations, 65 polynomials in one point set, 56 members and 8 point sets & Size \\
+\code{adviceOpened} & every advice column is opened somewhere & Rust \\
+\code{pointSetsFixed} & the number of point sets does not depend on $x$ & added \\
+\code{lagrange} & the public inputs (at least one) and the blinding factors are at most 173 together & Size \\
+\code{firstRun} & at most 67 public inputs, or one advice phase, or a challenge right after the first phase & Size \\
+\code{gateReads} & if there are gate polynomials, one of them reads an advice cell & Proof \\
+\code{size} & the counts of the key add up to at most $2^{15}$ & Proof \\
+\code{quotient} & the chosen quotient compiler accepts the gates, lookups and trash arguments: six tests for the interpreter, four for the direct quotient & V1 \\
+\end{longtable}}
+
+The deployed key has 19 public inputs, 43 polynomials in its largest point set, 5 point sets, and counts that add up to 171.
+
+\section{The nineteen constructs of annotated code}\label{app:acode}
+
+{\small
+\begin{longtable}{@{}P{2.3cm}P{5.2cm}P{7.9cm}@{}}
+\toprule
+\code{ACode} & Yul & What the check asks \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\code{letE x e} & \code{let x := e} & $e$ passes; $x$ is new \\
+\code{let0 x} & \code{let x} & $x$ is new; its value is 0 \\
+\code{assign x e} & \code{x := e} & $e$ passes; $x$ is in scope, and is not the key's address \\
+\code{store a r i e} & \code{mstore(a, e)} & $a$ is known and is the address of \code{r[i]}; the slot is inside its region and not read-only, or the value is the one that the region's fixed table has there \\
+\code{copyCd} & \code{calldatacopy} & the same for a range of slots \\
+\code{copyM} & \code{mcopy} & the same, and the source slots are meaningful \\
+\code{revert0} & \code{revert(0, 0)} & nothing; no state follows \\
+\code{block b} & \code{\{ b \}} & the body passes; its names go out of scope \\
+\code{ifNZ c b} & \code{if c \{ b \}} & if $c$ is known, the taken branch; otherwise both, and the two states are joined \\
+\code{forN n} & \code{for} & the condition is known and true before each of the $n$ passes, false after them; every pass passes, and all passes print the same Yul \\
+\code{call} & \code{f(...)}, with or without results & the annotated body erases to the function's body and passes \\
+\code{withCall} & \code{x := e}, where $e$ contains one call \code{f(...)} & as for \code{call}, and the body writes nothing, so the order of the reads in $e$ does not matter \\
+\code{leave} & \code{leave} & inside a function \\
+\code{callRevert} & \code{if iszero(staticcall(...))} \code{\{ revert(0, 0) \}}, and the same for the answer's length & addresses and lengths are known and those of the slots; the input is meaningful; the output slots may be written \\
+\code{callFlag x} & \code{x := staticcall(...)}, and the length test & the same, and the state is clean; afterwards $x$ is a flag and the state is no longer clean \\
+\code{ret a r i} & \code{return(a, 32)} & \code{r[i]} is meaningful; the state is clean \\
+\code{switch} & \code{switch e} & $e$ is known; the taken arm passes \\
+\code{codeCopy} & \code{extcodecopy(vk, dst, 1, ...)} & the destination is the key's region, all of it; the account is the variable \code{vk} \\
+\code{pop e} & \code{pop(e)} & $e$ passes \\
+\end{longtable}}
+
+\section{The instructions of the quotient machine}\label{app:qvm}
+
+\code{QInstr} has sixteen constructors. The last one stands for three opcodes, so there are eighteen. $t$ is the top of the stack.
+
+{\small
+\begin{longtable}{@{}P{4.6cm}P{11.0cm}@{}}
+\toprule
+Constructor & Effect \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\code{pushMem p} & push the word at address $p$ \\
+\code{add}, \code{mul}, \code{neg} & field operations on the stack \\
+\code{pushConstU8 c}, \code{addConstU8 c}, \code{mulConstU8 c} & push, add to $t$, or multiply $t$ by constant number $c$ \\
+\code{addMemU16 p}, \code{mulMemU16 p} & add or multiply $t$ by the word at $p$ \\
+\code{addConstMem p c}, \code{addProd p q} & add to $t$ a constant times a word, or a product of two words \\
+\code{runProdConst ts} & add to $t$ a counted run of products (constant, word, word) \\
+\code{lin7 ts} & push a linear combination of seven words \\
+\code{modarith7 m} & push the value of a fused form for arithmetic on numbers of seven limbs \\
+\code{foldSelector idx gap} & end of an equation: multiply bucket \code{idx} by $y^{\mathrm{gap}}$, add $t$ to it, and multiply the main sum by $y$ \\
+\code{native n} & call native code: the permutation argument, the lookups, or gate number $k$; the stack is then empty \\
+\end{longtable}}
+
+\section{From a claim to its proof}\label{app:index}
+
+Each row goes from a claim in words to the theorem that proves it, the file under \code{Midfall/}, and the section of this document that explains it. The first nine are the statements of
+\code{Statements.lean}, for \code{Midfall.gen}.
+
+{\footnotesize
+\begin{longtable}{@{}P{5.2cm}P{3.9cm}P{5.3cm}r@{}}
+\toprule
+Claim & Theorem & File & Sect. \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+The contract accepts exactly when Rust does, outside three events & \code{gen\_certified} & \file{Proofs/Main.lean} & \ref{sec:nine} \\
+The contract accepts exactly when the meaning does & \code{gen\_lowering} & \file{Proofs/Main.lean} & \ref{sec:lowering} \\
+The meaning accepts exactly when Rust does, outside the events & \code{gen\_algebra} & \file{Proofs/Algebra/Main.lean} & \ref{sec:alg} \\
+What the contract accepts, Rust accepts, also if calls fail & \code{gen\_soundDespiteFailures} & \file{Proofs/Main.lean} & \ref{sec:nine} \\
+A failed call can only turn yes into no & \code{gen\_failureMonotone} & \file{Proofs/Main.lean} & \ref{sec:failproof} \\
+Too much memory reserved: nothing is accepted & \code{gen\_guardFailsClosed} & \file{Proofs/Main.lean} & \ref{sec:failproof} \\
+\code{solc}'s memory is left alone & \code{gen\_memorySafe} & \file{Proofs/Main.lean} & \ref{sec:failproof} \\
+The printed texts say the code & \code{gen\_printedText} & \file{Proofs/Text/Stage.lean} & \ref{sec:textproof} \\
+The generator succeeds on every supported key & \code{gen\_coverage} & \file{Proofs/Coverage/Main.lean} & \ref{sec:accept} \\
+\midrule
+The printed texts say no other code & \code{gen\_onlyTrees}, \code{tokensOf\_inj} & \file{Proofs/Text/Unique.lean} & \ref{sec:textproof} \\
+The headline's hypotheses can hold together & \code{hypotheses\_hold} & \file{Proofs/Witness/Headline.lean} & \ref{sec:witness} \\
+\midrule
+If the check accepts a program, its Yul does what its meaning says & \code{sound}, \code{holds\_of\_check} & \file{Proofs/Lowering/Sound.lean} & \ref{sec:lowering} \\
+What a successful last stage gives & \code{assembleParts\_facts} & \file{Proofs/Lowering/Assemble.lean} & \ref{sec:certify} \\
+\code{solc}'s argument tests pass when the meaning accepts & \code{decoderOk\_of\_shape} & \file{Proofs/Lowering/Shell/Decoder.lean} & \ref{sec:lowering} \\
+More failures never make the meaning accept & \code{mono\_sem}, \code{ghost\_sticky} & \file{Proofs/Lowering/MayFail.lean} & \ref{sec:failproof} \\
+The two readings of a builder agree & \code{toAstL\_toCstL} & \file{Proofs/Text/Link.lean} & \ref{sec:textproof} \\
+\midrule
+A check that passes also passes when more is known & \code{check\_mono}, \code{checkL\_mono} & \file{Proofs/Coverage/Mono.lean} & \ref{sec:accept} \\
+The check accepts the main block & \code{main\_accepted} & \file{Proofs/Coverage/Sections/Main.lean} & \ref{sec:accept} \\
+The check accepts the interpreter & \code{block\_ok} & \file{Proofs/Coverage/Blocks/Quotient/Block.lean} & \ref{sec:accept} \\
+A compiled program can be moved in memory & \code{quotientProgram\_up} & \file{Proofs/Coverage/Sections/QuotientPlan/Program.lean} & \ref{sec:up} \\
+\midrule
+The first part of the main block computes what the typed program says & \code{chain\_refines} & \file{Proofs/Algebra/Stages/Glue/Chain.lean} & \ref{sec:alg} \\
+What the meaning accepts is a proof in the right encoding & \code{garbage} & \file{Proofs/Algebra/Stages/Garbage/Accepted.lean} & \ref{sec:garbage} \\
+The typed program agrees with Rust & \code{part2Sound\_of\_agrees} & \file{Proofs/Algebra/Stages/Compare.lean} & \ref{sec:alg} \\
+Rust's linearization, and when it fails & \code{linearize\_ok}, \code{linearize\_err} & \file{Proofs/Algebra/Stages/QuotientV/Linearize.lean} & \ref{sec:alg} \\
+The opening argument, in both directions & \code{opening\_sound}, \code{opening\_complete} & \file{Proofs/Algebra/Stages/OpeningRef.lean} & \ref{sec:alg} \\
+The linearization section & \code{linearization\_refines} & \file{Proofs/Algebra/Stages/Linearization.lean} & \ref{sec:slice} \\
+\midrule
+A lowered gate has the value of Rust's evaluator & \code{lower\_correct} & \file{Proofs/Quotient/Lower.lean} & \ref{sec:quotproof} \\
+The word machine follows the field machine & \code{run\_sim} & \file{Proofs/Quotient/Run.lean} & \ref{sec:quotproof} \\
+A compiled program computes the gates & \code{compile\_correct}, \code{compile\_groups} & \file{Proofs/Quotient/Correct.lean} & \ref{sec:quotproof} \\
+A compiled program is well-formed & \code{compile\_wf} & \file{Proofs/Quotient/Wf.lean} & \ref{sec:quotproof} \\
+The compiler succeeds if its condition holds & \code{compile\_total} & \file{Proofs/Quotient/Total.lean} & \ref{sec:quotproof} \\
+The interpreter's Yul means the word machine & \code{block\_sem} & \file{Proofs/Algebra/Meaning/Quotient/Run.lean} & \ref{sec:quotproof} \\
+Recognising a long sum keeps the value & \code{recognize\_den} & \file{Proofs/Quotient/Direct/Recognize.lean} & \ref{sec:directproof} \\
+The direct quotient: its value & \code{direct\_refines} & \file{Proofs/Algebra/Stages/Direct/Block.lean} & \ref{sec:directproof} \\
+The direct quotient: the check & \code{direct\_accepted} & \file{Proofs/Coverage/Sections/Direct/Accepted.lean} & \ref{sec:directproof} \\
+The direct quotient: its text & \code{direct\_text} & \file{Proofs/Coverage/Text/Direct/Main.lean} & \ref{sec:directproof} \\
+\end{longtable}}

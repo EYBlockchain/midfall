@@ -1,0 +1,100 @@
+\section{Where the work stands}\label{sec:status}
+
+The nine statements are proved for \code{Midfall.gen}. No proof is left open, and none uses compiled code in place of the kernel.
+
+\paragraph{The Nightfall contracts.} The theorems apply to them, under the usual assumptions. We ran $\gen$ on Nightfall's own keys for block sizes 8 and 64, and it printed the four files byte for byte
+(for block size 8: 202{,}201 and 78{,}585 bytes), once the contracts are renamed as Nightfall does. \code{docs/NIGHTFALL.md} has the commands to repeat this with standard tools.
+The files are for the fee token id 12345, which Nightfall calls the default and test one; a deployment with another id has contracts of its own. The keys themselves are not published. Each was put together again from its
+key contract, which holds the commitments, and from Nightfall's circuit, which gives the constraint system. A hash over all of it is part of the contract, and the hash of the
+rebuilt key is the same. \textbf{What remains assumed}: the three events, the precompiles, the link between the two contracts, the Solidity compiler, the trust in this
+one compiled run of $\gen$, and that nobody knows the secret of the setup. The keys are not in the repository, so the CI cannot repeat the run.
+
+\subsection{What was found, and what the proofs can miss}\label{sec:found}
+
+Writing precise statements is a form of review. The register \code{docs/contract-improvements.md} has 80 findings.
+
+\paragraph{Is the contract correct?} The proofs did not find it equal to the Rust verifier: they are equal \emph{outside} the events A1 to A3
+(Section~\ref{sec:events}), and these concern the deployed contracts too. Every other \emph{key} for which the two would differ is one that $\gen$ refuses.
+So the theorem says ``correct outside these cases'', not ``nothing was wrong''. The register \code{docs/contract-improvements.md} says how each finding was made. Most are hygiene. The main ones, all on other circuits than Nightfall's:
+
+\begin{center}\footnotesize
+\begin{tabularx}{\textwidth}{@{}lYYl@{}}
+\toprule
+ & What is wrong & Effect & Evidence \\
+\midrule
+F38 & Rust generator: the transcript buffer is too small for a key with more than 67 public inputs, several advice phases and no challenge after the first
+  & The contract overwrites its own key. Valid proofs are rejected; whether a bad one could pass was not analysed. & read in Rust \\
+F1 & Rust generator: from about 168 public inputs, a table has no room in the memory layout & Valid proofs are rejected. & read in Rust \\
+F19, F20 & Rust generator: a constant slot, or a removed name, is used after its check & It panics, or \code{solc} refuses its output. & reproduced \\
+A5 & The Rust verifier itself: it miscounts the values of a fixed column opened at two rotations & It panics on honest proofs. Fixed upstream after our pinned commit. & reproduced \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+$\gen$ refuses the keys of F38, F1 and A5. Nightfall's key has 19 public inputs and opens each fixed column once, so none of the three concerns it.
+F38 came out of the coverage proof, which needed the buffer to be large enough. A5 came out of the algebra proof, which needed both sides to read a proof in the same order.
+No finding is known to let a bad proof through the deployed contracts, apart from A1 and A3, which no prover can steer into (Section~\ref{sec:rare}).
+
+\paragraph{Can it catch every translation bug?} Between the Lean port and the text of the contract, yes, under the assumptions and outside the events: any other difference
+in what the two accept would contradict the theorem. Four kinds of error lie outside that stretch.
+\begin{enumerate}
+\item \textbf{From Rust to the Lean port.} This is the main gap. The port was audited and tested, on whole calls and function by function against the real Rust code, but not proved. A mistake in it could hide a real difference between Rust and the contract.
+\item \textbf{Errors that both verifiers share.} We prove that they agree, not that the proof system is sound.
+\item \textbf{Below the source text.} The compiler, the EVM and the precompiles are trusted. The shared memory of layout \code{pin} was measured for
+  Nightfall's block size 8 only, not for block size 64.
+\item \textbf{The deployment.} The bytecode on the chain was not compared with the files, nor the key with the intended circuit.
+\end{enumerate}
+The best next step for the first gap is to run Rust and the port on proofs for many more circuits, above all changed ones. The other way would be to translate the Rust code to Lean by a tool and
+to prove the port equal to the translation. We tried this with Aeneas and gave it up: the tool refuses the verifier as a whole, and about 235 of its 2,503 lines translate
+unchanged. For the rest one would have to write a changed copy of the Rust code first, and only a test would tie that copy to the real code.
+
+\need{9.8}
+\subsection{Building and checking}
+
+\begin{yul}
+cd formal
+export PATH="$PWD/.toolchain/lean-4.35.0-darwin_aarch64/bin:$PATH"
+lake build                      # the library; dependencies must be there, prebuilt
+tools/gates.py                  # all checks: axioms, imports, fingerprints, builds, tests
+tools/listings.py               # the listings of this document against the library
+\end{yul}
+
+\code{README.md} says how to set up the dependencies. The last build step prints the axioms of 447 theorems (\code{Midfall/Proofs/Checks.lean}).
+
+\paragraph{Before a deployment.} What goes on chain is the text of the Rust generator, so every new contract needs a comparison of its own. One command makes it:
+\need{3.4}
+\begin{yul}
+tools/release.py KEY_DIR KEY.sol VERIFIER.sol --solc SOLC
+\end{yul}
+It answers \code{MAY BE DEPLOYED} only if the proofs build, $\gen$ prints the same two files for the key, the setup is an approved one, and \code{tools/spillcheck} finds no clash
+between \code{solc}'s memory and the verifier's. The question about the setup is one that no theorem can answer. Someone who knows the secret of a setup can make a proof of anything, and
+the Rust verifier accepts it. The recorded contracts of our corpus are of this kind: their secret is in the repository, and the nine theorems hold of all that $\gen$ prints. The deployed Nightfall contract has the point of the Filecoin
+ceremony, as far as a file in this repository says.
+
+\subsection{Reading order}
+
+\begin{enumerate}
+\item \code{Midfall/Statements.lean}: the claims.
+\item \code{Midfall/Spec/Shell.lean}, \code{Verdict.lean}, \code{Exclusions.lean}: what the words in them mean.
+\item \code{Midfall/Ir/Code.lean}, \code{Sem.lean}, \code{Check.lean}: the code type with its two readings and its check.
+\item The files of Section~\ref{sec:slice}: the builder \code{Linearization.lean}, its coverage proof \code{Lin.lean} and its algebra proof
+  \code{Linearization.lean}.
+\item \code{Midfall/Gen/Generator.lean}, \code{Gen/Assemble.lean}, \code{Gen/Main.lean}: the generator from the top.
+\item \code{Midfall/Proofs/Main.lean}: how the nine theorems are put together.
+\end{enumerate}
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lY@{}}
+\toprule
+Document in \code{formal/docs/} & What it is for \\
+\midrule
+\code{ARCHITECTURE.md} & claims, trust and status, in short \\
+\code{SPEC.md}, \code{PLAN.md} & the full specification; the phases, with a numbered log of decisions \\
+\code{COVERAGE.md}, \code{STAGES.md} & maps of the two large proofs \\
+\code{adr/} & nine decision records \\
+\code{contract-improvements.md} & the register of findings \\
+\code{reviews.md}, \code{trials.md} & the review points, with the audits; the experiments made before committing to the design \\
+\code{port-audit.md} & the audit of the Reference against the Rust source \\
+\bottomrule
+\end{tabularx}
+\end{center}

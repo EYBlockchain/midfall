@@ -1,0 +1,175 @@
+\section{The assumptions}\label{sec:hyps}
+
+The headline has five hypotheses. Two are about the deployment (\code{Linked} and the bound on \code{fmp}), one excludes the events, and one says that the generator succeeded. This section is
+about the remaining one, \code{Faithful}, which connects the abstract mathematics with bytes. It has six parts. None of them is an axiom of the development: they stand in the statement, where a
+reader sees them.
+
+\need{9.3}
+\src{Midfall/Spec/Setting.lean}
+\begin{lean}
+structure Faithful (S : Setting) (I : GenInput) (P : Precompiles) : Prop where
+  noDummies : S.E.dummyQueries = false
+  constants : RustConstants S.E
+  input : Decodes S.E S.c₂ I S.vk S.params
+  codec : G1CodecLaws S.E.g1
+  honest : HonestPrecompiles P S.product
+  curve : Eip2537.Holds S.E.g1 S.c₂ S.product
+\end{lean}
+
+\begin{table}[h]
+\small
+\begin{tabularx}{\textwidth}{@{}lYY@{}}
+\toprule
+Field & What it says & Why it is there \\
+\midrule
+\code{noDummies} & the optional extra queries of the Rust verifier are off & Midfall does not use them \\
+\code{constants} & the scalar field's constants are those of the Rust library & the port is generic in them \\
+\code{input} & the bytes in the input encode the key and the setup points that the Reference uses & ties the generator's input to the Reference's \\
+\code{codec} & encoding a point and decoding it gives the point back, in both formats; widths are fixed & the point format is abstract \\
+\code{honest} & the precompiles answer as the byte-level model says & otherwise a chain could answer anything \\
+\code{curve} & the byte-level model computes the group operations of $G_1$, $G_2$ and the pairing & the groups are abstract \\
+\bottomrule
+\end{tabularx}
+\caption{The six assumptions of \code{Setting.Faithful}.}\label{tab:hyps}
+\end{table}
+
+\need{12.3}
+\subsection{The input encodes the key}
+
+\src{Midfall/Spec/Input.lean}
+\begin{lean}
+structure Decodes (E : VerifierEnv r G₁ G₂ Gₜ) (c₂ : Assumptions.G2Enc G₂) (I : GenInput)
+    (vk : VerifyingKey (Fr r) G₁) (params : ParamsVerifierKZG G₁ G₂) : Prop where
+  key : I.vk = vk.mapG E.g1.toEip
+  g1Base : g1GeneratorEip = E.g1.toEip P.g₁
+  g2 : I.srs.g2 = c₂.toEip params.nG2Prepared⁻¹
+  sG2 : I.srs.sG2 = c₂.toEip params.sG2Prepared
+  negSG2 : g2NegEip (c₂.toEip params.sG2Prepared) = c₂.toEip params.sG2Prepared⁻¹
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Spec/Input.lean}
+\rd{key : I.vk = vk.mapG E.g1.toEip}{The generator's key is the Reference's key, with each point replaced by its 128 bytes.}
+\rd{g1Base : g1GeneratorEip = E.g1.toEip P.g₁}{The generator of $G_1$ that is printed into the key contract is the one the pairing uses.}
+\rd{g2 : I.srs.g2 = c₂.toEip params.nG2Prepared⁻¹}{The setup point $[1]_2$ of the input is the Reference's (which stores its negative).}
+\rd{sG2 : I.srs.sG2 = c₂.toEip params.sG2Prepared}{So is $[\tau]_2$.}
+\rd{negSG2 : g2NegEip (c₂.toEip params.sG2Prepared) = c₂.toEip params.sG2Prepared⁻¹}{The generator negates $[\tau]_2$ on bytes. The result encodes the negative.}
+\end{reading}
+
+If one gives the generator the key of another circuit, this assumption still holds, for that other key. The theorem then says that the contract verifies the other circuit. Whether it is the intended one is a question for a person.
+
+\subsection{Points are written and read back}
+
+A \code{G1Codec} is a pair of an encoder and a decoder for each of the two formats: compressed for the transcript, uncompressed for the chain. The laws:
+
+\need{11.8}
+\src{Midfall/Spec/Assumptions/Codec.lean}
+\begin{lean}
+structure G1CodecLaws {G₁ : Type} [Group G₁] (c : G1Codec G₁) : Prop where
+  eipRoundtrip : c.eipRoundtrip
+  compressedRoundtrip : c.compressedRoundtrip
+  ofEip_toEip : ∀ Q : G₁, c.ofEip? (c.toEip Q) = some Q
+  ofCompressed_toCompressed : ∀ Q : G₁, c.ofCompressed? (c.toCompressed Q) = some Q
+  eipShape : ∀ Q : G₁, Q ≠ 1 → ∃ x y : Nat, x < pBase ∧ y < pBase ∧ ¬ (x = 0 ∧ y = 0) ∧
+    c.toEip Q = natToBytesBE 0 16 ++ natToBytesBE x 48 ++ natToBytesBE 0 16 ++ natToBytesBE y 48
+  toEip_one : c.toEip 1 = natToBytesBE 0 128
+  compressedWidth : ∀ Q : G₁, (c.toCompressed Q).size = g1CompressedWidth
+  eipWidth : ∀ Q : G₁, (c.toEip Q).size = g1EipWidth
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Spec/Assumptions/Codec.lean}
+\rd{eipRoundtrip : c.eipRoundtrip}{What the decoder of the chain's format accepts, encodes to the same bytes. So a point has one encoding only.}
+\rd{compressedRoundtrip : c.compressedRoundtrip}{The same for the transcript's format.}
+\rd{ofEip\_toEip : ∀ Q : G₁, c.ofEip? (c.toEip Q) = some Q}{Every point can be written and read back.}
+\rd{eipShape : ∀ Q : G₁, Q ≠ 1 → ∃ x y : Nat,}{A point other than infinity is two coordinates below the base field's modulus, not both zero, 16 zero bytes before each.}
+\rd{toEip\_one : c.toEip 1 = natToBytesBE 0 128}{Infinity is 128 zero bytes. (Groups are written multiplicatively here, so the neutral element is 1.)}
+\end{reading}
+
+``One encoding only'' is essential. Without it, two calldatas could carry the same proof, the contract would accept both, and \code{repack} gives only one.
+
+\subsection{The precompiles}\label{sec:precompiles}
+
+This is where the theorem touches the chain. It is done in two steps. First, the precompiles do what an executable \emph{model on bytes} does:
+
+\need{7.6}
+\src{Midfall/Spec/Precompiles.lean}
+\begin{lean}
+def HonestPrecompiles (P : Precompiles) (product : Midfall.Yul.PairingProduct) : Prop :=
+  ∀ rel ∈ Midfall.Yul.honestRelations product, ∀ input : List UInt8,
+    P rel.address input =
+      (rel.respond ⟨.staticcall, 0, rel.address, 0, ⟨input.toArray⟩⟩).map
+        (fun o => o.returndata.data.toList)
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Spec/Precompiles.lean}
+\rd{∀ rel ∈ Midfall.Yul.honestRelations product,}{For each of the four modelled precompiles (addition, multi-scalar multiplication, pairing check, modular exponentiation)}
+\rd{∀ input : List UInt8,}{and for each input, of any length and any content,}
+\rd{P rel.address input = (rel.respond ⟨...⟩).map (fun o => o.returndata.data.toList)}{the chain answers with the bytes of the model, and fails when the model fails.}
+\end{reading}
+
+The model is a Lean program of the kind one would write to implement the precompile: it checks the length, reads the coordinates, checks that they are below the modulus, that the point is on the curve ($y^2=x^3+4$ for $G_1$) and, where the EIP asks for it, in
+the right subgroup, and computes. Only the pairing is left as a parameter (\code{product}).
+
+Second, this model computes the group operations of the abstract groups:
+
+\need{8.0}
+\src{Midfall/Spec/Assumptions/Eip2537.lean}
+\begin{lean}
+structure Eip2537.Holds (c : G1Codec G₁) (c₂ : G2Enc G₂) (product : PairingProduct) : Prop where
+  g1Valid : ∀ Q : G₁, ∃ pt, g1Of? (c.toEip Q) = some pt ∧ g1PointMsmValid pt = true
+  g2Valid : ∀ R : G₂, ∃ pt, g2Of? (c₂.toEip R) = some pt ∧ g2PointValid pt = true
+  pairing2 : ∀ (P₁ P₂ : G₁) (Q₁ Q₂ : G₂),
+    product (pairingFrame [(c.toEip P₁, c₂.toEip Q₁), (c.toEip P₂, c₂.toEip Q₂)]) = true ↔
+      P.e (Additive.ofMul P₁) (Additive.ofMul Q₁) +
+        P.e (Additive.ofMul P₂) (Additive.ofMul Q₂) = 0
+  g1Add : ∀ P₁ P₂ : G₁,
+    g1AddOutput (g1AddFrame (c.toEip P₁) (c.toEip P₂)) = some (c.toEip (P₁ * P₂))
+  g1Msm1 : ∀ (Q : G₁) (s : Fr p),
+    g1MsmOutput (g1MsmFrame [(c.toEip Q, frToInputBE s)]) = some (c.toEip (gsmul s Q))
+  g1Decodes : ∀ b : Bytes, b.size == g1Bytes →
+    (∃ pt, g1Of? b = some pt ∧ g1PointMsmValid pt = true) →
+      ∃ Q, c.ofEip? b = some Q ∧ c.toEip Q = b
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Spec/Assumptions/Eip2537.lean}
+\rd{g1Valid : ∀ Q : G₁, ∃ pt, g1Of? (c.toEip Q) = some pt ∧ g1PointMsmValid pt = true}{The bytes of each group element pass the model's checks.}
+\rd{pairing2 : ... product (pairingFrame [(c.toEip P₁, c₂.toEip Q₁), (c.toEip P₂, c₂.toEip Q₂)]) = true ↔}{The pairing check on two pairs answers yes exactly when}
+\rd{P.e (Additive.ofMul P₁) (Additive.ofMul Q₁) + P.e (Additive.ofMul P₂) (Additive.ofMul Q₂) = 0}{the abstract pairing satisfies the equation $e(P_1,Q_1)\cdot e(P_2,Q_2)=1$ (written additively).}
+\rd{g1Add : ∀ P₁ P₂ : G₁, g1AddOutput (g1AddFrame (c.toEip P₁) (c.toEip P₂)) = some (c.toEip (P₁ * P₂))}{The model's addition is the group law.}
+\rd{g1Msm1 : ∀ (Q : G₁) (s : Fr p), g1MsmOutput (g1MsmFrame [(c.toEip Q, frToInputBE s)]) = some (c.toEip (gsmul s Q))}{A multi-scalar multiplication with one term is the multiplication by the scalar. The proofs derive the case of many terms from this one and from the addition.}
+\rd{g1Decodes : ∀ b : Bytes, b.size == g1Bytes →}{Conversely, 128 bytes that the model accepts as a point are the encoding of a group element.}
+\end{reading}
+
+The last clause is the one that makes rejection work: if the precompile accepts a point of the calldata, it \emph{is} a point, and there is a Rust proof that contains it.
+
+\paragraph{A clause that was wrong.} An earlier text of \code{g1Decodes} left out the length. It then asked for every extension of a valid encoding by more bytes to be an encoding too. A finite group has no room for infinitely many encodings, so no group satisfied it, and
+the headline would have been empty. The file keeps the old text and proves that nothing satisfies it (\code{holdsOld\_unsatisfiable}).
+
+\paragraph{What is not assumed.} The model of modular exponentiation is proved to give inverses, by Fermat's little theorem (\code{modexpInv\_correct}). Nothing is assumed about how hard a problem is, or about the randomness of the hash.
+
+\subsection{Can all of this hold at once?}
+
+Yes. \code{exists\_faithful} constructs groups, a pairing, encodings and precompiles for which all six hold, for every input whose commitments are points of the right group and whose setup is a real one (\code{RealPoints}):
+
+\need{8.0}
+\src{Midfall/Proofs/Witness/Headline.lean}
+\begin{lean}
+theorem hypotheses_hold (H : Halo2.Hash) (I : GenInput) (hI : Supported I) (hP : RealPoints I) :
+    ∃ (G₁ G₂ Gₜ : Type) (_ : Group G₁) (_ : Group G₂) (_ : Group Gₜ)
+      ...
+      Midfall.gen H I = .ok A ∧ Linked A W ∧ E.dummyQueries = false ∧ RustConstants E ∧
+        Decodes E c₂ I vk params ∧ G1CodecLaws E.g1 ∧ HonestPrecompiles P product ∧
+        Eip2537.Holds E.g1 c₂ product ∧
+        ¬ Reference.Excluded E H (Features.of I.render) params vk I.ni I.config.accumulator
+          call.calldata ∧
+        (I.render.layout = .raised → fmp.toNat ≤ I.layoutBase) := by
+  obtain ⟨A, hA⟩ := Midfall.Proofs.Coverage.gen_coverage H I hI
+  obtain ⟨G₁, G₂, Gₜ, _, _, _, _, _, _, _, _, _, _, E, c₂, vk, params, product, P,
+    h1, h2, h3, h4, h5, h6⟩ := exists_faithful I hP
+  ...
+\end{lean}
+
+The structure is given field by field there, hence the length. Section~\ref{sec:witness} says how the proof goes. What it does not show is that the pairing of the \emph{real} precompile is such a pairing, or that Rust's format of 48 bytes is such an encoding. The first is the assumption about the chain.

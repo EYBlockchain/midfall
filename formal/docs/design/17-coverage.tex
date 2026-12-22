@@ -1,0 +1,251 @@
+\section{Coverage: the check accepts for every key}\label{sec:accept}
+
+Theorem~\ref{thm:sound} needs the check to have accepted. For one key we simply run it. The statement \code{Coverage} asks for more: \gen\ succeeds for \emph{every} supported key. In this proof the number of commitments, of evaluations, of public inputs are variables, and a check that depends on them cannot be run. It has to be reasoned about.
+
+\need{9.3}
+\src{Midfall/Proofs/Coverage/Main.lean}
+\begin{lean}
+theorem gen_coverage : Statements.Coverage gen := by
+  intro H I hS
+  obtain ⟨R, hR⟩ := build_ok H hS
+  have hB := built_ok H I R hS hR
+  simp only [gen, hR]
+  exact assemble_ok hB.records hB.map hB.top hB.sets (main_sites hB.sites)
+    fun L hL ht hr => main_accepted (hB.sections L hL ht hr)
+\end{lean}
+
+The two halves are the two halves of \gen. \code{build\_ok}: the planner refuses no supported key. \code{built\_ok}: what it returns passes every test of the last stage. The large test is the check.
+
+\subsection{Knowing more is never worse}
+
+The static state of the check is what it knows. States are ordered by knowledge:
+
+\need{11.0}
+\src{Midfall/Proofs/Coverage/Mono.lean}
+\begin{lean}
+structure SLe (L : Layout) (S S' : SState) : Prop where
+  ns : S'.ns = S.ns
+  K  : KLe S.K S'.K
+  D  : DLe L S.D S'.D
+  fl : FLe S S'
+def KLe (K K' : List (String × U256)) : Prop := ∀ x v, look K x = some v → look K' x = some v
+def DLe (L : Layout) (D D' : DSet) : Prop := ∀ r i, D.has L r i = true → D'.has L r i = true
+def FLe (S S' : SState) : Prop :=
+  S'.clean = true ∨ (S.clean = false ∧ ∀ y ∈ S.flags, y ∈ S'.flags)
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Coverage/Mono.lean}
+\rd{ns : S'.ns = S.ns}{The same variables are in scope.}
+\rd{∀ x v, look K x = some v → look K' x = some v}{Every value known in \code{S} is known in \code{S'}.}
+\rd{∀ r i, D.has L r i = true → D'.has L r i = true}{Every slot meaningful in \code{S} is meaningful in \code{S'}.}
+\rd{S'.clean = true ∨ (S.clean = false ∧ ∀ y ∈ S.flags, y ∈ S'.flags)}{\code{S'} is clean, or neither is, and it knows at least the same flags.}
+\end{reading}
+
+We write $S\sqsubseteq S'$. The check is \emph{monotone}: what it accepts from $S$, it accepts from every $S'$ above, and the result is above the first result.
+
+\need{8.0}
+\src{Midfall/Proofs/Coverage/Mono.lean}
+\begin{lean}
+def Mono1 (C : Ctx) (x : ACode) : Prop :=
+  ∀ fs S S' R, x.check C fs S = .ok R → SLe C.L S S' →
+    ∃ R', x.check C fs S' = .ok R' ∧ RLe C.L R R'
+theorem check_mono (C : Ctx) : (x : ACode) → Mono1 C x
+  | .letE x e => mono_letE C x e
+  ...
+  | .store a r i e => mono_store C a r i e
+  ...
+  | .ifNZ ce b => mono_ifNZ C ce b (checkL_mono C b)
+  | .forN n init ce post body =>
+      mono_forN C n init ce post body (checkL_mono C init) (fun i => checkL_mono C (post i))
+        ...
+\end{lean}
+
+This is abstract interpretation~\cite{cousot}, with the check as the abstract semantics. The proof is an induction on the code, about 1{,}600 lines. A few smaller inductions of the same kind say what the check keeps (\code{check\_frame}, \code{check\_clean}).
+
+\subsection{Triples for the check}
+
+Because of monotonicity, a lower bound of the state is enough to know that the check accepts. This gives a second logic with triples. The first one was about runs of Yul. This one is about runs of the check:
+
+\need{5.0}
+\src{Midfall/Proofs/Coverage/Triples.lean}
+\begin{lean}
+def Acc (C : Ctx) (fs : Option (List String)) (S : SState) (cs : List ACode) (T : SState) : Prop :=
+  ∀ S', SLe C.L S S' → ∃ R, checkL C fs S' 0 cs = .ok R ∧ R.lv = none ∧ OLe C.L (some T) R.nx
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Coverage/Triples.lean}
+\rd{∀ S', SLe C.L S S'}{From every state at least as good as \code{S},}
+\rd{checkL C fs S' 0 cs = .ok R}{the check accepts the code \code{cs},}
+\rd{R.lv = none}{no path that the check follows ends with \code{leave} (functions that leave early have a second triple, \code{AccV}),}
+\rd{OLe C.L (some T) R.nx}{and it ends in a state at least as good as \code{T}, or does not end normally at all.}
+\end{reading}
+
+We write $\{S\}\;c\;\{T\}$. There is a rule for each construct, a rule for sequences (\code{Acc.cons}, \code{Acc.append}), and a rule for forgetting (\code{Acc.weaken}). The rule for loops is the one that makes unknown lengths possible:
+
+\need{8.0}
+\src{Midfall/Proofs/Coverage/Triples.lean}
+\begin{lean}
+theorem Acc1.forN {C : Ctx} {fs : Option (List String)} {S Tend : SState} {n : Nat}
+    {init : List ACode} {ce : AExpr} {post body : Nat → List ACode} (T U : Nat → SState)
+    (herase : ∀ i, (stmtsBeq (emitL (body i)) (emitL (body 0)) &&
+      stmtsBeq (emitL (post i)) (emitL (post 0))) = true)
+    (hinit : Acc C fs S init (T 0))
+    (hcond : ∀ j < n, ce.ok C.L (T j) = true ∧ ∃ v, ce.stat (T j).K = some v ∧ v ≠ 0)
+    (hlast : ce.ok C.L (T n) = true ∧ ce.stat (T n).K = some 0)
+    (hbody : ∀ j < n, Acc1 C fs (T j) (.block (body j)) (U j))
+    (hpost : ∀ j < n, Acc1 C fs (U j) (.block (post j)) (T (j + 1)))
+    (hexit : exitTo S.ns (T n) = .ok Tend) :
+    Acc1 C fs S (.forN n init ce post body) Tend
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Coverage/Triples.lean}
+\rd{(T U : Nat → SState)}{Give a family of states: \code{T j} is a lower bound before pass $j$, and \code{U j} one between the body and the post block.}
+\rd{hinit : Acc C fs S init (T 0)}{The first block leads to \code{T 0}.}
+\rd{∀ j < n, ce.ok C.L (T j) = true ∧ ∃ v, ce.stat (T j).K = some v ∧ v ≠ 0}{At \code{T j} the loop condition is known and not 0.}
+\rd{ce.ok C.L (T n) = true ∧ ce.stat (T n).K = some 0}{At \code{T n} it is known and 0.}
+\rd{hbody : ∀ j < n, Acc1 C fs (T j) (.block (body j)) (U j)}{The body leads from \code{T j} to \code{U j}, \emph{for one unknown} $j$.}
+\rd{exitTo S.ns (T n) = .ok Tend}{Leaving the scope of the loop gives the end state.}
+\end{reading}
+
+The check itself makes $n$ passes and its states differ from pass to pass. The hypotheses are about one symbolic pass. \textbf{Monotonicity is what allows this:} the real state is above \code{T j}, so what is true for \code{T j} is enough. The proof of the rule is the loop example of Section~\ref{sec:slice} in general form, an induction on the number of passes left.
+
+\subsection{One bound at every cut}
+
+The main block is cut into eleven sections. At a cut, one has to say what the next section may rely on. All cuts after the key is loaded have the same form:
+
+\need{7.6}
+\src{Midfall/Proofs/Coverage/Sections/Cuts.lean}
+\begin{lean}
+def cutS (L : Layout) (ns : List String) (sel clean : Bool) : SState :=
+  ⟨ns, [("r", BitVec.ofNat 256 frMod)], persD L sel, clean, if clean then [] else ["success"]⟩
+def persD (L : Layout) (sel : Bool) : DSet :=
+  let D := (noneD.write L "vk" 0 (L.region "vk").words).write L "data" 0 (L.region "data").words
+  if sel then D.write L "sel" 0 (L.region "sel").words else D
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Coverage/Sections/Cuts.lean}
+\rd{⟨ns, [("r", BitVec.ofNat 256 frMod)],}{The names \code{ns} are in scope, and the variable \code{r} is known to be the order of the scalar field. Nothing else is known about variables.}
+\rd{(noneD.write L "vk" 0 (L.region "vk").words).write L "data" 0 (L.region "data").words}{Every word of the key and of the main data region is meaningful. Of all other memory nothing is promised.}
+\rd{if sel then D.write L "sel" 0 (L.region "sel").words else D}{Between the quotient and the opening, also the sums that the quotient leaves for later.}
+\rd{if clean then [] else ["success"]}{Either no call has failed untested, or \code{success} is 0 if one has.}
+\end{reading}
+
+So a section may use all other memory as scratch space, and need not
+know what another one did there. To show that a write respects the cut, one compares addresses:
+
+\need{11.0}
+\src{Midfall/Proofs/Coverage/Sections/Slots.lean}
+\begin{lean}
+theorem persD_write {L : Layout} {m : MainMap} (h : IsMain L m) (hm : m.ok = true) {sel : Bool}
+    {D : DSet} (hD : DLe L (persD L sel) D) (r : RegionName) (i w : Nat)
+    (hw : (r = "data" ∧ i + w ≤ (L.region "data").words) ∨
+      (r = "vk" ∧ i + w ≤ (L.region "vk").words) ∨
+      L.addr r i + 32 * w ≤ (L.region "vk").base ∨
+      ((L.region "sel").base + (if sel then 32 * (L.region "sel").words else 0) ≤ L.addr r i ∧
+        L.addr r i + 32 * w ≤ 2 ^ 256)) :
+    DLe L (persD L sel) (D.write L r i w) := by
+  ...
+\end{lean}
+
+The four cases of \code{hw} are: inside \code{data}, inside the key, below the key, and above the data (and above the selector sums, while they are kept). The proof that a given write is one of these is a goal in linear arithmetic, which \code{omega} closes, given the order of the regions (\code{MainMap.ok}, Section~\ref{sec:gen}).
+
+\subsection{The composition}
+
+There is one triple for each section, collected in a structure. It is the best map of the coverage proof.
+
+\need{8.0}
+\src{Midfall/Proofs/Coverage/Sections/Main.lean}
+\begin{lean}
+structure SectionsOk (C : Ctx) (M : MainPlan) : Prop where
+  guard : Acc C none (entryS C.L M.mode) (sec M).guard (entryS C.L M.mode)
+  rs : Acc C none (entryS C.L M.mode) (sec M).rs (preKeyS C.L M.mode)
+  key : Acc C none (preKeyS C.L M.mode) (sec M).key (cutS C.L baseNames false true)
+  acc : Acc C none (cutS C.L baseNames false true) (sec M).acc (cutS C.L baseNames false true)
+  tr : Acc C none (cutS C.L baseNames false true) (sec M).tr
+    (cutS C.L (tNames M.transcript) false true)
+  lag : Acc C none (cutS C.L (tNames M.transcript) false true) (sec M).lag
+    (cutS C.L (tNames M.transcript) false true)
+  quot : Acc C none (cutS C.L (tNames M.transcript) false true) (sec M).quot
+    (cutS C.L (tNames M.transcript) true true)
+  lin : Acc C none (cutS C.L (tNames M.transcript) true true) (sec M).lin
+    (cutS C.L (tNames M.transcript) true true)
+  opening : Acc C none (cutS C.L (tNames M.transcript) true true) (sec M).opening
+    (cutS C.L (tNames M.transcript) false false)
+  pairing : Acc C none (cutS C.L (tNames M.transcript) false false) (sec M).pairing
+    (cutS C.L (tNames M.transcript) false true)
+  fin : Acc C none (cutS C.L (tNames M.transcript) false true) (sec M).fin
+    (cutS C.L (tNames M.transcript) false true)
+theorem main_accepted {C : Ctx} {M : MainPlan} (h : SectionsOk C M) :
+    ∃ R, checkL C none (entryS C.L M.mode) 0 (partsCode M.parts) = .ok R := by
+  rw [partsCode_sections]
+  have := h.guard.append <| h.rs.append <| h.key.append <| h.acc.append <| h.tr.append <|
+    h.lag.append <| h.quot.append <| h.lin.append <| h.opening.append <| h.pairing.append h.fin
+  obtain ⟨R, hR, -⟩ := this _ (SLe.refl _ _)
+  exact ⟨R, hR⟩
+\end{lean}
+
+Read the end states in order: \code{opening} ends with \code{success} untested (the last \code{false}), and \code{pairing} takes this and ends with it tested. The proof of \code{main\_accepted} is the sequence rule, ten times.
+
+Before any of these triples was proved, a program ran the check of each section on the 23 recorded circuits, starting \emph{from the bound} and not from the real state, and compared the end with the next bound. A bound that is too weak or too strong shows up this way before the proof and not during it.
+
+\subsection{What a section's proof looks like}
+
+A section's proof sees three things: the memory map, as inequalities; its own record; and a few facts about its record. It does not see the planner. For the linearization the facts say that two addresses are words of the data region, and that the number of squarings fits in a word (Section~\ref{sec:slice}). A separate lemma derives them from the plan.
+
+The parts differ much in size. Lines are with comments.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}Ylr@{}}
+\toprule
+Part & Main theorem & Lines \\
+\midrule
+guard, \code{r} and \code{success}, return & \code{guard\_ok}, \code{rs\_ok}, \code{fin\_ok} & 80 \\
+linearization, \emph{the smallest complete example} & \code{lin\_ok} & 290 \\
+key load & \code{key\_ok} & 310 \\
+pairings & \code{pair\_ok} & 560 \\
+Lagrange values & \code{lag\_ok} & 900 \\
+accumulator & \code{acc\_ok} & 1{,}340 \\
+transcript & \code{tr\_ok} & 1{,}850 \\
+multi-open & \code{open\_ok} & 3{,}500 \\
+quotient, direct & \code{direct\_accepted} & 3{,}730 \\
+quotient, interpreter & \code{quot\_ok} & 10{,}930 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The interpreter is the largest because the check must follow \emph{any} program that the compiler can produce: the stack depth at each instruction, each operand's address, each native call. Its central statement is again a triple, from pass $j$ of the interpreter loop to pass $j+1$, for one unknown instruction.
+
+\subsection{Why two compilations agree}\label{sec:up}
+
+The program of the interpreter contains the addresses of the evaluations. In memory they stand after the program, so its length must be known first. The planner compiles once as if the program had length 0, learns the length, and compiles again with the real addresses (Section~\ref{sec:qvm}). Coverage must show that the second compilation succeeds and gives a program of the same length:
+
+\need{6.8}
+\src{Midfall/Proofs/Coverage/Sections/QuotientPlan/Program.lean}
+\begin{lean}
+theorem quotientProgram_up (h : MovedQ d W.toQLayout W'.toQLayout) {P : Program p}
+    {fs : List (Form × NExpr)} (hP : quotientProgram cs deg W = .ok (P, fs))
+    (hr : ∀ es, gateExprs cs W = .ok es → ∀ a ∈ es.flatMap NExpr.addrs, a + d < 0x10000) :
+    quotientProgram cs deg W' = .ok (P.up d, fs.map fun x => (x.1, x.2.up d))
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Coverage/Sections/QuotientPlan/Program.lean}
+\rd{MovedQ d W.toQLayout W'.toQLayout}{The two memory layouts differ by a shift of \code{d} bytes.}
+\rd{∀ a ∈ es.flatMap NExpr.addrs, a + d < 0x10000}{After the shift every address still fits in two bytes.}
+\rd{quotientProgram cs deg W' = .ok (P.up d, fs.map fun x => (x.1, x.2.up d))}{Then the second compilation succeeds, and its program is the first one with \code{d} added to each address.}
+\end{reading}
+
+Each pass of the compiler has such a lemma: the compiler compares addresses only by equality, by order and by distance, and all three stay when one number is added to every address. The only other test is that an address has two bytes. That is one of the conditions of the supported class (\code{range} in \code{QuotientOk}).
+
+\subsection{The supported class}
+
+\code{Supported} is a list of 23 conditions on the input alone. Each can be computed, and \code{supported\_iff} says that the class is exactly the inputs that pass 23 named tests. So for a given key one can run them and see which fails. Appendix~\ref{app:supported} lists them in Lean and in words. Most of them are
+refusals of the Rust generator too, or hold for every key that Rust makes. Of 25 recorded circuits, 23 are inside. The other two are \code{ethereum-signature}, for which the
+Rust verifier panics on honest proofs, and one whose accumulator has extra scalars for fixed bases, which version~1 does not support. Nightfall's key is inside.
+
+The conditions are sufficient and not all necessary. A condition that is stronger than needed makes \code{Coverage} promise less. It never makes a
+wrong contract.

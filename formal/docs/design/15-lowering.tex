@@ -1,0 +1,413 @@
+\section{Lowering: from the meaning to the contract}\label{sec:lowering}
+
+This section proves the first half of the headline, \code{Lowering}, and three more of the nine statements. The central theorem is about the language of annotated code and not about the contract. It is proved once.
+
+\subsection{Triples for Yul}
+
+A run of Yul is given by a relation \code{Step}. All proofs about runs use one definition:
+
+\need{6.8}
+\src{Midfall/Proofs/Yul/Run.lean}
+\begin{lean}
+def TT (funs : FunEnv (DG c g)) (V : VEnv (DG c g)) (st : EvmState) (k : YulSemantics.Code EVM.Op)
+    (Q : VEnv (DG c g) → EvmState → Outcome → Prop) : Prop :=
+  (∀ V' st' o, Step (DG c g) funs V st k (.sres V' st' o) → Q V' st' o) ∧
+  ∃ V' st' o, Step (DG c g) funs V st k (.sres V' st' o) ∧ Q V' st' o
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Yul/Run.lean}
+\rd{∀ V' st' o, Step (DG c g) funs V st k (.sres V' st' o) → Q V' st' o}{Every run of the code \code{k} from the variables \code{V} and the state \code{st} ends as \code{Q} says: with variables \code{V'}, state \code{st'} and outcome \code{o} (normal, \code{leave}, halt).}
+\rd{∃ V' st' o, Step (DG c g) funs V st k (.sres V' st' o) ∧ Q V' st' o}{There is such a run.}
+\end{reading}
+
+It is a Hoare triple with both halves of total correctness. The first half alone would hold for code that never ends or gets stuck. The second alone would allow other runs that end badly: \code{gas()} and external calls make runs not unique. With both halves, one theorem gives both directions of \code{Lowering}. If the meaning accepts, a
+run that returns \code{true} exists. If some run returns \code{true}, the meaning cannot have rejected.
+
+There is one rule for each construct of Yul: \code{TT.append}, \code{TT.cond}, \code{TT.forLoop}, and so on. They are proved from \code{Step} once, almost all in the folder \code{Proofs/Yul}.
+
+\subsection{The invariant}
+
+Three things describe a moment of the execution: the static state $S$ of the check, the variables and store $(V,\sigma)$ of the meaning, and the state $s$ of the EVM. The \emph{invariant} ties them together.
+
+\need{5.9}
+\src{Midfall/Proofs/Lowering/Inv.lean}
+\begin{lean}
+def Inv (L : Layout) (env : ExecEnv) (S : SState) (σ : Store) (V : Vars) (st : EvmState) : Prop :=
+  V.map Prod.fst = S.ns ∧ S.ns.Nodup ∧ KOk S.K V ∧ DInv L S.D σ st.memory ∧ st.halted = none ∧
+    st.env = env ∧ FlagInv S σ V ∧ RomVar L env S.ns V
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Lowering/Inv.lean}
+\rd{V.map Prod.fst = S.ns ∧ S.ns.Nodup}{The Yul variables are those in scope, in order, and none occurs twice.}
+\rd{KOk S.K V}{A variable that the check knows has the value it knows.}
+\rd{DInv L S.D σ st.memory}{Each meaningful slot holds in memory the word that the store has for it.}
+\rd{st.halted = none ∧ st.env = env}{The call is still running, and its environment (calldata, code of other accounts) is the one it started with.}
+\rd{FlagInv S σ V}{If the state is clean, no call has failed. If a call has failed, every flag variable is 0.}
+\rd{RomVar L env S.ns V}{The variable that holds the key contract's address holds the address of an account whose code is one byte (it is \code{0xfe}) and then the generated key bytes.}
+\end{reading}
+
+Nothing in the invariant depends on the contract. \code{DInv} is the clause that carries most of the work. It is the exact meaning of ``meaningful'':
+
+\need{5.9}
+\src{Midfall/Proofs/Yul/Memory.lean}
+\begin{lean}
+def DInv (L : Layout) (D : DSet) (σ : Store) (mem : Nat → UInt8) : Prop :=
+  (∀ r i, D.has L r i = true → loadWord mem (L.addr r i) = σ (.mem r i)) ∧ RomMem L D mem ∧
+    TabMem L D σ
+\end{lean}
+
+The last two parts say that meaningful words of the key and of the tables have the bytes that the layout gives them. This is why a read from the key has a value that the check knows.
+
+\subsection{The theorem}
+
+\begin{theorem}[Soundness of the check, \code{sound}]\label{thm:sound} Let the calls in $p$ be numbered in program order, and let the Yul functions in scope be those of the helper table. Suppose $\chk(S,p)=\ok\,R$ and $\Inv(S,\sigma,V,s)$. Then, for every behaviour $P$ of the precompiles,
+every run of $\erase{p}$ from $(V,s)$ ends in a state $s'$ such that
+\begin{itemize}
+\item if $\sem{p}_P(V,\sigma)$ continues with $(V',\sigma')$, the run ends normally with the variables $V'$, and
+  $\Inv(R,\sigma',V',s')$ holds;
+\item if $\sem{p}_P(V,\sigma)$ returns the word $w$, the run halts and returns the 32 bytes of $w$;
+\item if $\sem{p}_P(V,\sigma)$ rejects, the run reverts with empty data;
+\item memory outside the layout's regions is unchanged.
+\end{itemize}
+Moreover, at least one such run exists.
+\end{theorem}
+
+In Lean the first three points are a \code{match} on the result of the meaning. It has a fourth case, \code{leave}, which ends the body of a function. The last point, on memory, is a separate condition, \code{MemKeep}.
+
+\need{11.0}
+\src{Midfall/Proofs/Lowering/Inv.lean}
+\begin{lean}
+def Post (L : Layout) (env : ExecEnv) (fs : Option (List String)) (n0 : Nat) (r : Res) (R : CRes)
+    (V' : Vars) (st' : EvmState) (o : Outcome) : Prop :=
+  match r with
+  | .next V σ => o = .normal ∧ V' = V ∧ ∃ S',
+      R.nx = some S' ∧ n0 ≤ S'.ns.length ∧ Inv L env S' σ V st'
+  | .leave V σ => o = .leave ∧ V' = V ∧ ∃ S', R.lv = some S' ∧ fs = some S'.ns ∧
+      S'.ns.length ≤ V.length ∧ Inv L env S' σ (V.drop (V.length - S'.ns.length)) st'
+  | .reject => o = .halt ∧ Rejected st'
+  | .returned w σ => o = .halt ∧ st'.halted = some (.ret, Bytes.wordBytes w) ∧ σ ghost = 0
+\end{lean}
+
+and the theorem is \code{Sound1} for a statement and \code{SoundL} for a list:
+
+\need{8.0}
+\src{Midfall/Proofs/Lowering/Inv.lean}
+\begin{lean}
+def Sound1 (W : World) (C : Ctx) (x : ACode) : Prop :=
+  ∀ fs S R lo hi, x.check C fs S = .ok R → x.sites lo = some hi →
+    ∀ env (funs : FunEnv (DG W.calls W.gas)) V σ st ω, W.Adm ω →
+    FsOk fs S → FunsOk C.F funs → Inv C.L env S σ V st →
+    TT funs V st (.stmts (x.emit)) (fun V' st' o =>
+      PostW W C.L env fs S.ns.length (fun ω' => x.sem C env ω' V σ) R lo hi ω V' st' o ∧
+        MemKeep C.L st.memory st'.memory)
+def PostW (W : World) (L : Layout) (env : ExecEnv) (fs : Option (List String)) (n0 : Nat)
+    (m : Oracle → Res) (R : CRes) (lo hi : Nat) (ω : Oracle) (V' : Vars) (st' : EvmState)
+    (o : Outcome) : Prop :=
+  ∃ ω', W.Adm ω' ∧ Keep lo hi ω ω' ∧ Post L env fs n0 (m ω') R V' st' o
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Lowering/Inv.lean}
+\rd{x.check C fs S = .ok R}{The check accepts the statement \code{x} from \code{S}, with result \code{R}.}
+\rd{x.sites lo = some hi}{The precompile calls in \code{x} are numbered \code{lo}, \dots, \code{hi} $-$ 1 in program order.}
+\rd{W.Adm ω}{\code{ω} is a possible way to answer the calls in the world \code{W} (see below).}
+\rd{FsOk fs S → FunsOk C.F funs}{The scopes are right, and the Yul functions in scope are those of the helper table.}
+\rd{Inv C.L env S σ V st}{The invariant holds at the start.}
+\rd{TT funs V st (.stmts (x.emit))}{Then every run of the printed Yul ends as follows, and there is one:}
+\rd{PostW W C.L env fs S.ns.length (fun ω' => x.sem C env ω' V σ) R lo hi ω V' st' o}{for some possible answers \code{ω'}, the same as \code{ω} except for the calls of \code{x} itself, the run ends as the meaning at \code{ω'} says;}
+\rd{MemKeep C.L st.memory st'.memory}{and all bytes outside the layout's regions are as before.}
+\end{reading}
+
+The proof is an induction on the code. Its text is a table of contents, with one lemma for each construct:
+
+\need{8.0}
+\src{Midfall/Proofs/Lowering/Sound.lean}
+\begin{lean}
+theorem sound (W : World) (C : Ctx) : (x : ACode) → Sound1 W C x
+  | .letE x e => sound_letE W C x e
+  ...
+  | .store a r i e => sound_store W C a r i e
+  ...
+  | .block b => sound_block W C b (soundL W C b)
+  ...
+  | .forN n init ce post body =>
+      sound_forN W C n init ce post body (soundL W C init) (fun i => soundL W C (post i))
+        (fun i => soundL W C (body i))
+  ...
+  | .callFlag s x io => sound_callFlag W C s x io
+  ...
+\end{lean}
+
+\subsection{The proof for a store}\label{sec:storeproof}
+
+The lemma for \code{mstore} shows the pattern of all of them. The goal is \code{Sound1 W C (.store a r i e)}: if the check accepts \code{mstore(a, e)} annotated with the slot \code{r[i]}, then the printed instruction does to memory what \code{σ.set (.mem r i) ...} does to the store.
+
+\paragraph{1. Take the check apart.} The hypothesis is that \code{check} returned \code{ok}. The definition of \code{check} for a store is a chain of three tests, each with an error in one branch. \code{split} makes the two cases of a test, and an error is not \code{ok}, so half of the cases disappear.
+
+\need{11.8}
+\src{Midfall/Proofs/Lowering/Stmt.lean}
+\begin{lean}
+  simp only [ACode.check] at h
+  split at h
+  · exact absurd h fail_ne
+  rename_i hab
+  split at h
+  · exact absurd h fail_ne
+  rename_i hsl
+  split at h
+  · rename_i hst
+    cases h
+\end{lean}
+
+What remains are the facts that the check has tested, now as hypotheses: \code{hab}, both expressions pass; \code{hsl}, the slot exists and may be written; \code{hst}, the static value of \code{a} is the address of \code{r[i]}. Every proof about the check starts like this. \textbf{The program tests, and the proof reads the tests off.}
+
+\paragraph{2. The address.} From the static value we get the value at run time. This is the soundness of \code{stat}, and it uses the clause \code{KOk} of the invariant:
+
+\need{6.8}
+\src{Midfall/Proofs/Lowering/Stmt.lean}
+\begin{lean}
+    have hlt := C.L.addr_lt hvi
+    have hva := AExpr.stat_sound hI.2.2.1 env σ a _ hst
+    have ha := AOk.cons (hI.eok funs hae.1) (AOk.cons (hI.eok funs hae.2) (AOk.nil funs V st))
+    rw [hva] at ha
+\end{lean}
+
+Now \code{ha} says that the two arguments of \code{mstore} evaluate, in every run, to the number \code{addr r i} and to the value that the meaning gives to \code{e}.
+
+\paragraph{3. One lemma for all writes.} \code{mstore}, \code{calldatacopy} and \code{mcopy} each change one interval of memory. The lemma \code{tt\_write} restores the invariant after any such change. For a store most of its hypotheses are given at once, and four goals are left. The first, not shown, says that the instruction does this to the memory. The other three are
+
+\need{10.1}
+\src{Midfall/Proofs/Lowering/Stmt.lean}
+\begin{lean}
+    · intro m a' ha'; exact storeWord_out m _ _ a' (by omega)
+    · intro m _ k hk
+      obtain rfl : k = 0 := by omega
+      simp [Store.set, Word.loadWord_storeWord_same]
+    · intro r' i' hn'
+      have : Slot.mem r' i' ≠ Slot.mem r i := by
+        intro h'; cases h'; exact hn' ⟨rfl, by omega, by omega⟩
+      simp [Store.set, this]
+\end{lean}
+
+The first bullet says that bytes outside the interval keep their value. The second says that the word read back is the word written. The third says that the store, at every other slot, is unchanged. 
+
+\paragraph{Why this is enough.} Inside \code{tt\_write} there is one argument, about \code{DInv}. After the write, take a slot that is still meaningful. If it is \code{r[i]} itself, it holds the new word. If not, \code{D.write} has removed every slot of another region that meets the interval, and other slots of the same region are elsewhere. So its bytes were not touched. \textbf{This argument is made once. It replaces every ``nothing else was damaged'' in the contract.}
+
+\subsection{The proof for a loop}
+
+The meaning of \code{forN n} makes $n$ passes. The Yul loop goes on until its condition is 0. The lemma \code{sound\_forN} shows that these agree. It uses three things that the check has established:
+
+\begin{itemize}
+\item All passes erase to the same Yul. A Yul loop has one body, but the annotations differ from pass to pass (\code{buf[j]}). The check compares the erased bodies with \code{stmtsBeq}, and the lemma \code{stmtsBeq\_eq} turns ``the comparison said true'' into an equation.
+\item The condition is known at each pass: not 0 for the first $n$ times, then 0. By \code{stat\_sound} the Yul condition has these values.
+\item The body and the post block passed the check at each pass.
+\end{itemize}
+
+The rule \code{TT.forLoop} then needs a condition \code{P} that holds once, after the first part of the loop (\code{let i := 0}). It says: there are answers $\omega_0$ for the calls so far, such that the meaning up to here ended with these variables and this store, and \code{Inv} holds at the static state that the check had here.
+
+\need{6.8}
+\src{Midfall/Proofs/Lowering/Loop.lean}
+\begin{lean}
+  let P : Vars → EvmState → Prop := fun Vi sti =>
+    ∃ Si σi ω0, Ri.nx = some Si ∧ semL C env ω0 init V σ = .next Vi σi ∧ W.Adm ω0 ∧
+      Keep lo m0 ω ω0 ∧ S.ns.length ≤ Si.ns.length ∧ Inv C.L env Si σi Vi sti ∧
+      MemKeep C.L st.memory sti.memory
+\end{lean}
+
+For the passes there is a second rule, \code{TT.loopN}. It asks for an invariant for each pass number $j$: the check accepts the passes that are left, the meaning of the whole loop is the meaning of these passes from the present variables and store, and \code{Inv} holds. The rule itself is proved by induction on the number of passes left.
+
+\subsection{The proof for a call, and the two worlds}
+
+For a precompile call the Yul semantics does not say what comes back. It has a parameter, a relation between requests and permitted responses. The project uses it for two \emph{worlds}:
+
+\need{6.8}
+\src{Midfall/Ir/World.lean}
+\begin{lean}
+def ordinaryCalls (P : Precompiles) : ExternalCalls where
+  Call req st resp := some (responseOf (P req.target req.input) st) = some resp
+def mayFail (P : Precompiles) : ExternalCalls where
+  Call req st resp := resp = failedResponse st ∨ resp = responseOf (P req.target req.input) st
+\end{lean}
+
+In the first, a call answers as $P$. In the second it may also fail at any time, as it does when gas runs out. The proofs are for both at once. A \code{World} is such a relation with the set of oracles \code{Adm} that describe it, a rule for what \code{gas()} may answer, and three facts. Two are shown here; the third says that \code{gas()} always has an answer.
+
+\need{10.1}
+\src{Midfall/Proofs/Yul/World.lean}
+\begin{lean}
+structure World where
+  calls : ExternalCalls
+  gas : ExternalGas
+  Adm : Oracle → Prop
+  resp : ∀ ω, Adm ω → ∀ s req st r, calls.Call req st r →
+    ∃ ω', Adm ω' ∧ (∀ t, t ≠ s → ω' t = ω t) ∧ r = responseOf (ω' s req.target req.input) st
+  live : ∀ ω, Adm ω → ∀ s req st, calls.Call req st (responseOf (ω s req.target req.input) st)
+  gasLive : ∀ st, ∃ w, gas.Gas st w
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Yul/World.lean}
+\rd{∃ ω', Adm ω' ∧ (∀ t, t ≠ s → ω' t = ω t) ∧ r = responseOf (ω' s req.target req.input) st}{Whatever comes back at call number \code{s} is the answer of some oracle that is possible in this world and differs from the present one at \code{s} only.}
+\rd{calls.Call req st (responseOf (ω s req.target req.input) st)}{What a possible oracle answers is permitted.}
+\end{reading}
+
+So a run may surprise us at each call, and each time we change the oracle at this call and nowhere else. This is why the theorem says ``for some $\omega'$'' and why the calls are numbered. In the ordinary world there is one oracle, and the words can be left out:
+
+\need{10.1}
+\src{Midfall/Proofs/Lowering/Sound.lean}
+\begin{lean}
+theorem holds_ordinaryAny (P : Precompiles) (C : Ctx)
+    (p : List ACode) (S : SState) (R : CRes)
+    (h : checkL C none S 0 p = .ok R) (n : Nat) (hs : sitesL p 0 = some n) (env : ExecEnv)
+    (funs : FunEnv (evmWithExternal (ordinaryCalls P) ExternalCreates.none ExternalGas.any))
+    (hF : FunsOk C.F funs) (V : Vars) (σ : Store) (st : EvmState) (hI : Inv C.L env S σ V st) :
+    TT funs V st (.stmts (emitL p)) (fun V' st' o =>
+      Post C.L env none S.ns.length (semL C env (Oracle.ordinary P) p V σ) R V' st' o ∧
+        MemKeep C.L st.memory st'.memory)
+\end{lean}
+
+\subsection{From the two blocks to the contract}
+
+The contract is the shell and two generated blocks (Section~\ref{sec:shell}). Three steps lead from Theorem~\ref{thm:sound} to the statement \code{Lowering}.
+
+\paragraph{1. The generator has checked its output.} The function \code{assembleParts} (Section~\ref{sec:gen}) returns a value only if every test succeeded. The lemma \code{assembleParts\_facts} takes this chain of tests apart, as in step 1 for the store. What comes out is a structure. Its last field, \code{decoder}, is not one of these tests. It is a small theorem about the first statements of the two blocks (step 3 below), and \code{genFacts\_of\_assembleParts} adds it.
+
+\need{9.3}
+\src{Midfall/Proofs/Lowering/Window.lean}
+\begin{lean}
+structure MainChecked (I : Midfall.Spec.GenInput) (A : Midfall.Spec.Artifacts) : Prop where
+  block     : IsBlockOf A.ctx.F A.code A.main
+  checked   : ∃ R, checkL A.ctx none
+    ⟨["vk", "shell_selector"], [], A.ctx.L.entryD 0x80 I.layoutBase, true, []⟩ 0 A.code = .ok R
+  sites     : ∃ n, sitesL A.code 0 = some n
+  footprint : ∀ a, 0x80 ≤ a → a < I.layoutBase → ¬ A.ctx.L.InFootprint a
+  rom       : ∀ ro, A.ctx.L.rom = some ro → ro.var = "vk" ∧ ro.bytes = A.payload
+\end{lean}
+\need{8.0}
+\src{Midfall/Proofs/Lowering/Shell/Facts.lean}
+\begin{lean}
+structure HeadChecked (A : Artifacts) : Prop where
+  block : A.headGuard = emitL A.headCode
+  shape : ∃ c, A.headCode = [.ifNZ c [.revert0]]
+  checked : ∃ R, checkL A.ctx none ⟨["shell_selector"], [], A.ctx.L.entryD 0 0, true, []⟩ 0
+    A.headCode = .ok R
+  sites : sitesL A.headCode 0 = some 0
+structure GenFacts (I : GenInput) (A : Artifacts) : Prop where
+  main : MainChecked I A
+  head : HeadChecked A
+  guard : I.render.layout = .raised → ∃ rest,
+    A.code = .ifNZ (.op2 .gt (.load (.lit 0x40) "fmp" 0) (.lit (Midfall.Spec.lowBase .raised)))
+      [.revert0] :: rest
+  decoder : ∀ (fmp : YulSemantics.EVM.U256) (W : YulSemantics.EVM.ExecEnv) (P : Precompiles)
+    (H : Midfall.Halo2.Hash) (call : Call),
+    Midfall.Spec.Meaning.Accepts A fmp W P H call → DecoderOk call.calldata
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Lowering/Window.lean}
+\rd{IsBlockOf A.ctx.F A.code A.main}{The printed main block is the helpers' definitions and the Yul of the annotated code.}
+\rd{checkL A.ctx none ⟨["vk", "shell\_selector"], [], A.ctx.L.entryD 0x80 I.layoutBase, true, []⟩ 0 A.code = .ok R}{The check accepts this code. It starts with the two variables of the shell in scope, no known value, and every slot meaningful except those of the compiler's window, of the key and of the tables.}
+\rd{∀ a, 0x80 ≤ a → a < I.layoutBase → ¬ A.ctx.L.InFootprint a}{No region meets the part of memory that is left to the Solidity compiler.}
+\rd{ro.var = "vk" ∧ ro.bytes = A.payload}{The read-only region is the key.}
+\end{reading}
+
+All later proofs use \code{GenFacts} and never the generator. The planner does not appear.
+
+\paragraph{2. The walk through the shell.} The shell is ordinary Yul: a \code{switch} on the selector, the tests of the arguments, the two blocks. Its execution is followed statement by statement, once, for any world:
+
+\need{7.6}
+\src{Midfall/Proofs/Lowering/Shell/Walk.lean}
+\begin{lean}
+theorem accepts_iff_blocks (c : ExternalCalls) (g : ExternalGas) (A : Artifacts) (fmp : U256)
+    (W : ExecEnv) (H : Midfall.Halo2.Hash) (call : Call)
+    (h1 : (W.immutable Midfall.Spec.vkImmutableWord).toNat % 2 ^ 160 ≠ 1) :
+    AcceptsIn c g A fmp W H call ↔ call.value = 0 ∧ Midfall.Spec.Shell.Selects call.calldata ∧
+      DecoderOk call.calldata ∧ BlocksAccept c g A (shellState fmp W H call)
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Lowering/Shell/Walk.lean}
+\rd{AcceptsIn c g A fmp W H call}{Some run of the contract returns \code{true}}
+\rd{call.value = 0}{if and only if no ether is sent,}
+\rd{Midfall.Spec.Shell.Selects call.calldata}{the call is to \code{verifyProof},}
+\rd{DecoderOk call.calldata}{the tests that the Solidity compiler writes for the arguments succeed,}
+\rd{BlocksAccept c g A (shellState fmp W H call)}{and the two generated blocks, one after the other, return \code{true}.}
+\end{reading}
+
+The hypothesis says that the address of the key contract is not 1. If it were, the call \code{AUTHORIZED\_VK()} would return the word 1, which is also \code{true}.
+
+\paragraph{3. Together.} \code{blocks\_sound} and \code{blocks\_complete} apply Theorem~\ref{thm:sound} to the main block, using its first and its second half. The first block is a single \code{if}, and its condition is evaluated directly. The theorem for the whole contract, with its proof:
+
+\need{8.0}
+\src{Midfall/Proofs/Lowering/Main.lean}
+\begin{lean}
+theorem shell_lowering {I : GenInput} {A : Artifacts} (f : GenFacts I A) (fmp : U256)
+    (W : ExecEnv) (P : Precompiles) (H : Halo2.Hash) (call : Call) (hl : Linked A W) :
+    Contract.Accepts A fmp W P H call ↔ call.value = 0 ∧ Meaning.Accepts A fmp W P H call := by
+  obtain ⟨e, he⟩ := f.head.shape
+  show AcceptsIn (ordinaryCalls P) ExternalGas.any A fmp W H call ↔ _
+  rw [accepts_iff_blocks _ _ A fmp W H call hl.notOne]
+  refine and_congr Iff.rfl ⟨fun ⟨hs, _, hb⟩ => ?_, fun ha => ⟨ha.1, f.decoder _ _ _ _ _ ha, ?_⟩⟩
+  · obtain ⟨h0, ω, σ', hω, -, hr⟩ :=
+      blocks_sound (World.ordinaryAny P) ⟨_, rfl⟩ f.main f.head he hl hb
+    have hω : ω = Oracle.ordinary P := hω
+    subst hω
+    exact (meaningAccepts_iff he fmp W P H call).2 ⟨hs, h0, σ', hr⟩
+  · obtain ⟨_, h0, σ, hr⟩ := (meaningAccepts_iff he fmp W P H call).1 ha
+    exact blocks_complete P f.main f.head he hl h0 hr
+\end{lean}
+
+From left to right: the contract returns \code{true}, so the blocks do, so the meaning returns 1 (\code{blocks\_sound}). From right to left there is one more thing to show. The compiler's own tests of the arguments must not revert when the meaning accepts. This is \code{f.decoder}: the generated code compares the offsets and lengths
+of the arguments, and the size of the calldata, with the values that the circuit fixes. From these five equations, and from the generator's test that the calldata is shorter than $2^{64}$ bytes, the compiler's nine tests follow by arithmetic (\code{decoderOk\_of\_shape}).
+
+\subsection{Three statements that come for free}\label{sec:failproof}
+
+\paragraph{Failing calls.} \code{FailureMonotone} says that a contract that can return \code{true} although some calls fail also returns \code{true} if none fails. The proof uses the ghost cell. Two lemmas are proved by induction on the code, for the meaning alone:
+
+\begin{itemize}
+\item \code{ghost\_sticky}: once the ghost cell is not 0, it stays so.
+\item \code{mono\_sem}: if the meaning at the oracle $\omega_1$ does not reject and ends with the ghost cell 0, then the meaning at a better oracle $\omega_2$ is the same. ``Better'' is \code{OracleLe}: $\omega_1$ answers as $\omega_2$ or fails.
+\end{itemize}
+
+\need{8.0}
+\src{Midfall/Proofs/Lowering/MayFail.lean}
+\begin{lean}
+def OracleLe (ω1 ω2 : Oracle) : Prop := ∀ s a i, ω1 s a i = none ∨ ω1 s a i = ω2 s a i
+theorem mono_sem (C : Ctx) (env : ExecEnv) {ω1 ω2 : Oracle} (hle : OracleLe ω1 ω2) :
+    (x : ACode) → ∀ V σ, Clean (x.sem C env ω1 V σ) → x.sem C env ω2 V σ = x.sem C env ω1 V σ
+  | .letE .., _, _, _ | .let0 _, _, _, _ | .assign .., _, _, _ | .store .., _, _, _
+  | .copyCd .., _, _, _ | .copyM .., _, _, _ | .revert0, _, _, _ | .leave, _, _, _
+  | .ret .., _, _, _ | .codeCopy .., _, _, _ | .pop .., _, _, _ => rfl
+  | .switch e n key arm, V, σ, h => by
+      simp only [ACode.sem] at h ⊢
+      rw [mono_semL C env hle _ V σ h.of_block]
+  | .block b, V, σ, h => by
+      simp only [ACode.sem] at h ⊢
+      rw [mono_semL C env hle b V σ h.of_block]
+  | .ifNZ c b, V, σ, h => by
+      simp only [ACode.sem] at h ⊢
+      split
+      · rename_i hc
+        rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at h
+        rw [mono_semL C env hle b V σ h.of_block]
+      ...
+\end{lean}
+
+Theorem~\ref{thm:sound} says that a run that returns has the ghost cell 0 (the last case of \code{Post}). So a run that returns \code{true} had no flagged failure, and a failure without a flag reverts. The proof of the statement for the contract ends like this:
+
+\need{6.8}
+\src{Midfall/Proofs/Lowering/Main.lean}
+\begin{lean}
+  obtain ⟨h0, ω, σ', ⟨c, rfl⟩, hg, hr⟩ :=
+    blocks_sound (World.mayFail P) ⟨_, fun _ => false, rfl⟩ f.main f.head he hl hb
+  refine blocks_complete P f.main f.head he hl h0 (σ' := σ') ?_
+  rw [mono_semL A.ctx _ (chosen_le P c) A.code _ _ (by rw [hr]; exact hg), hr]
+\end{lean}
+
+The first line uses soundness in the world where calls may fail. It gives a set \code{c} of failed calls, the ghost value 0 (\code{hg}) and the result 1 (\code{hr}). The last line replaces the oracle by the one without failures. The third goes back to Yul in the ordinary world.
+
+\paragraph{Memory safety.} \code{MemorySafe} says that the main block neither changes nor reads the compiler's part of memory. It does not change it, because of the last clause of Theorem~\ref{thm:sound} (\code{MemKeep}). It does not read it, because the invariant speaks about meaningful slots only, and at the start no slot in that part
+is meaningful. So the invariant holds as well for a state with other bytes there, with the same store. Applying the theorem to both states gives two runs with the same meaning, hence the same result. The lemma is \code{window\_of\_check}, about 30 lines.
+
+\paragraph{The guard.} \code{GuardFailsClosed} says that a contract with the layout \code{raised} rejects everything if the compiler reserved too much memory. The main code starts with a comparison of the word at \code{0x40} with the base. The theorem \code{guard\_rejects} evaluates the meaning of this one statement.

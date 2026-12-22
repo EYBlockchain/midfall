@@ -1,0 +1,108 @@
+\section{Introduction}
+
+\subsection{The problem}
+
+A zero-knowledge \emph{verifier} is a short program that reads a proof and answers yes or no.
+Midfall has two of them. The \emph{Rust verifier} (\code{proofs/src}) is the reference. The
+\emph{verifier contract} runs on chain, where it has to be cheap, so it looks nothing like the
+reference: about 3{,}500 lines of Solidity and Yul (the EVM's structured assembly) that place data
+at fixed memory addresses, reuse that memory, merge several elliptic-curve checks into one, and run
+a small bytecode interpreter for the circuit's equations.
+
+Nobody writes that contract by hand. The \emph{Rust generator} (\code{proofs/solidity-verifier})
+prints one for each \emph{verifying key}, the public description of a circuit. A bug in the generator
+is a bug in every contract it prints, and a wrong ``yes'' can cost real funds. Testing samples
+proofs. It cannot cover the proofs an attacker would build.
+
+\subsection{The approach}
+
+There are two ways to obtain a guarantee about generated code. A \emph{certifying} generator emits a
+proof along with each output. A \emph{verified} generator is proved correct once, for all inputs, like
+the CompCert C compiler~\cite{compcert}. We built the second kind: a Lean function
+\[
+  \gen : \mathsf{Hash} \to \mathsf{Input} \to \mathsf{Error} + \mathsf{Artifacts}
+\]
+(\code{Midfall.gen}) and theorems about every input on which it succeeds. It may inspect its own output
+and refuse to answer. That is still a verified generator, because the inspection is itself proved to be sound.
+
+The Lean generator is meant to print, byte for byte, what the Rust generator prints at a pinned commit
+(\code{33281c58}), so that the theorems can apply to contracts that already exist. That is a test and not a theorem
+(Section~\ref{sec:text}). The Rust code is not modified.
+
+\subsection{How to read this document}
+
+The document is long because it is meant to replace reading the code. No part needs all the others.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lY@{}}
+\toprule
+If you want to know & Read \\
+\midrule
+what is claimed, in words and in Lean & Sections~\ref{sec:objects} and~\ref{sec:nine}; first Section~\ref{sec:leanintro} if Lean is new to you \\
+what the claims rest on & Sections~\ref{sec:hyps} (assumptions), \ref{sec:events} (exceptions) and~\ref{sec:bounds} (everything else) \\
+what goes into the generator and what comes out & Section~\ref{sec:interface} \\
+how the generator works, as a program & Sections~\ref{sec:arch}, \ref{sec:gen}, \ref{sec:check} and~\ref{sec:qvm} \\
+why the proofs are feasible & Section~\ref{sec:proofmap}, then the running example in Section~\ref{sec:slice} \\
+how a particular theorem is proved & Sections~\ref{sec:lowering} to~\ref{sec:quotproof} \\
+how to write such proofs & Section~\ref{sec:techniques} \\
+what is wrong with it, and what to do next & Section~\ref{sec:assess} \\
+how it compares with other projects & Section~\ref{sec:related} \\
+where things are, how to build and check & Section~\ref{sec:status} \\
+which theorem has which name & Appendix~\ref{app:index} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\paragraph{Conventions.} Lean code in shaded boxes is quoted from the library. The small grey line above a box names the file, and a script
+(\code{tools/listings.py}) checks that each box still says what the file says. A line \code{...} marks a cut. Comments in the code are mostly left out, and some are added
+here. Two kinds of boxes are not in the library and say so: older versions, and proposals.
+
+A table with the columns \emph{In Lean} and \emph{In words} translates a statement clause by clause. The left column is quoted and checked as well.
+The right column is ours, and it is what a reader should test against the left.
+
+\section{Background and vocabulary}\label{sec:background}
+
+\paragraph{The proof system.} A \emph{circuit} is a table of $n=2^k$ rows over the scalar field $\mathbb{F}_r$ of the curve
+BLS12-381, with \emph{gates} (polynomial equations between neighbouring cells), a \emph{permutation argument} (some cells are
+equal), \emph{lookups} (some values are in a table), and \emph{trash arguments} (further equations, combined with a challenge of their own). The prover commits to the columns as polynomials, one curve point each. The verifier reads the
+commitments, derives random-looking \emph{challenges} by hashing everything read so far (the \emph{transcript}), reads
+claimed evaluations at a random point $x$ and its rotations $x\omega^i$, checks the circuit's equations on those numbers, and
+checks the evaluations against the commitments. The last step, the \emph{multi-point opening}, ends in one equation between
+\emph{pairings}, a bilinear map on curve points.
+
+An \emph{accumulator} is a pairing equation left over by an inner proof. A circuit that verifies another proof can expose it
+among its public inputs, and the verifier of the outer proof then has to check it too.
+
+\paragraph{The EVM.} A contract works on 256-bit words, with byte-addressed \emph{memory} that starts at zero for
+each call, and read-only \emph{calldata}. A run ends by returning bytes or by reverting. \emph{Precompiles} are
+built-in functions at small addresses: modular exponentiation (5) and the BLS12-381 operations of
+EIP-2537~\cite{eip2537}: addition \code{0x0b}, multi-scalar multiplication (MSM) \code{0x0c}, pairing check \code{0x0f}. \emph{Yul} is
+the structured assembly that Solidity embeds in \code{assembly} blocks: variables, \code{if}, \code{for}, \code{switch}, functions, and
+the EVM's instructions. The Solidity compiler \code{solc} may use memory too, from \code{0x80} on, and keeps a \emph{free-memory
+pointer} at \code{0x40}.
+
+\paragraph{Lean.} Lean~4 is a programming language and a \emph{proof assistant}: programs, statements
+about them and proofs live in the same files, and a small kernel checks every proof. Whatever way a
+proof was found, only the kernel and the statement have to be trusted.
+
+\begin{table}[h]
+\small
+\begin{tabularx}{\textwidth}{@{}lYl@{}}
+\toprule
+Term & Meaning here & Lean name \\
+\midrule
+annotated code & Yul in which each memory access carries the name of the cell it is meant to touch & \code{ACode} \\
+region, slot & a named block of 32-byte words; one word of it & \code{Region}, \code{Slot} \\
+store & a function from slots to words: memory without addresses & \code{Store} \\
+erasure & annotated code with the annotations dropped: plain Yul & \code{emitL} \\
+meaning & annotated code with the addresses dropped: a function on stores & \code{semL} \\
+check & the procedure that confirms the annotations & \code{checkL} \\
+static state & what the check knows at a point of the code & \code{SState} \\
+the Reference & the Lean port of the Rust verifier & \code{Midfall.Halo2}, \code{Midfall.Reference} \\
+the planner & the part of the generator that computes counts and addresses & \code{Plan.build} \\
+builder & a function from a record of numbers to a piece of decorated code & \code{...PC} \\
+layout \code{pin}, \code{raised} & data from \code{0x80} on, as Rust prints; data from \code{0x1000} on, with a guard & \code{LayoutMode} \\
+\bottomrule
+\end{tabularx}
+\caption{The vocabulary. \code{formal/GLOSSARY.md} has more.}\label{tab:vocab}
+\end{table}

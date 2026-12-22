@@ -1208,6 +1208,16 @@ phases below depend on them.
    - One proof needed a lemma of a few lines, `columnEval_right`: both products read the same value.
    - The fingerprint of `Midfall/Reference` changes with this decision, and no other.
 
+111. **The design document becomes the full specification of the generator** (2026-12-22; the user asked
+    for "a comprehensive specification [...] with complete spec/design/proof architecture and techniques").
+    It replaces the limit of ten pages in decision 57.
+   - Four parts: specification (every one of the nine statements, clause by clause, in Lean and in words),
+     design, proofs with a catalogue of techniques, boundaries and assessment. `docs/design.tex` holds the
+     preamble, `docs/design/` one file per chapter.
+   - `tools/listings.py` compares every quoted piece of Lean, and the Lean side of every reading table, with
+     the library. It is not a part of `tools/gates.py`: a changed proof need not wait for the document.
+   - The document is not trusted. If it and `Midfall/Statements.lean` differ, the Lean file counts.
+
 ## 4. Who does what
 
 | Work | Model |

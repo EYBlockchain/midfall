@@ -1,0 +1,197 @@
+\section{What goes in and what comes out}\label{sec:interface}
+
+This section specifies the interface of the generator: its input, the options, the format of a call, and the contents of the
+two contracts. All of it is data. What the contracts \emph{do} is the subject of the next sections.
+
+\need{10.6}
+\subsection{The input}
+
+\src{Midfall/Spec/Input.lean}
+\begin{lean}
+structure GenInput where
+  vk : VerifyingKey (Fr r) Bytes
+  srs : RawSrs
+  config : GeneratorConfig
+  render : RenderOptions
+\end{lean}
+
+\begin{itemize}
+\item \code{vk} is the verifying key: the domain ($k$, $\omega$ and its inverse), the constraint system (columns, gates, lookups, permutation, trash arguments, queries), a
+  digest, and the commitments to the fixed and to the permutation columns. A commitment is given as the 128 bytes of the EVM's format, hence the type parameter
+  \code{Bytes}.
+\item \code{srs} holds the two points of the trusted setup that a verifier needs, $[1]_2$ and $[\tau]_2$, 256 bytes each.
+\item \code{config} says how many public inputs there are and whether they contain an accumulator.
+\item \code{render} holds the options.
+\end{itemize}
+
+\need{8.0}
+\src{Midfall/Spec/Input.lean}
+\begin{lean}
+structure RawSrs where
+  g2 : Bytes
+  sG2 : Bytes
+structure GeneratorConfig where
+  numInstances : Nat
+  accumulator : Option AccumulatorEncoding
+structure RenderOptions where
+  vk : RenderVk
+  quotient : RenderQuotient
+  diagnostics : RenderDiagnostics
+  truncatedChallenges : Bool
+  layout : LayoutMode
+  quotientLowering : QuotientLowering := .vm
+  deriving DecidableEq, Repr
+\end{lean}
+
+The Rust generator has more options than the Lean one. Version~1 fixes some, and a test on the input says which:
+
+\need{5.0}
+\src{Midfall/Spec/Input.lean}
+\begin{lean}
+def RenderOptions.inV1 (o : RenderOptions) : Bool :=
+  o.vk == .separate && o.quotient == .inline && o.diagnostics == ⟨false, false⟩
+\end{lean}
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}llY@{}}
+\toprule
+Option & Values & Meaning \\
+\midrule
+\code{vk} & \code{separate} only & the key is a contract of its own, read by the verifier \\
+\code{quotient} & \code{inline} only & the evaluation of the circuit's equations is in the verifier, not in a third contract \\
+\code{diagnostics} & both off & no trace logs and no gas checkpoints \\
+\code{truncatedChallenges} & either & in the multi-opening, the challenge $x_3$ and the powers of $x_1$ and $x_4$ are cut to 128 bits, as in the Rust verifier with that feature \\
+\code{layout} & \code{pin}, \code{raised} & where the contract's memory starts: \code{0x80} as in Rust, or \code{0x1000} with a guard \\
+\code{quotientLowering} & \code{vm}, \code{direct} & the equations are run by an interpreter, or by one Yul function each (Section~\ref{sec:qvm}) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Changing an option changes the printed text. The nine theorems hold for every value that version~1 allows.
+
+\subsection{The hash is an argument}
+
+\code{gen} takes a function \code{H} from bytes to a 256-bit word besides the input. The program calls it to compute the hash of the key contract's code, which is printed into the verifier, and the hash of the quotient program's certificate, which is stored in the key contract. In the theorems the same
+\code{H} is the EVM's \code{keccak256} and the hash of the Rust verifier's transcript. For a real contract it is Keccak-256. No theorem uses any property of it. Only the argument in prose of Section~\ref{sec:rare} does. In particular nobody assumes that it has no collisions, which would be false.
+
+\need{14.0}
+\subsection{The output}
+
+\src{Midfall/Spec/Shell.lean}
+\begin{lean}
+structure Artifacts where
+  verifierSol : String
+  vkSol : String
+  code : List ACode
+  headCode : List ACode
+  ctx : Ctx
+  headGuard : Block EVM.Op
+  main : Block EVM.Op
+  payload : List UInt8
+\end{lean}
+
+The first two fields are what one saves as \code{Halo2Verifier.sol} and \code{Halo2VerifyingKey.sol}. The others are what the theorems speak about. \code{code} and \code{ctx} are the
+main assembly block with its annotations and its memory map (Section~\ref{sec:check}), \code{main} is the same block as plain Yul, and \code{payload} is the content of the key contract. That the
+strings and these objects belong together is the statement \code{PrintedText}.
+
+If the generator refuses, the output is a sentence for the user. There is then no contract, and nothing is claimed.
+
+\subsection{The format of a call}
+
+The contract has one function that matters, \code{verifyProof(bytes proof, uint256[] instances)}. Its calldata has a fixed form for a given key, since the number
+of everything is known:
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}llY@{}}
+\toprule
+Offset & Bytes & Content \\
+\midrule
+\code{0x00} & 4 & the selector \code{0x1e8e1e13} \\
+\code{0x04}, \code{0x24} & $2\cdot32$ & the offsets of the two arguments, as the ABI asks \\
+\code{0x44} & 32 & the length of the proof \\
+\code{0x64} & $128\,c$ & $c$ commitments: advice columns by phase, lookup multiplicities, permutation products, for each lookup its helpers and its sum, trash
+  arguments, limbs of the quotient \\
+ & $32\,e$ & $e$ evaluations at $x$ and its rotations \\
+ & $128$ & the commitment $f$ of the multi-opening \\
+ & $32\,s$ & one evaluation for each of the $s$ point sets \\
+ & $128$ & the opening proof $\pi$ \\
+then & 32 & the number of public inputs \\
+ & $32\,m$ & the $m$ public inputs \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+A point takes 128 bytes, in the format of the precompiles: 16 zero bytes and 48 bytes for each of its two coordinates. The point at infinity is 128 zero bytes. A scalar takes 32 bytes, the most significant first, and has to be below $r$.
+The Rust verifier reads the same objects in another format (compressed points of 48 bytes, scalars with the least significant byte first). So a program outside the chain has to repack the proof before it calls the contract. The lengths in Lean:
+
+\need{8.4}
+\src{Midfall/Gen/MemoryMap.lean}
+\begin{lean}
+def commitmentG1s (p : LayoutPlan) : Nat :=
+  p.totalAdvices + p.numLookups + p.numPermutationZs + p.totalHelpers + p.numLookups +
+    p.numTrashcans + p.numQuotients
+def proofLen (p : LayoutPlan) : Nat :=
+  g1Bytes * (p.commitmentG1s + 2) + 32 * (p.numEvals + p.numPointSets)
+def numInstanceCptr (p : LayoutPlan) : Nat := proofCptr + p.proofLen
+\end{lean}
+
+The contract requires the lengths to be exactly these, and rejects a call with one byte more. That matters for the theorem: it says ``accepts exactly when'', so every other calldata has to be rejected. A
+calldata has one reading only.
+
+\subsection{The key contract}\label{sec:keycontract}
+
+The second contract is not a program. Its code is the byte \code{0xfe}, an invalid instruction, followed by the \emph{payload}:
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}llY@{}}
+\toprule
+Part & Words & Content \\
+\midrule
+header & 32 & the key's digest, the number of public inputs, $k$, $1/n$, $\omega$, $\omega^{-1}$, a power of $\omega^{-1}$, four words about the accumulator, the hash of the certificate of the quotient program (0 with the option \code{direct}), the generator of $G_1$, the points $[1]_2$ and $-[\tau]_2$ \\
+constants & $c$ & the constants of the circuit's equations, in the order in which the program uses them \\
+program & $p$ & the program of the quotient interpreter, packed; empty with the option \code{direct} \\
+fixed commitments & $4f$ & one point for each fixed column \\
+permutation commitments & $4q$ & one point for each column in the permutation argument \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The verifier has the hash of this code as a constant and the account's address as an immutable. Its constructor compares length and hash. So does every call.
+
+\subsection{The memory of a call}\label{sec:memorymap}
+
+The verifier uses no allocator. Every value has a fixed address, computed from the counts of the key. From low to high:
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lY@{}}
+\toprule
+Region & Content \\
+\midrule
+\code{0x00} -- \code{0x7f} & Solidity's own words; the free-memory pointer at \code{0x40} \\
+low scratch & the transcript buffer; later the frames of the pairings and the returned word. Starts at \code{0x80} (\code{pin}) or \code{0x1000} (\code{raised}) \\
+\code{vk} & the payload of the key contract \\
+\code{data}: challenges & the challenges of the circuit's own phases, then $\theta,\beta,\gamma$, the trash challenge, $y$, $x$, $x_1,\dots,x_4$ \\
+\code{data}: fixed slots & $f$, $\pi$, the accumulator's points, $x^n$, the Lagrange values, the evaluation of the public inputs, the result of the quotient, the two points of the last pairing \\
+\code{data}: tables & rotation points (28 words), powers of $x_1$ (65), folded evaluations (56) \\
+\code{data}: the proof & the evaluations, then the commitments \\
+\code{sel} & one word for each simple selector: a partial sum of the quotient \\
+high scratch & the interpreter's stack, the inputs of the multi-scalar multiplications \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The scratch areas are used by one section after another. The names \code{vk}, \code{data} and \code{sel} are the regions of the annotated code. The Lean file computes each address from the one
+before it, for instance:
+
+\need{7.6}
+\src{Midfall/Gen/MemoryMap.lean}
+\begin{lean}
+def challengeMptr (p : LayoutPlan) : Nat := p.vkMptr + 32 * p.payloadWords
+def thetaMptr (p : LayoutPlan) : Nat := p.challengeMptr + 32 * p.userChallenges
+def evalsMptr (p : LayoutPlan) : Nat := p.window .evals
+def commsBase (p : LayoutPlan) : Nat := p.evalsMptr + 32 * p.numEvals
+def selectorAccMptr (p : LayoutPlan) : Nat := p.commsBase + g1Bytes * p.commitmentG1s
+\end{lean}
+
+For the recorded circuit \code{poseidon}, a small one, the key's payload has 144 words and starts at \code{0x1980}, the challenges at \code{0x2b80}, the evaluations at \code{0x4700}, and generated memory ends
+at \code{0x7460}. That two regions which are needed at the same time never overlap is not assumed. The generator tests it (Section~\ref{sec:gen}).

@@ -1,0 +1,278 @@
+\section{Algebra: the meaning gives the Reference's verdict}\label{sec:alg}
+
+This is the second half of the headline. On one side is the meaning of the generated code, a function on words. On the other is the Reference, the Lean port of the Rust verifier, a program on field elements and points. They do the same mathematics in different ways: Rust inverts in many places, and the contract takes most inversions together; Rust makes two pairing checks and the contract one; Rust builds lists of queries and the contract has a schedule fixed in advance.
+
+\subsection{A third program between the two}
+
+The proof puts a \emph{typed program} between them. It is the contract's algorithm, in the contract's order, on field elements and points instead of words.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,>=Stealth,
+  b/.style={draw=ink,rounded corners=2pt,fill=soft,align=center,inner sep=5pt,text width=3.6cm,minimum height=1.1cm}]
+\node[b] (m) at (0,0) {meaning of the code \\ words and slots};
+\node[b,fill=warm] (t) at (6,0) {typed program \\ field elements, points};
+\node[b] (r) at (12,0) {Reference \\ Rust's algorithm};
+\draw[<->] (m) -- node[above] {part 1} (t);
+\draw[<->] (t) -- node[above] {part 2} (r);
+\end{tikzpicture}
+\end{center}
+
+\textbf{Part 1 is about representation, and part 2 about mathematics.} Part 1 never compares algorithms. Part 2 never sees a word, an address or a store. The final proof:
+
+\need{8.0}
+\src{Midfall/Proofs/Algebra/Stages/Parts.lean}
+\begin{lean}
+  ...
+  constructor
+  · intro hM
+    rcases hs hM with h | h | h
+    · exact h
+    · exact absurd (.inl h) hx
+    · exact absurd (.inr (.inr h)) hx
+  · intro hR
+    rcases hcpl hR with h | h
+    · exact h
+    · exact absurd (.inr (.inl h)) hx
+\end{lean}
+
+From left to right (\code{hs}), an accepted meaning gives the Reference's acceptance, or A1, or A3, and \code{hx} excludes these. From right to left (\code{hcpl}) the exception is A2. So the events of Section~\ref{sec:events} are not assumed at the start. They appear at the end of the proof as the cases that remain.
+
+\subsection{Part 1: the form of a statement about code}
+
+The typed program is a chain of \emph{stages}, one for each section that computes something. A stage is a function $f$ that may have no value, and
+then the section must reject.
+
+\need{9.3}
+\src{Midfall/Proofs/Algebra/Stages/Refine.lean}
+\begin{lean}
+def Refines {α β : Type} (W : Slot → Prop) (Sin : α → Store → Prop) (Sout : β → Store → Prop)
+    (f : α → Option β) (m : Meaning) : Prop :=
+  ∀ a V σ, Flags V → Sin a σ →
+    match f a with
+    | some b => ∃ V' σ', m V σ = .next V' σ' ∧ Flags V' ∧ Sout b σ' ∧
+        ∀ k, ¬ W k → σ' k = σ k
+    | none => m V σ = .reject
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Algebra/Stages/Refine.lean}
+\rd{Flags V → Sin a σ}{Let the variables \code{success} and \code{r} have their values, and let the store represent the typed input \code{a}.}
+\rd{some b => ∃ V' σ', m V σ = .next V' σ'}{If the stage has the value \code{b}, the code ends normally,}
+\rd{Sout b σ'}{in a store that represents \code{b},}
+\rd{∀ k, ¬ W k → σ' k = σ k}{and has changed no slot outside \code{W}.}
+\rd{none => m V σ = .reject}{If the stage has no value, the code rejects.}
+\end{reading}
+
+\code{Sin} and \code{Sout} are \emph{representation relations}. They say which typed value stands in which word, by the name of its region and an index from the plan.
+
+\begin{table}[h]
+\small
+\begin{tabularx}{\textwidth}{@{}lYl@{}}
+\toprule
+Stage & It has no value when & Theorem \\
+\midrule
+accumulator \code{accT} & a limb is out of range, or a point is refused & \code{acc\_refines} \\
+transcript \code{transcriptT} & never, on messages of the scheduled kinds & \code{transcript\_refines} \\
+Lagrange \code{lagrangeT} & $x^n=1$ & \code{lagrange\_refines} \\
+quotient \code{quotientT} & never & \code{quotient\_refines} \\
+linearization \code{linStage} & never & \code{linearization\_refines} \\
+opening \code{openingT} & an inversion gets 0 & \code{opening\_refines} \\
+batching \code{batchT} & never & \code{batch\_refines} \\
+verdict \code{checkT} & (a proposition: the pairing equation) & \code{verdict\_refines} \\
+\bottomrule
+\end{tabularx}
+\caption{The typed stages. \code{chain\_refines} composes the first seven; \code{chain\_verdict} adds the verdict. \code{docs/STAGES.md} has the relations between them.}\label{tab:stages}
+\end{table}
+
+\paragraph{Composition, and the frame.} Refinements compose:
+
+\need{6.8}
+\src{Midfall/Proofs/Algebra/Stages/Refine.lean}
+\begin{lean}
+theorem Refines.comp {α β γ : Type} {W₁ W₂ : Slot → Prop} {S₁ : α → Store → Prop}
+    {S₂ : β → Store → Prop} {S₃ : γ → Store → Prop} {f : α → Option β} {g : β → Option γ}
+    {m₁ m₂ : Meaning} (h₁ : Refines W₁ S₁ S₂ f m₁) (h₂ : Refines W₂ S₂ S₃ g m₂) :
+    Refines (fun k => W₁ k ∨ W₂ k) S₁ S₃ (fun a => (f a).bind g) (seqM m₁ m₂)
+\end{lean}
+
+In practice this is not enough. The opening needs the challenges that the transcript stored three sections earlier. They must survive what is between. The definition for this is
+
+\need{5.0}
+\src{Midfall/Proofs/Algebra/Stages/Refine.lean}
+\begin{lean}
+def Stable (W : Slot → Prop) (R : Store → Prop) : Prop :=
+  ∀ σ σ' : Store, (∀ k, ¬ W k → σ' k = σ k) → R σ → R σ'
+\end{lean}
+
+A relation \code{R} is stable under \code{W} if it looks at no slot of \code{W}. Then it holds after the section because it held before, by the last clause of \code{Refines}. As in separation logic, a section states what it changes and never what it leaves alone. The composition carries the relations along, one \code{step} for each section. For the linearization:
+
+\need{5.9}
+\src{Midfall/Proofs/Algebra/Stages/Glue/Chain.lean}
+\begin{lean}
+  have s5 := (linearization_refines C env ω p.lin).step (fun a : St4 (Fr r) G₁ => a.1.1.2.x)
+    (R4 g1 gen c₂ params env p vk c cd) (R4 g1 gen c₂ params env p vk c cd) (fun _ _ => True)
+    (fun a σ h => h.1.1.2.1.x) (fun _ _ h => h) hfr.lin (fun _ _ _ _ _ => trivial)
+\end{lean}
+
+The first argument picks the stage's input \code{x} from all typed values so far. \code{R4} is the relation that must hold before, and it is carried on. \code{hfr.lin} is the proof that it is stable.
+
+\subsection{Part 1: calldata that is not a proof}\label{sec:garbage}
+
+The chain starts from calldata that encodes public inputs and messages of the right kinds. On such calldata every scalar and point is a value from the start. But calldata is a string of bytes, and anyone may send any string. For all other strings the contract must reject, and there nothing is typed yet. So part 1 has two halves:
+
+\need{10.1}
+\src{Midfall/Proofs/Algebra/Stages/Parts.lean}
+\begin{lean}
+def GoodPath (g1 : G1Codec G₁) (ni : Nat) (K : List WireSlot)
+    (Tacc : Array (Fr p) → List (Msg (Fr p) G₁) → Prop) (M : Bytes → Prop) : Prop :=
+  ∀ (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)),
+    inst.size = ni → ms.map Msg.slot = K →
+    (M (calldataOf g1 ms (inst.toList.map frWord)) ↔ Tacc inst ms)
+def Garbage (g1 : G1Codec G₁) (ni : Nat) (K : List WireSlot) (M : Bytes → Prop) : Prop :=
+  ∀ cd, M cd → ∃ (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)),
+    inst.size = ni ∧ ms.map Msg.slot = K ∧ cd = calldataOf g1 ms (inst.toList.map frWord)
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Algebra/Stages/Parts.lean}
+\rd{(M (calldataOf g1 ms (inst.toList.map frWord)) ↔ Tacc inst ms)}{\code{GoodPath}: on the encoding of public inputs \code{inst} and messages \code{ms}, the meaning accepts exactly when the typed program does.}
+\rd{∀ cd, M cd → ∃ (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁))}{\code{Garbage}: any calldata that the meaning accepts is the encoding of some \code{inst} and \code{ms}.}
+\end{reading}
+
+The second is proved by reading one accepting run from its start. Whatever the run has passed must have been true. At the end \code{success} was not 0, so no call had failed; and nothing had written over a point before a call took it. The code tests the lengths, the offsets and the size of the calldata, and that each scalar is below $r$. Of a point it tests only that its two coordinates are written in the one allowed way, below the modulus of the curve's field. It does \emph{not} test that the point is on the curve or in the subgroup. It copies the points, hashes them, and passes them on to the precompiles. The precompile refuses a point that is not on the curve or not in the subgroup, and then the call fails. The heart of the proof is this list of cuts:
+
+\need{8.0}
+\src{Midfall/Proofs/Algebra/Stages/Garbage/Accepted.lean}
+\begin{lean}
+    ...
+    (h : semL C env (.ordinary Pc) (restC p Q) V σ = .returned w τ) :
+  ...
+  obtain ⟨V₁, σ₁, h₁, h⟩ := returned_split (sections_retFree p 0).acc h
+  obtain ⟨V₂, σ₂, h₂, h⟩ := returned_split (sections_retFree p 0).transcript h
+  obtain ⟨V₃, σ₃, h₃, h⟩ := returned_split (sections_retFree p s).lagrange h
+  obtain ⟨V₄, σ₄, h₄, h⟩ := returned_split hQ.retFree h
+  obtain ⟨V₅, σ₅, h₅, h⟩ := returned_split (sections_retFree p 0).lin h
+  obtain ⟨V₆, σ₆, h₆, h⟩ := returned_split (sections_retFree p _).opening h
+  obtain ⟨V₇, σ₇, h₇, h⟩ := returned_split (sections_retFree p _).batch h
+  have t₆ : Truthy V₆ := batch_truthy _ h₇ (verdict_truthy _ h)
+  obtain ⟨hi, hfr, hw⟩ := transcript_words hp hF hb ((acc_next h₁).trans hr) h₂
+  have hpt := opening_takes (g1 := g1) hp hP hH hL hQ s
+    ...
+\end{lean}
+
+A run that returned went through all sections (\code{returned\_split}). The transcript section tested the scalars (\code{transcript\_words}). \code{success} was not 0 at the end of the opening (\code{t₆}), so no call there had failed, so every point given to a call was a point (\code{opening\_takes}).
+
+This works only if \emph{every} point of the proof is given to some call. For a commitment that no equation opens, it would not be, and the contract would accept garbage in its place, where Rust rejects. The planner refuses such a key (\code{PlanError.uncoveredPoint}). The plan of the proof had named this as its open risk: for each kind of point, find the call that takes it, also if its scalar is 0.
+
+\subsection{Part 2: the same verdict}
+
+Part 2 compares the typed program with the Reference, stage by stage. It needs one structure for the stages, \code{StageAgrees}, and three facts about the accumulator. The structure's fields are the comparisons. Its first two fields, left out here, say that both programs can read messages of the right kinds.
+
+\need{8.0}
+\src{Midfall/Proofs/Algebra/Stages/Split.lean}
+\begin{lean}
+structure StageAgrees (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (ni : Nat) (K : List WireSlot) (S : StageFns (Fr p) G₁)
+    (M1 : Array (Fr p) → Reads (Fr p) G₁ → VerifierTrace (Fr p) G₁ →
+      Verifier.AlgebraRead (Fr p) G₁ → Transcript → Prop)
+    (M2 : Reads (Fr p) G₁ → Lagr (Fr p) → Array (VerifierQuery (Fr p) G₁) → Prop) : Prop where
+  ...
+  mirror : ∀ (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) rd tr alg t₁, inst.size = ni →
+    ms.map Msg.slot = K → S.transcript inst ms = some rd →
+    runUpToAlgebra E H F vk inst (msgsWire E ms) = .ok ((tr, alg), t₁) → M1 inst rd tr alg t₁
+  lagrange_none : ∀ inst rd tr alg t₁, M1 inst rd tr alg t₁ →
+    (S.lagrange inst rd = none ↔ alg.x ^ vk.n = 1)
+  linearize_ok : ∀ inst rd tr alg t₁ lg qs, M1 inst rd tr alg t₁ → S.lagrange inst rd = some lg →
+    linearizeAt E F vk inst tr alg = .ok qs → M2 rd lg qs
+  linearize_err : ∀ inst rd tr alg t₁ lg e, M1 inst rd tr alg t₁ →
+    S.lagrange inst rd = some lg → linearizeAt E F vk inst tr alg = .error e →
+    e = Fault.panic lookupInvertSite
+  opening_sound : ∀ inst rd tr alg t₁ lg qs k, M1 inst rd tr alg t₁ → M2 rd lg qs →
+    S.opening rd (S.quotient rd lg) (S.lin rd) = some k →
+    ∃ g t₂, openRun E F qs t₁ = .ok (g, t₂) ∧ t₂.assertEmpty = .ok () ∧
+      g.left.eval = k.lhs ∧ g.right.eval = k.rhs
+  opening_complete : ∀ inst rd tr alg t₁ lg qs g t₂, M1 inst rd tr alg t₁ → M2 rd lg qs →
+    openRun E F qs t₁ = .ok (g, t₂) →
+    S.opening rd (S.quotient rd lg) (S.lin rd) = some ⟨g.left.eval, g.right.eval⟩
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Algebra/Stages/Split.lean}
+\rd{S.transcript inst ms = some rd → runUpToAlgebra E H F vk inst (msgsWire E ms) = .ok ((tr, alg), t₁) → M1 inst rd tr alg t₁}{\code{mirror}: what the contract's transcript stage read (\code{rd}) and what Rust's first half read (\code{tr}, \code{alg}) are the same values, in the sense of the relation \code{M1}.}
+\rd{(S.lagrange inst rd = none ↔ alg.x \^{} vk.n = 1)}{\code{lagrange\_none}: the Lagrange stage rejects exactly when the challenge $x$ is in the domain. \textbf{This is the only place of A2.}}
+\rd{linearizeAt E F vk inst tr alg = .error e → e = Fault.panic lookupInvertSite}{\code{linearize\_err}: Rust's linearization can fail only at the inversion in the lookup argument. \textbf{This is the only place of A1.}}
+\rd{S.opening rd (S.quotient rd lg) (S.lin rd) = some k → ∃ g t₂, openRun E F qs t₁ = .ok (g, t₂)}{\code{opening\_sound}: if the contract's opening gives two points \code{k}, Rust's opening succeeds,}
+\rd{g.left.eval = k.lhs ∧ g.right.eval = k.rhs}{with the same two points.}
+\end{reading}
+
+The three facts about the accumulator are fields of a second structure, \code{Agrees}. Without an accumulator, the early check does nothing (\code{acc\_none}). With one, it passes exactly when Rust can read the accumulator, and gives the same two points (\code{acc\_some}). And Rust's own check of it is a pairing equation (\code{acc\_check}).
+
+\paragraph{Where A3 enters.} With an accumulator, Rust checks two pairing equations and the contract checks a random combination of them. If both hold, the combination holds. The other direction can fail by accident. The proof makes a case distinction on ``both hold'', and what is left is exactly the definition of A3:
+
+\need{8.0}
+\src{Midfall/Proofs/Algebra/Stages/Compare.lean}
+\begin{lean}
+    ...
+    | some enc =>
+        obtain ⟨A, hA, rfl⟩ := (h.acc_some enc rfl inst a hn).mp ha
+        by_cases hboth : rustPairingCheck params k.lhs k.rhs ∧
+            rustPairingCheck params (A.lhs.eval (selfVkFixedBases (P := P) vk))
+              (A.rhs.eval (selfVkFixedBases (P := P) vk))
+        · refine .inl ⟨verifyMsgs_ok_of E H F params vk inst ms g hg ?_, A, hA, ?_⟩
+          · rw [hl, hr]; exact hboth.1
+          · exact (h.acc_check enc rfl inst A hn hA).mpr hboth.2
+        · refine .inr (.inr ?_)
+          simp only [PairingCancelsOn, hg, hA, hl, hr]
+          exact ⟨hchk, hboth⟩
+  · exact .inr (.inl h1)
+\end{lean}
+
+Here \code{by\_cases hboth} is the whole argument. The proof does not say that the accident is improbable. It says that nothing else can go wrong.
+
+\subsection{Two examples of the mathematics}
+
+\paragraph{One inversion for many.} The verifier needs the inverses of many values $a_1,\dots,a_m$, and an
+inversion is expensive on chain. The contract computes the running products $p_i=a_1\cdots a_i$, inverts only $p_m$,
+and walks back: $a_i^{-1}=p_{i-1}\,p_i^{-1}$ and $p_{i-1}^{-1}=a_i\,p_i^{-1}$. Part~1 says that the words are the field elements $a_i^{-1}$
+\emph{if no $a_i$ is zero}, and that the section rejects otherwise (\code{batchInvert\_sem}). Part~2 must then show that a zero is impossible or rejected by both sides. When
+neither can be shown, an exclusion appears. This is how A2 arises: one of
+the inverted values is $x^n-1$, so the contract rejects when $x^n=1$, and Rust need not.
+
+\paragraph{The order of the queries.} The opening of many commitments at many points is one computation in both programs, but they group the queries in different ways. Rust walks through the list of queries at run time and builds sets of points. The planner does this once, from the key. That both group alike is a statement about lists (\code{Proofs/Grouping}). It needs that two rotations are the same point exactly when they are the same rotation, which is the condition \code{RotationsApart} of the supported class. This is for $x\neq 0$. For $x=0$ all rotations give the same point. That case has its own proof (\code{Checked.sep\_of\_sets}). 
+\subsection{Why a program in the middle}
+
+One could compare the meaning with the Reference directly. But Rust has no function from the messages to the challenges: it reads and hashes in one pass over a mutable transcript. And it fails in its own ways, with panics and errors that the contract does not have. The typed program follows the contract's plan, section by section. So part~1 is a chain of small theorems of one form, and each can be proved and reviewed alone. The price is one more program to read. It is not trusted: no statement mentions it.
+
+\subsection{The hypotheses can be met}\label{sec:witness}
+
+A theorem with hypotheses that contradict each other says nothing. Two theorems show that this is not the case here. They are not among the nine, and nothing depends on them.
+
+\need{8.0}
+\src{Midfall/Proofs/Witness/Headline.lean}
+\begin{lean}
+theorem hypotheses_hold (H : Halo2.Hash) (I : GenInput) (hI : Supported I) (hP : RealPoints I) :
+    ∃ (G₁ G₂ Gₜ : Type) (_ : Group G₁) (_ : Group G₂) (_ : Group Gₜ)
+      (_ : PrimeOrderWith G₁ r) (_ : PrimeOrderWith G₂ r) (_ : PrimeOrderWith Gₜ r)
+      (_ : Module (ZMod r) (Additive G₁)) (_ : Module (ZMod r) (Additive G₂))
+      (_ : Module (ZMod r) (Additive Gₜ)) (_ : AdmissiblePairing G₁ G₂ Gₜ)
+      (E : VerifierEnv r G₁ G₂ Gₜ) (c₂ : G2Enc G₂) (vk : VerifyingKey (Fr r) G₁)
+      (params : ParamsVerifierKZG G₁ G₂) (product : PairingProduct) (P : Precompiles)
+      (A : Artifacts) (fmp : U256) (W : ExecEnv) (call : Call),
+      Midfall.gen H I = .ok A ∧ Linked A W ∧ E.dummyQueries = false ∧ RustConstants E ∧
+        Decodes E c₂ I vk params ∧ G1CodecLaws E.g1 ∧ HonestPrecompiles P product ∧
+        Eip2537.Holds E.g1 c₂ product ∧
+        ¬ Reference.Excluded E H (Features.of I.render) params vk I.ni I.config.accumulator
+          call.calldata ∧
+        (I.render.layout = .raised → fmp.toNat ≤ I.layoutBase)
+\end{lean}
+
+It says that the hypotheses of the headline can hold together, for every hash and every supported input whose commitments are points of the right group and whose setup is a real one (\code{RealPoints}). For such an input there are groups, a pairing, a chain state and a call that satisfy them all. The proof has to give all of the objects that the headline speaks about:
+
+\begin{itemize}
+\item \textbf{The groups.} G$_1$ is the set of points that the precompiles' specification accepts, with $r$ elements. G$_2$ is the set of multiples of the generator in the input. The target group is $\mathbb{Z}/r$, written as a multiplicative group. The pairing is defined by discrete logarithms: it sends the pair of $a$ times the first generator and $b$ times the second to $ab$. Nobody can compute it in practice, but it is a function, it is bilinear, and it is not degenerate. This is all that the hypotheses ask. The encoding of a point in 48 bytes is not the one that Rust uses either.
+\item \textbf{The chain.} Every address has the generated key contract's code, and the immutable word is 2.
+\item \textbf{The generated contract.} It exists by \code{gen\_coverage}.
+\item \textbf{The call.} The calldata is empty. No proof has an empty encoding, so none of the three events happens.
+\end{itemize}
+
+The second theorem, \code{exists\_faithful}, gives the first part for the setting alone. \textbf{What they do not show} is a call that is \emph{accepted}. That would need a proof for a concrete circuit. The accepted calls that we have are recorded test proofs, and they are run, not proved.

@@ -1,0 +1,247 @@
+\section{One section through every layer}\label{sec:slice}
+
+The linearization section is the smallest that computes something. It is a good place to see how the pieces fit, because everything about it fits on three pages.
+Let $n=2^k$ be the number of rows of the circuit. The section computes $x^{n-1}$ and $1-x^n$, which the last MSM needs.
+
+\subsection{What is printed}
+
+For the recorded circuit \code{poseidon}, with $k=6$:
+
+\need{8.0}
+\src{corpus/pin-outputs/poseidon/Halo2Verifier.sol}
+\begin{yul}
+{
+    let x := mload(X_MPTR)
+    let k := 6
+    // Compute both x^n and x^(n-1) with the same squaring walk:
+    // x_pow_2i tracks x^(2^i), while x_pow_2i_minus1 tracks
+    // x^(2^i - 1).
+    let x_pow_2i := x
+    let x_pow_2i_minus1 := 1
+    for { let idx := 0 } lt(idx, k) { idx := add(idx, 1) } {
+        x_pow_2i_minus1 := mulmod(
+            mulmod(x_pow_2i_minus1, x_pow_2i_minus1, r),
+            x,
+            r
+        )
+        x_pow_2i := mulmod(x_pow_2i, x_pow_2i, r)
+    }
+    let x_split := x_pow_2i_minus1
+    let one_minus_x_n := addmod(1, sub(r, x_pow_2i), r)
+
+    // PCS block 5 interprets this 2-word payload as scalar
+    // metadata, not as a materialized G1 point.
+    mstore(QUOTIENT_MPTR, x_split)
+    mstore(add(QUOTIENT_MPTR, 0x20), one_minus_x_n)
+}
+\end{yul}
+
+\subsection{What the builder says}
+
+The builder depends on four numbers and nothing else.
+
+\need{8.0}
+\src{Midfall/Ir/Blocks/Linearization.lean}
+\begin{lean}
+structure LinPlan where
+  k : Nat                 -- the circuit has 2^k rows
+  dataBase : Nat          -- CHALLENGE_MPTR: where the region data starts
+  xMptr : Nat             -- X_MPTR
+  quotMptr : Nat          -- QUOTIENT_MPTR
+
+def linearizationPC (p : LinPlan) : PCode :=
+  let r := pv "r"
+  let q := dataIx p.dataBase p.quotMptr
+  let hi := pv "x_pow_2i"
+  let lo := pv "x_pow_2i_minus1"
+  .pre linBannerTrivia (.block
+    [.letE "x" (.load (pn "X_MPTR" p.xMptr) "data" (dataIx p.dataBase p.xMptr)),
+     .letE "k" (pd p.k),
+     .pre [c' "Compute both x^n and x^(n-1) with the same squaring walk:",
+           c' "x_pow_2i tracks x^(2^i), while x_pow_2i_minus1 tracks",
+           c' "x^(2^i - 1)."]
+       (.letE "x_pow_2i" (pv "x")),
+     .letE "x_pow_2i_minus1" (pd 1),
+     .forN p.k [.letE "idx" (pd 0)] (.op2 .lt (pv "idx") (pv "k"))
+       (fun _ => [.assign "idx" (padd (pv "idx") (pd 1))])
+       (fun _ =>
+         [.assign "x_pow_2i_minus1" (.brk (pmulmod (pmulmod lo lo r) (pv "x") r)),
+          .assign "x_pow_2i" (pmulmod hi hi r)]) .line,
+     .letE "x_split" lo,
+     .letE "one_minus_x_n" (.op3 .addmod (pd 1) (.op2 .sub r hi) r),
+     .pre [.blank,
+           c' "PCS block 5 interprets this 2-word payload as scalar",
+           c' "metadata, not as a materialized G1 point."]
+       (.store (pn "QUOTIENT_MPTR" p.quotMptr) "data" q (pv "x_split")),
+     .store (padd (pn "QUOTIENT_MPTR" p.quotMptr) (ph 0x20)) "data" (q + 1)
+       (pv "one_minus_x_n")])
+\end{lean}
+
+It is close to the text. \code{pv} is a variable, \code{pd} a decimal number, \code{ph} a hexadecimal one, \code{pn} a named constant. \code{.brk} and \code{.line} are formatting.
+\code{"data" q} is the annotation: the region and the index of the word. It is computed from the address and is not trusted, since the check compares the two.
+
+\subsection{Why the check accepts it, for every key}
+
+The coverage theorem for the section (Section~\ref{sec:accept} explains the triple \code{Acc}):
+
+\need{5.9}
+\src{Midfall/Proofs/Coverage/Sections/Lin.lean}
+\begin{lean}
+theorem lin_ok (h : IsMain C.L m) (hm : m.ok = true) (P : LinPlan) (hP : LinFacts m P)
+    (ns : List String) (hns : ∀ x ∈ ns, x ∈ allNames) (hr : "r" ∈ ns) :
+    Acc C none (cutS C.L ns true true) [(linearizationPC P).toACode] (cutS C.L ns true true) := by
+\end{lean}
+
+From every state in which the key's data and the main region are meaningful and \code{r} is known, the check accepts the section and ends in such a state again. The bound
+inside the loop, before pass $j$, knows \code{idx}, \code{k} and \code{r}:
+
+\need{5.9}
+\src{Midfall/Proofs/Coverage/Sections/Lin.lean}
+\begin{lean}
+def linT (L : Layout) (ns : List String) (k j : Nat) : SState :=
+  lb ("idx" :: linNames ns) [("idx", BitVec.ofNat 256 j), ("k", BitVec.ofNat 256 k),
+    ("r", BitVec.ofNat 256 frMod)] (persD L true)
+\end{lean}
+
+The body writes no memory, so the step from pass $j$ to $j+1$ is only $\code{idx}+1$. The two stores write words of the main region, which stay
+meaningful. The proof needs four facts from the plan (\code{LinFacts}): where the region starts, that the two addresses are words of it, and that $k$ fits in a word. It says nothing about the
+\emph{values} of the variables.
+
+The proof goes through the block with one rule for each statement. For the first \code{let} and for the loop:
+
+\need{7.6}
+\src{Midfall/Proofs/Coverage/Sections/Lin.lean}
+\begin{lean}
+    · refine Acc.cons (Acc1.letE_low (K' := [("r", BitVec.ofNat 256 frMod)])
+        (by simp [AExpr.ok, AExpr.stat, ← hax, slotOk, hsx, persD_data h hm true hsx])
+        (hnew _ (by decide)) (hf _ (by decide)) (KLe.kset_fresh _ rfl)) ?_
+...
+      refine Acc.cons (lin_loop h P.k hP.k ns hns hr) ?_
+\end{lean}
+
+\code{Acc.cons} splits the goal in two: the statement, and the rest. The second line shows the three things that make the \code{mload} pass: the address is that of the slot (\code{hax}), the slot exists (\code{hsx}), and it is meaningful at this point (\code{persD\_data}). \code{simp} puts them together. The next two facts say that \code{x} is a new name and not the variable of the key's address.
+
+\subsection{What it computes}
+
+The algebra theorem for the same code:
+
+\need{11.0}
+\src{Midfall/Proofs/Algebra/Stages/Linearization.lean}
+\begin{lean}
+def linStage (k : Nat) (x : Scal) : Scal × Scal := (x ^ (2 ^ k - 1), 1 - x ^ 2 ^ k)
+
+theorem linearization_refines (C : Ctx) (env : ExecEnv) (ω : Oracle) (p : LinPlan) :
+    Refines (linW p)
+      (fun (x : Scal) σ => σ (.mem "data" (dataIx p.dataBase p.xMptr)) = wd x)
+      (fun (b : Scal × Scal) σ => σ (.mem "data" (dataIx p.dataBase p.quotMptr)) = wd b.1 ∧
+        σ (.mem "data" (dataIx p.dataBase p.quotMptr + 1)) = wd b.2)
+      (fun x => some (linStage p.k x))
+      (semL C env ω [(linearizationPC p).toACode]) := by
+\end{lean}
+
+If the variable \code{r} holds the modulus, \code{success} is 1 (\code{Flags}, inside \code{Refines}), and the word at \code{X\_MPTR} is the field element $x$, then the section ends normally, the two words at \code{QUOTIENT\_MPTR} are $x^{n-1}$ and
+$1-x^n$, and no other slot changes (\code{linW} names the two). The loop invariant is that before pass $j$ the variables are $x^{2^j-1}$ and $x^{2^j}$:
+
+\need{8.0}
+\src{Midfall/Proofs/Algebra/Stages/Linearization.lean}
+\begin{lean}
+def loopV (p : LinPlan) (x : Scal) (V : Vars) (j : Nat) (w : U256) : Vars :=
+  ("idx", w) :: ("x_pow_2i_minus1", wd (x ^ (2 ^ j - 1))) :: ("x_pow_2i", wd (x ^ 2 ^ j)) ::
+    ("k", BitVec.ofNat 256 p.k) :: ("x", wd x) :: V
+
+theorem pow_step (x : Scal) (j : Nat) :
+    x ^ (2 ^ j - 1) * x ^ (2 ^ j - 1) * x = x ^ (2 ^ (j + 1) - 1) := by
+  have h : 2 ^ (j + 1) - 1 = (2 ^ j - 1) + (2 ^ j - 1) + 1 := by
+    have := Nat.one_le_two_pow (n := j); rw [Nat.pow_succ]; omega
+  rw [h, pow_succ, pow_add]
+theorem pow_dbl (x : Scal) (j : Nat) : x ^ 2 ^ j * x ^ 2 ^ j = x ^ 2 ^ (j + 1) := by
+  rw [← pow_add, ← Nat.two_mul, ← Nat.pow_succ']
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Algebra/Stages/Linearization.lean}
+\rd{Refines (linW p)}{The section changes the two slots of \code{linW} and no others.}
+\rd{(fun (x : Scal) σ => σ (.mem "data" (dataIx p.dataBase p.xMptr)) = wd x)}{Before: the store holds the word of a field element \code{x} at \code{X\_MPTR}.}
+\rd{(fun x => some (linStage p.k x))}{It never rejects, and from \code{x} it computes the pair \code{linStage p.k x}.}
+\rd{(semL C env ω [(linearizationPC p).toACode])}{``It'' is the meaning of the code of this section, for any call data and any answers of the precompiles.}
+\end{reading}
+
+\paragraph{The proof, in full.} There are three steps. The first is one pass of the loop. It is a computation: \code{simp} evaluates the meaning, reads the variables, and uses the two power laws above.
+
+\need{8.0}
+\src{Midfall/Proofs/Algebra/Stages/Linearization.lean}
+\begin{lean}
+theorem lin_iter (C : Ctx) (env : ExecEnv) (ω : Oracle) (p : LinPlan) (x : Scal) (V : Vars)
+    (σ : Store) (hr : look V "r" = some rW) (j : Nat) (w : U256) :
+    iterStep
+      (fun _ W τ => blockRes W (semL C env ω (toACodeL
+        [.assign "x_pow_2i_minus1" (.brk (pmulmod (pmulmod (pv "x_pow_2i_minus1")
+            (pv "x_pow_2i_minus1") (pv "r")) (pv "x") (pv "r"))),
+         .assign "x_pow_2i" (pmulmod (pv "x_pow_2i") (pv "x_pow_2i") (pv "r"))]) W τ))
+      (fun _ W τ => blockRes W (semL C env ω (toACodeL
+        [.assign "idx" (padd (pv "idx") (pd 1))]) W τ)) j (loopV p x V j w) σ =
+      .next (loopV p x V (j + 1) (Op2.eval .add w (BitVec.ofNat 256 1))) σ := by
+  simp only [iterStep, toACodeL, PCode.toACode, PExpr.toAExpr, semL, ACode.sem, AExpr.eval, loopV,
+    look_cons, vset, blockRes_next, hr, Option.getD_some, wd_mul, pow_step, pow_dbl,
+    String.reduceEq, ite_true, ite_false]
+  simp [restoreV, look_cons, vset]
+\end{lean}
+
+The second is the loop. \code{forIter\_inv} is the induction rule for \code{forIter}: what holds before pass 0, and is kept by each pass, holds at the end. The invariant is the function \code{fun j V' σ' => …} in the proof.
+
+\need{8.0}
+\src{Midfall/Proofs/Algebra/Stages/Linearization.lean}
+\begin{lean}
+theorem lin_loop (C : Ctx) (env : ExecEnv) (ω : Oracle) (p : LinPlan) (x : Scal) (V : Vars)
+    (σ : Store) (hr : look V "r" = some rW) :
+    (linLoop p.k).sem C env ω (("x_pow_2i_minus1", BitVec.ofNat 256 1) :: ("x_pow_2i", wd x) ::
+        ("k", BitVec.ofNat 256 p.k) :: ("x", wd x) :: V) σ =
+      .next (("x_pow_2i_minus1", wd (x ^ (2 ^ p.k - 1))) :: ("x_pow_2i", wd (x ^ 2 ^ p.k)) ::
+        ("k", BitVec.ofNat 256 p.k) :: ("x", wd x) :: V) σ := by
+  obtain ⟨Vl, σl, hloop, rfl, w, rfl⟩ := forIter_inv _
+    (fun j V' σ' => σ' = σ ∧ ∃ w, V' = loopV p x V j w) p.k 0
+    (fun j _ _ V' σ' h => by
+      obtain ⟨rfl, w, rfl⟩ := h
+      exact ⟨_, _, lin_iter C env ω p x V σ' hr j w, rfl, _, rfl⟩)
+    (loopV p x V 0 (BitVec.ofNat 256 0)) σ ⟨rfl, _, rfl⟩
+  rw [Nat.zero_add] at hloop
+  have h0 : semL C env ω (toACodeL [.letE "idx" (pd 0)]) (("x_pow_2i_minus1", BitVec.ofNat 256 1) ::
+      ...
+\end{lean}
+
+The third puts the section together. The witness of the final state is written down (the variables are as before, and the store has two new words), and three goals remain:
+
+\need{8.0}
+\src{Midfall/Proofs/Algebra/Stages/Linearization.lean}
+\begin{lean}
+  ...
+  intro x V σ hV hx
+  obtain ⟨hs, hr⟩ := hV
+  refine ⟨V, (σ.set (.mem "data" (dataIx p.dataBase p.quotMptr)) (wd (x ^ (2 ^ p.k - 1)))).set
+    (.mem "data" (dataIx p.dataBase p.quotMptr + 1)) (wd (1 - x ^ 2 ^ p.k)), ?_, ⟨hs, hr⟩, ?_, ?_⟩
+    ...
+    rw [hcode]
+    generalize hL : linLoop p.k = L
+    have hLs := lin_loop C env ω p x V σ hr
+    rw [hL, h1] at hLs
+    simp only [semL, ACode.sem, AExpr.eval, hx, look_cons, String.reduceEq, ite_true, ite_false,
+      Option.getD_some, hLs, hr, blockRes_next, h1, wd_sub]
+  ...
+  · simp [Store.set, linStage]
+  · intro k hk
+    have h1 : k ≠ .mem "data" (dataIx p.dataBase p.quotMptr) := fun h => hk (.inl h)
+    have h2 : k ≠ .mem "data" (dataIx p.dataBase p.quotMptr + 1) := fun h => hk (.inr h)
+    simp [Store.set, h1, h2]
+\end{lean}
+
+The first goal says that the meaning ends in that state. The loop is one rewriting step (\code{hLs} is the lemma \code{lin\_loop}). The second says that the two new words are the right ones. The third says that every other slot is unchanged. That is the whole proof. With the two lemmas and all statements it has about 75 lines.
+
+\code{mulmod} on words became multiplication in $\mathbb{F}_r$, and nothing about addresses had to be shown. This is the central economy of the
+design. The same code has two short proofs that never meet. \textbf{Coverage knows the addresses and not the values; Algebra knows the values and not the
+addresses.} Theorem~\ref{thm:sound} joins them.
+
+\subsection{Why the Reference agrees}
+
+The Reference computes the same two numbers inside its linearization, from its own $x$. The comparison (\code{linearize\_ok},
+\code{linearize\_err}) says that the queries it builds are those the contract's stages predict, and that it can fail only at the lookup inversion. That failure is
+the event A1, and this is the only place where A1 enters.

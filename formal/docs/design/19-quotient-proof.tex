@@ -1,0 +1,302 @@
+\section{The quotient: a small verified compiler}\label{sec:quotproof}
+
+The circuit's equations are printed as a program for an interpreter (Section~\ref{sec:qvm}), or as one Yul function each (Section~\ref{sec:direct}). In both cases there is a compiler, and its proof is a small compiler-correctness proof in the style of CompCert. It is part of Algebra: it shows that the quotient stage computes \code{quotientT}.
+
+\subsection{Three levels}
+
+\begin{center}
+\begin{tikzpicture}[font=\small,>=Stealth,
+  b/.style={draw=ink,rounded corners=2pt,fill=soft,align=center,inner sep=5pt,text width=3.4cm,minimum height=1.2cm}]
+\node[b,fill=warm] (g) at (0,0) {gate equations of the circuit \\ Rust's evaluator};
+\node[b] (f) at (5.6,0) {machine on field elements \\ \code{Machine.run}};
+\node[b] (w) at (11.2,0) {machine on words \\ \code{Qvm.run}};
+\node[b] (y) at (11.2,-2.3) {meaning of the interpreter's code \\ \code{semL}};
+\draw[->] (g) -- node[above] {the passes} (f);
+\draw[->] (f) -- node[above] {\code{run\_sim}} (w);
+\draw[->] (w) -- node[right] {\code{block\_sem}} (y);
+\end{tikzpicture}
+\end{center}
+
+The compiler's passes are proved against a machine whose stack holds field elements. This keeps all remarks about words, memory and addresses out of them. The machine is small. A program is a list of instructions, and \code{run} is a fold:
+
+\need{8.0}
+\src{Midfall/Proofs/Quotient/Machine.lean}
+\begin{lean}
+structure St (p : ℕ) where
+  stack : List (Fr p)
+  accs : Accs p
+structure Machine (p : ℕ) where
+  table : List U256
+  mem : QMem → Fr p
+  y : Fr p
+  nat : NK → Accs p → Accs p
+def Machine.step (s : St p) (i : CInstr) : Option (St p) :=
+  match i.effect, s.stack with
+  | .push, l => some ⟨M.value 0 0 i :: l, s.accs⟩
+  | .binary, b :: a :: l => some ⟨M.value a b i :: l, s.accs⟩
+  | .inPlace, b :: l => some ⟨M.value 0 b i :: l, s.accs⟩
+  | .fold, [b] => some ⟨[], M.consume b s.accs i⟩
+  | .native, [] => some ⟨[], M.consume 0 s.accs i⟩
+  | _, _ => none
+def Machine.run (s : St p) (code : List CInstr) : Option (St p) := code.foldlM M.step s
+\end{lean}
+
+A step that does not fit the stack gives \code{none}. So ``the run succeeds'' includes the stack discipline.
+
+\subsection{Pass by pass}
+
+\paragraph{Lower.} The circuit's expression type has ten constructors, queries to columns among them. The first pass turns a query into the address of its value, and keeps constants, sums and products. (A query to a simple selector becomes the constant 1, since the selector is a factor of the whole group.)
+
+\need{7.6}
+\src{Midfall/Proofs/Quotient/Lower.lean}
+\begin{lean}
+theorem lower_correct (hp : p < 2 ^ 256) (hE : EvalWords cfg len cs L ae fe ie ch dat) :
+    ∀ {e : Expression (Fr p)} {t : QExpr (Fr p)}, lower cs L e = .ok t →
+      Expression.evaluate (Expression.verifierCallbacks ae fe ie ch) e =
+        .ok (t.den (memVal cfg len L dat)) ∧ t.AllMem (Readable p cfg len L dat) := by
+  ...
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Quotient/Lower.lean}
+\rd{(hE : EvalWords cfg len cs L ae fe ie ch dat)}{The memory \code{dat} holds, at the addresses of the layout \code{L}, the evaluations \code{ae}, \code{fe}, \code{ie} and the challenges \code{ch}.}
+\rd{lower cs L e = .ok t}{If the pass turns the gate expression \code{e} into \code{t},}
+\rd{Expression.evaluate (Expression.verifierCallbacks ae fe ie ch) e = .ok (t.den (memVal cfg len L dat))}{then the Reference's evaluator, on the evaluations, returns the value of \code{t}, read from memory.}
+\rd{t.AllMem (Readable p cfg len L dat)}{Every address in \code{t} is that of a word in the data region.}
+\end{reading}
+
+The left side of the equation is Rust's evaluator, ported. This is where the compiler is tied to the Reference. The proof is an induction on the expression. After this theorem, the circuit is gone, and the other passes to bytecode are about \code{QExpr}. The gates that are printed as Yul use a second form, \code{NExpr}, which keeps the name of each column. \code{lowerN} makes it, and \code{lowerN\_lower} says that both functions give the same expression. So \code{lower\_correct} serves for both.
+
+\paragraph{Flatten, sort, group.} An expression is written as a constant plus a list of terms $c_i\cdot t_i$. The terms that go into one instruction are grouped, zeros are dropped, and the rest is sorted by address. The value of a list is the sum of its products, so each step is a fact about sums:
+
+\need{11.8}
+\src{Midfall/Proofs/Quotient/Affine.lean}
+\begin{lean}
+theorem tidy_den [DecidableEq κ] (v : κ → Fr p) (le : κ → κ → Bool) (l : Lin p κ) :
+    linDen v (tidy le l) = linDen v l := by
+  have hg : ∀ g : Lin p κ,
+      linDen v (l.foldl (fun g t => addTerm t.1 t.2 g) g) = linDen v g + linDen v l := by
+    induction l with
+    | nil => intro g; simp [linDen]
+    | cons t l ih => intro g; rw [List.foldl_cons, ih, addTerm_den, linDen_cons]; ring
+  calc linDen v (tidy le l) = linDen v (nonzero (group l)) :=
+        ((List.mergeSort_perm _ _).map _).sum_eq
+    _ = linDen v l := by rw [nonzero_den, group, hg]; simp [linDen]
+\end{lean}
+
+\code{List.mergeSort\_perm} says that sorting permutes, and a sum does not depend on the order. This is all there is to say about sorting.
+
+\paragraph{Fuse.} Some instructions do much at once: \code{lin7} pushes the sum of seven products of a constant and a word. A recogniser looks for seven terms of the right form and takes them out of the list. There are four such forms, one of them with 49 products, and each recogniser is a heuristic with many conditions. The proof ignores the heuristic. It only needs
+
+\need{6.8}
+\src{Midfall/Proofs/Quotient/Shapes.lean}
+\begin{lean}
+def Splits (v : QMem → Fr p) (P : QMem → Prop) (ts : Terms p) (f : Found p) : Prop :=
+  f.1.isPair = false →
+    linDen (QExpr.den v) ts = f.1.den (wordV v) + linDen (QExpr.den v) f.2 ∧
+    (Keys (QExpr.AllMem P) ts → f.1.Ok (Short P) ∧ Keys (QExpr.AllMem P) f.2)
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Quotient/Shapes.lean}
+\rd{f.1.isPair = false →}{Unless the block is the products of two vectors:}
+\rd{linDen (QExpr.den v) ts = f.1.den (wordV v) + linDen (QExpr.den v) f.2}{The value of all terms is the value of the block found plus the value of the terms that are left.}
+\rd{(Keys (QExpr.AllMem P) ts → f.1.Ok (Short P) ∧ Keys (QExpr.AllMem P) f.2)}{If all addresses were in range, so are those of the block and of the rest.}
+\end{reading}
+
+For three of the four forms this is a theorem about the values. For the fourth, the 49 products of two vectors of seven words, nothing is claimed, and the compiler refuses a program that contains it (\code{CError.pairGroup}). No recorded circuit uses it, and Nightfall's do not. The choice between the recognisers needs nothing more:
+
+\need{6.8}
+\src{Midfall/Proofs/Quotient/Shapes.lean}
+\begin{lean}
+theorem findBlockF_splits (hf : findBlockF ts = some f) : Splits v P ts f := by
+  simp only [findBlockF, Option.or_eq_some_iff] at hf
+  rcases hf with h | ⟨-, h | ⟨-, h | ⟨-, h⟩⟩⟩
+  exacts [findPair_splits h, findFactoredRow_splits h, findRow_splits h, findLin_splits h]
+\end{lean}
+
+\textbf{A wrong heuristic costs gas, or makes the compiler refuse. It never gives a wrong contract.}
+
+\paragraph{Emit.} The emitter is a recursive function on the expression. Its statement is about any stack and any state of the machine:
+
+\need{6.8}
+\src{Midfall/Proofs/Quotient/Fuse.lean}
+\begin{lean}
+def Pushes (M : Machine p) (O : Operands) (E : CEmitter) (x : Fr p) : Prop :=
+  ∀ l A, Moves M O E ⟨l, A⟩ ⟨x :: l, A⟩
+theorem emitC_ok (S : Setting M O) : ∀ (n : Nat) {e : QExpr (Fr p)}, e.AllMem O.mem →
+    Pushes M O (emitC n e) (e.den M.mem)
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Quotient/Fuse.lean}
+\rd{Pushes M O (emitC n e) (e.den M.mem)}{If there is code for \code{e}, and none of its instructions is refused, it pushes the value of \code{e},}
+\rd{∀ l A, Moves M O E ⟨l, A⟩ ⟨x :: l, A⟩}{that is: from any stack \code{l} and accumulators \code{A}, it ends with one value more on the stack, and nothing else changed.}
+\end{reading}
+
+``Any stack'' is what makes the induction work. For $a+b$ the code of $b$ runs with $a$ on the stack, and this is just another $l$.
+
+\paragraph{Compact.} Runs of the same instruction are replaced by one counted instruction. The theorem says that the new code can do what the old one did (\code{compact\_ok}).
+
+\paragraph{Fold.} The machine has one main accumulator and one for each selector. Rust groups the equations by selector \emph{after} evaluating them, walking backwards. The contract does it on the fly, walking forwards, and multiplies by powers of the challenge $y$ to make up for equations that it has skipped. Both sides are compared with the same mathematical sum:
+
+\need{8.0}
+\src{Midfall/Proofs/Quotient/Fold.lean}
+\begin{lean}
+def batched {K : Type} [DecidableEq K] (y : Fr p) (k : K) : List (K × Fr p) → Fr p
+  | [] => 0
+  | t :: l => (if t.1 = k then y ^ l.length * t.2 else 0) + batched y k l
+theorem folded (y : Fr p) (l : List (Target × Fr p)) (buckets : Nat) :
+    let A := Accs.zero.foldAll y
+      (mkItems (l.map (·.1)) (gaps (fun _ => none) 0 (l.map (·.1))) (l.map (·.2)))
+    A.main = batched y .main l ∧
+    ∀ s t, (tails buckets (l.map (·.1)))[s]? = some t →
+      A.bucket s * y ^ t = batched y (.sel s) l := by
+  ...
+theorem grouped_spec (y : Fr p) (l : List (Option Nat × Fr p)) :
+    (refGroups y l).Pairwise (fun a b => optionNatLt a.1 b.1 = true) ∧
+    (∀ t ∈ refGroups y l, t.2 = batched y t.1 l) ∧
+    ∀ k, (∃ t ∈ refGroups y l, t.1 = k) ↔ ∃ t ∈ l, t.1 = k
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Quotient/Fold.lean}
+\rd{(if t.1 = k then y \^{} l.length * t.2 else 0) + batched y k l}{\code{batched y k}: the sum of the values with key \code{k}, each times $y$ to the number of equations after it, whatever their key.}
+\rd{A.main = batched y .main l}{\code{folded}: the contract's main accumulator ends with the sum of its key,}
+\rd{A.bucket s * y \^{} t = batched y (.sel s) l}{and so does each bucket, after a last factor $y^t$.}
+\rd{∀ t ∈ refGroups y l, t.2 = batched y t.1 l}{\code{grouped\_spec}: Rust's groups are the same sums.}
+\end{reading}
+
+Comparing the two loops directly would be hard, as they go in opposite directions. \textbf{Comparing both with a formula takes two separate inductions,} each about one loop.
+
+\subsection{From field elements to words}
+
+One theorem connects the machine on field elements with the machine on words. It is a \emph{simulation}: a relation \code{Sim} between the two states, and the proof that a step keeps it.
+
+\need{9.3}
+\src{Midfall/Proofs/Quotient/Run.lean}
+\begin{lean}
+structure Sim (cfg : QCfg) (K : Slot → Prop) (σ0 : Store) (s : St p) (a : QAbs) (top : U256)
+    (σ : Store) : Prop where
+  live : a.top = !s.stack.isEmpty
+  depth : a.depth = s.stack.length - 1
+  words : ∀ b l, s.stack = b :: l → top = frWord b ∧ Spilled σ l
+  accs : HoldsAccs cfg σ s.accs
+  kept : ∀ x, K x → σ x = σ0 x
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Quotient/Run.lean}
+\rd{a.top = !s.stack.isEmpty}{The word machine keeps the top of the stack in a variable. The flag says if there is one.}
+\rd{∀ b l, s.stack = b :: l → top = frWord b ∧ Spilled σ l}{The variable holds the word of the first element, and the others are in memory.}
+\rd{HoldsAccs cfg σ s.accs}{The accumulators are in their words.}
+\rd{∀ x, K x → σ x = σ0 x}{The slots to be kept are as at the start.}
+\end{reading}
+
+\code{step\_sim} has one case for each instruction, most of them a few lines. For \code{mul}:
+
+\need{7.6}
+\src{Midfall/Proofs/Quotient/Run.lean}
+\begin{lean}
+  case mul =>
+    rcases l with _ | ⟨b, _ | ⟨c, l⟩⟩ <;> cases hs
+    obtain ⟨e1, e2⟩ := sim_binary h (c * b) (a.off + 1)
+    rw [Qvm.step, e1, (h.words _ _ rfl).1, mul_w hp]
+    exact e2
+\end{lean}
+
+The first line looks at the stack: with fewer than two elements the field machine has no step, and the case is closed. \code{sim\_binary} is the effect on stack and memory, the same for \code{add} and \code{mul}. \code{mul\_w} is the arithmetic. It rests on
+
+\need{5.0}
+\src{Midfall/Proofs/Quotient/Run.lean}
+\begin{lean}
+theorem mulmod_fr (hp : p = frMod) (a b : U256) :
+    Op3.mulmod.eval a b rW = frWord ((a.toNat : Fr p) * (b.toNat : Fr p))
+\end{lean}
+
+This is the place where 256-bit words become a field: \code{mulmod} modulo $r$ is the product in $\mathbb{F}_r$, for \emph{any} two words. \code{run\_sim} is the induction over the program.
+
+\subsection{The compiler's theorem}
+
+The last theorem puts the passes together. We show its first half and its conclusion.
+
+\need{8.0}
+\src{Midfall/Proofs/Quotient/Correct.lean}
+\begin{lean}
+theorem compile_correct (hp : p = frMod) {cs : ConstraintSystem (Fr p)} {deg : Nat} {L : QLayout}
+    {forms : List Form} {P : Program p} (h : compile cs deg L forms = .ok P)
+    {prog : List QInstr} (hq : toQL P.code = some prog) {cfg : QCfg} {len : Nat}
+    (ht : P.consts <+: cfg.pre.drop cfg.chead) (hs : (selectorCols cs).length ≤ cfg.nsel)
+    {ae fe ie ch : Array (Fr p)} {σ : Store}
+    (hE : EvalWords cfg len cs L ae fe ie ch fun i => σ (.mem "data" i))
+    {y : Fr p} (hy : ∀ g, g ≠ 0 → g ≤ P.maxPower → σ (.mem "spow" g) = frWord (y ^ g))
+    {K : Slot → Prop} (hK : Scratch K) :
+    ∃ vs : List (Fr p), vs.length = P.gates.length ∧
+      refGates (Expression.verifierCallbacks ae fe ie ch) cs.gates =
+        .ok ((P.gates.map fun g => g.target.key (selectorCols cs)).zip vs).toArray ∧
+      ∀ {n : Counts}, countsOf cs deg = .ok n →
+        ...
+        let σ' := (Qvm.run cfg len nat rW (frWord y) prog top σ prog.length).2
+        HoldsAccs cfg σ' (A.foldAll y
+          ((P.items vs).drop (forms.count .inline) ++ onMain pv ++ onMain lv)) ∧
+        (∀ x, K x → σ' x = σ x) ∧
+        ∀ j ≤ prog.length, let σj := (Qvm.run cfg len nat rW (frWord y) prog top σ j).2
+          ...
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Quotient/Correct.lean}
+\rd{(h : compile cs deg L forms = .ok P)}{If the compiler returned the program \code{P},}
+\rd{refGates (Expression.verifierCallbacks ae fe ie ch) cs.gates = .ok}{then the Reference's loop over the gates succeeds, with values \code{vs},}
+\rd{HoldsAccs cfg σ' (A.foldAll y}{and after the interpreter's run the accumulators in memory are those at the start, \code{A}, with these values folded in: those of the gates in the program, then those of the permutation argument, then those of the lookups. That each native call adds its own values is a hypothesis, in the lines left out, and is proved elsewhere,}
+\rd{(∀ x, K x → σ' x = σ x)}{and nothing else has changed that is to be kept.}
+\end{reading}
+
+The first gates are computed before the interpreter starts, so \code{A} already holds their sums; \code{foldAll\_split} joins the two parts. \code{compile\_groups} then says that the accumulators are the groups that Rust's linearization computes, after the last factors.
+
+\subsection{Two more facts about the compiler}
+
+\paragraph{Its output is well-formed.} The check of the interpreter (Section~\ref{sec:accept}) and \code{block\_sem} need a program that respects the stack and has its operands in range. This is a computable test, \code{Qvm.wf}. \code{compile\_wf} says that every compiled program passes. The compiler computes the depth of the stack at each instruction, and fails if an instruction does not fit. So the stack is settled. What is left is that the operands are in range. \code{compile\_run}, the lemma behind \code{compile\_correct}, says this for any machine. So it is applied to one whose memory is all zero: what the program computes there is of no interest.
+
+\paragraph{It succeeds.} \code{compile\_total} says that the compiler returns a program if a computable condition holds: at most 256 constants, no refused instruction, addresses below $2^{16}$, and so on. The proof uses the other half of \code{compile\_run}: the run on the field machine succeeds, so the compiler's own test of the stack passes. The condition is part of the supported class. In the tests it is evaluated on circuits that must pass and on circuits that must not, for example with 255 and with 256 constants besides that of the selector.
+
+\subsection{The direct quotient}\label{sec:directproof}
+
+The second compiler starts with \code{lowerN}, and so with \code{lower\_correct}. Its own part is the recognition of long sums (Section~\ref{sec:direct}). Its theorem is one line, and so is most of its proof:
+
+\need{8.0}
+\src{Midfall/Proofs/Quotient/Direct/Recognize.lean}
+\begin{lean}
+theorem recognize_den (ρ : Read → F) (bs : List (Limbs F)) (e : NExpr) :
+    (recognize bs e).den ρ = valN ρ e := by
+  induction e with
+  | sum a b iha ihb =>
+      rw [recognize]
+      cases h : matchSum bs (.sum a b) with
+      | none => simp [DExpr.den, iha, ihb, valN]
+      | some d => simpa using matchSum_den h
+  | neg a iha => simp [recognize, DExpr.den, iha, valN]
+  | prod a b iha ihb => simp [recognize, DExpr.den, iha, ihb, valN]
+  | scaled a c iha => simp [recognize, DExpr.den, iha, valN]
+  | _ => rfl
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Quotient/Direct/Recognize.lean}
+\rd{(recognize bs e).den ρ = valN ρ e}{The value of the expression with sums as nodes is the value of the expression, whatever is in memory.}
+\end{reading}
+
+The only case with content is a sum that \code{matchSum} recognises. For it there is a chain of lemmas: classifying terms keeps the value; collecting the coefficients of a vector keeps the value (\code{matchLinear\_den}); a double sum with coefficients that depend on $i+j$ is a sum over $t=i+j$ (\code{matchPairs\_den}, with \code{sum\_degrees}).
+
+The rest is the same work as for any section of the contract: a triple for Coverage (\code{direct\_accepted}), and a refinement for Algebra:
+
+\need{6.8}
+\src{Midfall/Proofs/Algebra/Stages/Direct/Block.lean}
+\begin{lean}
+theorem direct_refines (S : QCommon p vk d.perm d.lookups d.trash) (hd : DirectOf p d)
+    (htop : p.layout.traceMptr < 2 ^ 32) (hF : InTable C.F (blockOf p d).section.fns) :
+    RefinesIn (quotW p) (QuotIn p) (RepQuot p) (fun a => some (quotientT p vk frDelta a.1 a.2))
+      (semL C env ω [(blockOf p d).section.code.toACode])
+\end{lean}
+
+It has the same conclusion as the theorem for the interpreter's block: the section computes \code{quotientT}. \textbf{So the sections after it do not depend on which quotient was chosen.}

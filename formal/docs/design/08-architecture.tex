@@ -1,0 +1,403 @@
+\section{Architecture}\label{sec:arch}
+
+\begin{figure}[!ht]
+\centering
+\begin{tikzpicture}[font=\small,>=Stealth,
+  box/.style={draw=ink,rounded corners=2pt,fill=soft,align=center,minimum height=8mm,inner sep=4pt},
+  lab/.style={font=\footnotesize,align=left}]
+\node[box,text width=4.3cm] (in) {input: verifying key, setup points, options};
+\node[box,text width=4.3cm,below=5.5mm of in] (plan) {plan: counts, offsets, memory layout, quotient program};
+\node[box,text width=4.3cm,below=5.5mm of plan,fill=warm] (ann) {\textbf{annotated code}\\accepted by the check};
+\node[box,text width=4.3cm,below=5.5mm of ann] (sol) {\code{.sol} text};
+\draw[->] (in)--(plan);
+\draw[->] (plan)--node[right,lab]{builders}(ann);
+\draw[->] (ann)--node[right,lab]{erase, wrap, print}(sol);
+\node[box,text width=4.3cm,right=4.1cm of in] (ref) {reference verifier\\(Lean port of the Rust one)};
+\node[box,text width=4.3cm,below=5.5mm of ref] (typed) {typed program\\on field and group elements};
+\node[box,text width=4.3cm,below=5.5mm of typed,fill=warm] (mean) {\textbf{meaning}\\on 256-bit words};
+\node[box,text width=4.3cm,below=5.5mm of mean] (yul) {Yul semantics inside a model of the Solidity shell};
+\draw[<->,thick,ink] (ref)--node[right,lab]{Algebra 2: same verdict}(typed);
+\draw[<->,thick,ink] (typed)--node[right,lab]{Algebra 1: words are values}(mean);
+\draw[<->,thick,ink] (mean)--node[right,lab]{Lowering: the check is sound}(yul);
+\draw[->,dashed] (ann)--node[above,lab]{denotes}(mean);
+\draw[->,dashed] (sol)--node[above,lab]{is read as}(yul);
+\end{tikzpicture}
+\caption{Left, what the generator computes. Right, what the proofs relate. The two shaded boxes are the
+pivot: annotated code is both what gets printed and what carries the meaning.}
+\label{fig:arch}
+\end{figure}
+
+Figure~\ref{fig:arch} shows the two columns of the design. On the left, the generator works in two steps. The \emph{planner}
+turns the key into three records, almost all plain data: all counts, offsets and addresses of the main assembly block, of the Solidity
+around it, and of the key contract. The \emph{last stage} (\code{assemble}) has \emph{builders} turn the records into
+annotated code, runs every check on the result, and prints. On the right, the proof climbs from the Yul semantics to the
+reference verifier.
+
+\subsection{Four decisions that shape the rest}
+
+\paragraph{The last stage does not trust the planner.} Whatever the records are, a result of this stage satisfies five of the nine
+statements (Table~\ref{tab:nine}): \code{Lowering}, \code{FailureMonotone}, \code{GuardFailsClosed}, \code{MemorySafe} and \code{PrintedText}. A mistake in the
+planner can make $\gen$ refuse a key or print code for the wrong function. \code{Coverage} rules out the first for supported
+keys, and \code{Algebra} the second.
+
+\paragraph{Choices that do not affect correctness are data.} Which circuit gates get native code, for instance, is decided by a gas
+heuristic. The decision is an argument of the compiler, and the proofs hold for any value of it. So nothing about the values depends on the Rust generator's heuristics. (Coverage needs one fact about them: they choose the same when all addresses move by the same number.)
+
+\paragraph{One of each tool.} There is one code type, one check, one soundness theorem and one printer.
+
+\paragraph{Abstract mathematics.} Groups, pairing and hash are parameters: any groups of prime order $r$ with a bilinear,
+non-degenerate pairing, and any function from bytes to 32 bytes. The proof needs no curve arithmetic. The concrete curve enters through
+the hypotheses of Table~\ref{tab:hyps}.
+
+The reasons, and the alternatives that were rejected, are in nine short decision records (\code{docs/adr/}).
+
+\subsection{Layers and sizes}
+
+\begin{table}[h]
+\small
+\begin{tabularx}{\textwidth}{@{}lYrrl@{}}
+\toprule
+Folder of \code{Midfall/} & Role & Code & Comments & Trusted? \\
+\midrule
+\code{Statements.lean} & the nine statements & 94 & 347 & yes \\
+\code{Spec} & shell, events, supported class, precompile model, text reader & 3{,}631 & 3{,}222 & what the statements use \\
+\code{Reference} & the port of the Rust verifier, and facts about it & 11{,}996 & 8{,}298 & what the statements use \\
+\code{Ir} & annotated code: type, erasure, meaning, check, printed form, builders & 5{,}869 & 4{,}424 & type, erasure, meaning \\
+\code{Gen} & planner, the two quotient compilers, assembly, printing & 4{,}554 & 3{,}710 & no \\
+\code{Proofs} & the proofs & 80{,}188 & 28{,}014 & no \\
+\code{Examples} & small worked examples & 2{,}092 & 1{,}252 & no \\
+\midrule
+ & of \code{Proofs}: \code{Algebra} 32{,}872, \code{Coverage} 29{,}402, \code{Quotient} 5{,}629, \code{Lowering} 4{,}771,
+  \code{Text} 2{,}608, \code{Yul} 1{,}573, \code{Grouping} 1{,}166, \code{Witness} 842, other 1{,}325 & & & \\
+\bottomrule
+\end{tabularx}
+\caption{Lines of Lean in the library: 108{,}424 of code in 644 files. ``Code'' lines are neither blank nor comment. The Yul semantics is a vendored package of 3{,}696 more.}\label{tab:sizes}
+\end{table}
+
+The proportions say where the difficulty is. Lowering, which one would expect to dominate, is the smallest of the large proofs, because it is
+done once for the check and not per block. Coverage, which only says that the generator does not refuse, costs a third of the proofs.
+
+\subsection{Four trees for one language}\label{sec:trees}
+
+The same Yul code exists in four forms, each made for one use.
+
+\begin{center}\small
+\begin{tikzpicture}[font=\small,>=Stealth,node distance=9mm and 26mm,
+  box/.style={draw=ink,rounded corners=2pt,fill=soft,align=center,minimum height=8mm,inner sep=4pt,text width=4.2cm}]
+\node[box] (p) {\code{PCode}: what builders write\\annotations \emph{and} formatting};
+\node[box,right=of p,fill=warm] (a) {\code{ACode}: what is checked\\annotations only};
+\node[box,below=of p] (c) {\code{Cst}: what is printed\\formatting only};
+\node[box,right=of c] (y) {\code{Stmt}: what runs\\plain Yul};
+\draw[->] (p)--node[above]{\code{toACode}}(a);
+\draw[->] (p)--node[left]{\code{toCst}}(c);
+\draw[->] (a)--node[right]{\code{emit}}(y);
+\draw[->] (c)--node[above]{\code{toAst}}(y);
+\end{tikzpicture}
+\end{center}
+
+A builder writes \code{PCode}. Its constructors are those of annotated code, with more arguments for the format of numbers, and five more for comments, blank
+lines and line breaks. Two functions forget a part of it: \code{toACode} the formatting, \code{toCst} the annotations. Both results have a Yul tree. The square commutes, so the printed tree cannot drift away from what was verified:
+
+\need{5.0}
+\src{Midfall/Proofs/Text/Link.lean}
+\begin{lean}
+theorem toAstL_toCstL : ∀ (pcs : List PCode),
+    toAstL (toCstL pcs) = emitL (toACodeL pcs)
+\end{lean}
+
+Section~\ref{sec:repr} asks whether four are needed.
+
+\need{12.8}
+\section{The generator, step by step}\label{sec:gen}
+
+\subsection{Two calls}
+
+\src{Midfall/Gen/Generator.lean}
+\begin{lean}
+def gen : Generator := fun H I =>
+  match Plan.build H I with
+  | .error e => .error e.toGen
+  | .ok A => assemble I A.main A.shell A.key
+\end{lean}
+
+\need{11.0}
+\subsection{The planner}
+
+\src{Midfall/Gen/Plan/Build.lean}
+\begin{lean}
+def Plan.build (H : Hash) (I : GenInput) : Except BuildError Contracts := do
+  let p₀ ← (Plan.of I ⟨0, 0, 0, 0, 0⟩).mapError .plan
+  if p₀.accTail ≠ 0 then throw (.plan .accumulatorTail)
+  p₀.complete H
+def Plan.complete (H : Hash) (p₀ : Plan) : Except BuildError Contracts :=
+  match p₀.input.render.quotientLowering with
+  | .vm => p₀.completeVm H
+  | .direct => p₀.completeDirect H
+def Plan.completeVm (H : Hash) (p₀ : Plan) : Except BuildError Contracts := do
+  let (p, q) ← (p₀.compiled H).mapError .quotient
+  let b ← q.block.mapError .quotient
+  (p.contracts H q.code b.section).mapError .key
+def compiled (H : Hash) : Except Quotient.CError (Plan × CompiledQuotient) := do
+  let p' ← p.withSizes
+  .ok (p', ← p'.compile H)
+\end{lean}
+
+\code{Plan.build} makes a first plan as if the quotient's program were empty (the five zeros). It then completes it in the way that the option asks for.
+
+\begin{enumerate}
+\item \textbf{Read the key} (\code{Plan.of}). It tests the key's shape, counts everything that a proof contains (commitments, evaluations, public
+  inputs), fixes their positions in calldata and memory, and groups the evaluations by the set of rotations at which each polynomial is opened.
+\item \textbf{Compile the circuit's equations} (\code{compiled}). This runs twice, because the program contains the addresses of the
+  evaluations, and in memory these stand after the program (Section~\ref{sec:qvm}).
+\item \textbf{Put the section together} (\code{q.block}): the interpreter, its program, and the native code of the gates that it does not run.
+\item \textbf{Make the three records} (\code{contracts}): \code{KeyPlan}, its code hash, \code{ShellPlan} and \code{MainPlan}.
+\end{enumerate}
+
+These are the steps of the interpreter, the default. With the option \code{direct} (Section~\ref{sec:direct}) steps 2 and 3 are
+\code{completeDirect}, which makes a block of the same type.
+
+\code{MainPlan} is a good summary of the main block. It has one field for each section:
+
+\need{8.0}
+\src{Midfall/Gen/Main.lean}
+\begin{lean}
+structure MainPlan where
+  mode : Spec.LayoutMode
+  siA : Nat                      -- the frame of the helper scalar_inv
+  key : VkLoadPlan
+  acc : Option AccPlan
+  transcript : TranscriptPlan
+  lagrange : LagrangePlan
+  quotient : QuotientSection     -- functions, a block, constants
+  lin : LinPlan
+  opening : OpeningSchedule
+  fEval : FEvalPlan
+  pairing : PairingPlan
+\end{lean}
+
+\paragraph{Records are data.} Except for the quotient's part, which holds its block, nothing in a record is a function or a piece of code, so records can be compared with the values in the Rust generator, printed and tested. A section's record is small. The guard needs one bit
+(\code{mode}), the linearization four numbers. The largest is the record of the opening, since it lists for each set of points which polynomials are opened there.
+
+\paragraph{What the planner tests.} It refuses a key that it cannot handle, with a named reason. The first tests; four of them are those of the Rust constructor, the others are added here:
+
+\need{8.0}
+\src{Midfall/Gen/Plan/Protocol.lean}
+\begin{lean}
+def checkInput (I : GenInput) : Except PlanError Unit := do
+  let cs := I.vk.cs
+  if I.render.inV1 = false then throw .profile
+  if cs.numAdviceColumns = 0 then throw .noAdvice
+  if cs.numInstanceColumns ≠ 2 then throw .instanceColumns
+  if cs.instanceQueries.any (·.2.int ≠ 0) then throw .rotatedInstance
+  if ¬ ∀ enc ∈ I.config.accumulator, AccSupported enc I.ni I.vk.fixedCommitments.size
+      I.vk.permutation.commitments.size then throw .accumulator
+  if let some (what, _) := (keyChecks I).find? (!·.2) then throw (.keyShape what)
+  if domainOk I.vk.domain = false then throw .domain
+  if cs.challengePhase.any (fun ph => ¬ ph.val < cs.phases.length) then throw .challengePhase
+  if permQueried cs = false then throw .permutationQuery
+  if lagrangeRoom < lagrangeWords I.vk I.ni then throw (.lagrangeTable (lagrangeWords I.vk I.ni))
+\end{lean}
+
+\subsection{From records to code}
+
+A builder is an ordinary function from its record to decorated code. The main block is the list of what the builders return, in the
+order of the Rust template:
+
+\need{8.0}
+\src{Midfall/Gen/Main.lean}
+\begin{lean}
+def parts : List MainPart :=
+  .code (guardPC P.mode) :: P.helperParts ++
+  P.quotient.early.map (fun g => .fns g.1 g.2 none) ++
+  [.code (rAndSuccessPC P.quotient.afterEarly),
+   .gap keyGap,
+   .code (vkLoadPC P.key :: P.accPart),
+   .gap [.blank],
+   .code (transcriptPC P.transcript),
+   .code (lagrangePC P.lagrange P.lagrangeSite),
+   .fns P.quotient.intro P.quotient.helpers P.quotient.glue,
+   .code [P.quotient.code],
+   .code [linearizationPC P.lin],
+   .gap [.blank],
+   .code [P.opening.openingPC P.openingSite P.fEval.sets.length
+     (fEvalBodyPC P.fEval P.openingSite)],
+   .code (finalPairingPC P.pairing P.acc.isSome P.pairingSite),
+   .gap returnGap,
+   .code (finalPC P.pairing.lowMptr)]
+\end{lean}
+
+A part is one of three things: blank lines and comments, Yul functions, or statements. The list is read in three ways: as the tree to be printed, as the code to be checked, and as the table of functions that the code may call:
+
+\need{5.9}
+\src{Midfall/Gen/Main.lean}
+\begin{lean}
+def partsCst (ps : List MainPart) : List Cst := ps.flatMap MainPart.cst
+def partsCode (ps : List MainPart) : List ACode := ps.flatMap MainPart.acode
+def partsFns (ps : List MainPart) : Fns := ps.flatMap MainPart.table
+\end{lean}
+
+So the contract is written down once. There is no second list for the proof.
+
+\begin{table}[h]
+\small
+\begin{tabularx}{\textwidth}{@{}rlY@{}}
+\toprule
+ & Section & What it does \\
+\midrule
+1 & guard & in layout \code{raised}: reject if \code{solc} uses memory above \code{0x1000} \\
+2 & \code{r}, \code{success} & the modulus; a flag that becomes 0 when a precompile call fails \\
+3 & key & check the size and hash of the key contract's code; copy the key to memory; compare its header with the circuit's numbers; test the shape of the calldata \\
+4 & accumulator & range-check and assemble the accumulator's two points, if there is one \\
+5 & transcript & absorb public inputs and proof, derive all challenges, copy points and evaluations to memory \\
+6 & Lagrange & $x^n$, the Lagrange values at $x$, the evaluation of the public inputs; one inversion for all \\
+7 & quotient & evaluate the circuit's equations, by the interpreter or directly \\
+8 & linearization & $x^{n-1}$ and $1-x^n$ \\
+9 & opening & combine all openings into the two points of one pairing equation, with one large MSM \\
+10 & pairing & merge the accumulator, if any; test \code{success}; call the pairing precompile \\
+11 & return & store 1 and return it \\
+\bottomrule
+\end{tabularx}
+\caption{The eleven sections of the main block. The same cut is used by the coverage proof.}\label{tab:sections}
+\end{table}
+
+\need{10.6}
+\subsection{The last stage}
+
+\src{Midfall/Gen/Assemble.lean}
+\begin{lean}
+def assemble (I : GenInput) (M : MainPlan) (S : ShellPlan) (K : KeyPlan) :
+    Except GenError Artifacts := do
+  let lines := shellLines S (partsCst M.parts)
+  recordsAgree I.render.layout M S K lines
+  assembleParts I.render.layout (stageParts M S K lines)
+\end{lean}
+
+It gets three records and trusts none of them. It works in two steps.
+
+\paragraph{Do the records agree?} The first step makes nine tests:
+
+\need{8.0}
+\src{Midfall/Gen/Assemble.lean}
+\begin{lean}
+def recordsAgree (mode : LayoutMode) (M : MainPlan) (S : ShellPlan) (K : KeyPlan)
+    (lines : List SolLine) : Except GenError Unit := do
+  need (decide (M.mode = S.layout.mode ∧ S.layout.mode = mode))
+    "the records are for another layout mode than the input"
+  need S.ok "a value of the verifier's record does not fit its place"
+  need (!S.trace && !S.gasCheckpoints) "trace logs and gas checkpoints are not supported"
+  match KeyPlan.of K.name K.words K.quotientConsts K.quotientProgram K.fixedComms
+      K.permutationComms with
+  | .error e => throw ⟨e⟩
+  | .ok _ => pure ()
+  need S.layout.mainMap.ok "two regions of memory in use at the same time overlap"
+  need M.opening.wf "the opening's point sets, or its tables do not fit in their rooms"
+  need (decide M.key.AbiOk) "the calldata positions are not those of the canonical encoding"
+  need (M.key.numInstanceC == S.layout.numInstanceCptr)
+    "the two blocks have the number of public inputs at different positions"
+  need (textOk S (partsCst M.parts) K)
+    s!"a text would not read back as its code (constants with a wrong value: {badNames lines})"
+\end{lean}
+
+In order: the layout mode is the input's; the values fit their places in the text; no trace is asked for; the key contract's sections have the lengths that its record says; no two live regions overlap; the tables of the opening are large enough; the calldata
+positions are those of the canonical encoding; both assembly blocks look for the number of public inputs at the same place; and the two texts, read back by the reader, give the code from which they were printed. The test for overlaps is a chain of inequalities between the starts of the
+regions:
+
+\need{7.6}
+\src{Midfall/Gen/Assemble.lean}
+\begin{lean}
+def _root_.Midfall.Ir.MainMap.ok (m : MainMap) : Bool :=
+  decide (0x80 ≤ m.low ∧ m.low ≤ m.frame ∧ m.frame + 6 * 32 ≤ m.vk ∧ m.vk ≤ m.dataBase ∧
+    m.dataBase ≤ m.sel ∧ m.sel + 32 * m.nsel ≤ m.numer ∧ m.numer + 32 ≤ m.spow ∧
+    m.spow + 32 * m.npow ≤ m.stack ∧ m.stack ≤ m.top) &&
+  [m.low, m.frame, m.vk, m.dataBase, m.sel, m.numer, m.spow, m.stack, m.top].all (· % 32 == 0)
+\end{lean}
+
+Regions \emph{may} overlap. The table of regions gives the same scratch area several names, one for each use:
+
+\need{8.0}
+\src{Midfall/Ir/Blocks/Regions.lean}
+\begin{lean}
+def MainMap.table (m : MainMap) : List (RegionName × Region) :=
+  let low : Region := ⟨m.low, (m.vk - m.low) / 32⟩
+  [("data", ⟨m.dataBase, (m.sel - m.dataBase) / 32⟩),
+   ("vk", ⟨m.vk, (m.dataBase - m.vk) / 32⟩),
+   ("sel", ⟨m.sel, m.nsel⟩),
+   ("numer", ⟨m.numer, 1⟩),
+   ("spow", ⟨m.spow, m.npow⟩),
+   ("stack", ⟨m.stack, (m.top - m.stack) / 32⟩),
+   ("inv", ⟨m.sel, (m.top - m.sel) / 32⟩),
+   ("msm", ⟨m.numer, (m.top - m.numer) / 32⟩),
+   ("tr", low), ("acc", low), ("pcs", low), ("bat", low), ("pair", low), ("out", low),
+   ("fr", ⟨m.frame, 6⟩), ("fmp", ⟨0x40, 1⟩)] ++
+  (List.range 8).map fun s => (evalTab s, ⟨m.numer, (m.top - m.numer) / 32⟩)
+\end{lean}
+
+\code{tr} is the transcript buffer, \code{acc} the scratch of the accumulator, \code{pcs}, \code{bat} and \code{pair} that of the opening and of the pairings, \code{out} the returned word. All six are \code{low}. The same holds for \code{inv}, \code{msm} and the interpreter's memory
+above. That a section does not read what another one has overwritten is the business of the check, which knows the addresses.
+
+\paragraph{Is the code accepted?} The second step puts the memory map together and runs the check of Section~\ref{sec:check} on both assembly blocks:
+
+\need{8.0}
+\src{Midfall/Gen/Assemble.lean}
+\begin{lean}
+def assembleParts (mode : LayoutMode) (p : Parts) : Except GenError Artifacts :=
+  if h : p.table.all (fun q => decide (q.2.base + 32 * q.2.words < 2 ^ 32)) = true then do
+    let C : Ctx :=
+      ⟨Layout.ofRegions p.table (some ⟨"vk", "vk", p.payload⟩) h p.tabs, partsFns p.main⟩
+    let code := partsCode p.main
+    need (p.table.all fun q =>
+        decide (lowBase mode ≤ q.2.base ∨ q.2.base + 32 * q.2.words ≤ 0x80))
+      "a region meets the bytes below the layout's base"
+    need (isOneGuard p.headCode) "the first block is not one guard"
+    need (decide (sitesL p.headCode 0 = some 0)) "the first block calls a precompile"
+    needAccepted "the first block" (checkL C none ⟨["shell_selector"], [], C.L.entryD 0 0, true, []⟩
+      0 p.headCode)
+    need (mode != .raised || startsWithLayoutGuard (lowBase .raised) code)
+      "the main code does not start with the layout guard"
+    need (sitesL code 0).isSome "the precompile calls are not numbered in program order"
+    needAccepted "the main block" (checkL C none
+      ⟨["vk", "shell_selector"], [], C.L.entryD 0x80 (lowBase mode), true, []⟩ 0 code)
+    .ok { verifierSol := p.verifierSol, vkSol := p.vkSol, code, headCode := p.headCode,
+          ctx := C, headGuard := emitL p.headCode, main := toAstL (partsCst p.main)
+          payload := p.payload.toList }
+  else .error ⟨"a region ends above 2^32"⟩
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Gen/Assemble.lean}
+\rd{p.table.all (fun q => decide (q.2.base + 32 * q.2.words < 2 \^{} 32))}{Every region ends below $2^{32}$, so that address arithmetic never wraps around.}
+\rd{decide (lowBase mode ≤ q.2.base ∨ q.2.base + 32 * q.2.words ≤ 0x80)}{No region meets the window that is left to \code{solc}. This gives \code{MemorySafe}.}
+\rd{isOneGuard p.headCode}{The first block is one \code{if} that reverts.}
+\rd{mode != .raised || startsWithLayoutGuard (lowBase .raised) code}{In the layout \code{raised} the main block starts with the guard. This gives \code{GuardFailsClosed}.}
+\rd{(sitesL code 0).isSome}{The precompile calls are numbered in the order of the program. The number identifies a call in the proofs about failures.}
+\rd{needAccepted "the main block" (checkL C none ... 0 code)}{The check accepts the main block, starting from a state in which only \code{vk} and the selector are in scope and no byte between \code{0x80} and the layout's base is counted on. This gives \code{Lowering} and \code{FailureMonotone}.}
+\end{reading}
+
+Each line of this function exists because a theorem needs it. The statements 2, 5, 6 and 7 of Table~\ref{tab:nine} rest on these tests. Lowering also needs the test of the calldata positions in the first step (\code{recordsAgree}), and \code{PrintedText} comes from the first step alone.
+
+\subsection{How it fails}
+
+The planner has 20 named refusals (\code{PlanError}), the quotient compiler has its own (\code{CError}), and the last stage gives a sentence. Each refusal in the source is
+labelled as Rust's own or as added here. For instance:
+
+\need{8.0}
+\src{Midfall/Gen/Plan/Protocol.lean}
+\begin{lean}
+inductive PlanError
+  | profile
+  | noAdvice
+  | instanceColumns
+  ...
+  | accumulatorTail
+  ...
+  | lagrangeTable (words : Nat)
+  | lookupChunks (l : Nat)
+  ...
+  | countsAgree
+  ...
+  | window (w : Window) (need : Nat)
+  | uncoveredPoint (p : ProofPoint)
+  ...
+\end{lean}
+
+Failing is always safe: there is then no contract. \code{Coverage} says for which keys it does not happen.

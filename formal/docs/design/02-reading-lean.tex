@@ -1,0 +1,131 @@
+\section{How to read a Lean statement}\label{sec:leanintro}
+
+This section is for readers who have not used Lean. The others can skip it. It explains the few forms that the statements use, on
+examples from the library.
+
+\subsection{Functions, types and propositions}
+
+Everything in Lean has a type. \code{x : Nat} says that \code{x} is a natural number, and \code{f : A → B → C} that \code{f} takes an \code{A} and a \code{B} and returns a
+\code{C}. Application is written without parentheses: \code{f a b}. A definition starts with \code{def}:
+
+\need{5.9}
+\src{Midfall/Statements.lean}
+\begin{lean}
+abbrev Generator := Halo2.Hash → GenInput → Except GenError Artifacts
+def Coverage (gen : Generator) : Prop :=
+  ∀ (H : Halo2.Hash) (I : GenInput), Supported I → ∃ A, gen H I = .ok A
+\end{lean}
+
+\code{Generator} is a name for a type: functions from a hash and an input to either an error or artifacts. \code{Coverage} takes a generator and
+returns a \code{Prop}, a \emph{proposition}. That is a statement, which may be true or false. Defining it does not claim it.
+
+What claims it is a \emph{theorem}. A theorem has a name, a statement and a proof:
+
+\need{4.2}
+\src{Midfall/Proofs/Coverage/Main.lean}
+\begin{lean}
+theorem gen_coverage : Statements.Coverage gen
+\end{lean}
+
+This reads: \code{gen\_coverage} is a proof of the proposition \code{Statements.Coverage gen}. If Lean accepts the file, the proposition is true. This is the reason
+for the split into two files. A reader studies the definition in \code{Statements.lean}, and never has to read the proof.
+
+\subsection{The logical signs}
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lY@{}}
+\toprule
+Sign & Meaning \\
+\midrule
+\code{∀ x : A, p x} & for every \code{x} of type \code{A}, \code{p x} holds \\
+\code{∃ x : A, p x} & there is an \code{x} of type \code{A} with \code{p x} \\
+\code{p → q} & if \code{p} then \code{q}. The arrow of functions and that of implication are the same: a proof of \code{p → q} is a function from proofs of \code{p} to proofs of \code{q} \\
+\code{p → q → s} & if \code{p} and \code{q}, then \code{s}. A chain of arrows is a list of hypotheses followed by a conclusion \\
+\code{p ∧ q}, \code{p ∨ q}, \code{¬ p} & and, or, not \\
+\code{p ↔ q} & \code{p} exactly when \code{q} \\
+\code{∀ x ∈ l, p x} & for every member \code{x} of the list \code{l} \\
+\code{⟨a, b⟩} & a record or a pair, with its fields in order \\
+\code{fun x => e} & the function that sends \code{x} to \code{e} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+So \code{Coverage} says: for every hash \code{H} and every input \code{I}, if \code{I} is supported, there are artifacts \code{A} such that the generator
+returns \code{A} (\code{.ok A}) on \code{H} and \code{I}.
+
+\paragraph{Two habits help.} First, \textbf{look at what is quantified, and in what order.} \code{∀ H I, ... → ∃ A, ...} lets the artifacts depend on the
+input. The other order would claim one output for all inputs. Second, \textbf{look at the hypotheses.} A statement with more hypotheses says less. A statement
+whose hypotheses can never hold together says nothing, and it is still true. Section~\ref{sec:nine} asks this question for each of the nine.
+
+\subsection{Records of facts}
+
+A \code{structure} bundles named fields. If it ends in \code{: Prop}, its fields are propositions, and the whole is their conjunction with names:
+
+\need{5.9}
+\src{Midfall/Spec/Shell.lean}
+\begin{lean}
+structure Linked (A : Artifacts) (W : ExecEnv) : Prop where
+  code : W.extCodeOf (W.immutable vkImmutableWord) = 0xfe :: A.payload
+  notOne : (W.immutable vkImmutableWord).toNat % 2 ^ 160 ≠ 1
+\end{lean}
+
+\code{Linked A W} holds if both fields hold. Given a proof \code{h : Linked A W}, one writes \code{h.code} for the first of the two facts.
+
+\subsection{Decisions, options and errors}
+
+There are two kinds of truth. A \code{Bool} is computed: it is \code{true} or \code{false}. A \code{Prop} is proved. \code{decide p} turns a proposition that can be computed into a
+\code{Bool}. The check of Section~\ref{sec:check} returns a value that is computed when the generator runs. The theorems are propositions.
+
+A function that may fail returns \code{Option B}, which is \code{some b} or \code{none}, or \code{Except E B}, which is \code{.ok b} or \code{.error e}. In a \code{do} block, \code{let x ← f a} runs
+\code{f a}, stops with its error if it fails, and calls the result \code{x} otherwise. This is Rust's \code{let x = f(a)?}.
+
+\subsection{Programs as relations}
+
+A Yul program is not a Lean function. Its semantics is a \emph{relation}: \code{Run D code st V' st' o} says that running \code{code} from the
+state \code{st} \emph{can} end in the state \code{st'} with the outcome \code{o}. A relation suits instructions whose result we do not know, such as \code{gas()} or a
+call to another contract. There may be several ends, or none. ``The contract accepts'' is therefore a statement with \code{∃}: there is a run that returns \code{true}.
+
+This has a consequence for how strong a statement is. ``If the contract accepts then \dots'' speaks about \emph{all} runs that return \code{true}, because it assumes only that there is
+one. ``\dots\ then the contract accepts'' promises \emph{one} run. Section~\ref{sec:lowering} proves more than both: every run ends as the meaning says, and one exists.
+
+\subsection{What a proof looks like}
+
+Two small proofs from the library. In both, \code{x} is an element of the scalar field.
+
+\need{9.3}
+\src{Midfall/Proofs/Algebra/Stages/Linearization.lean}
+\begin{lean}
+theorem pow_dbl (x : Scal) (j : Nat) : x ^ 2 ^ j * x ^ 2 ^ j = x ^ 2 ^ (j + 1) := by
+  rw [← pow_add, ← Nat.two_mul, ← Nat.pow_succ']
+theorem pow_step (x : Scal) (j : Nat) :
+    x ^ (2 ^ j - 1) * x ^ (2 ^ j - 1) * x = x ^ (2 ^ (j + 1) - 1) := by
+  have h : 2 ^ (j + 1) - 1 = (2 ^ j - 1) + (2 ^ j - 1) + 1 := by
+    have := Nat.one_le_two_pow (n := j); rw [Nat.pow_succ]; omega
+  rw [h, pow_succ, pow_add]
+\end{lean}
+
+The first says $x^{2^j}\cdot x^{2^j}=x^{2^{j+1}}$. After \code{:= by} comes a list of \emph{tactics}, commands that change the goal until nothing is left. \code{rw [h]} rewrites with an equation, and
+the arrow \code{←} uses it from right to left. So the proof turns $x^a\cdot x^b$ into $x^{a+b}$, then $2^j+2^j$ into $2\cdot2^j$, then that into $2^{j+1}$. The second proof states an equation between
+exponents first (\code{have h}), proves it by \code{omega}, a decision procedure for linear arithmetic, and then rewrites with it.
+
+The tactics that occur most often in this document:
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lY@{}}
+\toprule
+Tactic & What it does \\
+\midrule
+\code{intro x h} & takes the next variable or hypothesis of the goal and names it \\
+\code{obtain ⟨a, h⟩ := e} & opens an existential statement or a conjunction \code{e} \\
+\code{refine f ?\_ ?\_} & uses \code{f}, and leaves the arguments \code{?\_} as new goals \\
+\code{exact e} & ends the goal with the proof \code{e} \\
+\code{rw [e]}, \code{simp only [e]} & rewrites with \code{e}, once or as often as possible \\
+\code{split at h} & if \code{h} speaks about a \code{match} or an \code{if}, one goal for each case \\
+\code{cases h}, \code{induction x} & case distinction; induction \\
+\code{omega}, \code{decide}, \code{ring} & linear integer arithmetic; evaluation; identities in a commutative ring \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\paragraph{What has to be trusted.} A tactic may be wrong or fail. It cannot make Lean accept a false statement, since what it produces is a term that a small kernel checks. So of a theorem one reads the
+statement and the definitions in it. The rest of Part~I does that.

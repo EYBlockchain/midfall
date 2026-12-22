@@ -6,8 +6,9 @@ halo2 verifier accepts, outside three rare events (`Midfall/Statements.lean`,
 `Midfall/Proofs/Main.lean`). That its text is the Rust generator's, byte for byte, is a test.
 The design is in `docs/`: start with `docs/ARCHITECTURE.md` (what is claimed, what is trusted,
 what is done), then `docs/PLAN.md` (phases, decisions) and `docs/SPEC.md` (statements and proof
-architecture). `docs/design.pdf` is a longer account of all of it, with code, a critical assessment and a
-comparison with other projects. Decisions are in `docs/adr/`,
+architecture). `docs/design.pdf` is the full account: the nine statements in Lean and in words, the design, the proofs
+and their techniques, with code, a critical assessment and a comparison with other projects (source:
+`docs/design.tex` and `docs/design/`; `tools/listings.py` checks its quotations). Decisions are in `docs/adr/`,
 terms in `GLOSSARY.md`, findings on the contract and the Rust generator in
 `docs/contract-improvements.md`, the reports of the review points in `docs/reviews.md`.
 

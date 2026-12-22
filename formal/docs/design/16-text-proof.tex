@@ -1,0 +1,159 @@
+\section{Text: from the tree to the string}\label{sec:textproof}
+
+Lowering is about two Yul trees, \code{A.headGuard} and \code{A.main}. What is deployed is a file of Solidity. The statement \code{PrintedText} closes this gap up to a reader that has to be trusted (Section~\ref{sec:text}), and \code{gen\_onlyTrees} says that nothing else can be read.
+
+\subsection{From printed code to Yul}
+
+The builders write \emph{printed code}, \code{PCode}: annotated code with comments, blank lines, names of constants and number formats. It is mapped twice:
+
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\code{toACode : PCode → ACode} & drops the formatting; this is what the check and Algebra see \\
+\code{toCstL : List PCode → List Cst} & drops the annotations; \code{Cst} is a Yul tree with formatting, which is printed \\
+\end{tabular}
+\end{center}
+
+Both give a Yul tree in the end. That it is the same one is the first lemma. The cases, one for each construct, are in \code{toAst\_toCst}. The part for lists is:
+
+\need{8.4}
+\src{Midfall/Proofs/Text/Link.lean}
+\begin{lean}
+theorem toAstL_toCstL : ∀ (pcs : List PCode),
+    toAstL (toCstL pcs) = emitL (toACodeL pcs)
+  | [] => rfl
+  | c :: cs => by
+      rw [toCstL_cons, toAstL_append, toAst_toCst c, toAstL_toCstL cs]
+      rfl
+\end{lean}
+
+The left side forgets the formatting of what is printed. The right side is the Yul of the checked code.
+
+\subsection{The reader reads what the printer printed}
+
+The trusted reader cuts a line into tokens with the function \code{lex}, and a tree has tokens of its own, \code{tokensOf}, written after Yul's grammar:
+
+\need{8.0}
+\src{Midfall/Spec/Text.lean}
+\begin{lean}
+def lex (T : List (String × Nat)) (w : List Char) : List Char → Option (List Tok)
+  | [] => wordTok T w
+  | ':' :: '=' :: cs => do return (← wordTok T w) ++ punct ':' :: (← lex T [] cs)
+  | '-' :: '>' :: cs => do return (← wordTok T w) ++ punct '>' :: (← lex T [] cs)
+  | c :: cs =>
+      if isWordChar c then lex T (w ++ [c]) cs
+      else if c = ' ' then do return (← wordTok T w) ++ (← lex T [] cs)
+      else if c ∈ ['(', ')', '{', '}', ',', '=', ';'] then do
+        return (← wordTok T w) ++ punct c :: (← lex T [] cs)
+      else none
+def stmtToks : Stmt EVM.Op → List Tok
+  | .block b => braces (tokensOf b)
+  | .funDef f ps rs b => ident "function" :: nameTok f :: punct '(' :: names ps ++
+      punct ')' :: (if rs.isEmpty then [] else punct '>' :: names rs) ++ braces (tokensOf b)
+  | .letDecl xs none => ident "let" :: targets xs
+  | .letDecl xs (some e) => ident "let" :: targets xs ++ punct ':' :: exprToks e
+  ...
+  | .switch c cs d => ident "switch" :: exprToks c ++ caseToks cs ++ defaultToks d
+  | .forLoop i c p b =>
+      ident "for" :: braces (tokensOf i) ++ exprToks c ++ braces (tokensOf p) ++ braces (tokensOf b)
+  ...
+\end{lean}
+
+The theorem about the printer is an induction on the tree. For every tree that passes a test, at every indentation, the printed lines have the tokens of the tree:
+
+\need{5.9}
+\src{Midfall/Proofs/Text/Stmts.lean}
+\begin{lean}
+theorem lines_cst (hT : TableOk T) : ∀ (c : Cst) (cm : Bool) (ind : Nat), cstOk T cm c = true →
+    Lines T cm (c.lines ind) (tokensOf c.toAst)
+  ...
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Text/Stmts.lean}
+\rd{cstOk T cm c = true}{The tree \code{c} can be printed: its names are names, its constants are in the table \code{T}, its comments stay on their line.}
+\rd{Lines T cm (c.lines ind) (tokensOf c.toAst)}{The lines that the printer makes, at indentation \code{ind}, are read as the tokens of the tree without its formatting.}
+\end{reading}
+
+The induction needs to know what happens when two pieces of text are put together. In general the tokens of \code{a ++ b} are not those of \code{a} followed by those of \code{b}: ``\code{mst}'' and ``\code{ore}'' make one word. The lemma has the condition under which it is true:
+
+\need{5.9}
+\src{Midfall/Proofs/Text/Lex.lean}
+\begin{lean}
+theorem lex_append {w a b : List Char} {ts us : List Tok} (ha : lex T w a = some ts)
+    (hb : lex T [] b = some us) (hw : ∀ c ∈ w, isWordChar c = true)
+    (h : Starts b ∨ Ends (w ++ a)) : lex T w (a ++ b) = some (ts ++ us)
+\end{lean}
+
+One of the two has a space or a sign at the junction, or \code{a} ends without a word begun. And a number must be read as the number that was printed. This is an induction over the number, where $c$ is $b\cdot(c/b)$ plus its last digit:
+
+\need{8.0}
+\src{Midfall/Proofs/Text/Lex.lean}
+\begin{lean}
+theorem readDigits_toDigits {b : Nat} (hb : 1 < b) (hb' : b ≤ 16) (c : Nat) :
+    readDigits b 0 (Nat.toDigits b c) = some c := by
+  induction c using Nat.strongRecOn with
+  | ind c ih =>
+      rw [Nat.toDigits_eq_ite hb]
+      split
+      · next h => rw [readDigits_digitChar h hb']; simp [readDigits]
+      · next h =>
+          have h2 := Nat.div_lt_self (by omega : 0 < c) hb
+          rw [readDigits_append, ih _ h2, Option.bind_some,
+            readDigits_digitChar (Nat.mod_lt _ (by omega)) hb', readDigits, Nat.div_add_mod]
+\end{lean}
+
+\subsection{The test in the generator}
+
+The theorem holds for trees that pass a test, and the generator runs the test (\code{textOk}, one of the conditions in \code{recordsAgree}, Section~\ref{sec:gen}). So \code{PrintedText} needs no hypothesis about the plan. This is again the pattern of Section~\ref{sec:storeproof}: the program tests, and the proof reads the tests off.
+
+\need{5.9}
+\src{Midfall/Proofs/Text/Stage.lean}
+\begin{lean}
+theorem gen_printedText : Statements.PrintedText gen := fun _ _ _ h =>
+  have ⟨_, _, ha⟩ := gen_ok.1 h
+  printed_of_assemble ha
+\end{lean}
+
+\subsection{No other tree}
+
+Suppose a text has the tokens of \code{A.main}. Could it also have the tokens of a different tree? Then the theorem would say little. The proof that this cannot be is a classic one. Write a parser, and show that it returns every tree from the tree's tokens:
+
+\need{5.9}
+\src{Midfall/Proofs/Text/Unique.lean}
+\begin{lean}
+theorem pStmt_toks : ∀ s : Stmt EVM.Op, Clean (stmtToks s) →
+    ∃ N, ∀ n ≥ N, ∀ r, Follows r → pStmt n (stmtToks s ++ r) = some (s, r)
+  ...
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Text/Unique.lean}
+\rd{Clean (stmtToks s)}{The statement has no token \code{?}, which \code{tokensOf} writes for what no text can say, such as a reserved name. Tokens that were read from a text never contain it, because the reader refuses that character.}
+\rd{∃ N, ∀ n ≥ N}{With enough fuel \code{n} (the parser is a function on \code{n}, so that Lean accepts it as terminating),}
+\rd{∀ r, Follows r → pStmt n (stmtToks s ++ r) = some (s, r)}{if what comes after does not continue the statement (it does not start with \code{(}, a comma, \code{:=}, \code{case} or \code{default}), the parser returns exactly \code{s} and leaves the rest.}
+\end{reading}
+
+If two trees have the same tokens, the parser returns one result for both, so they are equal. This is the whole proof of \code{tokensOf\_inj}:
+
+\need{10.1}
+\src{Midfall/Proofs/Text/Unique.lean}
+\begin{lean}
+theorem tokensOf_inj {b b' : Block EVM.Op} (h : Clean (tokensOf b))
+    (he : tokensOf b = tokensOf b') : b = b' := by
+  obtain ⟨N, hN⟩ := pBlock_toks b h
+  obtain ⟨M, hM⟩ := pBlock_toks b' (he ▸ h)
+  have h1 := hN (N + M) (Nat.le_add_right _ _) []
+  have h2 := hM (N + M) (Nat.le_add_left _ _) []
+  rw [he, h2] at h1
+  exact (Prod.mk.inj (Option.some.inj h1)).1.symm
+\end{lean}
+
+The parser is a tool of the proof. The statement does not mention it, so nobody has to believe that it is right. In the end:
+
+\need{5.9}
+\src{Midfall/Proofs/Text/Unique.lean}
+\begin{lean}
+theorem gen_onlyTrees {H : Halo2.Hash} {I : GenInput} {A : Artifacts} (h : gen H I = .ok A) :
+    ∃ fr, readVerifier A.verifierSol = some fr ∧
+      (∀ b, tokensOf b = fr.head ↔ b = A.headGuard) ∧ (∀ b, tokensOf b = fr.main ↔ b = A.main)
+\end{lean}

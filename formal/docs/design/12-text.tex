@@ -1,0 +1,45 @@
+\section{From syntax to text, and the Solidity compiler}\label{sec:text}
+
+\subsection{A reader instead of a trusted printer}
+
+The last step, from tree to string, is covered by a small \emph{reader} (\code{Spec/Text.lean}, 232 lines of code), which
+uses nothing of the printer. It is simpler than a parser. It drops comments, splits the assembly into tokens, replaces named constants by their values, compares
+the Solidity around the assembly line by line with a fixed text, and refuses anything unusual.
+
+\need{6.8}
+\src{Midfall/Spec/Text.lean}
+\begin{lean}
+def Printed (A : Artifacts) : Prop :=
+  (∃ fr, readVerifier A.verifierSol = some fr ∧
+    fr.head = tokensOf A.headGuard ∧ fr.main = tokensOf A.main) ∧
+  readKey A.vkSol = some A.payload
+\end{lean}
+
+So the printer need not be trusted. The reader must be. The claim one has to believe, stated in the file, is: when it accepts a text, the Solidity compiler sees in it what
+the result says, or refuses the text. We compared it with the compiler's own syntax tree on 81 texts, and all 665{,}921 tokens agree. The review found one text, which $\gen$ never
+prints, for which the claim was false; the reader now refuses it (Section~\ref{sec:probe}).
+
+\paragraph{The text is the text of one tree only.} Equal tokens would be worth little if another tree could have the same ones. This is excluded by a theorem, \code{gen\_onlyTrees}: the two assembly blocks of a generated verifier
+can be read as \code{A.headGuard} and \code{A.main} and as nothing else. For any text that the reader accepts, \code{tree\_unique} says that each block is the text of at most one tree. So if the Rust generator's file has the same tokens, it is the text of the same trees. Section~\ref{sec:textproof} gives the proof.
+
+\subsection{Byte identity is a test}
+
+That our text equals the Rust generator's cannot be a theorem, since the Rust
+program is not a Lean object. It is compared with recorded outputs. On the 23 recorded circuits inside the supported class, both texts, verifier and key contract, are equal
+byte for byte, in the layout \code{pin}. On the keys of Nightfall's contracts, for block sizes 8 and 64, they are equal to
+the four files (Section~\ref{sec:status}).
+
+\subsection{Two layouts}\label{sec:twolayouts}
+
+Solidity's compiler may keep variables in memory from \code{0x80} on, provided that
+assembly blocks marked \code{memory-safe} stay out of that range. The contract printed by Rust carries the mark, yet
+its own data starts at \code{0x80}. We compiled the deployed contract with two compiler versions and executed the last intermediate code on 200 random inputs, one rejected input, and with each precompile call failing in turn, with the curve
+operations replaced by stubs: the two uses share memory and never collided. The Lean generator offers two layouts.
+
+\begin{itemize}
+\item \code{pin} reproduces the existing bytes and relies on that test for each contract. For it, \code{MemorySafe} says nothing.
+\item \code{raised} moves the data up to \code{0x1000} and adds a guard that rejects every call if the
+compiler reserved more than the space below. The statements \code{MemorySafe} and \code{GuardFailsClosed} replace the test.
+\end{itemize}
+
+\paragraph{Why memory safety assumes $\Linked$.} The interpreter executes data copied from the key contract. The verifier compares the size and the hash of that contract's code first. But no statement assumes that two different codes have different hashes. If the address held other code with the same size and hash, the interpreter would execute it, and nothing could be promised about the memory it touches.
