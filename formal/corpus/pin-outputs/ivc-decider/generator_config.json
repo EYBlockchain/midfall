@@ -1,0 +1,22 @@
+{
+  "accumulator": {
+    "kind": "PointAndScalar",
+    "num_limb_bits": 56,
+    "num_limbs": 7,
+    "offset": 4
+  },
+  "features": {
+    "in-circuit-fewer-point-sets": true,
+    "outer-fewer-point-sets": false,
+    "outer-single-h-commitment": false,
+    "truncated-challenges": true
+  },
+  "num_committed_instances": 1,
+  "num_instances": 16,
+  "render": {
+    "gas_checkpoints": false,
+    "quotient": "Inline",
+    "trace": false,
+    "vk": "Separate"
+  }
+}

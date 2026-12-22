@@ -1,0 +1,111 @@
+{
+  "certificate_hash": "0xa4f78991a80f9419d3e707b9d86b4f55c2ad1023e621ec99f896a2e80acda9e2",
+  "entries": [
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 49,
+      "expression_hash": "0xb1bfd149230f0e9e814322031fc4068546ebe2e7d726c27c9ad53fe43d51d5ea",
+      "global_index": 0,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 0
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 37,
+      "expression_hash": "0x59818f501b3481c02d83f707ef7c62eade4e1e6ee4fa2e004e6cbe70f66c3f11",
+      "global_index": 1,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 1
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 26,
+      "expression_hash": "0xfbad58b46ac98a47ab010f0b0c0c3368daa373e0a1a2659f9431090c1385fca7",
+      "global_index": 2,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 2
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 26,
+      "expression_hash": "0x8d0612be7e79614aca93e35b57170b24851e0b2e374ee90c58f08d99e596bb02",
+      "global_index": 3,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 3
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 152,
+      "expression_hash": "0xb3876a00bff7717644479077f4e08802f4f0fdbdf61c01a06a66f2cf4510874d",
+      "global_index": 4,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 4
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 152,
+      "expression_hash": "0xc86c2125cd562b3e946888603314d3b8f3fe03594cd0b5a11a1a38c1bcc9bf59",
+      "global_index": 5,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 5
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 152,
+      "expression_hash": "0x8e236c076b4a9ec53fdde42a3f60f33d2b577f464a5f7573c183f6ece7dea14a",
+      "global_index": 6,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 6
+      },
+      "target": "main"
+    },
+    {
+      "execution": "StructuredTail",
+      "expression_encoding_len": 271,
+      "expression_hash": "0xf5a5da09f920b51dfa98b3b43e74e5404281419872902e910f45cd7a8ece424b",
+      "global_index": 7,
+      "selector_gap": null,
+      "source": {
+        "family": "trash",
+        "trash_index": 0,
+        "trash_name": "shape-fuzz arithmetic"
+      },
+      "target": "main"
+    }
+  ],
+  "gate_identities": 0,
+  "lookup_identities": 0,
+  "permutation_identities": 7,
+  "quotient_constants_hash": "0xa6fb31152732c7f9418fad6a7bac3ef9a01054cf684aa7b6bc03ec92972fd0f3",
+  "selector_tail_exponents": [],
+  "simple_selector_cols": [],
+  "trash_identities": 1,
+  "version": 1,
+  "vm_bytecode_hash": "0x3b9574763844fab54323e3dc2759f282d22d4e59cc62ffe652d8575b820a4175"
+}

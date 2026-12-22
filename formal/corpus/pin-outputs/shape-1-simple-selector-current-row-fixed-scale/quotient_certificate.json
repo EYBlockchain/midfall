@@ -1,0 +1,37 @@
+{
+  "certificate_hash": "0xbd6c0bf9dbfd744e0791d3ea5b08f11ff88160418c1c56277b073401fa5ffd4c",
+  "entries": [
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 93,
+      "expression_hash": "0xd655aec9ff9149ed0599f3ed16dfe2c6b58e20d238266ee280ce1768b2072c31",
+      "global_index": 0,
+      "selector_gap": 0,
+      "source": {
+        "constraint_index": 0,
+        "constraint_name": "public balance",
+        "family": "gate",
+        "gate_index": 0,
+        "gate_name": "shape-fuzz arithmetic",
+        "polynomial_index": 0
+      },
+      "target": {
+        "fixed_column": 1,
+        "selector_index": 0
+      }
+    }
+  ],
+  "gate_identities": 1,
+  "lookup_identities": 0,
+  "permutation_identities": 0,
+  "quotient_constants_hash": "0xa6fb31152732c7f9418fad6a7bac3ef9a01054cf684aa7b6bc03ec92972fd0f3",
+  "selector_tail_exponents": [
+    0
+  ],
+  "simple_selector_cols": [
+    1
+  ],
+  "trash_identities": 0,
+  "version": 1,
+  "vm_bytecode_hash": "0x19b34c7986886316c2241b44a75c70220eb3e983c5601154590328863a211d3e"
+}

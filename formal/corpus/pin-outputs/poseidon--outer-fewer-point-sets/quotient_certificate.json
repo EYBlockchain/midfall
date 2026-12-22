@@ -1,0 +1,372 @@
+{
+  "certificate_hash": "0x282bf0fc26c9b64cd42904c8c8561f6a5edf46d669e97eb34ea0d0be29fc0eb2",
+  "entries": [
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 242,
+      "expression_hash": "0xc8ee08a076dc2c1d73eee10638a9a10e6b5579559bfc1f6e397835049346f2a9",
+      "global_index": 0,
+      "selector_gap": 0,
+      "source": {
+        "constraint_index": 0,
+        "constraint_name": "",
+        "family": "gate",
+        "gate_index": 0,
+        "gate_name": "arith_gate",
+        "polynomial_index": 0
+      },
+      "target": {
+        "fixed_column": 13,
+        "selector_index": 0
+      }
+    },
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 79,
+      "expression_hash": "0x0e50c609aba4eef5c9e5e307398cb7f1af1f82fb6ef7da87786981bc02ac99ab",
+      "global_index": 1,
+      "selector_gap": 0,
+      "source": {
+        "constraint_index": 0,
+        "constraint_name": "",
+        "family": "gate",
+        "gate_index": 1,
+        "gate_name": "12_minus_34",
+        "polynomial_index": 0
+      },
+      "target": {
+        "fixed_column": 14,
+        "selector_index": 1
+      }
+    },
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 67,
+      "expression_hash": "0xdcfc5344a7ad665593392bf8f1380ae37e285ee321a9bb7fef09aaa6f4bd53c1",
+      "global_index": 2,
+      "selector_gap": 0,
+      "source": {
+        "constraint_index": 0,
+        "constraint_name": "",
+        "family": "gate",
+        "gate_index": 2,
+        "gate_name": "parallel_add_gate",
+        "polynomial_index": 0
+      },
+      "target": {
+        "fixed_column": 15,
+        "selector_index": 2
+      }
+    },
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 67,
+      "expression_hash": "0x60f61a5a81bd0a87b8b12699067e4ae22aeca7a8588181f703cb0ffe4663e520",
+      "global_index": 3,
+      "selector_gap": 1,
+      "source": {
+        "constraint_index": 1,
+        "constraint_name": "",
+        "family": "gate",
+        "gate_index": 2,
+        "gate_name": "parallel_add_gate",
+        "polynomial_index": 1
+      },
+      "target": {
+        "fixed_column": 15,
+        "selector_index": 2
+      }
+    },
+    {
+      "execution": "Interpreted",
+      "expression_encoding_len": 67,
+      "expression_hash": "0xffd248096801ee50e4d21d2574109a1cac4b5af478945034011e547fa398dbaf",
+      "global_index": 4,
+      "selector_gap": 1,
+      "source": {
+        "constraint_index": 2,
+        "constraint_name": "",
+        "family": "gate",
+        "gate_index": 2,
+        "gate_name": "parallel_add_gate",
+        "polynomial_index": 2
+      },
+      "target": {
+        "fixed_column": 15,
+        "selector_index": 2
+      }
+    },
+    {
+      "execution": "Interpreted",
+      "expression_encoding_len": 78,
+      "expression_hash": "0x03cc34636234b95b6ec6b3f8e3ce4a53eb41a1d6eb3a35028224c1f90e80f6a0",
+      "global_index": 5,
+      "selector_gap": 0,
+      "source": {
+        "constraint_index": 0,
+        "constraint_name": "",
+        "family": "gate",
+        "gate_index": 3,
+        "gate_name": "full_round_gate",
+        "polynomial_index": 0
+      },
+      "target": {
+        "fixed_column": 17,
+        "selector_index": 3
+      }
+    },
+    {
+      "execution": "Interpreted",
+      "expression_encoding_len": 78,
+      "expression_hash": "0xc2524bc7cceb44fa04d5f03a2efc394e5355a24d946f07c11b6b60052aa2102b",
+      "global_index": 6,
+      "selector_gap": 1,
+      "source": {
+        "constraint_index": 1,
+        "constraint_name": "",
+        "family": "gate",
+        "gate_index": 3,
+        "gate_name": "full_round_gate",
+        "polynomial_index": 1
+      },
+      "target": {
+        "fixed_column": 17,
+        "selector_index": 3
+      }
+    },
+    {
+      "execution": "Interpreted",
+      "expression_encoding_len": 78,
+      "expression_hash": "0x60c6c7019d6cf7c9488d7271422623244aa788bcd1630b09efbfdde8fef816ff",
+      "global_index": 7,
+      "selector_gap": 1,
+      "source": {
+        "constraint_index": 2,
+        "constraint_name": "",
+        "family": "gate",
+        "gate_index": 3,
+        "gate_name": "full_round_gate",
+        "polynomial_index": 2
+      },
+      "target": {
+        "fixed_column": 17,
+        "selector_index": 3
+      }
+    },
+    {
+      "execution": "NativeIdentity { native_index: 0 }",
+      "expression_encoding_len": 257,
+      "expression_hash": "0xf9c2ff13537803eeaf6848557382be98e145064938cb2642c7d3d9cc9cf9d703",
+      "global_index": 8,
+      "selector_gap": 1,
+      "source": {
+        "constraint_index": 3,
+        "constraint_name": "",
+        "family": "gate",
+        "gate_index": 3,
+        "gate_name": "full_round_gate",
+        "polynomial_index": 3
+      },
+      "target": {
+        "fixed_column": 17,
+        "selector_index": 3
+      }
+    },
+    {
+      "execution": "NativeIdentity { native_index: 1 }",
+      "expression_encoding_len": 257,
+      "expression_hash": "0x31aa1233504aab0445bc0b958ed54a5e4416b1f4da7fd78ea4fa9918d4dacbbb",
+      "global_index": 9,
+      "selector_gap": 1,
+      "source": {
+        "constraint_index": 4,
+        "constraint_name": "",
+        "family": "gate",
+        "gate_index": 3,
+        "gate_name": "full_round_gate",
+        "polynomial_index": 4
+      },
+      "target": {
+        "fixed_column": 17,
+        "selector_index": 3
+      }
+    },
+    {
+      "execution": "NativeIdentity { native_index: 2 }",
+      "expression_encoding_len": 257,
+      "expression_hash": "0x2943e00b205b39b0deb46591b556fc9f2d344eb124749006cfc84b4e586ce835",
+      "global_index": 10,
+      "selector_gap": 1,
+      "source": {
+        "constraint_index": 5,
+        "constraint_name": "",
+        "family": "gate",
+        "gate_index": 3,
+        "gate_name": "full_round_gate",
+        "polynomial_index": 5
+      },
+      "target": {
+        "fixed_column": 17,
+        "selector_index": 3
+      }
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 49,
+      "expression_hash": "0x6238f43c8ad75f2d0e1fe7c75424fef19b2cd3a644b0b4dd421d9f4e5e4d1340",
+      "global_index": 11,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 0
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 37,
+      "expression_hash": "0x5117099f098ee67bf3f996aa309bc3ece964e969017cf1d2ca1ac13d406ac0ef",
+      "global_index": 12,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 1
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 26,
+      "expression_hash": "0x368bcf6bcb5ccb33c52c68cc274fb4e3a8ed55cd7607096ca09deabd29db23b7",
+      "global_index": 13,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 2
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 26,
+      "expression_hash": "0x987b95058ea7e90957d04902c0b04aebeb59faa70620bfaad33cdade2e57f940",
+      "global_index": 14,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 3
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 428,
+      "expression_hash": "0x1a5ae5729b7a011f6cd389729dcee9b948ba7f78da3ad04492c0e31eeb38bfb9",
+      "global_index": 15,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 4
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 428,
+      "expression_hash": "0xaae840aa31606d69b7e9957f113a455d711d16f8148d7116ad0c56666c10b35b",
+      "global_index": 16,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 5
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 259,
+      "expression_hash": "0x19a8addd23ae2301b0c1b6b9fcfb6dcca1d5ccff32478d1342b739bd3f738818",
+      "global_index": 17,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 6
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativeLookup",
+      "expression_encoding_len": 18,
+      "expression_hash": "0xbbcdff95ebd04baf903ffa5993621807d80a57e217bcc56df6e87f1bda999b51",
+      "global_index": 18,
+      "selector_gap": null,
+      "source": {
+        "family": "lookup",
+        "identity_index": 0,
+        "lookup_index": 0,
+        "lookup_name": "lookup_0"
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativeLookup",
+      "expression_encoding_len": 147,
+      "expression_hash": "0x42490a43c9034bd2a838faed962925a6689932539ede8cd76fafdff49d4d004a",
+      "global_index": 19,
+      "selector_gap": null,
+      "source": {
+        "family": "lookup",
+        "identity_index": 1,
+        "lookup_index": 0,
+        "lookup_name": "lookup_0"
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativeLookup",
+      "expression_encoding_len": 166,
+      "expression_hash": "0xedb6128feede072b15a34cc80b90141b890b376c9abe2c2dd24585e76f82eabb",
+      "global_index": 20,
+      "selector_gap": null,
+      "source": {
+        "family": "lookup",
+        "identity_index": 2,
+        "lookup_index": 0,
+        "lookup_name": "lookup_0"
+      },
+      "target": "main"
+    },
+    {
+      "execution": "StructuredTail",
+      "expression_encoding_len": 4228,
+      "expression_hash": "0xdf62888759cd5c6eb6fd28bba95020e8a4f84e5fa30e2bab45e57a2c130cb0a2",
+      "global_index": 21,
+      "selector_gap": null,
+      "source": {
+        "family": "trash",
+        "trash_index": 0,
+        "trash_name": "partial_round_gate"
+      },
+      "target": "main"
+    }
+  ],
+  "gate_identities": 11,
+  "lookup_identities": 3,
+  "permutation_identities": 7,
+  "quotient_constants_hash": "0x997ff53adcfa2b6a302834f9e05aadacc68c845610fbae3857cbaf17844f46c3",
+  "selector_tail_exponents": [
+    21,
+    20,
+    17,
+    11
+  ],
+  "simple_selector_cols": [
+    13,
+    14,
+    15,
+    17
+  ],
+  "trash_identities": 1,
+  "version": 1,
+  "vm_bytecode_hash": "0x19f7118032297a4f02d11d671acb348c9e6afed8d274f708d895facb1b6f55b0"
+}

@@ -1,0 +1,140 @@
+{
+  "certificate_hash": "0x353f0fa682fd615eff46c11e98ad7af0b3b840eb0eb7009cd1b6a6c38ac6d6cb",
+  "entries": [
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 70,
+      "expression_hash": "0x1d3adff4def712252b3db2ab90aece8a322ddd6574122d5869e2d0ecf5401a03",
+      "global_index": 0,
+      "selector_gap": null,
+      "source": {
+        "constraint_index": 0,
+        "constraint_name": "public balance",
+        "family": "gate",
+        "gate_index": 0,
+        "gate_name": "shape-fuzz arithmetic",
+        "polynomial_index": 0
+      },
+      "target": "main"
+    },
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 68,
+      "expression_hash": "0x8d75f945705bb4a196eb5c4de1e093f215a6f9504e163bb8fa8fe561b5f8c40f",
+      "global_index": 1,
+      "selector_gap": null,
+      "source": {
+        "constraint_index": 1,
+        "constraint_name": "next rotation",
+        "family": "gate",
+        "gate_index": 0,
+        "gate_name": "shape-fuzz arithmetic",
+        "polynomial_index": 1
+      },
+      "target": "main"
+    },
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 68,
+      "expression_hash": "0x2b2248f73f71371c3bd44d13fc61f7c791b2b4ab592eb06f499fdb9ca1c278be",
+      "global_index": 2,
+      "selector_gap": null,
+      "source": {
+        "constraint_index": 2,
+        "constraint_name": "second phase",
+        "family": "gate",
+        "gate_index": 0,
+        "gate_name": "shape-fuzz arithmetic",
+        "polynomial_index": 2
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 49,
+      "expression_hash": "0x7a0b37ba271f41dbde845be4a53a4ce368f84e8864bef4f4857050909e6ba06f",
+      "global_index": 3,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 0
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 37,
+      "expression_hash": "0x103a7090c6911662f26dc6945f1eb125e4200ad233f7d23d547e9c2dd369b008",
+      "global_index": 4,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 1
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 428,
+      "expression_hash": "0x8a5cc1f0ea2bb6137c2754c29073ee527a27347b0db5099f1f9b1df65e8a7956",
+      "global_index": 5,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 2
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativeLookup",
+      "expression_encoding_len": 18,
+      "expression_hash": "0x7360fa6eb79fb865101440722736c9158758288a2adc6bfc92bf360e7642e08e",
+      "global_index": 6,
+      "selector_gap": null,
+      "source": {
+        "family": "lookup",
+        "identity_index": 0,
+        "lookup_index": 0,
+        "lookup_name": "lookup_0"
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativeLookup",
+      "expression_encoding_len": 132,
+      "expression_hash": "0x30e6e86d257c850de132adeda60a8f65be593b939717624d98b2993ebfa53642",
+      "global_index": 7,
+      "selector_gap": null,
+      "source": {
+        "family": "lookup",
+        "identity_index": 1,
+        "lookup_index": 0,
+        "lookup_name": "lookup_0"
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativeLookup",
+      "expression_encoding_len": 151,
+      "expression_hash": "0x9f9bd3e0cc08eadf03320146712dabef11c09cb9fea13637a3c83a149b7d08fa",
+      "global_index": 8,
+      "selector_gap": null,
+      "source": {
+        "family": "lookup",
+        "identity_index": 2,
+        "lookup_index": 0,
+        "lookup_name": "lookup_0"
+      },
+      "target": "main"
+    }
+  ],
+  "gate_identities": 3,
+  "lookup_identities": 3,
+  "permutation_identities": 3,
+  "quotient_constants_hash": "0xa6fb31152732c7f9418fad6a7bac3ef9a01054cf684aa7b6bc03ec92972fd0f3",
+  "selector_tail_exponents": [],
+  "simple_selector_cols": [],
+  "trash_identities": 0,
+  "version": 1,
+  "vm_bytecode_hash": "0x3de204b30776d1d635bbe976335228d06911b4c5247001bd44a06261775d2eea"
+}

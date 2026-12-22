@@ -1,0 +1,4048 @@
+{
+  "blinding_factors": 8,
+  "challenge_phase": [],
+  "cs_degree": 5,
+  "gates": [
+    {
+      "constraint_names": [
+        ""
+      ],
+      "name": "arith_gate",
+      "polys": [
+        {
+          "a": {
+            "col": 16,
+            "degree": 1,
+            "index": 16,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "a": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "a": {
+                          "a": {
+                            "col": 3,
+                            "degree": 1,
+                            "index": 9,
+                            "k": "fixed",
+                            "rot": 0
+                          },
+                          "b": {
+                            "a": {
+                              "col": 4,
+                              "degree": 1,
+                              "index": 1,
+                              "k": "fixed",
+                              "rot": 0
+                            },
+                            "b": {
+                              "col": 0,
+                              "degree": 1,
+                              "index": 0,
+                              "k": "advice",
+                              "phase": 0,
+                              "rot": 0
+                            },
+                            "degree": 2,
+                            "k": "product"
+                          },
+                          "degree": 2,
+                          "k": "sum"
+                        },
+                        "b": {
+                          "a": {
+                            "col": 5,
+                            "degree": 1,
+                            "index": 2,
+                            "k": "fixed",
+                            "rot": 0
+                          },
+                          "b": {
+                            "col": 1,
+                            "degree": 1,
+                            "index": 1,
+                            "k": "advice",
+                            "phase": 0,
+                            "rot": 0
+                          },
+                          "degree": 2,
+                          "k": "product"
+                        },
+                        "degree": 2,
+                        "k": "sum"
+                      },
+                      "b": {
+                        "a": {
+                          "col": 6,
+                          "degree": 1,
+                          "index": 3,
+                          "k": "fixed",
+                          "rot": 0
+                        },
+                        "b": {
+                          "col": 2,
+                          "degree": 1,
+                          "index": 2,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": 0
+                        },
+                        "degree": 2,
+                        "k": "product"
+                      },
+                      "degree": 2,
+                      "k": "sum"
+                    },
+                    "b": {
+                      "a": {
+                        "col": 7,
+                        "degree": 1,
+                        "index": 4,
+                        "k": "fixed",
+                        "rot": 0
+                      },
+                      "b": {
+                        "col": 3,
+                        "degree": 1,
+                        "index": 3,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": 0
+                      },
+                      "degree": 2,
+                      "k": "product"
+                    },
+                    "degree": 2,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "a": {
+                      "col": 8,
+                      "degree": 1,
+                      "index": 5,
+                      "k": "fixed",
+                      "rot": 0
+                    },
+                    "b": {
+                      "col": 4,
+                      "degree": 1,
+                      "index": 4,
+                      "k": "advice",
+                      "phase": 0,
+                      "rot": 0
+                    },
+                    "degree": 2,
+                    "k": "product"
+                  },
+                  "degree": 2,
+                  "k": "sum"
+                },
+                "b": {
+                  "a": {
+                    "col": 0,
+                    "degree": 1,
+                    "index": 6,
+                    "k": "fixed",
+                    "rot": 0
+                  },
+                  "b": {
+                    "col": 0,
+                    "degree": 1,
+                    "index": 5,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 1
+                  },
+                  "degree": 2,
+                  "k": "product"
+                },
+                "degree": 2,
+                "k": "sum"
+              },
+              "b": {
+                "a": {
+                  "a": {
+                    "col": 1,
+                    "degree": 1,
+                    "index": 7,
+                    "k": "fixed",
+                    "rot": 0
+                  },
+                  "b": {
+                    "col": 0,
+                    "degree": 1,
+                    "index": 0,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 0
+                  },
+                  "degree": 2,
+                  "k": "product"
+                },
+                "b": {
+                  "col": 1,
+                  "degree": 1,
+                  "index": 1,
+                  "k": "advice",
+                  "phase": 0,
+                  "rot": 0
+                },
+                "degree": 3,
+                "k": "product"
+              },
+              "degree": 3,
+              "k": "sum"
+            },
+            "b": {
+              "a": {
+                "a": {
+                  "col": 2,
+                  "degree": 1,
+                  "index": 8,
+                  "k": "fixed",
+                  "rot": 0
+                },
+                "b": {
+                  "col": 0,
+                  "degree": 1,
+                  "index": 0,
+                  "k": "advice",
+                  "phase": 0,
+                  "rot": 0
+                },
+                "degree": 2,
+                "k": "product"
+              },
+              "b": {
+                "col": 2,
+                "degree": 1,
+                "index": 2,
+                "k": "advice",
+                "phase": 0,
+                "rot": 0
+              },
+              "degree": 3,
+              "k": "product"
+            },
+            "degree": 3,
+            "k": "sum"
+          },
+          "degree": 4,
+          "k": "product"
+        }
+      ],
+      "queried_selectors": [
+        {
+          "index": 16,
+          "is_simple": true
+        }
+      ]
+    },
+    {
+      "constraint_names": [
+        ""
+      ],
+      "name": "12_minus_34",
+      "polys": [
+        {
+          "a": {
+            "col": 17,
+            "degree": 1,
+            "index": 17,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "a": {
+                "a": {
+                  "col": 1,
+                  "degree": 1,
+                  "index": 1,
+                  "k": "advice",
+                  "phase": 0,
+                  "rot": 0
+                },
+                "b": {
+                  "col": 2,
+                  "degree": 1,
+                  "index": 2,
+                  "k": "advice",
+                  "phase": 0,
+                  "rot": 0
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "b": {
+                "a": {
+                  "col": 3,
+                  "degree": 1,
+                  "index": 3,
+                  "k": "advice",
+                  "phase": 0,
+                  "rot": 0
+                },
+                "degree": 1,
+                "k": "negated"
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "b": {
+              "a": {
+                "col": 4,
+                "degree": 1,
+                "index": 4,
+                "k": "advice",
+                "phase": 0,
+                "rot": 0
+              },
+              "degree": 1,
+              "k": "negated"
+            },
+            "degree": 1,
+            "k": "sum"
+          },
+          "degree": 2,
+          "k": "product"
+        }
+      ],
+      "queried_selectors": [
+        {
+          "index": 17,
+          "is_simple": true
+        }
+      ]
+    },
+    {
+      "constraint_names": [
+        "",
+        "",
+        ""
+      ],
+      "name": "parallel_add_gate",
+      "polys": [
+        {
+          "a": {
+            "col": 18,
+            "degree": 1,
+            "index": 18,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "a": {
+                "col": 0,
+                "degree": 1,
+                "index": 0,
+                "k": "advice",
+                "phase": 0,
+                "rot": 0
+              },
+              "b": {
+                "col": 4,
+                "degree": 1,
+                "index": 1,
+                "k": "fixed",
+                "rot": 0
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "b": {
+              "a": {
+                "col": 0,
+                "degree": 1,
+                "index": 5,
+                "k": "advice",
+                "phase": 0,
+                "rot": 1
+              },
+              "degree": 1,
+              "k": "negated"
+            },
+            "degree": 1,
+            "k": "sum"
+          },
+          "degree": 2,
+          "k": "product"
+        },
+        {
+          "a": {
+            "col": 18,
+            "degree": 1,
+            "index": 18,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "a": {
+                "col": 1,
+                "degree": 1,
+                "index": 1,
+                "k": "advice",
+                "phase": 0,
+                "rot": 0
+              },
+              "b": {
+                "col": 5,
+                "degree": 1,
+                "index": 2,
+                "k": "fixed",
+                "rot": 0
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "b": {
+              "a": {
+                "col": 1,
+                "degree": 1,
+                "index": 6,
+                "k": "advice",
+                "phase": 0,
+                "rot": 1
+              },
+              "degree": 1,
+              "k": "negated"
+            },
+            "degree": 1,
+            "k": "sum"
+          },
+          "degree": 2,
+          "k": "product"
+        },
+        {
+          "a": {
+            "col": 18,
+            "degree": 1,
+            "index": 18,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "a": {
+                "col": 2,
+                "degree": 1,
+                "index": 2,
+                "k": "advice",
+                "phase": 0,
+                "rot": 0
+              },
+              "b": {
+                "col": 6,
+                "degree": 1,
+                "index": 3,
+                "k": "fixed",
+                "rot": 0
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "b": {
+              "a": {
+                "col": 2,
+                "degree": 1,
+                "index": 7,
+                "k": "advice",
+                "phase": 0,
+                "rot": 1
+              },
+              "degree": 1,
+              "k": "negated"
+            },
+            "degree": 1,
+            "k": "sum"
+          },
+          "degree": 2,
+          "k": "product"
+        }
+      ],
+      "queried_selectors": [
+        {
+          "index": 18,
+          "is_simple": true
+        }
+      ]
+    },
+    {
+      "constraint_names": [
+        "Maj"
+      ],
+      "name": "Maj(A, B, C)",
+      "polys": [
+        {
+          "a": {
+            "col": 21,
+            "degree": 1,
+            "index": 21,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "a": {
+                "a": {
+                  "col": 3,
+                  "degree": 1,
+                  "index": 11,
+                  "k": "advice",
+                  "phase": 0,
+                  "rot": -1
+                },
+                "b": {
+                  "col": 4,
+                  "degree": 1,
+                  "index": 12,
+                  "k": "advice",
+                  "phase": 0,
+                  "rot": -1
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "b": {
+                "col": 3,
+                "degree": 1,
+                "index": 3,
+                "k": "advice",
+                "phase": 0,
+                "rot": 0
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "b": {
+              "a": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000040000000000",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 1,
+                        "degree": 1,
+                        "index": 14,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": -1
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "b": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000000000100000",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 1,
+                        "degree": 1,
+                        "index": 1,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": 0
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "col": 1,
+                    "degree": 1,
+                    "index": 6,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 1
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "b": {
+                  "a": {
+                    "degree": 0,
+                    "f": "0000000000000000000000000000000000000000000000000000000000000002",
+                    "k": "constant"
+                  },
+                  "b": {
+                    "a": {
+                      "a": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000040000000000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 0,
+                          "degree": 1,
+                          "index": 13,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": -1
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "b": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000000000100000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 0,
+                          "degree": 1,
+                          "index": 0,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": 0
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "degree": 1,
+                      "k": "sum"
+                    },
+                    "b": {
+                      "col": 0,
+                      "degree": 1,
+                      "index": 5,
+                      "k": "advice",
+                      "phase": 0,
+                      "rot": 1
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "degree": 1,
+                  "k": "product"
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "degree": 1,
+              "k": "negated"
+            },
+            "degree": 1,
+            "k": "sum"
+          },
+          "degree": 2,
+          "k": "product"
+        }
+      ],
+      "queried_selectors": [
+        {
+          "index": 21,
+          "is_simple": true
+        }
+      ]
+    },
+    {
+      "constraint_names": [
+        "Half-Ch spreadded",
+        "Half Ch sum (2 terms)"
+      ],
+      "name": "half Ch(E, F, G)",
+      "polys": [
+        {
+          "a": {
+            "col": 22,
+            "degree": 1,
+            "index": 22,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "a": {
+                "col": 3,
+                "degree": 1,
+                "index": 11,
+                "k": "advice",
+                "phase": 0,
+                "rot": -1
+              },
+              "b": {
+                "col": 4,
+                "degree": 1,
+                "index": 12,
+                "k": "advice",
+                "phase": 0,
+                "rot": -1
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "b": {
+              "a": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000040000000000",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 1,
+                        "degree": 1,
+                        "index": 14,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": -1
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "b": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000000000100000",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 1,
+                        "degree": 1,
+                        "index": 1,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": 0
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "col": 1,
+                    "degree": 1,
+                    "index": 6,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 1
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "b": {
+                  "a": {
+                    "degree": 0,
+                    "f": "0000000000000000000000000000000000000000000000000000000000000002",
+                    "k": "constant"
+                  },
+                  "b": {
+                    "a": {
+                      "a": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000040000000000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 0,
+                          "degree": 1,
+                          "index": 13,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": -1
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "b": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000000000100000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 0,
+                          "degree": 1,
+                          "index": 0,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": 0
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "degree": 1,
+                      "k": "sum"
+                    },
+                    "b": {
+                      "col": 0,
+                      "degree": 1,
+                      "index": 5,
+                      "k": "advice",
+                      "phase": 0,
+                      "rot": 1
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "degree": 1,
+                  "k": "product"
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "degree": 1,
+              "k": "negated"
+            },
+            "degree": 1,
+            "k": "sum"
+          },
+          "degree": 2,
+          "k": "product"
+        },
+        {
+          "a": {
+            "col": 22,
+            "degree": 1,
+            "index": 22,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "a": {
+                "col": 2,
+                "degree": 1,
+                "index": 2,
+                "k": "advice",
+                "phase": 0,
+                "rot": 0
+              },
+              "b": {
+                "col": 3,
+                "degree": 1,
+                "index": 3,
+                "k": "advice",
+                "phase": 0,
+                "rot": 0
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "b": {
+              "a": {
+                "col": 4,
+                "degree": 1,
+                "index": 4,
+                "k": "advice",
+                "phase": 0,
+                "rot": 0
+              },
+              "degree": 1,
+              "k": "negated"
+            },
+            "degree": 1,
+            "k": "sum"
+          },
+          "degree": 2,
+          "k": "product"
+        }
+      ],
+      "queried_selectors": [
+        {
+          "index": 22,
+          "is_simple": true
+        }
+      ]
+    },
+    {
+      "constraint_names": [
+        "Sigma_0"
+      ],
+      "name": "Σ₀(A)",
+      "polys": [
+        {
+          "a": {
+            "col": 23,
+            "degree": 1,
+            "index": 23,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "a": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000001000000000000000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 4,
+                          "degree": 1,
+                          "index": 4,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": 0
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "b": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000010000000000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 3,
+                          "degree": 1,
+                          "index": 11,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": -1
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "degree": 1,
+                      "k": "sum"
+                    },
+                    "b": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000000000400000",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 4,
+                        "degree": 1,
+                        "index": 12,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": -1
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "col": 3,
+                    "degree": 1,
+                    "index": 3,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 0
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "b": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000040000000000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 3,
+                          "degree": 1,
+                          "index": 3,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": 0
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "b": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000004000000000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 4,
+                          "degree": 1,
+                          "index": 4,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": 0
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "degree": 1,
+                      "k": "sum"
+                    },
+                    "b": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000000000040000",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 3,
+                        "degree": 1,
+                        "index": 11,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": -1
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "col": 4,
+                    "degree": 1,
+                    "index": 12,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": -1
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "b": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000400000000000",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 4,
+                        "degree": 1,
+                        "index": 12,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": -1
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "b": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000000001000000",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 3,
+                        "degree": 1,
+                        "index": 3,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": 0
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "a": {
+                      "degree": 0,
+                      "f": "0000000000000000000000000000000000000000000000000000000000100000",
+                      "k": "constant"
+                    },
+                    "b": {
+                      "col": 4,
+                      "degree": 1,
+                      "index": 4,
+                      "k": "advice",
+                      "phase": 0,
+                      "rot": 0
+                    },
+                    "degree": 1,
+                    "k": "product"
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "b": {
+                  "col": 3,
+                  "degree": 1,
+                  "index": 11,
+                  "k": "advice",
+                  "phase": 0,
+                  "rot": -1
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "b": {
+              "a": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000040000000000",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 0,
+                        "degree": 1,
+                        "index": 13,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": -1
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "b": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000000000100000",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 0,
+                        "degree": 1,
+                        "index": 0,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": 0
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "col": 0,
+                    "degree": 1,
+                    "index": 5,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 1
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "b": {
+                  "a": {
+                    "degree": 0,
+                    "f": "0000000000000000000000000000000000000000000000000000000000000002",
+                    "k": "constant"
+                  },
+                  "b": {
+                    "a": {
+                      "a": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000040000000000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 1,
+                          "degree": 1,
+                          "index": 14,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": -1
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "b": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000000000100000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 1,
+                          "degree": 1,
+                          "index": 1,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": 0
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "degree": 1,
+                      "k": "sum"
+                    },
+                    "b": {
+                      "col": 1,
+                      "degree": 1,
+                      "index": 6,
+                      "k": "advice",
+                      "phase": 0,
+                      "rot": 1
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "degree": 1,
+                  "k": "product"
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "degree": 1,
+              "k": "negated"
+            },
+            "degree": 1,
+            "k": "sum"
+          },
+          "degree": 2,
+          "k": "product"
+        }
+      ],
+      "queried_selectors": [
+        {
+          "index": 23,
+          "is_simple": true
+        }
+      ]
+    },
+    {
+      "constraint_names": [
+        "Sigma_1"
+      ],
+      "name": "Σ₁(E)",
+      "polys": [
+        {
+          "a": {
+            "col": 24,
+            "degree": 1,
+            "index": 24,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "a": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "a": {
+                          "a": {
+                            "degree": 0,
+                            "f": "0000000000000000000000000000000000000000000000000010000000000000",
+                            "k": "constant"
+                          },
+                          "b": {
+                            "col": 3,
+                            "degree": 1,
+                            "index": 15,
+                            "k": "advice",
+                            "phase": 0,
+                            "rot": 1
+                          },
+                          "degree": 1,
+                          "k": "product"
+                        },
+                        "b": {
+                          "a": {
+                            "degree": 0,
+                            "f": "0000000000000000000000000000000000000000000000000000004000000000",
+                            "k": "constant"
+                          },
+                          "b": {
+                            "col": 3,
+                            "degree": 1,
+                            "index": 11,
+                            "k": "advice",
+                            "phase": 0,
+                            "rot": -1
+                          },
+                          "degree": 1,
+                          "k": "product"
+                        },
+                        "degree": 1,
+                        "k": "sum"
+                      },
+                      "b": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000000000004000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 4,
+                          "degree": 1,
+                          "index": 12,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": -1
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "degree": 1,
+                      "k": "sum"
+                    },
+                    "b": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000000000000400",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 3,
+                        "degree": 1,
+                        "index": 3,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": 0
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "col": 4,
+                    "degree": 1,
+                    "index": 4,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 0
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "b": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "a": {
+                          "a": {
+                            "degree": 0,
+                            "f": "0000000000000000000000000000000000000000000000000040000000000000",
+                            "k": "constant"
+                          },
+                          "b": {
+                            "col": 4,
+                            "degree": 1,
+                            "index": 4,
+                            "k": "advice",
+                            "phase": 0,
+                            "rot": 0
+                          },
+                          "degree": 1,
+                          "k": "product"
+                        },
+                        "b": {
+                          "a": {
+                            "degree": 0,
+                            "f": "0000000000000000000000000000000000000000000000000000040000000000",
+                            "k": "constant"
+                          },
+                          "b": {
+                            "col": 3,
+                            "degree": 1,
+                            "index": 15,
+                            "k": "advice",
+                            "phase": 0,
+                            "rot": 1
+                          },
+                          "degree": 1,
+                          "k": "product"
+                        },
+                        "degree": 1,
+                        "k": "sum"
+                      },
+                      "b": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000000010000000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 3,
+                          "degree": 1,
+                          "index": 11,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": -1
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "degree": 1,
+                      "k": "sum"
+                    },
+                    "b": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000000000000010",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 4,
+                        "degree": 1,
+                        "index": 12,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": -1
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "col": 3,
+                    "degree": 1,
+                    "index": 3,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 0
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "b": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000010000000000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 4,
+                          "degree": 1,
+                          "index": 12,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": -1
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "b": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000001000000000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 3,
+                          "degree": 1,
+                          "index": 3,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": 0
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "degree": 1,
+                      "k": "sum"
+                    },
+                    "b": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000000004000000",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 4,
+                        "degree": 1,
+                        "index": 4,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": 0
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "a": {
+                      "degree": 0,
+                      "f": "0000000000000000000000000000000000000000000000000000000000004000",
+                      "k": "constant"
+                    },
+                    "b": {
+                      "col": 3,
+                      "degree": 1,
+                      "index": 15,
+                      "k": "advice",
+                      "phase": 0,
+                      "rot": 1
+                    },
+                    "degree": 1,
+                    "k": "product"
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "b": {
+                  "col": 3,
+                  "degree": 1,
+                  "index": 11,
+                  "k": "advice",
+                  "phase": 0,
+                  "rot": -1
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "b": {
+              "a": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000040000000000",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 0,
+                        "degree": 1,
+                        "index": 13,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": -1
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "b": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000000000100000",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 0,
+                        "degree": 1,
+                        "index": 0,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": 0
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "col": 0,
+                    "degree": 1,
+                    "index": 5,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 1
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "b": {
+                  "a": {
+                    "degree": 0,
+                    "f": "0000000000000000000000000000000000000000000000000000000000000002",
+                    "k": "constant"
+                  },
+                  "b": {
+                    "a": {
+                      "a": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000040000000000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 1,
+                          "degree": 1,
+                          "index": 14,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": -1
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "b": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000000000100000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 1,
+                          "degree": 1,
+                          "index": 1,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": 0
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "degree": 1,
+                      "k": "sum"
+                    },
+                    "b": {
+                      "col": 1,
+                      "degree": 1,
+                      "index": 6,
+                      "k": "advice",
+                      "phase": 0,
+                      "rot": 1
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "degree": 1,
+                  "k": "product"
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "degree": 1,
+              "k": "negated"
+            },
+            "degree": 1,
+            "k": "sum"
+          },
+          "degree": 2,
+          "k": "product"
+        }
+      ],
+      "queried_selectors": [
+        {
+          "index": 24,
+          "is_simple": true
+        }
+      ]
+    },
+    {
+      "constraint_names": [
+        "sigma_0"
+      ],
+      "name": "σ₀(W)",
+      "polys": [
+        {
+          "a": {
+            "col": 25,
+            "degree": 1,
+            "index": 25,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "a": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "a": {
+                          "a": {
+                            "a": {
+                              "a": {
+                                "degree": 0,
+                                "f": "0000000000000000000000000000000000000000000000000000000400000000",
+                                "k": "constant"
+                              },
+                              "b": {
+                                "col": 3,
+                                "degree": 1,
+                                "index": 11,
+                                "k": "advice",
+                                "phase": 0,
+                                "rot": -1
+                              },
+                              "degree": 1,
+                              "k": "product"
+                            },
+                            "b": {
+                              "a": {
+                                "degree": 0,
+                                "f": "0000000000000000000000000000000000000000000000000000000100000000",
+                                "k": "constant"
+                              },
+                              "b": {
+                                "col": 4,
+                                "degree": 1,
+                                "index": 12,
+                                "k": "advice",
+                                "phase": 0,
+                                "rot": -1
+                              },
+                              "degree": 1,
+                              "k": "product"
+                            },
+                            "degree": 1,
+                            "k": "sum"
+                          },
+                          "b": {
+                            "a": {
+                              "degree": 0,
+                              "f": "0000000000000000000000000000000000000000000000000000000040000000",
+                              "k": "constant"
+                            },
+                            "b": {
+                              "col": 2,
+                              "degree": 1,
+                              "index": 2,
+                              "k": "advice",
+                              "phase": 0,
+                              "rot": 0
+                            },
+                            "degree": 1,
+                            "k": "product"
+                          },
+                          "degree": 1,
+                          "k": "sum"
+                        },
+                        "b": {
+                          "a": {
+                            "degree": 0,
+                            "f": "0000000000000000000000000000000000000000000000000000000010000000",
+                            "k": "constant"
+                          },
+                          "b": {
+                            "col": 3,
+                            "degree": 1,
+                            "index": 3,
+                            "k": "advice",
+                            "phase": 0,
+                            "rot": 0
+                          },
+                          "degree": 1,
+                          "k": "product"
+                        },
+                        "degree": 1,
+                        "k": "sum"
+                      },
+                      "b": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000000000004000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 4,
+                          "degree": 1,
+                          "index": 4,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": 0
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "degree": 1,
+                      "k": "sum"
+                    },
+                    "b": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000000000000100",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 2,
+                        "degree": 1,
+                        "index": 7,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": 1
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "col": 3,
+                    "degree": 1,
+                    "index": 15,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 1
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "b": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "a": {
+                          "a": {
+                            "a": {
+                              "a": {
+                                "a": {
+                                  "degree": 0,
+                                  "f": "0000000000000000000000000000000000000000000000000100000000000000",
+                                  "k": "constant"
+                                },
+                                "b": {
+                                  "col": 3,
+                                  "degree": 1,
+                                  "index": 15,
+                                  "k": "advice",
+                                  "phase": 0,
+                                  "rot": 1
+                                },
+                                "degree": 1,
+                                "k": "product"
+                              },
+                              "b": {
+                                "a": {
+                                  "degree": 0,
+                                  "f": "0000000000000000000000000000000000000000000000000004000000000000",
+                                  "k": "constant"
+                                },
+                                "b": {
+                                  "col": 4,
+                                  "degree": 1,
+                                  "index": 16,
+                                  "k": "advice",
+                                  "phase": 0,
+                                  "rot": 1
+                                },
+                                "degree": 1,
+                                "k": "product"
+                              },
+                              "degree": 1,
+                              "k": "sum"
+                            },
+                            "b": {
+                              "a": {
+                                "degree": 0,
+                                "f": "0000000000000000000000000000000000000000000000000000000004000000",
+                                "k": "constant"
+                              },
+                              "b": {
+                                "col": 3,
+                                "degree": 1,
+                                "index": 11,
+                                "k": "advice",
+                                "phase": 0,
+                                "rot": -1
+                              },
+                              "degree": 1,
+                              "k": "product"
+                            },
+                            "degree": 1,
+                            "k": "sum"
+                          },
+                          "b": {
+                            "a": {
+                              "degree": 0,
+                              "f": "0000000000000000000000000000000000000000000000000000000001000000",
+                              "k": "constant"
+                            },
+                            "b": {
+                              "col": 4,
+                              "degree": 1,
+                              "index": 12,
+                              "k": "advice",
+                              "phase": 0,
+                              "rot": -1
+                            },
+                            "degree": 1,
+                            "k": "product"
+                          },
+                          "degree": 1,
+                          "k": "sum"
+                        },
+                        "b": {
+                          "a": {
+                            "degree": 0,
+                            "f": "0000000000000000000000000000000000000000000000000000000000400000",
+                            "k": "constant"
+                          },
+                          "b": {
+                            "col": 2,
+                            "degree": 1,
+                            "index": 2,
+                            "k": "advice",
+                            "phase": 0,
+                            "rot": 0
+                          },
+                          "degree": 1,
+                          "k": "product"
+                        },
+                        "degree": 1,
+                        "k": "sum"
+                      },
+                      "b": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000000000100000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 3,
+                          "degree": 1,
+                          "index": 3,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": 0
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "degree": 1,
+                      "k": "sum"
+                    },
+                    "b": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000000000000040",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 4,
+                        "degree": 1,
+                        "index": 4,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": 0
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "col": 2,
+                    "degree": 1,
+                    "index": 7,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 1
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "b": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "a": {
+                          "a": {
+                            "a": {
+                              "a": {
+                                "degree": 0,
+                                "f": "0000000000000000000000000000000000000000000000004000000000000000",
+                                "k": "constant"
+                              },
+                              "b": {
+                                "col": 3,
+                                "degree": 1,
+                                "index": 3,
+                                "k": "advice",
+                                "phase": 0,
+                                "rot": 0
+                              },
+                              "degree": 1,
+                              "k": "product"
+                            },
+                            "b": {
+                              "a": {
+                                "degree": 0,
+                                "f": "0000000000000000000000000000000000000000000000000001000000000000",
+                                "k": "constant"
+                              },
+                              "b": {
+                                "col": 4,
+                                "degree": 1,
+                                "index": 4,
+                                "k": "advice",
+                                "phase": 0,
+                                "rot": 0
+                              },
+                              "degree": 1,
+                              "k": "product"
+                            },
+                            "degree": 1,
+                            "k": "sum"
+                          },
+                          "b": {
+                            "a": {
+                              "degree": 0,
+                              "f": "0000000000000000000000000000000000000000000000000000040000000000",
+                              "k": "constant"
+                            },
+                            "b": {
+                              "col": 2,
+                              "degree": 1,
+                              "index": 7,
+                              "k": "advice",
+                              "phase": 0,
+                              "rot": 1
+                            },
+                            "degree": 1,
+                            "k": "product"
+                          },
+                          "degree": 1,
+                          "k": "sum"
+                        },
+                        "b": {
+                          "a": {
+                            "degree": 0,
+                            "f": "0000000000000000000000000000000000000000000000000000000400000000",
+                            "k": "constant"
+                          },
+                          "b": {
+                            "col": 3,
+                            "degree": 1,
+                            "index": 15,
+                            "k": "advice",
+                            "phase": 0,
+                            "rot": 1
+                          },
+                          "degree": 1,
+                          "k": "product"
+                        },
+                        "degree": 1,
+                        "k": "sum"
+                      },
+                      "b": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000000010000000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 4,
+                          "degree": 1,
+                          "index": 16,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": 1
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "degree": 1,
+                      "k": "sum"
+                    },
+                    "b": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000000000000010",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 3,
+                        "degree": 1,
+                        "index": 11,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": -1
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "a": {
+                      "degree": 0,
+                      "f": "0000000000000000000000000000000000000000000000000000000000000004",
+                      "k": "constant"
+                    },
+                    "b": {
+                      "col": 4,
+                      "degree": 1,
+                      "index": 12,
+                      "k": "advice",
+                      "phase": 0,
+                      "rot": -1
+                    },
+                    "degree": 1,
+                    "k": "product"
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "b": {
+                  "col": 2,
+                  "degree": 1,
+                  "index": 2,
+                  "k": "advice",
+                  "phase": 0,
+                  "rot": 0
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "b": {
+              "a": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000040000000000",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 0,
+                        "degree": 1,
+                        "index": 13,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": -1
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "b": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000000000100000",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 0,
+                        "degree": 1,
+                        "index": 0,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": 0
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "col": 0,
+                    "degree": 1,
+                    "index": 5,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 1
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "b": {
+                  "a": {
+                    "degree": 0,
+                    "f": "0000000000000000000000000000000000000000000000000000000000000002",
+                    "k": "constant"
+                  },
+                  "b": {
+                    "a": {
+                      "a": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000040000000000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 1,
+                          "degree": 1,
+                          "index": 14,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": -1
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "b": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000000000100000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 1,
+                          "degree": 1,
+                          "index": 1,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": 0
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "degree": 1,
+                      "k": "sum"
+                    },
+                    "b": {
+                      "col": 1,
+                      "degree": 1,
+                      "index": 6,
+                      "k": "advice",
+                      "phase": 0,
+                      "rot": 1
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "degree": 1,
+                  "k": "product"
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "degree": 1,
+              "k": "negated"
+            },
+            "degree": 1,
+            "k": "sum"
+          },
+          "degree": 2,
+          "k": "product"
+        }
+      ],
+      "queried_selectors": [
+        {
+          "index": 25,
+          "is_simple": true
+        }
+      ]
+    },
+    {
+      "constraint_names": [
+        "sigma_1"
+      ],
+      "name": "σ₁(W)",
+      "polys": [
+        {
+          "a": {
+            "col": 26,
+            "degree": 1,
+            "index": 26,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "a": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "a": {
+                          "a": {
+                            "degree": 0,
+                            "f": "0000000000000000000000000000000000000000000000000000000000100000",
+                            "k": "constant"
+                          },
+                          "b": {
+                            "col": 3,
+                            "degree": 1,
+                            "index": 11,
+                            "k": "advice",
+                            "phase": 0,
+                            "rot": -1
+                          },
+                          "degree": 1,
+                          "k": "product"
+                        },
+                        "b": {
+                          "a": {
+                            "degree": 0,
+                            "f": "0000000000000000000000000000000000000000000000000000000000040000",
+                            "k": "constant"
+                          },
+                          "b": {
+                            "col": 4,
+                            "degree": 1,
+                            "index": 12,
+                            "k": "advice",
+                            "phase": 0,
+                            "rot": -1
+                          },
+                          "degree": 1,
+                          "k": "product"
+                        },
+                        "degree": 1,
+                        "k": "sum"
+                      },
+                      "b": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000000000010000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 2,
+                          "degree": 1,
+                          "index": 2,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": 0
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "degree": 1,
+                      "k": "sum"
+                    },
+                    "b": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000000000004000",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 3,
+                        "degree": 1,
+                        "index": 3,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": 0
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "col": 4,
+                    "degree": 1,
+                    "index": 4,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 0
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "b": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "a": {
+                          "a": {
+                            "a": {
+                              "a": {
+                                "a": {
+                                  "degree": 0,
+                                  "f": "0000000000000000000000000000000000000000000000000004000000000000",
+                                  "k": "constant"
+                                },
+                                "b": {
+                                  "col": 4,
+                                  "degree": 1,
+                                  "index": 4,
+                                  "k": "advice",
+                                  "phase": 0,
+                                  "rot": 0
+                                },
+                                "degree": 1,
+                                "k": "product"
+                              },
+                              "b": {
+                                "a": {
+                                  "degree": 0,
+                                  "f": "0000000000000000000000000000000000000000000000000000100000000000",
+                                  "k": "constant"
+                                },
+                                "b": {
+                                  "col": 2,
+                                  "degree": 1,
+                                  "index": 7,
+                                  "k": "advice",
+                                  "phase": 0,
+                                  "rot": 1
+                                },
+                                "degree": 1,
+                                "k": "product"
+                              },
+                              "degree": 1,
+                              "k": "sum"
+                            },
+                            "b": {
+                              "a": {
+                                "degree": 0,
+                                "f": "0000000000000000000000000000000000000000000000000000001000000000",
+                                "k": "constant"
+                              },
+                              "b": {
+                                "col": 3,
+                                "degree": 1,
+                                "index": 15,
+                                "k": "advice",
+                                "phase": 0,
+                                "rot": 1
+                              },
+                              "degree": 1,
+                              "k": "product"
+                            },
+                            "degree": 1,
+                            "k": "sum"
+                          },
+                          "b": {
+                            "a": {
+                              "degree": 0,
+                              "f": "0000000000000000000000000000000000000000000000000000000040000000",
+                              "k": "constant"
+                            },
+                            "b": {
+                              "col": 4,
+                              "degree": 1,
+                              "index": 16,
+                              "k": "advice",
+                              "phase": 0,
+                              "rot": 1
+                            },
+                            "degree": 1,
+                            "k": "product"
+                          },
+                          "degree": 1,
+                          "k": "sum"
+                        },
+                        "b": {
+                          "a": {
+                            "degree": 0,
+                            "f": "0000000000000000000000000000000000000000000000000000000000000040",
+                            "k": "constant"
+                          },
+                          "b": {
+                            "col": 3,
+                            "degree": 1,
+                            "index": 11,
+                            "k": "advice",
+                            "phase": 0,
+                            "rot": -1
+                          },
+                          "degree": 1,
+                          "k": "product"
+                        },
+                        "degree": 1,
+                        "k": "sum"
+                      },
+                      "b": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000000000000010",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 4,
+                          "degree": 1,
+                          "index": 12,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": -1
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "degree": 1,
+                      "k": "sum"
+                    },
+                    "b": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000000000000004",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 2,
+                        "degree": 1,
+                        "index": 2,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": 0
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "col": 3,
+                    "degree": 1,
+                    "index": 3,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 0
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "b": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "a": {
+                          "a": {
+                            "a": {
+                              "a": {
+                                "degree": 0,
+                                "f": "0000000000000000000000000000000000000000000000004000000000000000",
+                                "k": "constant"
+                              },
+                              "b": {
+                                "col": 2,
+                                "degree": 1,
+                                "index": 2,
+                                "k": "advice",
+                                "phase": 0,
+                                "rot": 0
+                              },
+                              "degree": 1,
+                              "k": "product"
+                            },
+                            "b": {
+                              "a": {
+                                "degree": 0,
+                                "f": "0000000000000000000000000000000000000000000000001000000000000000",
+                                "k": "constant"
+                              },
+                              "b": {
+                                "col": 3,
+                                "degree": 1,
+                                "index": 3,
+                                "k": "advice",
+                                "phase": 0,
+                                "rot": 0
+                              },
+                              "degree": 1,
+                              "k": "product"
+                            },
+                            "degree": 1,
+                            "k": "sum"
+                          },
+                          "b": {
+                            "a": {
+                              "degree": 0,
+                              "f": "0000000000000000000000000000000000000000000000000000400000000000",
+                              "k": "constant"
+                            },
+                            "b": {
+                              "col": 4,
+                              "degree": 1,
+                              "index": 4,
+                              "k": "advice",
+                              "phase": 0,
+                              "rot": 0
+                            },
+                            "degree": 1,
+                            "k": "product"
+                          },
+                          "degree": 1,
+                          "k": "sum"
+                        },
+                        "b": {
+                          "a": {
+                            "degree": 0,
+                            "f": "0000000000000000000000000000000000000000000000000000010000000000",
+                            "k": "constant"
+                          },
+                          "b": {
+                            "col": 2,
+                            "degree": 1,
+                            "index": 7,
+                            "k": "advice",
+                            "phase": 0,
+                            "rot": 1
+                          },
+                          "degree": 1,
+                          "k": "product"
+                        },
+                        "degree": 1,
+                        "k": "sum"
+                      },
+                      "b": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000000100000000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 3,
+                          "degree": 1,
+                          "index": 15,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": 1
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "degree": 1,
+                      "k": "sum"
+                    },
+                    "b": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000000004000000",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 4,
+                        "degree": 1,
+                        "index": 16,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": 1
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "a": {
+                      "degree": 0,
+                      "f": "0000000000000000000000000000000000000000000000000000000000000004",
+                      "k": "constant"
+                    },
+                    "b": {
+                      "col": 3,
+                      "degree": 1,
+                      "index": 11,
+                      "k": "advice",
+                      "phase": 0,
+                      "rot": -1
+                    },
+                    "degree": 1,
+                    "k": "product"
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "b": {
+                  "col": 4,
+                  "degree": 1,
+                  "index": 12,
+                  "k": "advice",
+                  "phase": 0,
+                  "rot": -1
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "b": {
+              "a": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000040000000000",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 0,
+                        "degree": 1,
+                        "index": 13,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": -1
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "b": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000000000100000",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 0,
+                        "degree": 1,
+                        "index": 0,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": 0
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "col": 0,
+                    "degree": 1,
+                    "index": 5,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 1
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "b": {
+                  "a": {
+                    "degree": 0,
+                    "f": "0000000000000000000000000000000000000000000000000000000000000002",
+                    "k": "constant"
+                  },
+                  "b": {
+                    "a": {
+                      "a": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000040000000000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 1,
+                          "degree": 1,
+                          "index": 14,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": -1
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "b": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000000000100000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 1,
+                          "degree": 1,
+                          "index": 1,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": 0
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "degree": 1,
+                      "k": "sum"
+                    },
+                    "b": {
+                      "col": 1,
+                      "degree": 1,
+                      "index": 6,
+                      "k": "advice",
+                      "phase": 0,
+                      "rot": 1
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "degree": 1,
+                  "k": "product"
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "degree": 1,
+              "k": "negated"
+            },
+            "degree": 1,
+            "k": "sum"
+          },
+          "degree": 2,
+          "k": "product"
+        }
+      ],
+      "queried_selectors": [
+        {
+          "index": 26,
+          "is_simple": true
+        }
+      ]
+    },
+    {
+      "constraint_names": [
+        "11-11-10 decomposition"
+      ],
+      "name": "11-11-10 decomposition",
+      "polys": [
+        {
+          "a": {
+            "col": 27,
+            "degree": 1,
+            "index": 27,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "a": {
+                "a": {
+                  "a": {
+                    "degree": 0,
+                    "f": "0000000000000000000000000000000000000000000000000000000000200000",
+                    "k": "constant"
+                  },
+                  "b": {
+                    "col": 6,
+                    "degree": 1,
+                    "index": 17,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": -1
+                  },
+                  "degree": 1,
+                  "k": "product"
+                },
+                "b": {
+                  "a": {
+                    "degree": 0,
+                    "f": "0000000000000000000000000000000000000000000000000000000000000400",
+                    "k": "constant"
+                  },
+                  "b": {
+                    "col": 6,
+                    "degree": 1,
+                    "index": 9,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 0
+                  },
+                  "degree": 1,
+                  "k": "product"
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "b": {
+                "col": 6,
+                "degree": 1,
+                "index": 18,
+                "k": "advice",
+                "phase": 0,
+                "rot": 1
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "b": {
+              "a": {
+                "col": 2,
+                "degree": 1,
+                "index": 19,
+                "k": "advice",
+                "phase": 0,
+                "rot": -1
+              },
+              "degree": 1,
+              "k": "negated"
+            },
+            "degree": 1,
+            "k": "sum"
+          },
+          "degree": 2,
+          "k": "product"
+        }
+      ],
+      "queried_selectors": [
+        {
+          "index": 27,
+          "is_simple": true
+        }
+      ]
+    },
+    {
+      "constraint_names": [
+        "10_9_11_2 decomposition plain",
+        "10_9_11_2 decomposition sprdd"
+      ],
+      "name": "10-9-11-2 decomposition",
+      "polys": [
+        {
+          "a": {
+            "col": 28,
+            "degree": 1,
+            "index": 28,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "a": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "degree": 0,
+                      "f": "0000000000000000000000000000000000000000000000000000000000400000",
+                      "k": "constant"
+                    },
+                    "b": {
+                      "col": 6,
+                      "degree": 1,
+                      "index": 17,
+                      "k": "advice",
+                      "phase": 0,
+                      "rot": -1
+                    },
+                    "degree": 1,
+                    "k": "product"
+                  },
+                  "b": {
+                    "a": {
+                      "degree": 0,
+                      "f": "0000000000000000000000000000000000000000000000000000000000002000",
+                      "k": "constant"
+                    },
+                    "b": {
+                      "col": 7,
+                      "degree": 1,
+                      "index": 20,
+                      "k": "advice",
+                      "phase": 0,
+                      "rot": -1
+                    },
+                    "degree": 1,
+                    "k": "product"
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "b": {
+                  "a": {
+                    "degree": 0,
+                    "f": "0000000000000000000000000000000000000000000000000000000000000004",
+                    "k": "constant"
+                  },
+                  "b": {
+                    "col": 6,
+                    "degree": 1,
+                    "index": 9,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 0
+                  },
+                  "degree": 1,
+                  "k": "product"
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "b": {
+                "col": 7,
+                "degree": 1,
+                "index": 10,
+                "k": "advice",
+                "phase": 0,
+                "rot": 0
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "b": {
+              "a": {
+                "col": 2,
+                "degree": 1,
+                "index": 19,
+                "k": "advice",
+                "phase": 0,
+                "rot": -1
+              },
+              "degree": 1,
+              "k": "negated"
+            },
+            "degree": 1,
+            "k": "sum"
+          },
+          "degree": 2,
+          "k": "product"
+        },
+        {
+          "a": {
+            "col": 28,
+            "degree": 1,
+            "index": 28,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "a": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "degree": 0,
+                      "f": "0000000000000000000000000000000000000000000000000000100000000000",
+                      "k": "constant"
+                    },
+                    "b": {
+                      "col": 0,
+                      "degree": 1,
+                      "index": 13,
+                      "k": "advice",
+                      "phase": 0,
+                      "rot": -1
+                    },
+                    "degree": 1,
+                    "k": "product"
+                  },
+                  "b": {
+                    "a": {
+                      "degree": 0,
+                      "f": "0000000000000000000000000000000000000000000000000000000004000000",
+                      "k": "constant"
+                    },
+                    "b": {
+                      "col": 1,
+                      "degree": 1,
+                      "index": 14,
+                      "k": "advice",
+                      "phase": 0,
+                      "rot": -1
+                    },
+                    "degree": 1,
+                    "k": "product"
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "b": {
+                  "a": {
+                    "degree": 0,
+                    "f": "0000000000000000000000000000000000000000000000000000000000000010",
+                    "k": "constant"
+                  },
+                  "b": {
+                    "col": 0,
+                    "degree": 1,
+                    "index": 0,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 0
+                  },
+                  "degree": 1,
+                  "k": "product"
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "b": {
+                "col": 1,
+                "degree": 1,
+                "index": 1,
+                "k": "advice",
+                "phase": 0,
+                "rot": 0
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "b": {
+              "a": {
+                "col": 2,
+                "degree": 1,
+                "index": 2,
+                "k": "advice",
+                "phase": 0,
+                "rot": 0
+              },
+              "degree": 1,
+              "k": "negated"
+            },
+            "degree": 1,
+            "k": "sum"
+          },
+          "degree": 2,
+          "k": "product"
+        }
+      ],
+      "queried_selectors": [
+        {
+          "index": 28,
+          "is_simple": true
+        }
+      ]
+    },
+    {
+      "constraint_names": [
+        "7_12_2_5_6 decomposition plain",
+        "7_12_2_5_6 decomposition sprdd"
+      ],
+      "name": "7-12-2-5-6 decomposition",
+      "polys": [
+        {
+          "a": {
+            "col": 29,
+            "degree": 1,
+            "index": 29,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "a": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000000002000000",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 6,
+                        "degree": 1,
+                        "index": 17,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": -1
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "b": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000000000002000",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 7,
+                        "degree": 1,
+                        "index": 20,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": -1
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "a": {
+                      "degree": 0,
+                      "f": "0000000000000000000000000000000000000000000000000000000000000800",
+                      "k": "constant"
+                    },
+                    "b": {
+                      "col": 6,
+                      "degree": 1,
+                      "index": 9,
+                      "k": "advice",
+                      "phase": 0,
+                      "rot": 0
+                    },
+                    "degree": 1,
+                    "k": "product"
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "b": {
+                  "a": {
+                    "degree": 0,
+                    "f": "0000000000000000000000000000000000000000000000000000000000000040",
+                    "k": "constant"
+                  },
+                  "b": {
+                    "col": 7,
+                    "degree": 1,
+                    "index": 10,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 0
+                  },
+                  "degree": 1,
+                  "k": "product"
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "b": {
+                "col": 6,
+                "degree": 1,
+                "index": 18,
+                "k": "advice",
+                "phase": 0,
+                "rot": 1
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "b": {
+              "a": {
+                "col": 2,
+                "degree": 1,
+                "index": 19,
+                "k": "advice",
+                "phase": 0,
+                "rot": -1
+              },
+              "degree": 1,
+              "k": "negated"
+            },
+            "degree": 1,
+            "k": "sum"
+          },
+          "degree": 2,
+          "k": "product"
+        },
+        {
+          "a": {
+            "col": 29,
+            "degree": 1,
+            "index": 29,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "a": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000004000000000000",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 0,
+                        "degree": 1,
+                        "index": 13,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": -1
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "b": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000000004000000",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 1,
+                        "degree": 1,
+                        "index": 14,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": -1
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "a": {
+                      "degree": 0,
+                      "f": "0000000000000000000000000000000000000000000000000000000000400000",
+                      "k": "constant"
+                    },
+                    "b": {
+                      "col": 0,
+                      "degree": 1,
+                      "index": 0,
+                      "k": "advice",
+                      "phase": 0,
+                      "rot": 0
+                    },
+                    "degree": 1,
+                    "k": "product"
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "b": {
+                  "a": {
+                    "degree": 0,
+                    "f": "0000000000000000000000000000000000000000000000000000000000001000",
+                    "k": "constant"
+                  },
+                  "b": {
+                    "col": 1,
+                    "degree": 1,
+                    "index": 1,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 0
+                  },
+                  "degree": 1,
+                  "k": "product"
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "b": {
+                "col": 0,
+                "degree": 1,
+                "index": 5,
+                "k": "advice",
+                "phase": 0,
+                "rot": 1
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "b": {
+              "a": {
+                "col": 2,
+                "degree": 1,
+                "index": 2,
+                "k": "advice",
+                "phase": 0,
+                "rot": 0
+              },
+              "degree": 1,
+              "k": "negated"
+            },
+            "degree": 1,
+            "k": "sum"
+          },
+          "degree": 2,
+          "k": "product"
+        }
+      ],
+      "queried_selectors": [
+        {
+          "index": 29,
+          "is_simple": true
+        }
+      ]
+    },
+    {
+      "constraint_names": [
+        "12_1x3_7_3_4_3 decomposition ",
+        "W.1a 1-bit check",
+        "W.1b 1-bit check",
+        "W.1c 1-bit check"
+      ],
+      "name": "12-1x3-7-3-4-3 decomposition",
+      "polys": [
+        {
+          "a": {
+            "col": 30,
+            "degree": 1,
+            "index": 30,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "a": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "a": {
+                          "a": {
+                            "a": {
+                              "degree": 0,
+                              "f": "0000000000000000000000000000000000000000000000000000000000100000",
+                              "k": "constant"
+                            },
+                            "b": {
+                              "col": 6,
+                              "degree": 1,
+                              "index": 17,
+                              "k": "advice",
+                              "phase": 0,
+                              "rot": -1
+                            },
+                            "degree": 1,
+                            "k": "product"
+                          },
+                          "b": {
+                            "a": {
+                              "degree": 0,
+                              "f": "0000000000000000000000000000000000000000000000000000000000080000",
+                              "k": "constant"
+                            },
+                            "b": {
+                              "col": 5,
+                              "degree": 1,
+                              "index": 21,
+                              "k": "advice",
+                              "phase": 0,
+                              "rot": -1
+                            },
+                            "degree": 1,
+                            "k": "product"
+                          },
+                          "degree": 1,
+                          "k": "sum"
+                        },
+                        "b": {
+                          "a": {
+                            "degree": 0,
+                            "f": "0000000000000000000000000000000000000000000000000000000000040000",
+                            "k": "constant"
+                          },
+                          "b": {
+                            "col": 5,
+                            "degree": 1,
+                            "index": 8,
+                            "k": "advice",
+                            "phase": 0,
+                            "rot": 0
+                          },
+                          "degree": 1,
+                          "k": "product"
+                        },
+                        "degree": 1,
+                        "k": "sum"
+                      },
+                      "b": {
+                        "a": {
+                          "degree": 0,
+                          "f": "0000000000000000000000000000000000000000000000000000000000020000",
+                          "k": "constant"
+                        },
+                        "b": {
+                          "col": 5,
+                          "degree": 1,
+                          "index": 22,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": 1
+                        },
+                        "degree": 1,
+                        "k": "product"
+                      },
+                      "degree": 1,
+                      "k": "sum"
+                    },
+                    "b": {
+                      "a": {
+                        "degree": 0,
+                        "f": "0000000000000000000000000000000000000000000000000000000000000400",
+                        "k": "constant"
+                      },
+                      "b": {
+                        "col": 7,
+                        "degree": 1,
+                        "index": 20,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": -1
+                      },
+                      "degree": 1,
+                      "k": "product"
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "a": {
+                      "degree": 0,
+                      "f": "0000000000000000000000000000000000000000000000000000000000000080",
+                      "k": "constant"
+                    },
+                    "b": {
+                      "col": 6,
+                      "degree": 1,
+                      "index": 9,
+                      "k": "advice",
+                      "phase": 0,
+                      "rot": 0
+                    },
+                    "degree": 1,
+                    "k": "product"
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "b": {
+                  "a": {
+                    "degree": 0,
+                    "f": "0000000000000000000000000000000000000000000000000000000000000008",
+                    "k": "constant"
+                  },
+                  "b": {
+                    "col": 7,
+                    "degree": 1,
+                    "index": 10,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 0
+                  },
+                  "degree": 1,
+                  "k": "product"
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "b": {
+                "col": 6,
+                "degree": 1,
+                "index": 18,
+                "k": "advice",
+                "phase": 0,
+                "rot": 1
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "b": {
+              "a": {
+                "col": 2,
+                "degree": 1,
+                "index": 19,
+                "k": "advice",
+                "phase": 0,
+                "rot": -1
+              },
+              "degree": 1,
+              "k": "negated"
+            },
+            "degree": 1,
+            "k": "sum"
+          },
+          "degree": 2,
+          "k": "product"
+        },
+        {
+          "a": {
+            "col": 30,
+            "degree": 1,
+            "index": 30,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "col": 5,
+              "degree": 1,
+              "index": 21,
+              "k": "advice",
+              "phase": 0,
+              "rot": -1
+            },
+            "b": {
+              "a": {
+                "col": 5,
+                "degree": 1,
+                "index": 21,
+                "k": "advice",
+                "phase": 0,
+                "rot": -1
+              },
+              "b": {
+                "a": {
+                  "degree": 0,
+                  "f": "0000000000000000000000000000000000000000000000000000000000000001",
+                  "k": "constant"
+                },
+                "degree": 0,
+                "k": "negated"
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "degree": 2,
+            "k": "product"
+          },
+          "degree": 3,
+          "k": "product"
+        },
+        {
+          "a": {
+            "col": 30,
+            "degree": 1,
+            "index": 30,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "col": 5,
+              "degree": 1,
+              "index": 8,
+              "k": "advice",
+              "phase": 0,
+              "rot": 0
+            },
+            "b": {
+              "a": {
+                "col": 5,
+                "degree": 1,
+                "index": 8,
+                "k": "advice",
+                "phase": 0,
+                "rot": 0
+              },
+              "b": {
+                "a": {
+                  "degree": 0,
+                  "f": "0000000000000000000000000000000000000000000000000000000000000001",
+                  "k": "constant"
+                },
+                "degree": 0,
+                "k": "negated"
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "degree": 2,
+            "k": "product"
+          },
+          "degree": 3,
+          "k": "product"
+        },
+        {
+          "a": {
+            "col": 30,
+            "degree": 1,
+            "index": 30,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "col": 5,
+              "degree": 1,
+              "index": 22,
+              "k": "advice",
+              "phase": 0,
+              "rot": 1
+            },
+            "b": {
+              "a": {
+                "col": 5,
+                "degree": 1,
+                "index": 22,
+                "k": "advice",
+                "phase": 0,
+                "rot": 1
+              },
+              "b": {
+                "a": {
+                  "degree": 0,
+                  "f": "0000000000000000000000000000000000000000000000000000000000000001",
+                  "k": "constant"
+                },
+                "degree": 0,
+                "k": "negated"
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "degree": 2,
+            "k": "product"
+          },
+          "degree": 3,
+          "k": "product"
+        }
+      ],
+      "queried_selectors": [
+        {
+          "index": 30,
+          "is_simple": true
+        }
+      ]
+    },
+    {
+      "constraint_names": [
+        "add_mod_2_32"
+      ],
+      "name": "add mod 2^32",
+      "polys": [
+        {
+          "a": {
+            "col": 31,
+            "degree": 1,
+            "index": 31,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "a": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "a": {
+                          "col": 3,
+                          "degree": 1,
+                          "index": 11,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": -1
+                        },
+                        "b": {
+                          "col": 4,
+                          "degree": 1,
+                          "index": 12,
+                          "k": "advice",
+                          "phase": 0,
+                          "rot": -1
+                        },
+                        "degree": 1,
+                        "k": "sum"
+                      },
+                      "b": {
+                        "col": 3,
+                        "degree": 1,
+                        "index": 3,
+                        "k": "advice",
+                        "phase": 0,
+                        "rot": 0
+                      },
+                      "degree": 1,
+                      "k": "sum"
+                    },
+                    "b": {
+                      "col": 4,
+                      "degree": 1,
+                      "index": 4,
+                      "k": "advice",
+                      "phase": 0,
+                      "rot": 0
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "col": 2,
+                    "degree": 1,
+                    "index": 7,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 1
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "b": {
+                  "col": 3,
+                  "degree": 1,
+                  "index": 15,
+                  "k": "advice",
+                  "phase": 0,
+                  "rot": 1
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "b": {
+                "col": 4,
+                "degree": 1,
+                "index": 16,
+                "k": "advice",
+                "phase": 0,
+                "rot": 1
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "b": {
+              "a": {
+                "a": {
+                  "col": 2,
+                  "degree": 1,
+                  "index": 19,
+                  "k": "advice",
+                  "phase": 0,
+                  "rot": -1
+                },
+                "b": {
+                  "a": {
+                    "col": 7,
+                    "degree": 1,
+                    "index": 23,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 1
+                  },
+                  "b": {
+                    "degree": 0,
+                    "f": "0000000000000000000000000000000000000000000000000000000100000000",
+                    "k": "constant"
+                  },
+                  "degree": 1,
+                  "k": "product"
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "degree": 1,
+              "k": "negated"
+            },
+            "degree": 1,
+            "k": "sum"
+          },
+          "degree": 2,
+          "k": "product"
+        }
+      ],
+      "queried_selectors": [
+        {
+          "index": 31,
+          "is_simple": true
+        }
+      ]
+    }
+  ],
+  "lookups": [
+    {
+      "input_expressions": [
+        [
+          {
+            "col": 10,
+            "degree": 1,
+            "index": 10,
+            "k": "fixed",
+            "rot": 0
+          },
+          {
+            "col": 1,
+            "degree": 1,
+            "index": 1,
+            "k": "advice",
+            "phase": 0,
+            "rot": 0
+          }
+        ]
+      ],
+      "num_chunks_at_cs_degree": 1,
+      "num_parallel_lookups": 1,
+      "selector": {
+        "col": 19,
+        "degree": 1,
+        "index": 19,
+        "k": "fixed",
+        "rot": 0
+      },
+      "table_expressions": [
+        {
+          "col": 11,
+          "degree": 1,
+          "index": 11,
+          "k": "fixed",
+          "rot": 0
+        },
+        {
+          "col": 12,
+          "degree": 1,
+          "index": 12,
+          "k": "fixed",
+          "rot": 0
+        }
+      ]
+    },
+    {
+      "input_expressions": [
+        [
+          {
+            "col": 0,
+            "degree": 1,
+            "index": 6,
+            "k": "fixed",
+            "rot": 0
+          },
+          {
+            "col": 6,
+            "degree": 1,
+            "index": 9,
+            "k": "advice",
+            "phase": 0,
+            "rot": 0
+          },
+          {
+            "col": 0,
+            "degree": 1,
+            "index": 0,
+            "k": "advice",
+            "phase": 0,
+            "rot": 0
+          }
+        ],
+        [
+          {
+            "col": 1,
+            "degree": 1,
+            "index": 7,
+            "k": "fixed",
+            "rot": 0
+          },
+          {
+            "col": 7,
+            "degree": 1,
+            "index": 10,
+            "k": "advice",
+            "phase": 0,
+            "rot": 0
+          },
+          {
+            "col": 1,
+            "degree": 1,
+            "index": 1,
+            "k": "advice",
+            "phase": 0,
+            "rot": 0
+          }
+        ]
+      ],
+      "num_chunks_at_cs_degree": 1,
+      "num_parallel_lookups": 2,
+      "selector": {
+        "col": 20,
+        "degree": 1,
+        "index": 20,
+        "k": "fixed",
+        "rot": 0
+      },
+      "table_expressions": [
+        {
+          "col": 13,
+          "degree": 1,
+          "index": 13,
+          "k": "fixed",
+          "rot": 0
+        },
+        {
+          "col": 14,
+          "degree": 1,
+          "index": 14,
+          "k": "fixed",
+          "rot": 0
+        },
+        {
+          "col": 15,
+          "degree": 1,
+          "index": 15,
+          "k": "fixed",
+          "rot": 0
+        }
+      ]
+    }
+  ],
+  "not_exported": [
+    "gate.queried_cells (circuit.rs:1627, pub(crate))",
+    "lookup name (logup.rs:172, pub(crate), no accessor)",
+    "minimum_degree (circuit.rs:1726, pub(crate), no accessor)",
+    "unblinded_advice_columns (circuit.rs:1687, pub(crate), no accessor)",
+    "general_column_annotations (circuit.rs:1720, pub(crate), no accessor)"
+  ],
+  "num_simple_selectors": 14,
+  "permutation_columns": [
+    {
+      "index": 9,
+      "phase": null,
+      "type": "fixed"
+    },
+    {
+      "index": 0,
+      "phase": 0,
+      "type": "advice"
+    },
+    {
+      "index": 1,
+      "phase": 0,
+      "type": "advice"
+    },
+    {
+      "index": 2,
+      "phase": 0,
+      "type": "advice"
+    },
+    {
+      "index": 3,
+      "phase": 0,
+      "type": "advice"
+    },
+    {
+      "index": 4,
+      "phase": 0,
+      "type": "advice"
+    },
+    {
+      "index": 0,
+      "phase": null,
+      "type": "instance"
+    },
+    {
+      "index": 1,
+      "phase": null,
+      "type": "instance"
+    },
+    {
+      "index": 5,
+      "phase": 0,
+      "type": "advice"
+    }
+  ],
+  "schema": 1,
+  "source": "pin-corpus helper (public API of the pin 33281c58)",
+  "summary": {
+    "gate_poly_total": 22,
+    "num_gates": 14,
+    "num_lookups": 2,
+    "num_permutation_columns": 9,
+    "num_trashcans": 0
+  },
+  "trashcans": []
+}

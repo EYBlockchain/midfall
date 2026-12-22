@@ -1,0 +1,638 @@
+# Outputs of the pinned Rust generator
+
+Commit `33281c5877eac12fd6b58076f86df9c503cb6cf8`, crate `proofs/solidity-verifier`; Rust 1.90.0, release profile.
+The pin has no `Cargo.lock`. `Cargo.lock.pin-workspace` is the lock used (crates.io as of 2026-12-22, resolver
+fallback to the MSRV; only git package: sha3-circuit `1a3ef7d2ce603a26081f428fa74b4a631e243f25`).
+
+Every directory was written by the program in `helper/`, which only calls the generator's public API. Its sources are
+stored here for reference; in `Cargo.toml.txt`, `PIN_TREE` stands for a checkout of the pin and must be replaced by its path.
+Circuits come from the pin's own tests and examples. `defects.rs` alone is new.
+
+- SRS: `ParamsKZG::unsafe_setup(k, ChaCha8Rng::seed_from_u64(0x5eed))`. It is a PUBLIC TEST SRS and gives no soundness.
+  G1 points in the `.sol` files therefore differ from a production run.
+- The helper itself always enables the generator feature `evm`. solc 0.8.30 is needed only by `--external-quotient`
+  (runtime length and codehash of the evaluator).
+- Determinism: each directory was generated twice in separate processes; `diff -r` found no difference.
+- Cross-check: the pin's own fixture tests, run on the same SRS, wrote `.sol` files identical to `poseidon`,
+  `rsa-signature`, `sha-preimage`, `hybrid-mt` and `ivc-decider--external-quotient`.
+
+Files: `Halo2*.sol` generator output; `generator_config.json` the exact input configuration; `vk.json`, `cs.json`,
+`params.json` generator inputs in the schema of `../conformance`; `quotient_program.hex` / `.txt` program bytes and
+listing, cut from the `.sol` text and checked against the hash in `quotient_certificate.json`;
+`quotient_constants.json` the constant table, checked the same way; `proof_evaluation_counts.json`.
+Switch variants omit the input files: they are those of the base circuit. `poseidon--embedded-vk` has no separate key,
+so no extracted program. The internal layout, lowering plan and render model have no public access path and are absent.
+
+`ivc-decider--acc-point-pair` uses Nightfall's exact `GeneratorConfig` (19 instances, pair at 11) on a circuit with 16
+instances: it is a text sample, not a usable verifier. The generator does not detect the mismatch.
+
+`defects/`: written by `pin-corpus.base defect OUT`. The two `*-shared` verifiers do not compile (undeclared `var3`);
+the two `*-control` verifiers do. This directory was generated twice as well, with equal bytes.
+
+Build: `cargo build --release --locked [--no-default-features] [--features ...]` in the helper crate, binary renamed
+`pin-corpus.<variant>`. `OUT` is the output directory.
+
+## bitcoin-signature
+
+Command `pin-corpus.base std OUT`; features `truncated-challenges`
+
+```
+ae2e068d34bdebb67f43c226e9082887983b292cc62eed934129b16a76af1bbc  Halo2Verifier.sol
+62d96995d3f0f73b1722f36e8f075b10f4ae32e25f24e62e48e3f2b8871a95db  Halo2VerifyingKey.sol
+9b54193fbbfc570ad37549b44b109842288c61007e36d0ddba23dd07aff07dc5  cs.json
+2bba91155ddad52bb602aff3c84daf5ec6e33628a1230c09f3d02c5f964cb92a  generator_config.json
+03c0c33ae7d7cc93049b389a1163ec63d8cc487a862e1e36d429b15d2147d126  params.json
+9a600258b5af23045a690c1676c878c602763836651ce2fc145f2a5535d95fb8  proof_evaluation_counts.json
+73cf38f76a67ff830613977b689184c6ca4881ffeb19fc1080ff7a506518dc45  quotient_certificate.json
+64ae5663d2b398a06bade5caa72abd0a58da69b86a4d3e70e29be8057abb6a17  quotient_constants.json
+066e45c123f795a67459f7a474c6e8c1cb47960f8a420987812679f70b9f0634  quotient_program.hex
+ac4d6f062249e5c464ee538cf141e20f536d474b11e26d59e49f641146f69914  quotient_program.txt
+b9ac449adf240ef7f3d05602d3d60929699392b41431e1dd190e73177f42a15e  vk.json
+```
+
+## ecc-ops
+
+Command `pin-corpus.base std OUT`; features `truncated-challenges`
+
+```
+fb922afe2d556c254cbc9bbfc02f67922c26218deb1810f2a8294e9be2ba601c  Halo2Verifier.sol
+874cc15fed52ac8ad25ddfec50bc59064c841a72a731b01cdf19424908daad08  Halo2VerifyingKey.sol
+5b2049d82886597a9bb1f70cfc4b0bc7015a3017cf0e001e1b73be4e832949e3  cs.json
+7fcdfd25b58a7f0116ecfbdf5ade99ff3bab0565e1c07f2cd716df7abef78673  generator_config.json
+0433f8302f6dcb611963b60293925bce78182a9ff175d13838e0c903d68a95ef  params.json
+a718f59a54229178b418b8d0bf89343097d04d594e31a569caacdb6a5294027c  proof_evaluation_counts.json
+22e8f6ca1d986676dde856e0f00ecbb9b640caed2be4ac5d0db31362962671a8  quotient_certificate.json
+14a645d1866280ecca78c4f1c1c8d27e296bdb171d9677acbd1c64395af09fee  quotient_constants.json
+7907c4b1ff6a7be137f350b5a7b11a0685c4621edf0f8d3084fea4d46156a05a  quotient_program.hex
+bb3940b613e59fee72d7e76dfb68236844b4b3eaaa9d1bf601389915026e36d5  quotient_program.txt
+66cdec85d55e6e2ca7310ee1b34f5d06c11ec8a21b823f46b3b015cd1b2ca9c3  vk.json
+```
+
+## ethereum-signature
+
+Command `pin-corpus.base std OUT`; features `truncated-challenges`
+
+```
+4def88caaa0203d0f44d1f01d08076fa45bb20844e32b0c35b509b52eb62a6bb  Halo2Verifier.sol
+b4fbce34dafbf0d92cb6e0b4694cf9f428d9c187a959025dbb2e9340e1cdc4ec  Halo2VerifyingKey.sol
+ce80445421da4f9938e49fdb090604bb51d2e7a473aefe4b71c00cb40371b157  cs.json
+2bba91155ddad52bb602aff3c84daf5ec6e33628a1230c09f3d02c5f964cb92a  generator_config.json
+03c0c33ae7d7cc93049b389a1163ec63d8cc487a862e1e36d429b15d2147d126  params.json
+32ceaea987bdd45a31a33bf72fba559f2f3b9cb6e18b45133e678a2bf46564d7  proof_evaluation_counts.json
+7ccc68f0a1983b805f4e3a29cc3a18193674ede36b5ac1a3eef270d12194d28e  quotient_certificate.json
+653f263dcc77e97482a00c27b19c66feafa87ee578526b9024b9954d1fdd55c2  quotient_constants.json
+e862b651b727de8b6f4d8ad2529e05b833c79c1f3c3d42d8d11ad625e83e2fa9  quotient_program.hex
+25b2a930641c250da77ab49a13d0726eff50716ba89b05de900869fe78ab963b  quotient_program.txt
+8c441f156a969b02e12192cde2f24afaa6a9675bea6bb2af27ed9096a0deba99  vk.json
+```
+
+## hybrid-mt
+
+Command `pin-corpus.base std OUT`; features `truncated-challenges`
+
+```
+b8696dbb0c422c3c1393d54fd91e20b08227a3352bf305c5f305547b0fff1fa9  Halo2Verifier.sol
+60defef3130ecfcbdbf441d91e422bd906bb9c9c14f20283c43eb6fa22728e6c  Halo2VerifyingKey.sol
+6df914b689ffb16d33b8265a7564878ee4b1f12dbd9b0daedd1f26ebd3c604e0  cs.json
+fbb939bb6e8b72ef47c04c12e92601c077cbb4111d38d1358dbdf6a51c1c7012  generator_config.json
+d966aabe1f603e50cd6fed6aad371459c3c27d32de026eb8fc68cee947d05ace  params.json
+2ad93cd8bcceb9e8873ea1cef4d31af507b52ac7c8216b302c13ead8e1b19b5f  proof_evaluation_counts.json
+2e96f2ac17527f88212fb984ed73d2d7a26abc0258c1f54c038613764acc064e  quotient_certificate.json
+0a52bb49b8839c3dde4d3d400f2fbf1c358249b9de65e06a2f499a94589c4c49  quotient_constants.json
+0efd7893e72a71937eb65a2cb71b66b9413d6f5318c00ca2941d8ddf20241933  quotient_program.hex
+55821c86267c997d1853b1f67c451ce13e6b7b382c7c6b1d8551c103fdc4318a  quotient_program.txt
+c86cec69ec45cb6b75234a58bdd39e7fefe1916fdd36802df63e1d3498eebb07  vk.json
+```
+
+## ivc-decider
+
+Command `pin-corpus.ivc ivc OUT`; features `truncated-challenges,in-circuit-fewer-point-sets`
+
+```
+d615fc09513e67274b92139a85b4b5ca90a7b5e55c963b7a6a74771320d0f7bd  Halo2Verifier.sol
+8aa6d899f67a7dd3563cf9a7c120df5b4824fe48e5497b38085a487260e79874  Halo2VerifyingKey.sol
+21a885030bb44e59ec4643b12e78f0a96d58bccc2184954d9f8a004d5d2aa3ba  cs.json
+25aee5c8f39d4df1f288299e30f479ff30a5eafe05d00dfa976e40fa51339ad0  generator_config.json
+8bebdbb51ebefec0a2db96a2f8671be38615a921405ecf541ae2411dfe69f9a3  params.json
+1dd20cc5f6f3eaa236007510b70b296065166a1e291cb8d3d469a550cec3c0e7  proof_evaluation_counts.json
+a59681714e09669ffa8658943368e31bcf889e44ad84c249a67a657cae14a1a7  quotient_certificate.json
+44b411b9589cff91c067523120b8c62f94be76de753b3de00cbdc957fcaeeeee  quotient_constants.json
+d8d2b0cdad43febafac3dfe6577e92b9ccefcf9e9b5e37ec2c360ff3536b3d9f  quotient_program.hex
+c79c7b13b6b65cc6cdb77aaa884bcd021e73046a495ff7b6011bc01afdab8996  quotient_program.txt
+fe3b363bc0ca5ecf0324ed0f3fc5899c1ba3ef9271f18a6a691ff1ace70f1fa3  vk.json
+```
+
+## ivc-decider--acc-none
+
+Command `pin-corpus.ivc ivc OUT`; features `truncated-challenges,in-circuit-fewer-point-sets`
+
+```
+f499d4d7da7ac93cca54d29cb76fe7b2034a4000c8a001347f9a48890a4f7656  Halo2Verifier.sol
+a09768ea9551aac2b4cce10e251120ed520837ad9527800e9ae2a1ea4406a763  Halo2VerifyingKey.sol
+60e87a2fed9025efd008b8ca853d134c5d0b4e44924646cbb075ef450002f571  generator_config.json
+a59681714e09669ffa8658943368e31bcf889e44ad84c249a67a657cae14a1a7  quotient_certificate.json
+44b411b9589cff91c067523120b8c62f94be76de753b3de00cbdc957fcaeeeee  quotient_constants.json
+d8d2b0cdad43febafac3dfe6577e92b9ccefcf9e9b5e37ec2c360ff3536b3d9f  quotient_program.hex
+c79c7b13b6b65cc6cdb77aaa884bcd021e73046a495ff7b6011bc01afdab8996  quotient_program.txt
+```
+
+## ivc-decider--acc-point-pair
+
+Command `pin-corpus.ivc ivc OUT`; features `truncated-challenges,in-circuit-fewer-point-sets`
+
+```
+95e26c8367925282e561370698e2ac325574ee8638d867c532d2f4239ab3031b  Halo2Verifier.sol
+dae58a42deb9cf7a69731612eee17a21634d387522a9dae201bd1e829cf1bc25  Halo2VerifyingKey.sol
+b4c38648424da75eeaf7bf3bbe862b64df831acd6d55de19a2ddc51a8ac3a4c3  generator_config.json
+a59681714e09669ffa8658943368e31bcf889e44ad84c249a67a657cae14a1a7  quotient_certificate.json
+44b411b9589cff91c067523120b8c62f94be76de753b3de00cbdc957fcaeeeee  quotient_constants.json
+d8d2b0cdad43febafac3dfe6577e92b9ccefcf9e9b5e37ec2c360ff3536b3d9f  quotient_program.hex
+c79c7b13b6b65cc6cdb77aaa884bcd021e73046a495ff7b6011bc01afdab8996  quotient_program.txt
+```
+
+## ivc-decider--external-quotient
+
+Command `pin-corpus.ivc ivc OUT`; features `truncated-challenges,in-circuit-fewer-point-sets`
+
+```
+1a69357ba44937d9b780cf6ba73dd801e239de65eefe866f5417db8df93d9b95  Halo2QuotientEvaluator.sol
+02a4ae4d5467d46267860f2002256a5bf511d1e27e980d190e3e0150297b3e98  Halo2Verifier.sol
+8aa6d899f67a7dd3563cf9a7c120df5b4824fe48e5497b38085a487260e79874  Halo2VerifyingKey.sol
+b68c5c6a2acec6a072ed8d2807dfecda6f79cd2e67aa2e65e5fa24771a33a339  generator_config.json
+a59681714e09669ffa8658943368e31bcf889e44ad84c249a67a657cae14a1a7  quotient_certificate.json
+44b411b9589cff91c067523120b8c62f94be76de753b3de00cbdc957fcaeeeee  quotient_constants.json
+d8d2b0cdad43febafac3dfe6577e92b9ccefcf9e9b5e37ec2c360ff3536b3d9f  quotient_program.hex
+c79c7b13b6b65cc6cdb77aaa884bcd021e73046a495ff7b6011bc01afdab8996  quotient_program.txt
+```
+
+## ivc-decider--gas-checkpoints
+
+Command `pin-corpus.ivc ivc OUT`; features `truncated-challenges,in-circuit-fewer-point-sets`
+
+```
+8a5b2e92eeba4d6c9ce9e879764277b2a41a45bbbe0df9ec7470d6523a72b138  Halo2Verifier.sol
+8aa6d899f67a7dd3563cf9a7c120df5b4824fe48e5497b38085a487260e79874  Halo2VerifyingKey.sol
+a246380d86347f7245e2dd352831b7a8b539ee4d27d367a3e080d0ec35ff7250  generator_config.json
+a59681714e09669ffa8658943368e31bcf889e44ad84c249a67a657cae14a1a7  quotient_certificate.json
+44b411b9589cff91c067523120b8c62f94be76de753b3de00cbdc957fcaeeeee  quotient_constants.json
+d8d2b0cdad43febafac3dfe6577e92b9ccefcf9e9b5e37ec2c360ff3536b3d9f  quotient_program.hex
+c79c7b13b6b65cc6cdb77aaa884bcd021e73046a495ff7b6011bc01afdab8996  quotient_program.txt
+```
+
+## ivc-decider--trace
+
+Command `pin-corpus.ivc ivc OUT`; features `truncated-challenges,in-circuit-fewer-point-sets`
+
+```
+7c4c3ebd709c310315d35ed77191f9ad59dd53431ac73819d50386f33945e658  Halo2Verifier.sol
+8aa6d899f67a7dd3563cf9a7c120df5b4824fe48e5497b38085a487260e79874  Halo2VerifyingKey.sol
+a84b1a6ea4207ae836d93704061ef23373877cf33bc85d757842d2f35a1f4d1d  generator_config.json
+a59681714e09669ffa8658943368e31bcf889e44ad84c249a67a657cae14a1a7  quotient_certificate.json
+44b411b9589cff91c067523120b8c62f94be76de753b3de00cbdc957fcaeeeee  quotient_constants.json
+d8d2b0cdad43febafac3dfe6577e92b9ccefcf9e9b5e37ec2c360ff3536b3d9f  quotient_program.hex
+c79c7b13b6b65cc6cdb77aaa884bcd021e73046a495ff7b6011bc01afdab8996  quotient_program.txt
+```
+
+## membership
+
+Command `pin-corpus.base std OUT`; features `truncated-challenges`
+
+```
+ac4e3eb0898415ea9f296ee279172f086e40651da6d8f120ec4111431c5ce333  Halo2Verifier.sol
+2622717f62c8f4777c826df8a87754e8f9cd4a0605ca9adb1d6c945111962ebc  Halo2VerifyingKey.sol
+c9f3163086ba08e7a9be795fe8ab9e98366bc8757a84dc6411f4054e53171054  cs.json
+7fcdfd25b58a7f0116ecfbdf5ade99ff3bab0565e1c07f2cd716df7abef78673  generator_config.json
+ca7ce81930cf6f37c02315da3ee438364f713064df1b4636496fdf0211db28e3  params.json
+4656bd6d2ed189609054a958e2b2dac5d5a8ed8f6806d4bd903fcd8f230d9592  proof_evaluation_counts.json
+05f4fe05eebc9d3d6e2cb8b85fa8656e3cacb74d8b58ffc7f4dce1155f5e6157  quotient_certificate.json
+a8769cfc9ac503816e4d803a8188599263ba9298c0275c561a8fe07f7b7011ff  quotient_constants.json
+646ab98bb7e4bdd4daa278f95a67301547302f2ff39791e7412ea675f70d1bda  quotient_program.hex
+99ffcca318f8675a8ea9eedc77e8237795e04ddfbdeddd636d89e9f2322c0e5d  quotient_program.txt
+18fd05ab1b982f8fd6a2e834716bf0df32c6be1709380834eda358f80fbedcac  vk.json
+```
+
+## native-gadget
+
+Command `pin-corpus.base std OUT`; features `truncated-challenges`
+
+```
+a06170435540b6d0e5be65683b20391e06f93afb3271a59f9ccdd5a1b48373ea  Halo2Verifier.sol
+9036e3a8316a6971179a5c7c469580ebdaa0989c9bd6ec195ee0808c07adca41  Halo2VerifyingKey.sol
+4662eb5ca824ff23291c99141c51434f35645a000418dbabefc81036d35e5f02  cs.json
+fbb939bb6e8b72ef47c04c12e92601c077cbb4111d38d1358dbdf6a51c1c7012  generator_config.json
+0433f8302f6dcb611963b60293925bce78182a9ff175d13838e0c903d68a95ef  params.json
+1b12e527fe89257df32dd9cbe7cc5f1e6b5b66f7d479c5b86dea45ff314899e4  proof_evaluation_counts.json
+c504f56dbf29ee25419641af0617875eb64225617b92f3d707136d0e226ce977  quotient_certificate.json
+b73de96246a6cb8b0119e6d934b81c7cd05a20fc18f6e7fe7ee352005c4cf022  quotient_constants.json
+8bed89219b32c07264187346da37fb817b5d4dded6e678d16fbd3f202a310c29  quotient_program.hex
+f7f62c1b17cece086aa2c875ad0a600f6fd1bbd95a84120f8226d114917b0a2c  quotient_program.txt
+ba6ed655a7a69f69aa9ca40b56c2aa1c894c4692440e7a781960a85e9c550168  vk.json
+```
+
+## poseidon
+
+Command `pin-corpus.base std OUT`; features `truncated-challenges`
+
+```
+f1b13c8f1e48ca6b49e368632e6232c1acad4d59da3c7a8988b07c2cf06e6d0b  Halo2Verifier.sol
+c8eb3fd29a280c30a22dc7f6c78a8624b7a643f42e805b451eb871e30dbf6fc9  Halo2VerifyingKey.sol
+c9f3163086ba08e7a9be795fe8ab9e98366bc8757a84dc6411f4054e53171054  cs.json
+fbb939bb6e8b72ef47c04c12e92601c077cbb4111d38d1358dbdf6a51c1c7012  generator_config.json
+77dd09217d0e8c54e8272a2f7dc3eef25e5126179f6ce982f5c3933289d22fe6  params.json
+4656bd6d2ed189609054a958e2b2dac5d5a8ed8f6806d4bd903fcd8f230d9592  proof_evaluation_counts.json
+05f4fe05eebc9d3d6e2cb8b85fa8656e3cacb74d8b58ffc7f4dce1155f5e6157  quotient_certificate.json
+a8769cfc9ac503816e4d803a8188599263ba9298c0275c561a8fe07f7b7011ff  quotient_constants.json
+646ab98bb7e4bdd4daa278f95a67301547302f2ff39791e7412ea675f70d1bda  quotient_program.hex
+99ffcca318f8675a8ea9eedc77e8237795e04ddfbdeddd636d89e9f2322c0e5d  quotient_program.txt
+b0f6f601b6a63b846e89052e9aca80b4af16bbe6b7689222c1058f53abadc71b  vk.json
+```
+
+## poseidon--embedded-vk
+
+Command `pin-corpus.base std OUT`; features `truncated-challenges`
+
+```
+e144dd1258b728a614d5d52f883ef4bf06379e771a3bcc4e3924b55d631c3459  Halo2Verifier.sol
+ef90ce756db1436b62464f170b45170a789ab8bfb1ce7da898d0bfedff3596a8  generator_config.json
+05f4fe05eebc9d3d6e2cb8b85fa8656e3cacb74d8b58ffc7f4dce1155f5e6157  quotient_certificate.json
+```
+
+## poseidon--external-quotient
+
+Command `pin-corpus.base std OUT`; features `truncated-challenges`
+
+```
+d25cbcddfddb6b44bad1c580a8bc9ddf5178c895becd8ada8518adb4c3aa9a16  Halo2QuotientEvaluator.sol
+98d7b308d5c82e0e05331475b731b354447bee5b8cd36e1f81481f00cb12d6bc  Halo2Verifier.sol
+c8eb3fd29a280c30a22dc7f6c78a8624b7a643f42e805b451eb871e30dbf6fc9  Halo2VerifyingKey.sol
+31afcf94c49ce417e6c7ed6f2f6058d5233af3263711c4835cd10fba2063e493  generator_config.json
+05f4fe05eebc9d3d6e2cb8b85fa8656e3cacb74d8b58ffc7f4dce1155f5e6157  quotient_certificate.json
+a8769cfc9ac503816e4d803a8188599263ba9298c0275c561a8fe07f7b7011ff  quotient_constants.json
+646ab98bb7e4bdd4daa278f95a67301547302f2ff39791e7412ea675f70d1bda  quotient_program.hex
+99ffcca318f8675a8ea9eedc77e8237795e04ddfbdeddd636d89e9f2322c0e5d  quotient_program.txt
+```
+
+## poseidon--gas-checkpoints
+
+Command `pin-corpus.base std OUT`; features `truncated-challenges`
+
+```
+7ca72bc200fec4319b202b8d389689cc617a84093153c654bc7627404277bde2  Halo2Verifier.sol
+c8eb3fd29a280c30a22dc7f6c78a8624b7a643f42e805b451eb871e30dbf6fc9  Halo2VerifyingKey.sol
+14ad151d3b4c56db19e8796e8c97d5757a9176da4620638ad397f3e72c9b4a0c  generator_config.json
+05f4fe05eebc9d3d6e2cb8b85fa8656e3cacb74d8b58ffc7f4dce1155f5e6157  quotient_certificate.json
+a8769cfc9ac503816e4d803a8188599263ba9298c0275c561a8fe07f7b7011ff  quotient_constants.json
+646ab98bb7e4bdd4daa278f95a67301547302f2ff39791e7412ea675f70d1bda  quotient_program.hex
+99ffcca318f8675a8ea9eedc77e8237795e04ddfbdeddd636d89e9f2322c0e5d  quotient_program.txt
+```
+
+## poseidon--no-truncated-challenges
+
+Command `pin-corpus.notrunc feature OUT --no-truncated-challenges`; features `(none)`
+
+```
+647a31f9cbbb0a45ddc4a9e67e2005ac398918f06d6f15b94bb75e6c041a2c5d  Halo2Verifier.sol
+c8eb3fd29a280c30a22dc7f6c78a8624b7a643f42e805b451eb871e30dbf6fc9  Halo2VerifyingKey.sol
+c9f3163086ba08e7a9be795fe8ab9e98366bc8757a84dc6411f4054e53171054  cs.json
+721bb55c9fc3905d0eabed81a2ab1f6fc9608c4862bb5745b2025c54411893b4  generator_config.json
+77dd09217d0e8c54e8272a2f7dc3eef25e5126179f6ce982f5c3933289d22fe6  params.json
+4656bd6d2ed189609054a958e2b2dac5d5a8ed8f6806d4bd903fcd8f230d9592  proof_evaluation_counts.json
+05f4fe05eebc9d3d6e2cb8b85fa8656e3cacb74d8b58ffc7f4dce1155f5e6157  quotient_certificate.json
+a8769cfc9ac503816e4d803a8188599263ba9298c0275c561a8fe07f7b7011ff  quotient_constants.json
+646ab98bb7e4bdd4daa278f95a67301547302f2ff39791e7412ea675f70d1bda  quotient_program.hex
+99ffcca318f8675a8ea9eedc77e8237795e04ddfbdeddd636d89e9f2322c0e5d  quotient_program.txt
+d6d8a0ae9741b879bdd89738d5524183634cdb261d9747749bf8205e1b7f82e9  vk.json
+```
+
+## poseidon--outer-fewer-point-sets
+
+Command `pin-corpus.fewer feature OUT --outer-fewer-point-sets`; features `truncated-challenges,outer-fewer-point-sets`
+
+```
+261f2c2f214657fe3146c1a6e82a7a8b98d81000e43f0857f6361b1e3351d404  Halo2Verifier.sol
+c08963280c432b71aeadcf7ed26d91fc8ed79f4028f8d2db3e864c26dcfd81ab  Halo2VerifyingKey.sol
+c9f3163086ba08e7a9be795fe8ab9e98366bc8757a84dc6411f4054e53171054  cs.json
+68bdd9b424aa0b7f26b6d95829784dae24c780b3a31cb74ac4dcba8c390bf5bb  generator_config.json
+77dd09217d0e8c54e8272a2f7dc3eef25e5126179f6ce982f5c3933289d22fe6  params.json
+dee1651d462e729b5983349fb248003f851a5ca69e3fd316afc69b0724b2342c  proof_evaluation_counts.json
+e251d310966f2bda7b1c3598b27486a16137f295a5959cce440f113307d71a23  quotient_certificate.json
+a8769cfc9ac503816e4d803a8188599263ba9298c0275c561a8fe07f7b7011ff  quotient_constants.json
+bf71bb34ce88f6fc00afe5054d49fa008201437faf8228fee63454c409177726  quotient_program.hex
+68414de84850d5ab0624d301fd7ca26b3b029deddb83db0532c29bd6eaa65b88  quotient_program.txt
+b0f6f601b6a63b846e89052e9aca80b4af16bbe6b7689222c1058f53abadc71b  vk.json
+```
+
+## poseidon--outer-single-h-commitment
+
+Command `pin-corpus.singleh feature OUT --outer-single-h-commitment`; features `truncated-challenges,outer-single-h-commitment`
+
+```
+36dad192ce387e7a27f184d5b43e87715171f3cad2a7373c8f93853d2a2e96a7  Halo2Verifier.sol
+d43bb0e125d411fa4c1e710f5a5aab7aac945a6456d23090ae8faa272dfb3e6e  Halo2VerifyingKey.sol
+c9f3163086ba08e7a9be795fe8ab9e98366bc8757a84dc6411f4054e53171054  cs.json
+22c076e1304328abff3c78b6833e936c0dfa3a737f4045e7bf5275489eef8c5e  generator_config.json
+77dd09217d0e8c54e8272a2f7dc3eef25e5126179f6ce982f5c3933289d22fe6  params.json
+4656bd6d2ed189609054a958e2b2dac5d5a8ed8f6806d4bd903fcd8f230d9592  proof_evaluation_counts.json
+90b1cf9ff0d5ef1e366c4290c28e68caed26a66e2c99ada56b2035aba590f0ef  quotient_certificate.json
+a8769cfc9ac503816e4d803a8188599263ba9298c0275c561a8fe07f7b7011ff  quotient_constants.json
+52dff04efd2ede4c84222c0cefde6d37fe544190c7b4ff7f0c9373ca0fe31a5d  quotient_program.hex
+4048c13bc98a4c707b6e04cb9c8c205a854d88a0e2c184ea4b1f705044a8500e  quotient_program.txt
+b0f6f601b6a63b846e89052e9aca80b4af16bbe6b7689222c1058f53abadc71b  vk.json
+```
+
+## poseidon--trace
+
+Command `pin-corpus.base std OUT`; features `truncated-challenges`
+
+```
+ad0c9dcb49dc96b14cf44fb0095ed7ec5ce5aa14f792ea9878f1788c717e56e9  Halo2Verifier.sol
+c8eb3fd29a280c30a22dc7f6c78a8624b7a643f42e805b451eb871e30dbf6fc9  Halo2VerifyingKey.sol
+420ad1cc3daf011df809fed220a0502ec565f3ee019559d6992896827f6fe191  generator_config.json
+05f4fe05eebc9d3d6e2cb8b85fa8656e3cacb74d8b58ffc7f4dce1155f5e6157  quotient_certificate.json
+a8769cfc9ac503816e4d803a8188599263ba9298c0275c561a8fe07f7b7011ff  quotient_constants.json
+646ab98bb7e4bdd4daa278f95a67301547302f2ff39791e7412ea675f70d1bda  quotient_program.hex
+99ffcca318f8675a8ea9eedc77e8237795e04ddfbdeddd636d89e9f2322c0e5d  quotient_program.txt
+```
+
+## public-words--acc-point-and-scalar-fixed-tail
+
+Command `pin-corpus.base shapes OUT`; features `truncated-challenges`
+
+```
+8584fee090e1ed2d93349cda60c32edd88c469605f70b96ac4825a1ce326363a  Halo2Verifier.sol
+cac62579d7689039ffbbb1fb0e73986483969765c2b1e83c3d5934c86ed46a3d  Halo2VerifyingKey.sol
+99305c818eeb45c42e262b1188bbd3087ea51651bd25e3fd7ab085d42be0fcd5  cs.json
+3e79d0a0dd719c7770d538f7ae648136c1710e4119fc1c5eef256a6351bfefb2  generator_config.json
+77dd09217d0e8c54e8272a2f7dc3eef25e5126179f6ce982f5c3933289d22fe6  params.json
+1c093ba754820307b606e96ee534cec22c531b3810bacc40d7b7a8d498deb465  proof_evaluation_counts.json
+891d211a01053c92624fdc319ec40a09c338cc3e962d1202e97bf09a5d00f879  quotient_certificate.json
+ded6c45da6bf80ce7b9eeecf97d81118845ae57f44f8bf6e7a275517dde24987  quotient_constants.json
+01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b  quotient_program.hex
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  quotient_program.txt
+85c063fe330242f31cecf90b87d5df8bf085779ab4a9e038d827b2f58fa98999  vk.json
+```
+
+## public-words-12--acc-none
+
+Command `pin-corpus.base shapes OUT`; features `truncated-challenges`
+
+```
+56345d046d5060e3626d067742672a83e1e5667384629f61f2a412e2ccfe93d8  Halo2Verifier.sol
+38ca67a309dfddfc092e3c47f8e17761bdda41566eb98ee37ad8ecf8294e2d33  Halo2VerifyingKey.sol
+99305c818eeb45c42e262b1188bbd3087ea51651bd25e3fd7ab085d42be0fcd5  cs.json
+5229f7f32d3bf37837a91d06199a05a24c95435126d1c8620f9e026c8a1a8673  generator_config.json
+77dd09217d0e8c54e8272a2f7dc3eef25e5126179f6ce982f5c3933289d22fe6  params.json
+1c093ba754820307b606e96ee534cec22c531b3810bacc40d7b7a8d498deb465  proof_evaluation_counts.json
+891d211a01053c92624fdc319ec40a09c338cc3e962d1202e97bf09a5d00f879  quotient_certificate.json
+ded6c45da6bf80ce7b9eeecf97d81118845ae57f44f8bf6e7a275517dde24987  quotient_constants.json
+01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b  quotient_program.hex
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  quotient_program.txt
+e0a49ec6807744666c703118dac834da71cd9fceab6082361c7c87538693f6b0  vk.json
+```
+
+## public-words-12--acc-point-and-scalar
+
+Command `pin-corpus.base shapes OUT`; features `truncated-challenges`
+
+```
+077cb59fce3915d32993243aff9a35b10c419258786d975b32d17eb309a5ff7d  Halo2Verifier.sol
+d5f2f590a190902b18f947d28a519e89520aac6f7ea4b7fd2a005040501186dd  Halo2VerifyingKey.sol
+99305c818eeb45c42e262b1188bbd3087ea51651bd25e3fd7ab085d42be0fcd5  cs.json
+0fdf94bbc68a60946fd591f31c553fdf71ca06604e2ee51b9c5aa6e71b67ab30  generator_config.json
+77dd09217d0e8c54e8272a2f7dc3eef25e5126179f6ce982f5c3933289d22fe6  params.json
+1c093ba754820307b606e96ee534cec22c531b3810bacc40d7b7a8d498deb465  proof_evaluation_counts.json
+891d211a01053c92624fdc319ec40a09c338cc3e962d1202e97bf09a5d00f879  quotient_certificate.json
+ded6c45da6bf80ce7b9eeecf97d81118845ae57f44f8bf6e7a275517dde24987  quotient_constants.json
+01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b  quotient_program.hex
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  quotient_program.txt
+e0a49ec6807744666c703118dac834da71cd9fceab6082361c7c87538693f6b0  vk.json
+```
+
+## public-words-8--acc-point-pair
+
+Command `pin-corpus.base shapes OUT`; features `truncated-challenges`
+
+```
+8eece7f3860be911ee0b7e2b06705dac519805a0bf616536dd839125cd0e6c19  Halo2Verifier.sol
+73bc7bf90fee78d5e1c860a4a5082ccb420abc7128a14cc000a3d4ffb643df2a  Halo2VerifyingKey.sol
+99305c818eeb45c42e262b1188bbd3087ea51651bd25e3fd7ab085d42be0fcd5  cs.json
+bb9c0271a8c243f9af44be683d0627b95070b6eea0cae4f6d1ccb9f642065715  generator_config.json
+77dd09217d0e8c54e8272a2f7dc3eef25e5126179f6ce982f5c3933289d22fe6  params.json
+1c093ba754820307b606e96ee534cec22c531b3810bacc40d7b7a8d498deb465  proof_evaluation_counts.json
+891d211a01053c92624fdc319ec40a09c338cc3e962d1202e97bf09a5d00f879  quotient_certificate.json
+ded6c45da6bf80ce7b9eeecf97d81118845ae57f44f8bf6e7a275517dde24987  quotient_constants.json
+01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b  quotient_program.hex
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  quotient_program.txt
+0b4575ad5017ba1087b64cb2ae90f909cb26f0fbc7dcebb3d30689851f6ba5cc  vk.json
+```
+
+## rsa-signature
+
+Command `pin-corpus.base std OUT`; features `truncated-challenges`
+
+```
+545516ad6cd3019fd3e092cd93b5695af954160bf3212b5abfe82eed34b9adf9  Halo2Verifier.sol
+47c3990da532018675cf98d33863e58105606a8ae827eef260447722c648cc84  Halo2VerifyingKey.sol
+96a8e19e22b6d8b24a7c4b6bf70253d4090a41d113ec444470ef1081fd628805  cs.json
+144147766fb929edba8a8ff0d823a7231967c0dac7784bda081ef6fa20224df8  generator_config.json
+49d59570943d9e300b41b699e5d58735e2e42cc00013825d79b3e54f0eff629a  params.json
+1b12e527fe89257df32dd9cbe7cc5f1e6b5b66f7d479c5b86dea45ff314899e4  proof_evaluation_counts.json
+f0ce0e4e8418f6e0a60873fec29849dbf0b8d098119f983be45819477ace4455  quotient_certificate.json
+b73de96246a6cb8b0119e6d934b81c7cd05a20fc18f6e7fe7ee352005c4cf022  quotient_constants.json
+8bed89219b32c07264187346da37fb817b5d4dded6e678d16fbd3f202a310c29  quotient_program.hex
+f7f62c1b17cece086aa2c875ad0a600f6fd1bbd95a84120f8226d114917b0a2c  quotient_program.txt
+74460423263ffbeeb57a6035e5a63d993ca5f42cc0e9d498eaf51b44e678be5b  vk.json
+```
+
+## schnorr-sig
+
+Command `pin-corpus.base std OUT`; features `truncated-challenges`
+
+```
+ebaea80bbd26f762ea33146d9d4a4e80cf5f2f744d3bb0e1c3dff041a32ed043  Halo2Verifier.sol
+267ec013c97bd6ffa7e67412405b198bf471ce7fe9b27b8ac628b76a4ad35de4  Halo2VerifyingKey.sol
+5b2049d82886597a9bb1f70cfc4b0bc7015a3017cf0e001e1b73be4e832949e3  cs.json
+bc3a512a02c3bbd51521f9b3a7bfcbb94f1f945a2480e645a7a2944c1e161038  generator_config.json
+0433f8302f6dcb611963b60293925bce78182a9ff175d13838e0c903d68a95ef  params.json
+a718f59a54229178b418b8d0bf89343097d04d594e31a569caacdb6a5294027c  proof_evaluation_counts.json
+22e8f6ca1d986676dde856e0f00ecbb9b640caed2be4ac5d0db31362962671a8  quotient_certificate.json
+14a645d1866280ecca78c4f1c1c8d27e296bdb171d9677acbd1c64395af09fee  quotient_constants.json
+7907c4b1ff6a7be137f350b5a7b11a0685c4621edf0f8d3084fea4d46156a05a  quotient_program.hex
+bb3940b613e59fee72d7e76dfb68236844b4b3eaaa9d1bf601389915026e36d5  quotient_program.txt
+c3c88ec9e7e517572c599b8c3e84ca8bb8f4db4014fdc8467af2331196f81d89  vk.json
+```
+
+## sha-preimage
+
+Command `pin-corpus.base std OUT`; features `truncated-challenges`
+
+```
+62ccd07736715452d91866696fcda22cc9ef36535d7ff1364d7c75c407a951c3  Halo2Verifier.sol
+963b4d6817dfa3423154d27592dc65b6c60ab4f8e7bece80a6cece57c16e04b5  Halo2VerifyingKey.sol
+b82ca51250ea544e469f7d32fa8b4552f5839876eac233d1b2fc813c66fa38d1  cs.json
+3822a5bd7b1b00f76ca640fe8480ff1d2e215226737d7d99854150f37f972cc5  generator_config.json
+d966aabe1f603e50cd6fed6aad371459c3c27d32de026eb8fc68cee947d05ace  params.json
+d9265e2e0d6a965b8cbaa62e823dd86402586276f98e450dcdae94929e84fbe2  proof_evaluation_counts.json
+b5e5d9b744e5a1cf19daf9a2eb568288d25aae455e56d4798a00c1c399060484  quotient_certificate.json
+2b06690426de2110689d61355b69535a8b99146d9ed0724e906b532f538f32f4  quotient_constants.json
+9a60b594e1f0cdd4cd90d7904b0ae4d66f69da34371dbf5aa389d00f118d2bea  quotient_program.hex
+983c754288af722c2fed16ccd93a00194aa70971fbfc705cb55a81bc2dc83c26  quotient_program.txt
+b5dda7805041c715264b64227df039b0abf68b363891899d592e70554637c20e  vk.json
+```
+
+## shape-1-simple-selector-current-row-fixed-scale
+
+Command `pin-corpus.base shapes OUT`; features `truncated-challenges`
+
+```
+492e053f4f0948313901097c5f81c161d01f7e3c745b2cc7a5730a634ebba117  Halo2Verifier.sol
+5d4f2c4d7940940d59f2ef1f8ec8d51594b1ce1956f5a8c6c80a2c351eb476df  Halo2VerifyingKey.sol
+966011e959bfacb3658982c6a931d884c7803888f7c67c77bcfa6e54db003a43  cs.json
+fbb939bb6e8b72ef47c04c12e92601c077cbb4111d38d1358dbdf6a51c1c7012  generator_config.json
+cd9008d6cdb4e4f6a0795f4a22723e6620e45a987fe467e9fed08532cc42df5f  params.json
+bbd84a00cef14e8f28db2247d0c9bb9f7f67c0e0718aa9a693bc4de51dc5e824  proof_evaluation_counts.json
+548ff900804b41d990b27aedcaae140e42b7c8e59e047d95964a1a48d1ed9672  quotient_certificate.json
+ded6c45da6bf80ce7b9eeecf97d81118845ae57f44f8bf6e7a275517dde24987  quotient_constants.json
+01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b  quotient_program.hex
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  quotient_program.txt
+74bd7a28987fd1ed05c1f86d627e3b2c90e0124865a160ee4b9a5e2ed02d42f6  vk.json
+```
+
+## shape-2-next-rotation-permutation
+
+Command `pin-corpus.base shapes OUT`; features `truncated-challenges`
+
+```
+4a1d33522d83f8cfb28742c4b3b6fa37c9f5c05760cfb41988ef993aace5c464  Halo2Verifier.sol
+3ac7aa72fa12799bf4acecc45bc7e127ed873a68a04e4bda3f6d63deadcd444c  Halo2VerifyingKey.sol
+326f612ee765795dbca6a9ec967db4da2d7f92bf8ca14a7ed5e51bbf82d3b38e  cs.json
+fbb939bb6e8b72ef47c04c12e92601c077cbb4111d38d1358dbdf6a51c1c7012  generator_config.json
+cd9008d6cdb4e4f6a0795f4a22723e6620e45a987fe467e9fed08532cc42df5f  params.json
+b780eb7eea1ba35695f71eedf46af412f539bef6b94862efcad2ed4a8ef45d05  proof_evaluation_counts.json
+2d815bfbcc350e560c2e5b4695e706dfc6ee816e83faa900788002bf1720ee47  quotient_certificate.json
+1fedbc6248325e017ba6cb24eb6ab1939f0f7900a09c4a6d01d4689e65af46b4  quotient_constants.json
+a9742eb8ee320e006666aef25ae9aeed948247f3125c9cafa7cf97b7e7467dd5  quotient_program.hex
+ce8934c7c45898210353428290fd20072cc1590149e3430f7aefd3977ebd415e  quotient_program.txt
+4147f1c8142284c03260128037b9bd59835096af575b162b39dd421f5c1a2713  vk.json
+```
+
+## shape-3-second-phase-lookup
+
+Command `pin-corpus.base shapes OUT`; features `truncated-challenges`
+
+```
+9647ec376b8dbf9bd477468be12cd2ebc6712dd69a0dab6fe244f293963d0e01  Halo2Verifier.sol
+c950194853fcd6e8f0e7d13a3f99466ffc1c6bdc18d27f8127c3a8ea45f19532  Halo2VerifyingKey.sol
+8089a4d6ce3535354cef2940ad6c04de936623d1066f83d1a5cdcaaaad320ed6  cs.json
+fbb939bb6e8b72ef47c04c12e92601c077cbb4111d38d1358dbdf6a51c1c7012  generator_config.json
+cd9008d6cdb4e4f6a0795f4a22723e6620e45a987fe467e9fed08532cc42df5f  params.json
+17f61396c8bd208bc83d03fec5e2e0e2dd60ce3c203b33e03dfd5286c82129d4  proof_evaluation_counts.json
+cb0d044d07064f7ae47bacc5ff6d2eae4c7486df9d249cef11812c980f5fdde6  quotient_certificate.json
+1fedbc6248325e017ba6cb24eb6ab1939f0f7900a09c4a6d01d4689e65af46b4  quotient_constants.json
+71063fefaab700366bc2f11a5da596c7f3e2f834459ad7acaac0c6f492bf7f49  quotient_program.hex
+28733bfbe293aff2d078923c6d78e3c86b25b0f5862e3974e8ccc7473f72e39a  quotient_program.txt
+a974ade800b88fbc45100412714205e83fcd7046a6ee14cfc6e99b4acc6aa87c  vk.json
+```
+
+## shape-4-trash-additive-selector-with-lookup
+
+Command `pin-corpus.base shapes OUT`; features `truncated-challenges`
+
+```
+2e6d6e6c99c860076e11c3e6f1a8f19945a9bf0450a9acc467f3c92306334a6e  Halo2Verifier.sol
+1e4be18681135482a16431dd51ae8b81b5223eacb9def0beebd3f3df1d5aacfb  Halo2VerifyingKey.sol
+e3d08b44d2617ae55d2dd984c3626b87031987b20547aa7869e5ba04a287273b  cs.json
+fbb939bb6e8b72ef47c04c12e92601c077cbb4111d38d1358dbdf6a51c1c7012  generator_config.json
+cd9008d6cdb4e4f6a0795f4a22723e6620e45a987fe467e9fed08532cc42df5f  params.json
+2d168f62af1a534bc1d55b5f47afd89888c990d0ac03fdbf35193ab46cea389f  proof_evaluation_counts.json
+c0b5607971f339c5448723050bcaecdc059c88744ce45d80fed137077531126a  quotient_certificate.json
+1fedbc6248325e017ba6cb24eb6ab1939f0f7900a09c4a6d01d4689e65af46b4  quotient_constants.json
+71063fefaab700366bc2f11a5da596c7f3e2f834459ad7acaac0c6f492bf7f49  quotient_program.hex
+28733bfbe293aff2d078923c6d78e3c86b25b0f5862e3974e8ccc7473f72e39a  quotient_program.txt
+73286c1e8d70136d47b6a60d5567efa53ad7fb9aba2729cd6a724493ce90d88b  vk.json
+```
+
+## shape-5-complex-selector-second-phase-permutation
+
+Command `pin-corpus.base shapes OUT`; features `truncated-challenges`
+
+```
+0e3547fbc0c64fb91196a94473aaf5d56e658c708cfd391e438b388116899381  Halo2Verifier.sol
+afad8c93aeaa5437e18b08411fcb047e0fac324e2b75113d1b6bb6a1a0633427  Halo2VerifyingKey.sol
+3e8d1089c6b6e211ac1b02b52fb4502882e149b06082c7fcba798bcfc66d0afb  cs.json
+fbb939bb6e8b72ef47c04c12e92601c077cbb4111d38d1358dbdf6a51c1c7012  generator_config.json
+cd9008d6cdb4e4f6a0795f4a22723e6620e45a987fe467e9fed08532cc42df5f  params.json
+e138fec706fc915fd27fc59850e1f71c50b7bcb1a07ab06fcd935f2efedd39b1  proof_evaluation_counts.json
+5dfbc41c97d68b6c9f2191208b1f706c6d4ee4ad767b7dec02af14a54c2fd2a7  quotient_certificate.json
+1fedbc6248325e017ba6cb24eb6ab1939f0f7900a09c4a6d01d4689e65af46b4  quotient_constants.json
+a9742eb8ee320e006666aef25ae9aeed948247f3125c9cafa7cf97b7e7467dd5  quotient_program.hex
+ce8934c7c45898210353428290fd20072cc1590149e3430f7aefd3977ebd415e  quotient_program.txt
+2105f9065bc4fef92c39e283c93d0c5a742dedd66acc481907007ecfcb87ddf5  vk.json
+```
+
+## shape-6-additive-selector-phase2-permutation
+
+Command `pin-corpus.base shapes OUT`; features `truncated-challenges`
+
+```
+c2de4e9c18f65bd6802d93f450d5f1f469bb29d1f328d2b28b0d550464890e59  Halo2Verifier.sol
+3df246780481439235fc6f3d1c7dc643f7410833245a83f67cb697b73b0afde6  Halo2VerifyingKey.sol
+f4b9a1f6180bced3a4ae4d0a564365834eb14f89a935d9ffc91c6a5f661e1cd1  cs.json
+fbb939bb6e8b72ef47c04c12e92601c077cbb4111d38d1358dbdf6a51c1c7012  generator_config.json
+cd9008d6cdb4e4f6a0795f4a22723e6620e45a987fe467e9fed08532cc42df5f  params.json
+b6c5153710e78e8245d7ffa4cb97004b5384a6a2b3f6fe2a7c046437f041e83a  proof_evaluation_counts.json
+d6c18582dc060cde1995065c5bf38961fc5f800d03576f60ffe3816708a7a0ee  quotient_certificate.json
+1fedbc6248325e017ba6cb24eb6ab1939f0f7900a09c4a6d01d4689e65af46b4  quotient_constants.json
+a9742eb8ee320e006666aef25ae9aeed948247f3125c9cafa7cf97b7e7467dd5  quotient_program.hex
+ce8934c7c45898210353428290fd20072cc1590149e3430f7aefd3977ebd415e  quotient_program.txt
+84c2577445c54e6f48b32612a6acfc10aadcb2c173f9275505b902128eafe126  vk.json
+```
+
+## shape-7-full-mixed-lookup-permutation-shape
+
+Command `pin-corpus.base shapes OUT`; features `truncated-challenges`
+
+```
+e1cab30cd4e190f62844dcddd64223d428b0c8e6b1cdc915908fdba16a0b9650  Halo2Verifier.sol
+5a0d8258fd56bb79418cac8443351c6d152402e6302d1ff2aec4ef3ff867629d  Halo2VerifyingKey.sol
+ca895e9eb2147eb8f1ee230cc260f70b9ccf735137e46c272992276c1f8e5620  cs.json
+fbb939bb6e8b72ef47c04c12e92601c077cbb4111d38d1358dbdf6a51c1c7012  generator_config.json
+cd9008d6cdb4e4f6a0795f4a22723e6620e45a987fe467e9fed08532cc42df5f  params.json
+d2b4d6edee1f06545c032edda9c0e7158bbbf2eba6f7d3395b398a8cadb5671b  proof_evaluation_counts.json
+27a680f2683115316ccdb68f39abf975c4a0e9c6bfc1787bd71795049300953d  quotient_certificate.json
+a48be28b0fc61a5764feb4cf69cba319845e4c22c93a06e9e30dc41718e075e3  quotient_constants.json
+f334c95c08648404c18c43dc4bb2c0054cb827cb26ab45363a62890552704695  quotient_program.hex
+7c5b684b64d931ca64f99a0f0713f3bd044578b9a2c247ca462c0d13e40af2fd  quotient_program.txt
+2ec88b568f5cd7d12d8d3616eb59813a5aa6bc4ded16047c6b17a79e9cdac16f  vk.json
+```
+
+## Other files
+
+```
+c1f24b5476f9792b70f794802a4feed10ad48d42f0ab6bc643bbbf935613aaf3  defects/limb-product-inline-control/Halo2Verifier.sol
+7615bd575843ac4500a4077417a50883b4c50b307ed8a12d5322585128f8f32f  defects/limb-product-inline-control/Halo2VerifyingKey.sol
+b4f58a646aefc8064b10858e4346ca8158d882800c13832222fac6adf7917f1c  defects/limb-product-inline-shared/Halo2Verifier.sol
+9325faab3d97d83217f64d6987cebf4ca9d1481fe13e18a4dc5e68e882c7eda0  defects/limb-product-inline-shared/Halo2VerifyingKey.sol
+64fd79ee0e0dcf90d74d2fd41c66bdcda6ad84fa19cbd6fa9a4b61bc904957e6  defects/limb-product-native-control/Halo2Verifier.sol
+6419bb030bcda53bf08faad8ceb3477115b7bf72c56bf2cd1f384df34763d8f6  defects/limb-product-native-control/Halo2VerifyingKey.sol
+5b634852a46e48ad8970f59ed9972e62804daa6d9fd861e4c016e67009fac4c3  defects/limb-product-native-shared/Halo2Verifier.sol
+2a0f3627e30f3ec310e2b4a684d44ae4d096a668944d4ebc0ff18b05f65e2583  defects/limb-product-native-shared/Halo2VerifyingKey.sol
+7034eafb6cce44d9770067fc2c44f74b27fa64dcd348bd55c8ec3049a3ea8dab  helper/Cargo.lock.txt
+bcd15eb28359038fd362411c7006e5180c905736e8731767a401abfa33123afe  helper/Cargo.toml.txt
+d492bdd8e03a9c033c611806d369fe310e1523e7cd8f578031f6443ae92a8a30  helper/src/conformance_json.rs
+c3736a1b68dd8207f18ab03e19296a8e2003a730224183c9f631e0da056b6a51  helper/src/main.rs
+e6f372d190e2600435f960f87116071ceedd2f6ed9029d6f3c33eddb99b8152c  helper/src/circuits/bitcoin_signature.rs
+ae75f402acca57acb64f47dd024d8ae4f27cd83d31c16a3c967681c1a816eb27  helper/src/circuits/defects.rs
+a6addfa1759bd74c7a0c56e80a14ac0bd58fce4ab5c56f8dc823ab5941aaa179  helper/src/circuits/ecc_ops.rs
+d6b4d69e5772478ac65d2712c11d60f7e1e5b24488c14e6e492ec2da3a967464  helper/src/circuits/ethereum_signature.rs
+7bb988ea4d7c490d9538d6ba82166d374e33c800ca5e15c2a55d2fed145ae9b1  helper/src/circuits/hybrid_mt.rs
+c02689750546ad370d4fcbd4b11bc005b72b9d2e0338a6f43099fbce8085d28c  helper/src/circuits/ivc.rs
+527f9f056987e89f11b21a23659640e6d6b444dd52d19079ccac793e8f515c13  helper/src/circuits/membership.rs
+2d659e52ea84f148de18e1b1f54a0a325abd0eb8cd0d778272ea1802b43c4e57  helper/src/circuits/native_gadget.rs
+1544ccf196f36471fc391de7e064ef18b8863a8fc337a317fa027b7599318f42  helper/src/circuits/poseidon.rs
+c6fb2aa7c62f3303502304b4bcfe4defde90ae10856bf65ac4303f7442d1ded7  helper/src/circuits/rsa_signature.rs
+8671ac633eb29ed6a09bfba1f85a8ce274be41e45fe3556a905d656ad1b9c914  helper/src/circuits/schnorr_sig.rs
+924badc0320de7654865e33702a32c83c04a08757e4bf86c3d05b8f92be89c97  helper/src/circuits/sha_preimage.rs
+bad7ee7cac9e9fe0d2d9d955ae219f6b08fb24a14d660076afd48ed0c23b8a6d  helper/src/circuits/shapes.rs
+2959f371252f74ee5aef9913643f26bc7863ec76424a951373ef25cbf6653a3d  Cargo.lock.pin-workspace
+```

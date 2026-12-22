@@ -1,0 +1,8 @@
+{
+  "constants_be_hex": [
+    "0000000000000000000000000000000000000000000000000000000000000001"
+  ],
+  "payload_offset": "0x400",
+  "program_len": 88,
+  "program_payload_offset": "0x420"
+}

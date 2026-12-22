@@ -1,0 +1,17 @@
+{
+  "accumulator": null,
+  "features": {
+    "in-circuit-fewer-point-sets": false,
+    "outer-fewer-point-sets": false,
+    "outer-single-h-commitment": false,
+    "truncated-challenges": true
+  },
+  "num_committed_instances": 1,
+  "num_instances": 1,
+  "render": {
+    "gas_checkpoints": false,
+    "quotient": "Inline",
+    "trace": false,
+    "vk": "Separate"
+  }
+}

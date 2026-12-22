@@ -1,0 +1,57 @@
+{
+  "advice_column_phase": [
+    0
+  ],
+  "advice_queries": [
+    [
+      0,
+      0
+    ]
+  ],
+  "blinding_factors": 6,
+  "cs_degree": 3,
+  "extended_k": 7,
+  "fixed_commitments_compressed_hex": [
+    "ae6e51e98394540246bb8aa14b0812248aa2d96a70dd0671856e09e7001fb8e01379830e67e9f8fb445f5fa3a72d95af"
+  ],
+  "fixed_queries": [
+    [
+      0,
+      0
+    ]
+  ],
+  "instance_queries": [
+    [
+      1,
+      0
+    ],
+    [
+      0,
+      0
+    ]
+  ],
+  "k": 6,
+  "n": 64,
+  "nb_public_inputs": 14,
+  "num_advice_columns": 1,
+  "num_challenges": 0,
+  "num_committed_instances": 1,
+  "num_fixed_columns": 1,
+  "num_instance_columns": 2,
+  "num_lookups": 0,
+  "num_trashcans": 0,
+  "omega_be_hex": "45af6345ec055e4d14a1e27164d8fdbd2d967f4be2f951558140d032f0a9ee53",
+  "omega_inv_be_hex": "640d097461a2eeaf4e84b3cd7dc75b61db872ef3dce28e788d28c143168bba2c",
+  "permutation_commitments_compressed_hex": [],
+  "quotient_poly_degree": 2,
+  "scalar_num_bits": 255,
+  "schema": 1,
+  "selector_flags": [
+    {
+      "col_idx": 0,
+      "is_simple": true
+    }
+  ],
+  "transcript_repr_be_hex": "24c4a5151bcdc8eb7ee42d05b47cea4e9d28317c8aca632fb70e459f3aa55935",
+  "truncated_challenges": true
+}

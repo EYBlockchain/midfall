@@ -1,0 +1,3 @@
+00000 1b native_identity 0x0
+00003 19 native_permutation
+00004 1f native_lookup

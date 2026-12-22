@@ -1,0 +1,92 @@
+00000 05 push_mem_u16 0x4ce0
+00003 10 add_mem_u16 0x4e80
+00006 05 push_mem_u16 0x4d80
+00009 08 neg
+00010 06 add
+00011 0d mul_const_u8 c0
+00013 0b fold_selector bucket=2 gap=1
+00017 09 push_const_u8 c1
+00019 11 mul_mem_u16 0x4de0
+00022 05 push_mem_u16 0x4dc0
+00025 11 mul_mem_u16 0x4dc0
+00028 07 mul
+00029 0c add_const_u8 c0
+00031 11 mul_mem_u16 0x4d40
+00034 05 push_mem_u16 0x4da0
+00037 11 mul_mem_u16 0x4dc0
+00040 14 add_mul_mem_mem 0x4da0 0x4dc0
+00045 08 neg
+00046 06 add
+00047 0d mul_const_u8 c0
+00049 0b fold_selector bucket=3 gap=0
+00053 09 push_const_u8 c1
+00055 11 mul_mem_u16 0x4de0
+00058 05 push_mem_u16 0x4dc0
+00061 11 mul_mem_u16 0x4dc0
+00064 07 mul
+00065 08 neg
+00066 0c add_const_u8 c0
+00068 11 mul_mem_u16 0x4d60
+00071 05 push_mem_u16 0x4de0
+00074 14 add_mul_mem_mem 0x4dc0 0x4dc0
+00079 08 neg
+00080 06 add
+00081 0d mul_const_u8 c0
+00083 0b fold_selector bucket=3 gap=1
+00087 05 push_mem_u16 0x4de0
+00090 08 neg
+00091 14 add_mul_mem_mem 0x4da0 0x4da0
+00096 0d mul_const_u8 c0
+00098 0b fold_selector bucket=3 gap=1
+00102 21 modarith7 flags=3 0x4da0 c0 counts(lin,row,pair,mem,prod)=[0, 0, 0, 0, 1] c1 0x4d20 0x4e00
+00117 21 modarith7 flags=1 0x4d20 counts(lin,row,pair,mem,prod)=[0, 0, 0, 1, 2] c2 0x4ca0 c0 0x4ca0 0x4d00 c0 0x4cc0 0x4ce0
+00139 10 add_mem_u16 0x4ca0
+00142 08 neg
+00143 06 add
+00144 0d mul_const_u8 c0
+00146 0b fold_selector bucket=4 gap=0
+00150 21 modarith7 flags=3 0x4dc0 c0 counts(lin,row,pair,mem,prod)=[0, 0, 0, 0, 1] c3 0x4d20 0x4e00
+00165 21 modarith7 flags=1 0x4d20 counts(lin,row,pair,mem,prod)=[0, 0, 0, 1, 2] c2 0x4cc0 c0 0x4ca0 0x4ce0 c0 0x4cc0 0x4d00
+00187 10 add_mem_u16 0x4cc0
+00190 08 neg
+00191 06 add
+00192 0d mul_const_u8 c0
+00194 0b fold_selector bucket=4 gap=1
+00198 05 push_mem_u16 0x4ca0
+00201 11 mul_mem_u16 0x4cc0
+00204 11 mul_mem_u16 0x4ce0
+00207 11 mul_mem_u16 0x4d00
+00210 08 neg
+00211 10 add_mem_u16 0x4e00
+00214 0d mul_const_u8 c0
+00216 0b fold_selector bucket=4 gap=1
+00220 1b native_identity 0x0
+00223 05 push_mem_u16 0x4ca0
+00226 11 mul_mem_u16 0x4ca0
+00229 11 mul_mem_u16 0x4ca0
+00232 05 push_mem_u16 0x4d00
+00235 08 neg
+00236 06 add
+00237 0d mul_const_u8 c0
+00239 0b fold_selector bucket=6 gap=0
+00243 05 push_mem_u16 0x4cc0
+00246 11 mul_mem_u16 0x4cc0
+00249 11 mul_mem_u16 0x4cc0
+00252 05 push_mem_u16 0x4d20
+00255 08 neg
+00256 06 add
+00257 0d mul_const_u8 c0
+00259 0b fold_selector bucket=6 gap=1
+00263 05 push_mem_u16 0x4ce0
+00266 11 mul_mem_u16 0x4ce0
+00269 11 mul_mem_u16 0x4ce0
+00272 05 push_mem_u16 0x4da0
+00275 08 neg
+00276 06 add
+00277 0d mul_const_u8 c0
+00279 0b fold_selector bucket=6 gap=1
+00283 1b native_identity 0x1
+00286 1b native_identity 0x2
+00289 1b native_identity 0x3
+00292 19 native_permutation
+00293 1f native_lookup

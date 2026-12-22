@@ -1,0 +1,20 @@
+{
+  "accumulator": null,
+  "features": {
+    "in-circuit-fewer-point-sets": false,
+    "outer-fewer-point-sets": false,
+    "outer-single-h-commitment": false,
+    "truncated-challenges": true
+  },
+  "num_committed_instances": 1,
+  "num_instances": 1,
+  "render": {
+    "gas_checkpoints": false,
+    "quotient": {
+      "codehash": "0x3d89bce83e0bd557cedcfc9217c5989f4c4c9cf9f7d54200f41961cff4f7839a",
+      "runtime_len": 6534
+    },
+    "trace": false,
+    "vk": "Separate"
+  }
+}
