@@ -32,7 +32,7 @@ TARGETS = ["Midfall", "midfall-conformance", "midfall-text-test", "midfall-qvm-d
            "midfall-steps-corpus", "midfall-accumulator-corpus", "midfall-shell-corpus",
            "midfall-schedule", "midfall-stage", "midfall-printed-text",
            "midfall-deployed-key", "midfall-accumulator-proofs", "midfall-points",
-           "midfall-generate", "midfall-direct"]
+           "midfall-generate", "midfall-direct", "midfall-function-runs"]
 # Files that Lean cannot check for us: what the theorems say. The Reference verifier and the model
 # of Yul are trusted too; they are large, so their directories are fingerprinted as wholes.
 # From `Ir` those that a definition in the statements uses; `tools/TrustedClosure.lean` checks that
@@ -220,6 +220,9 @@ def main():
         runs[f"direct quotient, part {i + 1} of 3"] = [
             "midfall-direct", "corpus/direct-outputs", "corpus/pin-outputs", *circuits[i::3]]
     # proofs with an accumulator: the port of Rust's verifier and the contract against Rust's verdicts
+    # single functions of the port against Rust's own, on random inputs; then results of Rust with planted errors
+    runs["functions, against Rust"] = ["midfall-function-runs", "corpus/function-runs/runs.txt"]
+    runs["functions, planted errors"] = ["midfall-function-runs", "--wrong", "corpus/function-runs/wrong.txt"]
     runs["pairing, known answers"] = ["midfall-accumulator-proofs", "--pairing"]
     # and proofs without one; each call runs on both contracts, with the interpreter and with the direct quotient
     refused = ("fixed-tail", "ethereum-signature")

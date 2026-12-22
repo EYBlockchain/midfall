@@ -1,5 +1,9 @@
 # Plan: prove that the translated Rust verifier and the Lean port give the same verdict
 
+> **Closed on 2026-12-22, kept as a record.** The user decided against this track after reading the results (PLAN §3
+> decision 109). Only step 1 of §0 was done: the comparison tests of the real Rust functions
+> (`corpus/function-runs/README.md`). Nothing else here is planned, and the questions of §10 are no longer open.
+
 Written 2026-12-22 for PLAN §3 decision 67, and revised the same day after the prototype of §8 was run.
 The prototype is in `formal/prototype-extraction/`; its `run.sh` repeats it from the Rust sources in 40 s.
 **What the prototype changed: the recommendation (§0), and the table of what translates (§1.0).**

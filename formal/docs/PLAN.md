@@ -697,7 +697,7 @@ phases below depend on them.
 
 67. **After v1, the port is proved equal to an Aeneas extraction** (2026-12-22; decided by the
    user: "yes, prove the two versions agree, after v1"). It changes ADR 0006, which had the
-   extraction as a cross-check only.
+   extraction as a cross-check only. **Withdrawn by decision 109.**
    - To prove: the extracted Rust verifier and the Reference verifier give the same verdict. The
      Reference verifier stays, so no proof of v1 changes.
    - Trust then moves from the port to Aeneas's translation and to the models of library code
@@ -1181,6 +1181,32 @@ phases below depend on them.
      functions that translate unchanged or nearly so; the rest when the tools accept it.
    - **Unchanged (ADR 0006, decision 67):** the port stays the Reference verifier, and the generator and its
      proofs stay based on it. The plan gives the reasons in §4.4.
+
+109. **No Aeneas track; the functions of the port are run against Rust's own** (2026-12-22; the user:
+    "Start the tests", "ok then don't bother with aeneas"). It withdraws decision 67.
+   - **Dropped:** a proof that the port equals a translation of the Rust verifier. Nothing in the
+     project depended on it. `docs/AENEAS-PLAN.md` and `prototype-extraction/` stay as a record.
+   - **Instead:** `midfall-function-runs` (`test/functions/`, `corpus/function-runs/`). A test-only copy of
+     the pinned workspace draws random inputs, broken ones too, and runs 19 parts of the real verifier
+     on them; the port must give the same value, error or panic. The parts are those where an error in
+     the port is hard to see, such as the grouping of the openings, the three arguments, the
+     degrees and the interpolation. The Rust crates themselves are not changed.
+   - **Result:** 190,000 runs, no difference in a value, and none in whether Rust returns, fails or
+     panics. In a few runs both panicked and the port named another line (`port-audit.md`, H1); no verdict
+     depends on it. It is corrected (decision 110).
+   - **Do the tests notice errors?** 76 errors were planted in copies of the Rust code, one at a time. The
+     200 stored runs of each part notice all of them. The full check runs these runs, and one wrong result
+     for each planted error.
+   - **What stays open:** that the port is the Rust verifier remains tested and audited, not proved. The
+     transcript, the decoding, the final pairing and `prepare` as a whole are tested on recorded
+     proofs only.
+
+110. **The port names the right line of a panic in the permutation identity** (2026-12-22; the user, told
+    that the label is wrong and that the file is trusted: "please fix the label").
+   - `Permutation.columnEval` takes a flag, `right`, that says which of the two products reads the column.
+     The flag chooses the line number in the panic's name and nothing else. No value and no verdict changes.
+   - One proof needed a lemma of a few lines, `columnEval_right`: both products read the same value.
+   - The fingerprint of `Midfall/Reference` changes with this decision, and no other.
 
 ## 4. Who does what
 
@@ -1948,8 +1974,6 @@ verifier printed and checked.
 
 - Direct quotient lowering: in the Lean generator since 2026-12-22 (decision 107). Its Rust text waits
   for `origin/quotient-hybrid` to be merged, then re-pin.
-- Aeneas extraction of the Rust verifier, and a proof that it gives the same verdict as the port
-  (decision 67). The trial is done: the whole verifier does not translate today (decision 108).
 - A real BLS12-381 instance to discharge the precompile hypothesis.
 - Embedded verifying key, external quotient evaluator, single-H, fewer point sets.
 

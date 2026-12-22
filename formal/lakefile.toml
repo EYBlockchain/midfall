@@ -202,3 +202,10 @@ root = "ProofsMain"
 name = "midfall-direct"
 srcDir = "test/corpus"
 root = "DirectMain"
+
+# Single functions of the port against runs of Rust's own functions on random inputs
+# (test/functions/, corpus/function-runs/). Not a default target.
+[[lean_exe]]
+name = "midfall-function-runs"
+srcDir = "test/functions"
+root = "FunctionRunsMain"

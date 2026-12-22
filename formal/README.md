@@ -32,6 +32,7 @@ lake build                                              # library and conformanc
 lake exe midfall-conformance corpus/conformance/poseidon   # replay a Rust trace
 lake exe midfall-accumulator-proofs corpus/pin-outputs/public-words-8--acc-point-pair \
   corpus/accumulator-proofs/public-words-8--acc-point-pair.json   # calls with an accumulator
+lake exe midfall-function-runs corpus/function-runs/runs.txt   # single functions against Rust's own
 ```
 
 Dependencies (mathlib, ArkLib, VCVio, CompPoly, batteries, …) are not fetched. They sit
@@ -133,6 +134,7 @@ Midfall/
 test/conformance/            runner that replays Rust transcripts against the port
 test/corpus/                 the recorded circuits as generator inputs
 test/accumulator/            proofs with an accumulator: port, contract and Rust side by side
+test/functions/              single functions of the port against Rust's own, on random inputs
 test/nightfall/              the deployed Nightfall contracts, printed from Lean and checked
 tools/gates.py               every check on a change, in one command
 tools/release.py             may this pair of contracts be deployed?
@@ -141,12 +143,13 @@ vendor/yul-semantics/        pinned fork of powdr-labs/yul-semantics (ADR 0005)
 corpus/pin-outputs/          34 outputs of the Rust generator at the pin (MANIFEST.md)
 corpus/accumulator-proofs/   calls whose public inputs carry an accumulator, with Rust's verdicts
 corpus/plain-proofs/         calls for circuits without an accumulator, with Rust's verdicts
+corpus/function-runs/        those inputs with Rust's results, and results of Rust with planted errors
 corpus/nightfall-key/        how to rebuild the key of the deployed Nightfall contracts, and to
                              take Nightfall's own proofs from its tests
 test/text/  test/qvm/        comparisons with the deployed contract, which is read in place
 docs/                        design: ARCHITECTURE first, then PLAN, SPEC, ADRs, inventories
 prototype*/                  prototypes, kept as a record (separate Lake packages);
-                             prototype-extraction/: Rust functions translated by Aeneas
+                             prototype-extraction/: Rust functions translated by Aeneas; not continued
 ```
 
 `docs/ARCHITECTURE.md` §8 says what is proved, what is tested and what is trusted.

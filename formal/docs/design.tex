@@ -456,8 +456,8 @@ accumulator (\code{accPairingCancels\_none}), and it implies that both separate 
 The third shows the kind of reasoning involved. Rust checks $E_1=1$ and $E_2=1$ in a group of prime
 order; the contract checks one combination $E_1\cdot E_2^{\alpha}=1$ with $\alpha\neq0$ derived by
 hashing. If exactly one equation fails, so does the combination. If both fail, it can hold for one
-unlucky $\alpha$. We expect all three events to be negligibly rare when challenges behave like random
-numbers, but that is a cryptographic argument, and nothing here proves it.
+unlucky $\alpha$. Section~\ref{sec:rare} argues that all three events are negligibly rare. That argument is in prose,
+and nothing here proves it.
 
 \paragraph{The direction matters.} Only A1 and A3 can make the contract say yes where Rust says no. A2 speaks of proofs that Rust
 accepts, so it can only turn away a valid one. The security statement therefore excludes two events, and it is the first one to read:
@@ -473,6 +473,49 @@ def SoundDespiteFailures (gen : Generator) : Prop :=
 \end{lean}
 
 For a circuit without an accumulator, A3 cannot happen, and one exclusion is left.
+
+\subsection{Are the events bugs?}\label{sec:rare}
+
+No. Each is a real difference between the two programs, on inputs that exist. But no prover can steer a proof into one:
+each needs Keccak to give one particular value. This section gives the argument, read in the pinned Rust code and in the
+templates of the contract. It uses two standard tools: the bound on the roots of a polynomial (Schwartz--Zippel), and
+Keccak modelled as a random function. It is not in Lean.
+
+\paragraph{Facts used.} Every challenge is a Keccak digest, reduced modulo the order $r\approx2^{255}$ of the
+scalar field (\code{transcript/implementors.rs:20}). Only the three challenges of the multi-opening are cut to 128 bits
+(\code{poly/kzg/mod.rs:240-301}); $\beta$ and $x$ are not. $\beta$ is drawn after the commitments to the advice
+columns and the multiplicities, and $x$ after every commitment (\code{plonk/verifier.rs:150-304}). Nightfall's
+domain has $n=2^{21}$ rows.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lYl@{}}
+\toprule
+Event & Which side is wrong, and why it cannot be steered & Odds per try \\
+\midrule
+A1 & \textbf{Rust.} The lookup identity needs $\prod_{k\ne j}(f_k(x)+\beta)$. Rust computes it as the whole product times
+  $(f_j(x)+\beta)^{-1}$ and panics when that factor is 0 (\code{logup.rs:460}). The contract multiplies the other
+  factors and checks the identity that the protocol states. On an honest proof Rust rejects and the contract accepts,
+  correctly. To reach the event, the polynomial $f_j(X)+\beta$ is fixed before $x$ is drawn. It is not zero unless
+  $\beta$ hits one value, and otherwise it has fewer than $d\,n$ roots, where $d$ is the degree of the lookup's input
+  expressions. & $d\cdot2^{21}/r\approx d\cdot2^{-234}$ \\
+A2 & \textbf{Rust.} When $x^n=1$ the contract's batch inversion of $x^n-1$ fails and it reverts
+  (\code{Lagrange.yul}). Rust's inversion leaves the zero at zero, so every Lagrange value is 0. So is the factor
+  $1-x^n$ in front of the quotient (\code{linearization/verifier.rs:65}), and Rust's check no longer involves the
+  quotient. The contract is the stricter side. $x$ is one of the $n$ roots of unity only by chance. & $2^{21}/r\approx2^{-234}$ \\
+A3 & \textbf{Neither.} The contract replaces Rust's two pairing checks by one, to save a pairing. Both of Rust's checks
+  use the same points $[1]_2$ and $[\tau]_2$ (\code{kzg/msm.rs:284-300}, called by \code{accumulator.rs:139-149}), so
+  each reads $u_i=0$ for a value $u_i$ of the scalar field, and the contract checks $u_1+\alpha u_2=0$. If either
+  $u_i\ne0$, one $\alpha$ at most passes. $\alpha$ is Keccak over a tag and the four points, after they are fixed,
+  reduced modulo $r$, and a zero is replaced by 1 (\code{FinalPairing.yul}). & $1/r\approx2^{-255}$ \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\paragraph{What follows.} Only A3 can make the deployed contract accept where Rust rejects, and A1 where Rust panics on a
+proof the protocol accepts. A cheating prover who makes $2^{80}$ tries reaches any of the three with odds below
+$2^{-150}$. Removing the events would mean changing the Rust templates, whose text is what goes on chain: revert on a zero
+denominator, and make two pairing calls. Nothing above asks for it. The bounds are about the challenges only: that the
+proof system is sound when no event occurs is a separate claim, and this document does not make it.
 
 \subsection{What the statements do not say}
 
@@ -1498,7 +1541,7 @@ links between ``Lean says so'' and ``the chain is safe'', and what an error in e
  & The input encodes the intended key & hypothesis & The contract verifies another circuit. \\
 \midrule
 \parbox[t]{12mm}{\textbf{Not\\claimed}} & The proof system is sound; the circuit is correct & \multicolumn{2}{>{\hsize=1.95\hsize}Y@{}}{The claim is equality with the Rust verifier, bugs included.} \\
- & The three events are rare & \multicolumn{2}{>{\hsize=1.95\hsize}Y@{}}{A cryptographic argument, in prose.} \\
+ & The three events are rare & \multicolumn{2}{>{\hsize=1.95\hsize}Y@{}}{A cryptographic argument, in prose (Section~\ref{sec:rare}).} \\
  & The gas a call needs; constructors, deployment, ownership, size limits & \multicolumn{2}{>{\hsize=1.95\hsize}Y@{}}{Too little gas can only reject. The rest is out of scope.} \\
 \bottomrule
 \end{tabularx}
@@ -1546,7 +1589,14 @@ therefore runs whole calls. The curve and the pairing are computed, not replaced
 with the pinned Rust verifier's and with those of the compiled contract in an EVM. There are 120 calls with our own proofs, for the three forms of accumulator, and 78 made from the four proofs
 in Nightfall's tests (block sizes 8 and 64). There was no difference. One form, the tail of fixed bases, is refused by our generator: its 47 calls test the port only. That is a sample, not a proof.
 
-\paragraph{The direct quotient.} Its text is equal to that of Rust's unmerged branch, byte for byte, on the 23 recorded circuits that version~1 supports and on Nightfall's two keys. The program above runs
+\paragraph{Single functions, on random inputs.} A recorded call follows one path, and its data have the right form. So we also run 19 parts of the port alone, against the real Rust functions:
+the grouping of the openings, the identities of the three arguments, the degrees and the number of blinding rows, the Lagrange values, the interpolation, and others. The inputs are random, many values are small so that
+repetitions and zeros are frequent, and some inputs are broken on purpose. The port must give the same value, the same error, or a panic where Rust panics. In 190{,}000 runs it always did.
+The runs found one wrong label: for a certain broken input both sides panic, and the port named the wrong line of Rust. No verdict depends on that name; it is corrected.
+To see whether such a test would notice a mistake, we planted 76 errors in copies of the Rust code, one at a time: a sign, a missing summand, a comparison by value instead of by address. The 200 stored runs of
+each part notice all 76. \code{midfall-function-runs} repeats this. The transcript, the decoding of the proof and the final pairing are not among these parts; the recorded calls test them.
+
+\paragraph{The direct quotient.} Its text is equal to that of Rust's unmerged branch, byte for byte, on the 23 recorded circuits that version~1 supports and on Nightfall's two keys. \code{midfall-accumulator-proofs} runs
 each call on both contracts, the one with the interpreter and the one with the direct quotient, and on 664 more calls for 17 circuits without an accumulator. The two contracts and Rust agree on all 718 calls
 for keys that the generator accepts.
 
@@ -2015,21 +2065,20 @@ A5 & The Rust verifier itself: it miscounts the values of a fixed column opened 
 
 $\gen$ refuses the keys of F38, F1 and A5. Nightfall's key has 19 public inputs and opens each fixed column once, so none of the three concerns it.
 F38 came out of the coverage proof, which needed the buffer to be large enough. A5 came out of the algebra proof, which needed both sides to read a proof in the same order.
-No finding is known to let a bad proof through the deployed contracts, apart from A1 and A3.
+No finding is known to let a bad proof through the deployed contracts, apart from A1 and A3, which no prover can steer into (Section~\ref{sec:rare}).
 
 \paragraph{Can it catch every translation bug?} Between the Lean port and the text of the contract, yes, under the assumptions and outside the events: any other difference
 in what the two accept would contradict the theorem. Four kinds of error lie outside that stretch.
 \begin{enumerate}
-\item \textbf{From Rust to the Lean port.} This is the main gap. The port was audited and tested, on 198 calls with an accumulator among others, not proved. A mistake in it could hide a real difference between Rust and the contract.
+\item \textbf{From Rust to the Lean port.} This is the main gap. The port was audited and tested, on whole calls and function by function against the real Rust code, but not proved. A mistake in it could hide a real difference between Rust and the contract.
 \item \textbf{Errors that both verifiers share.} We prove that they agree, not that the proof system is sound.
 \item \textbf{Below the source text.} The compiler, the EVM and the precompiles are trusted. The shared memory of layout \code{pin} was measured for
   Nightfall's block size 8 only, not for block size 64.
 \item \textbf{The deployment.} The bytecode on the chain was not compared with the files, nor the key with the intended circuit.
 \end{enumerate}
-The best next step for the first gap is to run Rust and the port on proofs for many more circuits, above all changed ones. Then comes a comparison with a
-translation of the Rust code by Aeneas. A prototype shows how far that goes today: the tool refuses the verifier as a whole, and about 235 of its 2,503 lines translate
-unchanged. For two functions, an inner product and the rotation of a point, the translated Rust is proved equal to the port. The port stays the Reference verifier in any case; the proofs of this
-document are about it.
+The best next step for the first gap is to run Rust and the port on proofs for many more circuits, above all changed ones. The other way would be to translate the Rust code to Lean by a tool and
+to prove the port equal to the translation. We tried this with Aeneas and gave it up: the tool refuses the verifier as a whole, and about 235 of its 2,503 lines translate
+unchanged. For the rest one would have to write a changed copy of the Rust code first, and only a test would tie that copy to the real code.
 
 \subsection{Building and checking}
 

@@ -49,7 +49,7 @@ lists from the same counts.
 | `permutation.rs:225` | a product but the last without its value at `ω^last x` | sizes |
 | `permutation.rs:240` | no product for a set | sizes |
 | `circuit.rs:2074`-`2094` | a permutation column has no query | `PlanError.permutationQuery` |
-| `permutation.rs:246`, `249`, `252` | that query's number too large | sizes |
+| `permutation.rs:246`-`252`, `266`-`272` | that query's number too large | sizes |
 | `logup.rs:237`, `318`, `329` | a lookup cannot be cut | `PlanError.lookupChunks` |
 | `logup.rs:422`-`426` | as `mod.rs:532`-`536` | lowering; sizes |
 | `logup.rs:443` | no selector value | none can: a list of one |

@@ -1,0 +1,121 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -10,6 +10,7 @@
+     "zkir",
+     "zk_stdlib",
+     "third_party/blake2b_halo2",
++    "function-runs",
+ ]
+ 
+ package = { license-file = "LICENSE" }
+--- a/proofs/src/plonk/circuit.rs
++++ b/proofs/src/plonk/circuit.rs
+@@ -2743,3 +2743,6 @@
+         assert_eq!(happened, expected);
+     }
+ }
++
++/// Test only: runs of the functions of this crate, for the comparison with the Lean port.
++pub mod function_runs;
+--- a/proofs/src/plonk/logup.rs
++++ b/proofs/src/plonk/logup.rs
+@@ -373,10 +373,10 @@
+ 
+ #[derive(Debug)]
+ pub(crate) struct Evaluated<F: PrimeField> {
+-    multiplicities_eval: F,
+-    helper_evals: Vec<F>,
+-    accumulator_eval: F,
+-    accumulator_next_eval: F,
++    pub(crate) multiplicities_eval: F,
++    pub(crate) helper_evals: Vec<F>,
++    pub(crate) accumulator_eval: F,
++    pub(crate) accumulator_next_eval: F,
+ }
+ 
+ impl<F: PrimeField> Evaluated<F> {
+--- a/proofs/src/plonk/permutation.rs
++++ b/proofs/src/plonk/permutation.rs
+@@ -93,7 +93,7 @@
+ /// The verifying key for a single permutation argument.
+ #[derive(Clone, Debug)]
+ pub struct VerifyingKey<F: PrimeField, CS: PolynomialCommitmentScheme<F>> {
+-    commitments: Vec<CS::Commitment>,
++    pub(crate) commitments: Vec<CS::Commitment>,
+ }
+ 
+ impl<F: PrimeField, CS: PolynomialCommitmentScheme<F>> VerifyingKey<F, CS> {
+--- a/proofs/src/plonk/trash.rs
++++ b/proofs/src/plonk/trash.rs
+@@ -51,7 +51,7 @@
+ 
+ #[derive(Debug)]
+ pub struct Evaluated<F: PrimeField> {
+-    trash_eval: F,
++    pub(crate) trash_eval: F,
+ }
+ 
+ impl<F: PrimeField> Evaluated<F> {
+--- a/proofs/src/poly/domain.rs
++++ b/proofs/src/poly/domain.rs
+@@ -28,7 +28,7 @@
+     ifft_divisor: F,
+     extended_ifft_divisor: F,
+     t_evaluations: Vec<F>,
+-    barycentric_weight: F,
++    pub(crate) barycentric_weight: F,
+ }
+ 
+ impl<F: WithSmallOrderMulGroup<3>> EvaluationDomain<F> {
+--- a/proofs/src/poly/kzg/mod.rs
++++ b/proofs/src/poly/kzg/mod.rs
+@@ -18,7 +18,7 @@
+ pub mod msm;
+ /// KZG commitment scheme
+ pub mod params;
+-mod utils;
++pub(crate) mod utils;
+ 
+ use std::{fmt::Debug, hash::Hash};
+ 
+--- a/proofs/src/poly/kzg/utils.rs
++++ b/proofs/src/poly/kzg/utils.rs
+@@ -9,12 +9,12 @@
+ use crate::poly::{query::Query, CommitmentLabel, Error};
+ 
+ #[derive(Clone, Debug)]
+-pub(super) struct CommitmentData<F, T: PartialEq> {
+-    pub(super) commitment_label: CommitmentLabel,
+-    pub(super) commitment: T,
+-    pub(super) set_index: usize,
+-    pub(super) point_indices: Vec<usize>,
+-    pub(super) evals: Vec<F>,
++pub(crate) struct CommitmentData<F, T: PartialEq> {
++    pub(crate) commitment_label: CommitmentLabel,
++    pub(crate) commitment: T,
++    pub(crate) set_index: usize,
++    pub(crate) point_indices: Vec<usize>,
++    pub(crate) evals: Vec<F>,
+ }
+ 
+ impl<F, T: PartialEq> CommitmentData<F, T> {
+@@ -29,7 +29,7 @@
+     }
+ }
+ 
+-pub(super) type IntermediateSets<F, Q> = (
++pub(crate) type IntermediateSets<F, Q> = (
+     Vec<CommitmentData<<Q as Query<F>>::Eval, <Q as Query<F>>::Commitment>>,
+     Vec<Vec<F>>,
+ );
+--- a/proofs/src/poly/mod.rs
++++ b/proofs/src/poly/mod.rs
+@@ -18,7 +18,7 @@
+ use crate::utils::{arithmetic::parallelize, SerdeFormat};
+ 
+ mod domain;
+-mod query;
++pub(crate) mod query;
+ 
+ /// KZG commitment scheme
+ pub mod kzg;

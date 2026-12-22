@@ -315,15 +315,20 @@ def CommonEvaluated.queries {p : ℕ} [Fact (Nat.Prime p)] {G₁ : Type}
     (circuit.rs:2074, :2084, :2094, ported in Exec/Circuit) and the following
     slice index panics when the index is past the end of the evaluation vector;
     both are `Fault.panic` sites (rule R4). The site string names the permutation.rs
-    line, which is where the Rust would report it from. -/
+    line, which is where the Rust would report it from. `right` says which of the two
+    closures is meant: `false` for the left product (:244-253), `true` for the right one
+    (:264-273). It changes the name of the line and nothing else. -/
 def columnEval {p : ℕ} [Fact (Nat.Prime p)] (cs : ConstraintSystem (Fr p)) (col : Column)
-    (adviceEvals fixedEvals instanceEvals : Array (Fr p)) :
+    (adviceEvals fixedEvals instanceEvals : Array (Fr p)) (right : Bool := false) :
     Except Fault (Fr p) := do
   let idx ← cs.getAnyQueryIndex col Rotation.cur
   match col.columnType with
-  | .advice _ => atIndex adviceEvals idx "proofs/src/plonk/permutation.rs:246"
-  | .fixed => atIndex fixedEvals idx "proofs/src/plonk/permutation.rs:249"
-  | .instance => atIndex instanceEvals idx "proofs/src/plonk/permutation.rs:252"
+  | .advice _ => atIndex adviceEvals idx (if right
+      then "proofs/src/plonk/permutation.rs:266" else "proofs/src/plonk/permutation.rs:246")
+  | .fixed => atIndex fixedEvals idx (if right
+      then "proofs/src/plonk/permutation.rs:269" else "proofs/src/plonk/permutation.rs:249")
+  | .instance => atIndex instanceEvals idx (if right
+      then "proofs/src/plonk/permutation.rs:272" else "proofs/src/plonk/permutation.rs:252")
 
 /-- rust: proofs/src/plonk/permutation.rs:187-282 (`permutation::expressions`),
     the grand-product identities, reached from `partially_evaluate_identities` at
@@ -404,13 +409,13 @@ def expressions {p : ℕ} [Fact (Nat.Prime p)]
     -- the left product: zip first, look up second (see the doc note above)
     let mut left := set.permutationProductNextEval
     for (col, permEval) in List.zip cols permEvals do
-      let eval ← columnEval cs col adviceEvals fixedEvals instanceEvals
+      let eval ← columnEval cs col adviceEvals fixedEvals instanceEvals (right := false)
       left := left * (eval + beta * permEval + gamma)
     -- the right product: every column of the chunk, with the delta ladder
     let mut right := set.permutationProductEval
     let mut currentDelta := (beta * x) * powVartime delta (chunkIndex * chunkLen)
     for col in cols do
-      let eval ← columnEval cs col adviceEvals fixedEvals instanceEvals
+      let eval ← columnEval cs col adviceEvals fixedEvals instanceEvals (right := true)
       right := right * (eval + currentDelta + gamma)
       currentDelta := currentDelta * delta
     return (left - right) * (1 - (lLast + lBlind))

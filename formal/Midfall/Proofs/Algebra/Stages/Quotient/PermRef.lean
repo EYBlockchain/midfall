@@ -17,6 +17,7 @@ docs/STAGES.md both use it.
 
 ## Main statements
 * `perm_left`, `perm_right`: the two inner loops are products.
+* `columnEval_right`: both loops read the same value of a column.
 * `perm_expressions`: **the Reference's identities are the closed form**, for every list of values
   with the right sizes, over every prime field.
 * `columnEval_eq`: the Reference finds the value of every column of a planned key.
@@ -117,6 +118,32 @@ theorem perm_ends {A : PermArg (Fr q)} {xs : Array (Permutation.SetEvaluated (Fr
     rw [← List.map_cons, hr]
     simp [List.head?_reverse, List.getLast?_cons, setVals, mul_comm, List.getLastD_eq_getLast?]
 
+/-- **The two products read the same value of a column.**
+
+    In words: if the left product finds the value `v` of a column, so does the right product. The
+    flag `right` of `columnEval` only chooses the line of Rust that a panic is named after, and here
+    there is no panic. Used by `perm_expressions`. -/
+theorem columnEval_right {cs : ConstraintSystem (Fr q)} {c : Column} {a f i : Array (Fr q)}
+    {v : Fr q} (h : Permutation.columnEval cs c a f i = .ok v) :
+    Permutation.columnEval cs c a f i (right := true) = .ok v := by
+  have at_ok : ∀ {xs : Array (Fr q)} {k : ℕ} {s t : String},
+      Permutation.atIndex xs k s = .ok v → Permutation.atIndex xs k t = .ok v := by
+    intro xs k s t h
+    unfold Permutation.atIndex at h ⊢
+    cases e : xs[k]? with
+    | none => rw [e] at h; cases h
+    | some x => rw [e] at h; exact h
+  have hd : ∀ {A B : Type} (x : A) (f : A → Except Fault B), (Except.ok x >>= f) = f x :=
+    fun _ _ => rfl
+  obtain ⟨m, t⟩ := c
+  unfold Permutation.columnEval at h ⊢
+  cases e : cs.getAnyQueryIndex ⟨m, t⟩ .cur with
+  | error x => rw [e] at h; cases h
+  | ok k =>
+    rw [e, hd] at h
+    rw [hd]
+    cases t <;> exact at_ok h
+
 /-- **The Reference's permutation identities are the closed form.**
 
     In words: over any prime field, let sets have at least one column (`h0`), let the value of every
@@ -192,9 +219,10 @@ theorem perm_expressions {a : IdIn (Fr q)} {cs : ConstraintSystem (Fr q)} {deg :
       a.beta a.gamma ((Permutation.chunkOf cs.permutation.columns s (deg - 2)).zip
         (Permutation.chunkOf a.sigma s (deg - 2)))
       (fun x hx => hev _ (hmem _ (List.of_mem_zip hx).1)) a.sets[s].permutationProductNextEval
-    have hR := perm_right (f := fun c => Permutation.columnEval cs c a.advice a.fixed a.inst)
+    have hR := perm_right
+      (f := fun c => Permutation.columnEval cs c a.advice a.fixed a.inst (right := true))
       a.gamma delta (Permutation.chunkOf cs.permutation.columns s (deg - 2))
-      (fun x hx => hev _ (hmem _ hx)) a.sets[s].permutationProductEval
+      (fun x hx => columnEval_right (hev _ (hmem _ hx))) a.sets[s].permutationProductEval
       (a.beta * a.x * powVartime delta (s * (deg - 2)))
     beta_reduce at hL hR
     have hd : ∀ {A B : Type} (x : A) (f : A → Except Fault B), (Except.ok x >>= f) = f x :=

@@ -1026,3 +1026,28 @@ There are two Rust conversion programs at this commit, and `Reference.repack` (`
     characters in `Spec/Externals.lean` (quotations of the EIPs); the inline citations of
     `Exec/Circuit.lean`'s "not ported" notes, not each re-checked.
 
+## Third pass: runs of the real functions (2026-12-22)
+
+Nineteen parts of the port were run against the real Rust functions on random inputs
+(`corpus/function-runs/README.md`): 190,000 runs, no difference in a value, and none in whether Rust returns a value,
+an error or a panic. One name of a place differed; it is corrected.
+
+#### H1. STALE (no effect on the verdict), FIXED: a panic of the right-hand product was named after the left-hand one
+
+**Found by:** the first 10,000 random runs of `permutation::expressions`; 3 of them differed in the place of the panic.
+
+**Lean, before:** `Permutation.columnEval` (`Exec/Permutation.lean`) reads the evaluation of a column for both products of
+the identity. It named `permutation.rs:246`, `:249` and `:252` for both, and its docstring said that this is where Rust
+would report the panic.
+
+**Rust:** that is right for the left product only. The right product reads the evaluation again, at
+`permutation.rs:266`, `:269` and `:272`.
+
+**Input:** fewer evaluations of the permutation polynomials than columns, and an advice, fixed or instance evaluation
+missing for one of the columns without a partner. The left product stops at the shorter list, so the right one panics first.
+
+**Consequence:** none. Both sides panic, and every panic counts as a rejection. The verifier reads one evaluation for
+each column, so the input does not occur there.
+
+**Fixed 2026-12-22**, asked for by the user (PLAN §3 decision 110): `columnEval` takes a flag that says which product reads,
+and names the line of that product. The comparison has no exception any more.

@@ -156,7 +156,7 @@ Field and group are abstract (ADR 0004): any prime-order groups with a pairing, 
 | --- | --- | --- |
 | Proved | The statements of §2, for the Lean generator | Lean, with the axioms `propext`, `Classical.choice`, `Quot.sound` only; no `sorry`, no `native_decide` |
 | Tested | The Lean generator's text equals the Rust generator's | CI on a corpus, per ADR 0002; never a theorem |
-| Tested | The Reference is the Rust verifier | conformance replays of Rust traces; the same verdict on 198 calls with an accumulator, Nightfall's four recorded proofs among them, and on 664 without one (`midfall-accumulator-proofs`); line-by-line audit (`port-audit.md`) |
+| Tested | The Reference is the Rust verifier | conformance replays of Rust traces; the same verdict on 198 calls with an accumulator, Nightfall's four recorded proofs among them, and on 664 without one (`midfall-accumulator-proofs`); the same results as 19 parts of the real Rust code on random inputs, with 76 planted errors all noticed (`midfall-function-runs`); line-by-line audit (`port-audit.md`) |
 | Tested | The meaning of the generated contract is what the compiled contract does | the same verdict as the contract in `revm` on 718 of these calls, for both ways to compute the quotient (the generator refuses the keys of the other 144) |
 | Tested | In layout `pin`, solc's own memory use does not collide with the verifier's | per compiled contract (`tools/spillcheck`); layout `raised` does not need it |
 | Tested | A given pair of contracts, printed by Rust, is the text of the Lean generator | per pair, before its deployment (`tools/release.py`, PLAN §3 decision 103) |

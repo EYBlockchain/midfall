@@ -3,9 +3,10 @@
 The Lean port of the Rust verifier on `formal/baseline` stays the Reference verifier after an audit
 pass, and is not rewritten. Fidelity to Rust cannot be proved, only tested and reviewed, and the
 port's comments record the mistakes earlier reviews found; a rewrite would lose that history.
-Extraction with Aeneas is attempted only after v1. Its goal is a proof that the extracted
-verifier and the port give the same verdict; the port stays the Reference verifier. (Changed
-2026-12-22, PLAN.md §3, decision 67; before, it was a time-boxed cross-check.)
+There is no extraction with Aeneas. A trial showed that the tool refuses the verifier as a whole
+(`docs/AENEAS-PLAN.md`). In its place single functions of the port are run against Rust's own on random
+inputs (`corpus/function-runs/`). (Changed 2026-12-22, PLAN.md §3, decision 109; decision 67 had planned
+a proof that the port equals an extraction.)
 
 ## Consequences
 

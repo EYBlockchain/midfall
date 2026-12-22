@@ -1,0 +1,152 @@
+# utils/arithmetic.rs: `poly.iter().rev().fold(F::ZERO, |acc, coeff| acc * point + coeff)` -> `poly.iter().fold(F::ZERO, |acc, coeff| acc * point + coeff)`
+eval_polynomial a 2 0 3 0 => ok 3
+# utils/arithmetic.rs: `point.pow_vartime([start as u64, 0, 0, 0])` -> `point.pow_vartime([chunk_idx as u64, 0, 0, 0])`
+eval_polynomial a d 2 1 1 0 5 6 4 92a614c084bb3d600dec72b466b9289aa4f7d00c855a2a2f3ba612d65788f46 2 6 2 3 4 f0d34744f394423c63d7cf945d7d6554fb432de44f49990c32deed8d5d6c828 => ok 6efd26f35b7c4cdae1725c5ac44b124703fb56794fef6dfe1d0bcc1c55652fe1
+# utils/arithmetic.rs: `acc += (*a) * (*b);` -> `acc -= (*a) * (*b);`
+compute_inner_product 1 3 1 1 => ok 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffe
+# utils/arithmetic.rs: `assert_eq!(a.len(), b.len());` -> `(nothing)`
+compute_inner_product 2 6 7 1 0 => ok 0
+# utils/arithmetic.rs: `assert_eq!(points.len(), evals.len());` -> `(nothing)`
+lagrange_interpolate 0 2 1 1 => ok 0
+# utils/arithmetic.rs: `assert!(!sorted_points.windows(2).any(|w| w[0] == w[1]));` -> `(nothing)`
+lagrange_interpolate 4 5ca5f205acadf97fdbc390d722def0a1cf28e2752cfec1b16125c04180ba1733 0 0 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffa 4 2 29aa14a81970b6b7f79e53d3860e15e9014792ed5bf67773aa08add19e6ad549 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffeffffffff 3721ba0acb6dc210e122175057e27273ba73974e05b1dffac7126d43fabb8a6c => ok 4 0 0 421777b3c74c79accdc0528a95e680cc9e40735ddae39e69d7a9f0ca05e1eb20 26af7cada016efa91594078e831394fca8b12280e14ddb367053ee949265236d
+# utils/arithmetic.rs: `if points.len() == 1 {` -> `if points.len() <= 1 {`
+lagrange_interpolate 0 0 => panic proofs/src/utils/arithmetic.rs:182
+# utils/arithmetic.rs: `*a * (-denom * x_k) + *b * denom` -> `*a * (denom * x_k) + *b * denom`
+lagrange_interpolate 2 3 2 2 5 3 => ok 2 1 2
+# utils/arithmetic.rs: `denom.push(*x_j - x_k);` -> `denom.push(*x_k - x_j);`
+lagrange_interpolate 2 4 2 2 3 7 => ok 2 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffff6 2
+# utils/arithmetic.rs: `F::NUM_BITS.div_ceil(8).div_ceil(2) as usize` -> `F::NUM_BITS.div_ceil(8).div_ceil(2) as usize - 1`
+truncated_powers 1a403fba86f62b2fa86b2432b44925377f020c3b8dbe05abaa6b284ae57c50a0 0 => ok 0 0 20c3b8dbe05abaa6b284ae57c50a0
+# utils/arithmetic.rs: `std::iter::successors(Some(F::ONE),` -> `std::iter::successors(Some(base),`
+truncated_powers 2 1 => ok 1 2 1 2 2
+# utils/arithmetic.rs: `.iter() .zip(scalars)` -> `.iter() .rev() .zip(scalars)`
+inner_product 2 2 4 2 7 3 => ok 22
+# utils/arithmetic.rs: `vec![F::ZERO; evals_set[0].len()]` -> `vec![F::ZERO; evals_set.last().unwrap().len()]`
+evals_inner_product 3 1 3 1 6 0 3 4 6 1cd9762802fe72d694046dd13edb17c2ff8d3c333ddc0a3d87c10e533741e745 => ok 0
+# utils/arithmetic.rs: `res[i] += poly_evals[i] * s;` -> `res[i] = res[i] * s + poly_evals[i];`
+evals_inner_product 1 1 2 1 2 => ok 1 2
+# poly/domain.rs: `self.get_omega_inv().pow_vartime` -> `self.get_omega().pow_vartime`
+l_i_range 8d51ccce760304d0ec030002760300000001000000000000 73eda753299d7d47a5e80b39939ed33467baa40089fb5bfefffeffff00000001 56f23d7e5f361df6266b620607396203fece3b023ffec4ff3fffffff40000001 5 271 2 -1 0 => ok 2 108f960031d45a907ba85a0049d45a0000001dfffffffffffa 27
+# poly/domain.rs: `(xn - F::ONE) * self.barycentric_weight` -> `(F::ONE - xn) * self.barycentric_weight`
+l_i_range 8d51ccce760304d0ec030002760300000001000000000000 73eda753299d7d47a5e80b39939ed33467baa40089fb5bfefffeffff00000001 56f23d7e5f361df6266b620607396203fece3b023ffec4ff3fffffff40000001 2 0 1 652956fa => ok 1 9a92346ee22751b599a275600cd7cab1c4fcdaaeaaa87aa9555555540000000
+# poly/domain.rs: `*result = self.rotate_omega(*result * common, rotation);` -> `*result = *result * common; let _ = rotation;`
+l_i_range 8d51ccce760304d0ec030002760300000001000000000000 73eda753299d7d47a5e80b39939ed33467baa40089fb5bfefffeffff00000001 56f23d7e5f361df6266b620607396203fece3b023ffec4ff3fffffff40000001 7 961 2 -6 14 => ok 2 4b 64
+# plonk/circuit.rs: `Expression::Challenge(_) => 0, Expression::Negated(poly) => poly.degree(),` -> `Expression::Challenge(_) => 1, Expression::Negated(poly) => poly.degree(),`
+expression H 0 0 0 0 2 7 5 1 2 => 1 0 ok 2
+# plonk/circuit.rs: `Expression::Sum(a, b) => max(a.degree(), b.degree()),` -> `Expression::Sum(a, _) => a.degree(),`
+expression N M P P X C 3 0 A 2 2 0 1 X M C 5 A 2 2 0 0 0 M M C 4 P C 0 A 2 3 2 0 M H 0 1 C 41008a53370f4e015575379bac965a1c3c6da351b9273bfb6734e130b5143303 0 3 3 0 0 2 4 0 1 3 => 0 0 ok 0
+# plonk/circuit.rs: `Expression::Product(a, b) => a.degree() + b.degree(),` -> `Expression::Product(a, b) => max(a.degree(), b.degree()),`
+expression M F 1 5 0 M M N N C 0 M X C 0 7 X A 0 2 -1 1 4 M F 1 6 0 M N H 1 0 M F 1 0 0 C 0 2 1 4 2 4 6 0 2 535bce6fd72216b0cad0f610a9d51adb52098c844ec20d9efd43000d71e3d83 2 => 1 0 ok 0
+# plonk/circuit.rs: `&|selector| selector.is_simple(), &|_| false, &|_| false, &|_| false, &|_| false, &|a| a,` -> `&|_| true, &|_| false, &|_| false, &|_| false, &|_| false, &|a| a,`
+expression N S 3 0 2 5 4 2 16733b99559b0a2089d774b0a999774250fa1aad8264f1709424517d1c5b0fa4 4 0 1 2 => 1 1 panic ?
+# plonk/circuit.rs: `f.is_simple() && f.col_idx() == Some(col_idx)` -> `f.col_idx() == Some(col_idx)`
+constraint_system 4 4 0 3 1 2 1 3 0 1 0 0 1 2 0 0 1 7 1 0 0 0 2 i 0 a 0 2 0 0 d => 3 0 2 8 0 1 1 1 0 0 0 0 1 0 ok d ok a
+# plonk/circuit.rs: `self.selector_flags.iter().filter(|f| f.is_simple()).count()` -> `self.selector_flags.len()`
+constraint_system 3 4 1 3 1 - 1 1 0 1 0 0 0 4 5 7 3 8 0 0 0 0 0 7 => 3 0 4 8 0 1 0 1 0 0 0 0 1 0 ok 7 ok b
+# plonk/circuit.rs: `(0..=max_phase).map(sealed::Phase)` -> `(0..max_phase).map(sealed::Phase)`
+constraint_system 3 4 1 3 1 - 1 1 0 1 0 0 0 4 5 7 3 8 0 0 0 0 0 7 => 3 0 3 8 0 1 0 1 0 0 0 0 0 ok 7 ok b
+# plonk/circuit.rs: `self.minimum_degree, ]` -> `]`
+constraint_system 3 4 1 3 1 - 1 1 0 1 0 0 0 4 5 7 3 8 0 0 0 0 0 7 => 3 0 3 8 0 1 0 1 0 0 0 0 1 0 ok 3 ok b
+# plonk/circuit.rs: `self.trashcans.iter().map(|l| l.required_degree()).max(),` -> `(nothing)`
+constraint_system 3 4 0 3 1 3 1 3 0 - 3 2 1 2 0 1 3 0 0 2 7 7ffffffc 0 5 0 0 0 -3 1 0 3 0 2 -1 5 a 0 3 f 0 f 1 f 3 f 3 0 1 X C 3 3 0 7 => 3 1 2 2 8 0 0 0 1 0 0 0 0 3 0 1 2 ok 7 panic proofs/src/plonk/circuit.rs:2509
+# plonk/circuit.rs: `*[degree_without_lookup, degree].iter().max().unwrap()` -> `degree`
+constraint_system 4 2 1 - 1 4 3 1 1 0 0 4 2 1 1 2 1 0 2 0 0 0 1 0 4 4 3 1 5 2 1 0 3 0 0 6 i 1 i 1 a 1 2 a 0 2 a 1 0 i 3 1 C 6 3 2 N M M P M C 4 C 6 M C 3ce9043f569cb2cfe141e8bde9bd0a17b2e4846b2f7a12be2b2bc8eb026657d C 3 M M F 2 1 0 C 0 X C 3 1 P C 2 I 0 1 0 N X X N M I 0 2 2 C 7 3 7 2 C 3 C 6 2 M P M N X C 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffeffffffff 6327c07b191d0f89e94fe4a01912684361a89a7a6b77d584018a6cd10d0b4383 I 0 2 0 M M P C 0 C 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffe M I 0 7 1 C 4 M M I 0 8 -1 C 41bb48d8828b7cbc44d7da5420c97058d3784c215659122dd48019ce704728ee M C 2eb9ca21268b78412e0d401cff26812c376b27e48035d7225034c4ed7926805f F 1 6 1 C 3 M X M M X I 0 5 1 42692408dcf75a536ea7dc0f8b0088a2d61b367ad86ebee27ac0949c326f65ed M F 3 6 -3 C 4 M X C 6 5 M C 247b4820e21e99262855bad8532de09a67789f47c5ab2ea0e511a70280bcf369 C 7 6 F 3 2 0 2 P C 0 C 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffeffffffff X C 66584dbdda2dcf2929a187bd4eaa87fa51a47d64b77bd7be5910c10dd1e7143 3 0 - => 3 0 2 8 0 0 0 0 1 0 0 0 2 0 1 ok 2 panic proofs/src/plonk/logup.rs:318
+# plonk/circuit.rs: `std::cmp::max(3, factors)` -> `std::cmp::max(2, factors)`
+constraint_system 0 0 2 1 0 0 4 1 1 0 1 0 -1 1 0 0 3 0 0 4 2 1 2 0 0 1 3 0 5 a 1 1 a 0 1 f 3 a 0 3 a 1 1 0 0 9 => 3 0 0 8 0 0 0 0 0 0 0 0 2 0 1 ok 9 ok 5
+# plonk/circuit.rs: `let factors = factors + self.trashcans.len();` -> `(nothing)`
+constraint_system 4 1 0 2 0 0 1 3 0 0 3 7 1 0 0 0 1 a 0 3 1 A 0 1 0 1 0 1 P F 2 8 0 A 0 5 -3 0 1 M H 0 2 A 0 3 1 0 0 9 => 3 1 2 0 8 0 0 0 0 0 0 0 0 1 0 ok 9 ok a
+# plonk/circuit.rs: `l.num_chunks(self.degree())` -> `l.input_expressions.len()`
+constraint_system 2 0 1 0 1 0 0 2 2 1 0 0 1 0 4 2 3 4 8 0 1 1 0 3 a 1 2 f 1 a 1 0 1 M I 0 1 0 A 0 7 1 0 2 2 H 0 2 P A 0 4 2 0 H 0 0 2 M A 0 2 0 1 A 0 1 2 1 M A 0 4 -3 1 A 0 2 -3 0 1 M A 0 4 -1 0 F 1 1 0 1 P H 0 1 C 5 0 3 => 3 1 2 0 8 0 0 0 0 0 0 0 0 1 0 ok 9 ok e
+# plonk/circuit.rs: `let factors = factors + 1; // Add an additional blinding factor as a security margin` -> `// Add an additional blinding factor as a security margin`
+constraint_system 3 4 1 3 1 - 1 1 0 1 0 0 0 4 5 7 3 8 0 0 0 0 0 7 => 3 0 3 8 0 1 0 1 0 0 0 0 1 0 ok 7 ok a
+# plonk/circuit.rs: `if factors > i32::MAX as usize {` -> `if factors >= i32::MAX as usize {`
+constraint_system 3 4 1 2 0 1 1 0 0 - 0 2 0 0 2 4 0 0 1 3 M M X I 1 3 1 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffb X C 2 5 P X C 1 0 M C bc329e5ca0e1e456a681eeb260f07b8714b63eceec216b55c310bdccb398bb2 F 1 6 0 M C 0 X C 7 1 F 1 7 1 2 0 1 2 0 1 0 5 2 0 6 3 7ffffffb 1 3 0 1 0 0 3 a 1 0 i 3 f 0 0 1 F 2 3 -1 1 N X P F 2 4 0 F 0 1 0 6 - => 3 1 2 2 8 1 0 1 0 0 0 0 0 1 0 ok 3 panic proofs/src/plonk/circuit.rs:2510
+# plonk/circuit.rs: `get_advice_query_index(&self, column: Column<Advice>, at: Rotation) -> usize { for (index, advice_query) in self.advice_queries.iter().enumerate() { if advice_query == &(column, at)` -> `get_advice_query_index(&self, column: Column<Advice>, at: Rotation) -> usize { for (index, advice_query) in self.advice_queries.iter().enumerate() { if advice_query.0 == column && at.0 < 9`
+query_index 1 3 0 - 1 - 1 0 0 1 1 4 1 3 N M P A - 1 1 2 A 3 5 -3 2 F 0 0 1 P P M C 3 A 2 0 0 2 M H 0 2 C 3 X P A 4 8 -1 2 C 0 4 M P P F 0 6 2 F 0 2 -3 A 4 8 -3 2 M I 0 0 -1 M H 0 2 A 2 1 2 1 1 2 1 0 0 1 0 0 1 3 0 4 a 1 2 i 0 a 1 0 f 3 0 0 0 a 1 2 -1 => ok 0
+# plonk/circuit.rs: `get_fixed_query_index(&self, column: Column<Fixed>, at: Rotation) -> usize { for (index, fixed_query) in self.fixed_queries.iter().enumerate() { if fixed_query == &(column, at)` -> `get_fixed_query_index(&self, column: Column<Fixed>, at: Rotation) -> usize { for (index, fixed_query) in self.fixed_queries.iter().enumerate() { if fixed_query.0 == column && at.0 < 9`
+query_index 3 4 0 - 0 1 0 2 0 0 1 2 1 2 3 1 0 0 1 C 3 3 1 0 0 1 1 2 1 1 0 0 1 3 0 3 0 0 1 0 2 0 6 a 0 1 f 1 a 1 1 i 3 f 1 f 0 0 1 M H 0 1 A 0 7 -1 0 0 4 f 0 -3 => ok 0
+# plonk/circuit.rs: `get_instance_query_index(&self, column: Column<Instance>, at: Rotation) -> usize { for (index, instance_query) in self.instance_queries.iter().enumerate() { if instance_query == &(column, at)` -> `get_instance_query_index(&self, column: Column<Instance>, at: Rotation) -> usize { for (index, instance_query) in self.instance_queries.iter().enumerate() { if instance_query.1 == at && column.index < 99`
+query_index 1 0 0 0 3 0 0 0 2 0 -1 2 0 0 1 7 1 0 0 0 3 i 0 a 0 0 a 0 2 0 1 M C 4 A 1 6 0 1 4 P M M C 4 C 2 P F 0 5 -3 C 0 C 2 P F 0 3 0 M A 1 7 1 1 P A 0 2 -3 2 A 1 8 -3 0 M A 1 0 -3 0 C 5 P P M C 2 A 1 2 -3 0 X C 6 0 F 0 2 2 1 i 2 0 => ok 0
+# plonk/logup.rs: `let max_degree = (cs_degree - 1).next_power_of_two() + 1;` -> `let max_degree = cs_degree;`
+lookup_chunks P C 0 C 7 0 0 d => ok c ok 11 ok 0 ok 0 0 P C 0 C 7 0
+# plonk/logup.rs: `.max() .unwrap_or(1); // The dominating` -> `.max() .unwrap_or(2); // The dominating`
+lookup_chunks F 0 0 2 0 0 5 => ok 2 ok 5 ok 0 ok 0 0 F 0 0 2 0
+# plonk/logup.rs: `let accumulator_constraint_degree = 2 +` -> `let accumulator_constraint_degree = 1 +`
+lookup_chunks P H 0 2 C 0 1 3 N X I 0 7 2 2 I 0 1 -1 M M F 0 5 2 F 0 3 -3 N H 0 1 1 P A 0 8 -1 1 C 0 2 => ok 0 ok 2 panic proofs/src/plonk/logup.rs:318 panic proofs/src/plonk/logup.rs:329
+# plonk/logup.rs: `.next_power_of_two() + 1` -> `+ 1`
+lookup_chunks P H 0 2 C 0 1 3 N X I 0 7 2 2 I 0 1 -1 M M F 0 5 2 F 0 3 -3 N H 0 1 1 P A 0 8 -1 1 C 0 2 => ok 0 ok 3 panic proofs/src/plonk/logup.rs:317 panic proofs/src/plonk/logup.rs:328
+# plonk/logup.rs: `self.table_expressions.iter().map(|e| e.degree()).max()` -> `self.table_expressions.iter().map(|e| e.degree()).min()`
+lookup_chunks M A 1 1 -1 2 A 1 0 -1 2 1 3 H 0 0 F 0 6 2 A 2 5 0 0 3 M A 1 8 -1 1 A 2 0 0 1 M A 1 0 1 2 A 2 5 -3 2 A 1 5 0 1 2 => ok 1 ok 5 ok 1 ok 1 1 1 3 H 0 0 F 0 6 2 A 2 5 0 0 M A 1 1 -1 2 A 1 0 -1 2 3 M A 1 8 -1 1 A 2 0 0 1 M A 1 0 1 2 A 2 5 -3 2 A 1 5 0 1
+# plonk/logup.rs: `let active_rows = F::ONE - (l_last + l_blind);` -> `let active_rows = F::ONE - (l_last + l_blind + l_0);`
+lookup_expressions N A 0 0 1 2 2 2 2 C 4 C 2 2 C 7 C 0 2 2 C 0 C 7 1 M A 0 5 -3 1 I 0 0 0 1 P C 7 C 1 3 2 7 2 6 7 5 2 7 5 2 5 3 3cc8fedbee838ab848b786fe6689611e1a6cfb7c658d3a490019e5eec927bfdf 7 6 0 2 0 6 0 => ok 4 36 7a9 67 389d5c879d615627a3e65b8ed0455cc007a313429ecb79286620dd28dad5065f
+# plonk/logup.rs: `|acc, eval| acc * theta + eval` -> `|acc, eval| acc * beta + eval`
+lookup_expressions N A 0 0 1 2 2 2 2 C 4 C 2 2 C 7 C 0 2 2 C 0 C 7 1 M A 0 5 -3 1 I 0 0 0 1 P C 7 C 1 3 2 7 2 6 7 5 2 7 5 2 5 3 3cc8fedbee838ab848b786fe6689611e1a6cfb7c658d3a490019e5eec927bfdf 7 6 0 2 0 6 0 => ok 4 36 1d45 67 1526ec9aa2f2f0e97edcf43be91557b4f323258672ac8c5d7dcd09e7b92a67da
+# plonk/logup.rs: `let boundary = (l_0 + l_last) *` -> `let boundary = l_0 *`
+lookup_expressions N A 0 0 1 2 2 2 2 C 4 C 2 2 C 7 C 0 2 2 C 0 C 7 1 M A 0 5 -3 1 I 0 0 0 1 P C 7 C 1 3 2 7 2 6 7 5 2 7 5 2 5 3 3cc8fedbee838ab848b786fe6689611e1a6cfb7c658d3a490019e5eec927bfdf 7 6 0 2 0 6 0 => ok 4 c 7a9 67 1526ec9aa2f2f0e97edcf43be91557b4f323258672ac8c5d7dcd09e7b92a67da
+# plonk/logup.rs: `helper_eval * product - sum` -> `helper_eval * product + sum`
+lookup_expressions N A 0 0 1 2 2 2 2 C 4 C 2 2 C 7 C 0 2 2 C 0 C 7 1 M A 0 5 -3 1 I 0 0 0 1 P C 7 C 1 3 2 7 2 6 7 5 2 7 5 2 5 3 3cc8fedbee838ab848b786fe6689611e1a6cfb7c658d3a490019e5eec927bfdf 7 6 0 2 0 6 0 => ok 4 36 7ed 89 1526ec9aa2f2f0e97edcf43be91557b4f323258672ac8c5d7dcd09e7b92a67da
+# plonk/logup.rs: `product * f.invert().unwrap()` -> `product * f.invert().unwrap_or(F::ZERO)`
+lookup_expressions M A 0 2 1 0 C 8870b841ab495f1d8e37e2c7313b7245311f74a8b097b29fc770958ee031a3b 1 1 1 M X A 0 4 -3 0 0 I 0 0 0 1 X A 0 0 0 2 5 6 1 4 5 2 5 2 6 6 6a05dc41a0dca288c5579cc49b9f3620ed36a17cdfa036a306e6685017c48c37 0 1 2 0 1 0 0 => ok 3 28 0 54cdc15165641d4cbf8bb6c92b4f8b889e590f7df1006093d93021f22aaa2b98
+# plonk/logup.rs: `- selector * sum_helpers` -> `- sum_helpers`
+lookup_expressions N A 0 0 1 2 2 2 2 C 4 C 2 2 C 7 C 0 2 2 C 0 C 7 1 M A 0 5 -3 1 I 0 0 0 1 P C 7 C 1 3 2 7 2 6 7 5 2 7 5 2 5 3 3cc8fedbee838ab848b786fe6689611e1a6cfb7c658d3a490019e5eec927bfdf 7 6 0 2 0 6 0 => ok 4 36 7a9 67 457
+# plonk/logup.rs: `* (compressed_table + beta)` -> `* compressed_table`
+lookup_expressions N A 0 0 1 2 2 2 2 C 4 C 2 2 C 7 C 0 2 2 C 0 C 7 1 M A 0 5 -3 1 I 0 0 0 1 P C 7 C 1 3 2 7 2 6 7 5 2 7 5 2 5 3 3cc8fedbee838ab848b786fe6689611e1a6cfb7c658d3a490019e5eec927bfdf 7 6 0 2 0 6 0 => ok 4 36 7a9 67 545b6eb9b8f66b3246356a026dfa938653007c05d0692c87afe0a3a1ad06673f
+# plonk/logup.rs: `+ self.multiplicities_eval;` -> `- self.multiplicities_eval;`
+lookup_expressions N A 0 0 1 2 2 2 2 C 4 C 2 2 C 7 C 0 2 2 C 0 C 7 1 M A 0 5 -3 1 I 0 0 0 1 P C 7 C 1 3 2 7 2 6 7 5 2 7 5 2 5 3 3cc8fedbee838ab848b786fe6689611e1a6cfb7c658d3a490019e5eec927bfdf 7 6 0 2 0 6 0 => ok 4 36 7a9 67 1526ec9aa2f2f0e97edcf43be91557b4f323258672ac8c5d7dcd09e7b92a681c
+# plonk/permutation.rs: `3` -> `4`
+constraint_system 3 4 1 3 1 - 1 1 0 1 0 0 0 4 5 7 3 8 0 0 0 0 0 7 => 4 0 3 8 0 1 0 1 0 0 0 0 1 0 ok 7 ok b
+# plonk/permutation.rs: `let chunk_len = vk.cs_degree - 2;` -> `let chunk_len = vk.cs_degree - 1;`
+permutation_expressions 1 0 2 2 2 1 0 0 1 2 0 0 3 3 4 2 1 2 0 4 1 -1 2 0 1 0 3 0 5 f 2 f 3 f 2 a 0 2 i 2 0 0 - 4 3 4 0 s 1 5 60bfb900c41d99603e1c8c3e3794f40762d960b64082f93680302930122546af s 9aced813639e30cf832ddd0eafa2947a4d9e941c16b1ff25304b425f5e4ab88 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffd 2 - 5 41eabb8ae0b58c659727dd38164bcaf9bdd0843e24c018a2e130e9eb6656531c 6e9f390352e61fdd93d585a27e913d4a6694a7e815c700db6863928729e445ba 7 4 2e5d33419670cf5fed368831f4ee2f98cfb740350603e78a33249e4412676ecc 1 2 4 3 0 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffc 4 2 0 4 6 0 6 4 5 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffe 0 => ok 6 0 78 0 0 144 6a029119d84cc752147553ee625b48da31dae001d8d5705e06a3c3e65990c94f
+# plonk/permutation.rs: `sets.first()` -> `sets.last()`
+permutation_expressions 3 4 0 1 1 0 0 - 0 1 2 2 0 2 2 0 0 0 0 0 3 0 1 1 0 1 0 0 3 2 0 0 1 0 -1 1 0 0 1 6 1 1 0 1 1 0 4 i 1 a 0 2 f 1 a 0 1 0 0 - 4 2 4 7 s 154f41c788708d892aaac6bceaac354c8c75c76efa6abc589d5f7d315f3aec24 0 2 - 4 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffd 7 20bb54e51813aa46f08c45fbcccf1b96e6b7936046b241f7129beaab9efd664 2111cee11f7f4e76369df1d3a4d6d8371f878ba90d559837f143e7a02335790 3 20a7d91b3a9dccecf34dc5d0efd4499453ffee650c67e8490d43725411a22d7f 0 2 1 4 1 6 6 5 1 3 66e9fc70d2fae25199aa5dea5c333a2152527ec4a019ccc03f2b08ba58d00a47 2e4d47f64c05b0dac136d31c2d79480599d3a268fd38c7650617285bc009bd7a 2 => ok 5 5 0 9615e6d7f6ab99a5de3f6577444cd869570bed81be8ae43ed228e0823d9634d 1c30223af4ac62b9df2d53b29061eb392f8f31430be8596bb68ec2387f040f50 53daf534d9cac43d49372b301df001b6e5ed5d289d09817c9a5111ee69baa5d
+# plonk/permutation.rs: `* &l_last` -> `* &l_0`
+permutation_expressions 0 3 0 0 1 - 0 0 3 2 1 1 0 0 2 6 7 0 1 0 0 1 f 0 1 M C 2 C 2 0 0 0 - 3 1 6 7 - 1 2 0 1 4 0 6 1 7 5 3 1 ae6f8ce01b98d1668e3d92d38cf808ecbdaaf88759ee6b2813b82580a43cceb => ok 3 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffc 1e 47eeab7c687050418628c869431c3e11c7ce3b54f903f621f406d029f0707bab
+# plonk/permutation.rs: `.skip(1)` -> `(nothing)`
+permutation_expressions 0 3 0 0 1 - 0 0 3 2 1 1 0 0 2 6 7 0 1 0 0 1 f 0 1 M C 2 C 2 0 0 0 - 3 1 6 7 - 1 2 0 1 4 0 6 1 7 5 3 1 ae6f8ce01b98d1668e3d92d38cf808ecbdaaf88759ee6b2813b82580a43cceb => panic proofs/src/plonk/permutation.rs:224
+# plonk/permutation.rs: `([(chunk_index * chunk_len) as u64])` -> `([chunk_index as u64])`
+permutation_expressions 4 3 0 - 0 0 1 - 3 0 0 0 0 5 1 1 -1 1 1 0 3 0 1 3 0 0 0 1 0 0 1 0 0 3 2 0 3 -1 3 0 6 f 2 a 1 1 i 0 a 0 3 f 3 a 1 0 0 0 - 5 2 3e61fe370b52dc99ef37ddcf55c76466363d3fe936ee6c97c5d668f01a975e85 71aa600dba03be5506b30916c64454d82437fdc6126b1d531539734933c2a54f s 6 4 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffeffffffff - 6 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffc 4 3ce99c3b9f90e3be79485ab8ee50cf479d0071933566b31a78e0381d125f397e 3 7 1cadca9af06ebb91aea5aefb929b3e5b06404b19704c17f91b92518ab191d33d 5 6 1 933a8da6ddf8b9d01caad16660ce824536c67a0085cd34a4879852a235bfd34 4 2 3 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffc 1 3 1 1 6 2 6 4 6 2 6 => ok 5 6b1752383c95415c8803f47167b4e73e3b00c833921fdece74532e1dcad142fa 48 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffd 12f5a0e89ff4f681fdf0fe6565d3b20fe0a0731ec1b191243ba2679562d952af 68356ab8c438f1bf70156dd2178bd9639fda6e4c9506739cabbe9072e908aae5
+# plonk/permutation.rs: `current_delta *= &F::DELTA;` -> `current_delta = current_delta;`
+permutation_expressions 2 1 1 0 3 0 0 2 2 3 3 1 0 1 2 0 0 0 2 X M X A 1 0 0 2 7 X F 1 7 2 4 3 X F 1 1 0 5 2 3 1 0 0 0 0 2 2 2 0 2 3 -1 0 0 3 a 1 3 a 0 0 f 0 0 0 4 8 1 4 33d49358f99713606598aeda7f584f5d8d3e530fe033327ac5384dd67c0cf187 - 3 5 1 3 2 0 5 2 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffb 4b6fb1b93a2b18a39120e127b37b205a0ba935694fea8d538af63bdef3a66359 0 6 42aac84cafb61365ee0def312145b8c276bd5711d71a6169797a80c9310a1142 ff31458437314e5bc2a9d94a6469abdbf87c65d18970bec6ac5ba4c3a12e059 3 6 216acc95c279ecdd2217fc0ce33affbf1b3b2b5ecba8e752406891a9f57d0080 144ae80b89fbbcfef09d292ca4834f27dcd7fecff6f7c8f85cd82bd41f2495b1 => ok 3 1fdaf5c04418c05e9c49e27caf7285c3434342d07aad93c193907da26ce1cc3c 4b774ccfffc77d7c9ec58aefc1ad68dfa69fa85a271633160144bb93b8e2842b 3a5331cf30c0376ccbde245812a89d216b34871cb753c304f7727c4277dd5456
+# plonk/permutation.rs: `F::ONE - &(l_last + &l_blind)` -> `F::ONE - &l_last`
+permutation_expressions 0 3 0 0 1 - 0 0 3 2 1 1 0 0 2 6 7 0 1 0 0 1 f 0 1 M C 2 C 2 0 0 0 - 3 1 6 7 - 1 2 0 1 4 0 6 1 7 5 3 1 ae6f8ce01b98d1668e3d92d38cf808ecbdaaf88759ee6b2813b82580a43cceb => ok 3 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffc d2 12286da91a20a0a23fdd2ec39737cc08bad9a5739f19bb58851afd2e549a7200
+# plonk/permutation.rs: `let mut left = set.permutation_product_next_eval;` -> `let mut left = set.permutation_product_eval;`
+permutation_expressions 0 3 0 0 1 - 0 0 3 2 1 1 0 0 2 6 7 0 1 0 0 1 f 0 1 M C 2 C 2 0 0 0 - 3 1 6 7 - 1 2 0 1 4 0 6 1 7 5 3 1 ae6f8ce01b98d1668e3d92d38cf808ecbdaaf88759ee6b2813b82580a43cceb => ok 3 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffc d2 47eeab7c687050418628c869431c3e11c7ce3b54f903f621f406d029f0707c24
+# plonk/permutation.rs: `(eval + &(beta * permutation_eval) + &gamma)` -> `(eval + &(gamma * permutation_eval) + &beta)`
+permutation_expressions 0 3 0 0 1 - 0 0 3 2 1 1 0 0 2 6 7 0 1 0 0 1 f 0 1 M C 2 C 2 0 0 0 - 3 1 6 7 - 1 2 0 1 4 0 6 1 7 5 3 1 ae6f8ce01b98d1668e3d92d38cf808ecbdaaf88759ee6b2813b82580a43cceb => ok 3 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffc d2 47eeab7c687050418628c869431c3e11c7ce3b54f903f621f406d029f0707c45
+# plonk/trash.rs: `max(2, degrees.max().unwrap_or(0))` -> `max(3, degrees.max().unwrap_or(0))`
+constraint_system 4 1 0 2 0 0 1 3 0 0 3 7 1 0 0 0 1 a 0 3 1 A 0 1 0 1 0 1 P F 2 8 0 A 0 5 -3 0 1 M H 0 2 A 0 3 1 0 0 9 => 3 1 3 0 8 0 0 0 0 0 0 0 0 1 0 ok 9 ok b
+# plonk/trash.rs: `acc * &trash_challenge + &eval` -> `acc + eval * &trash_challenge`
+trash_expressions C 1 2 P N P H 0 2 C 6 M N C 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffc N H 0 0 C 2 1 0 0 0 1 2 1 4 => ok 1 0
+# plonk/trash.rs: `(F::ONE - q) * self.trash_eval` -> `q * self.trash_eval`
+trash_expressions M A 1 5 1 1 C 0 0 29106b0f91213ced76d5bfb0bb38f85b4b001a0fc4a3c8e8da6010018af12e44 6 3 3 5 1 1 3 1 0 0 => ok 1 0
+# plonk/mod.rs: `let l_0 = l_evals[1 + blinding_factors];` -> `let l_0 = l_evals[blinding_factors];`
+partially_evaluate_identities 1 3 1 1 0 0 0 - 0 0 1 0 0 0 0 0 0 1 a 0 0 1 M A 1 2 0 0 A 0 8 0 2 4 1 C 3 1 I 0 7 0 1 A 1 6 -3 2 1 A 1 3 1 1 1 M I 0 2 1 A 0 6 0 1 0 - 9 20b1ce9140267af9dd1c0af834cec32c17beb312f20b6f7653ea61d87742bcce 3b25b475ab91194b687a73c92f188612fc010d53ccb225425e544cdf4c887948 6caeccddf703a573b0063a878907ba84fe81c9c2cffe763f0fffffff10000001 1 0 1 1 3 1 2 5 50e12ba4ef180a71eef9730a9cd1b3270a74d561db9a0ab4d93e617af5eab3dc 1 1 1 1 - 1 1 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffeffffffff 1 2 5 6 1 0 1 4 7 5 5 1e740235a09439ae47eaa7ba201aa77a04d0b824aaaf2a37181211b44c3ae68f 6 4 5 2 2 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffd 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffd => ok 6 - 0 - 0 - d1c70e51b05aa9d38a4e27396488ed698c7df33a18446e4d7d13a95b6506a52 - 1cd07ef5ca740c31ed5cc38836cca34b361c45df06eba44c51ab8b79ba05eaaa - 339ab288858474309764f631d3be25181a3b3243d0220a028808aa325a98705d - 1bf93f29c3342f5b323fcdb29b512bd555286ddb3e7c88bef476c42bfceb25c9
+# plonk/mod.rs: `l_evals[1..(1 + blinding_factors)]` -> `l_evals[0..(1 + blinding_factors)]`
+partially_evaluate_identities 3 4 0 - 0 1 0 3 1 2 3 1 1 1 0 0 3 6 3 6 0 1 1 0 1 f 1 0 0 - 3 20b1ce9140267af9dd1c0af834cec32c17beb312f20b6f7653ea61d87742bcce 3b25b475ab91194b687a73c92f188612fc010d53ccb225425e544cdf4c887948 6caeccddf703a573b0063a878907ba84fe81c9c2cffe763f0fffffff10000001 3 0 0 2 1 1 7 1 4 1a0d5c2a9117de0fbb68c3d881205bd5c84f4152a48263cdc9932c6c08e9738 1 6 7 1 1 1 4dfb27ef7cf560c55d652abcb3c75264337c519aace0cb11e3f0c4d02ae11068 - 1 0 1 0 1 7 7 4817a3467ec3e50c0344b48ab04487a1d6868a70916a495f3f1d3470e4a6572a 5 1 6 1 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffeffffffff 8488726763445127e8a93ac035339674e01374d560071ce5fdc38e02fe0ad08 0 => ok 3 - 0 - 0 - 3d3473c06826b9ef07be48721af74c18cc52f33295a95e39cff8b9b2e5333569
+# plonk/mod.rs: `.filter(|s| s.is_simple())` -> `(nothing)`
+partially_evaluate_identities 4 3 0 - 1 1 0 0 1 2 2 3 0 0 4 1 1 1 0 2 2 0 4 0 3 X H 1 2 6 F 0 6 0 M N M A 1 5 -3 1 A 4 8 -3 0 X N H 1 1 410e76cd053761cec58c3d24aa4fc93bdc9bf25fd730cc6dc230642b9490006f 0 4 1 0 2 3 0 0 0 0 0 - 3 20b1ce9140267af9dd1c0af834cec32c17beb312f20b6f7653ea61d87742bcce 3b25b475ab91194b687a73c92f188612fc010d53ccb225425e544cdf4c887948 6caeccddf703a573b0063a878907ba84fe81c9c2cffe763f0fffffff10000001 4 1 6fbc4a68a4e2386ef31146d8afe502b12ab79ca9e65fbebd802344b181d2c70 0 408127a0d382df237e4a9332fca9cdc8f4adbbbc470dab785da92da0d0e7e897 1 0 1 5 2 7 7 1 2 1 0 1 0 1 0 0 7 5d86c0ea194f020baa1830dfd5cfceef0eef83355a38da42f6dc890453a3b31 1 5cd6fd079e14dba50b345e86a3fa410370e80164c43fe44f710c34a7b1a8451b 1 1 35b57ac4cdeeea3f79d65d213e9889b8c1a3617de2244fee8480b5d1c727d2e4 7 2 31f0b968f0e8804991c34ccb4f0a0d59d3f3ba4caa2520e359b0da8e09d5c695 2 => ok 3 2 c 2 1 2 52a8308d21d45b629af3078a103e5a3c38f1e64e896ef8103d4af4d33fc00c15
+# plonk/mod.rs: `.next(),` -> `.last(),`
+partially_evaluate_identities 0 3 0 0 1 0 0 0 1 1 1 3 1 1 1 1 4 1 3 M X P A 1 4 -3 1 I 0 0 -1 4 N M C 1 C 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffe N P P C 6 A 2 7 0 2 N A 2 0 1 1 N M M C 3 C 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffe M H 0 0 C 3 0 3 2 8 1 0 0 0 0 1 A 3 3 2 1 1 M M C 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffeffffffff N H 0 1 X P A 1 4 0 1 C 4 73d3faeab27b3965b1d76a17f1da4e0e9ae63a8e345a2e1950b415a077cd9a72 5 5 50e0903a157988bab4bcd40e22f55448bf6e88fb4c38fb8a360c60997369df4e 5e73ed8c432405d0ae25b21df6c52b2a6c7876bf0928e68fae34a81e1cfca2ec 704e3a189050915df1a00947c954c945291fb6e2e7fe691f07ffffff08000001 0 1 1 7 1 4 4 0 3f199de52ed1bed48167b967ef4b69f38298f3036e28cc57a62716f03fcf8007 20cd442de839653b4053a2d50aed89a128be0aca20d4c4ec008eb5f39275737a 1 0 1 0 1 1 2 0 7 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffb 3 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffb 16ddc525323ed56ad4b10bcc6ffa4fdcc0fdf524fd27ef731b8e006ce8fbbe74 678d973bad8f26789701aa2061398588b1c2ab45678d6724f3feb707c2ac9f26 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffc 4 1 3 => ok 4 4 54 4 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffb 4 51 - 3f325e90a53c6d3a5f6cf727db262420fd4a32a12a453c4f91ff730a6031618a
+# plonk/linearization/verifier.rs: `let mut splitting_pow = F::ONE - *xn;` -> `let mut splitting_pow = *xn - F::ONE;`
+compute_linearization_commitment 2 0 0 1 0 0 4 7 7 2 7 => ok 7 c linearization_poly 1 0 1 1 1 n 0
+# plonk/linearization/verifier.rs: `splitting_pow *= splitting_factor;` -> `splitting_pow = splitting_pow + splitting_factor;`
+compute_linearization_commitment 2 2 2 2 0 2 0 4 2 3 1 6 => ok 2 c linearization_poly 2 0 2 2 0 6 2 n n 0
+# plonk/linearization/verifier.rs: `expressions.iter().rev().for_each` -> `expressions.iter().for_each`
+compute_linearization_commitment 1 3 0 2 0 0 0 4 4 4 3 1 24d86456ee4322eecef63c5bd21300ddf3c2853f411f157bfbe3007b13f46764 => ok 4 c linearization_poly 1 3 1 c 1 f 0 0
+# plonk/linearization/verifier.rs: `expected_eval -= eval;` -> `expected_eval += eval;`
+compute_linearization_commitment 1 0 0 3 0 4 - 6 0 0 4 6 3 2 5 => ok 6 c linearization_poly 1 0 1 24 1 f 0 12
+# plonk/linearization/verifier.rs: `identities_labels.push(CommitmentLabel::Fixed(col_idx));` -> `identities_labels.push(CommitmentLabel::NoLabel);`
+compute_linearization_commitment 1 3 0 2 0 0 0 4 4 4 3 1 24d86456ee4322eecef63c5bd21300ddf3c2853f411f157bfbe3007b13f46764 => ok 4 c linearization_poly 1 3 1 4 1 n 0
+# poly/kzg/utils.rs: `return Err(Error::DuplicatedQuery);` -> `(nothing)`
+construct_intermediate_sets 4 3 i 0 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffe l 0 0 0 3 c text 1 o 2 2 3 c text 5 l 0 0 0 3 f 2 0 o 4 0 => ok 3 i 0 l 0 0 0 2 0 0 2 5 0 c text o 2 0 1 0 1 1 f 2 o 4 0 1 0 1 0 1 1 3
+# poly/kzg/utils.rs: `point_index_set.iter().position(|i| i == point_index)` -> `point_index_set.iter().rev().position(|i| i == point_index)`
+construct_intermediate_sets 3 0 a 2 7 o 2 2 3 f 3 cf97bfd0d230f1f00a3128a126961cf5c12103ba11a4270591b00993642f354 o 2 2 0 n 2 o 1 2 => ok 2 a 2 o 2 0 2 0 1 2 cf97bfd0d230f1f00a3128a126961cf5c12103ba11a4270591b00993642f354 7 n o 1 1 1 0 1 2 2 2 0 3 1 0
+# poly/kzg/utils.rs: `or_insert(num_sets);` -> `or_insert(0);`
+construct_intermediate_sets 2 7 a 4 4 o 2 2 2 p 1 1 o 4 0 => ok 2 a 4 o 2 0 1 0 1 4 p 1 o 4 0 1 1 1 1 2 2 7 2 0
+# poly/kzg/utils.rs: `for &point_idx in point_idx_set {` -> `for &point_idx in point_idx_set.iter().rev() {`
+construct_intermediate_sets 3 0 a 2 7 o 2 2 3 f 3 cf97bfd0d230f1f00a3128a126961cf5c12103ba11a4270591b00993642f354 o 2 2 0 n 2 o 1 2 => ok 2 a 2 o 2 0 2 0 1 2 7 cf97bfd0d230f1f00a3128a126961cf5c12103ba11a4270591b00993642f354 n o 1 1 1 0 1 2 2 2 3 0 1 0
+# poly/query.rs: `) => std::ptr::eq(self_com, other_com),` -> `) => self_com == other_com,`
+construct_intermediate_sets 3 0 a 2 7 o 2 2 3 f 3 cf97bfd0d230f1f00a3128a126961cf5c12103ba11a4270591b00993642f354 o 2 2 0 n 2 o 1 2 => err
+# poly/query.rs: `(self_points == other_points) && (self_scalars == other_scalars)` -> `self_points == other_points`
+construct_intermediate_sets 6 73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000000 a 2 7 l 2 3 2 2 0 0 2 i 1 i 1 5 a 0 73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffefffffffb o 4 0 73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000000 p 1 3ef6db82fc871e48bf795c3c8910cc7238a8102da89c1f7aecf000b6b797d650 o 3 3 73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000000 i 4 28fee8a53aaacc564ec11dda5ea02c2e43794507ca738d7368aba1d338a8dda l 2 3 2 2 1 0 2 a 1 a 3 5 n 0 o 2 2 5 i 0 610403230806030dee97129d7aa070c4472eeede42d4e5816286de41d5d481df o 3 3 => err

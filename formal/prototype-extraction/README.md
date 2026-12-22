@@ -1,8 +1,8 @@
 # formal/prototype-extraction
 
 A trial of the plan in `docs/AENEAS-PLAN.md`: functions of the Rust verifier are translated to Lean by two
-programs, Charon and Aeneas, and compared with the port in `Midfall/Reference/`. It is a record, not a part
-of the project's build. Nothing in `Midfall/` imports it, and the certified generator does not depend on it.
+programs, Charon and Aeneas, and compared with the port in `Midfall/Reference/`. The track was dropped afterwards
+(PLAN §3 decision 109). This folder is a record, not a part of the project's build. Nothing in `Midfall/` imports it, and the certified generator does not depend on it.
 
 ## What it shows
 
