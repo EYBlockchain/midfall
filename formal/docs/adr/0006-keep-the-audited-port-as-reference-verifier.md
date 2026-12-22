@@ -3,7 +3,9 @@
 The Lean port of the Rust verifier on `formal/baseline` stays the Reference verifier after an audit
 pass, and is not rewritten. Fidelity to Rust cannot be proved, only tested and reviewed, and the
 port's comments record the mistakes earlier reviews found; a rewrite would lose that history.
-Extraction with Aeneas is attempted only after v1, time-boxed, as a cross-check of the port.
+Extraction with Aeneas is attempted only after v1. Its goal is a proof that the extracted
+verifier and the port give the same verdict; the port stays the Reference verifier. (Changed
+2026-12-22, PLAN.md §3, decision 67; before, it was a time-boxed cross-check.)
 
 ## Consequences
 

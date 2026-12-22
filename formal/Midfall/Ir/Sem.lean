@@ -5,10 +5,12 @@ import Midfall.Ir.Code
 
 ## Purpose
 What the code computes, as a total function on the Yul variables and the store, with no Yul in it
-(SPEC §5.4). It never evaluates an address and never evaluates a loop condition: a memory access
-reads or writes the slot its annotation names, a loop runs exactly its annotated count. A precompile
-call at site `s` asks the oracle `ω s`; a failed flag call sets its variable to 0 and the failure
-ghost to 1.
+(SPEC §5.4). It never evaluates a memory address and never evaluates a loop condition: a memory
+access reads or writes the slot its annotation names, a loop runs exactly its annotated count. The
+copy of the key contract's code takes the bytes from the layout, not from the chain; only the checks
+of that code's size and hash read the chain. That code and annotations agree is what `Lowering`
+proves. A precompile call at site `s` asks the oracle `ω s`; a failed flag call sets its variable to
+0 and the failure ghost to 1.
 
 ## Main definitions
 * `Res`: the four ways a piece of code ends (normally, by `leave`, rejecting, returning).
@@ -163,6 +165,7 @@ def ACode.sem (C : Ctx) (env : ExecEnv) (ω : Oracle) : ACode → Vars → Store
   | .codeCopy _ _ w, V, σ => match C.L.rom with
       | some ro => .next V (Store.setCd σ ro.name 0 w 0 ro.bytes)
       | none => .next V σ
+  | .pop _, V, σ => .next V σ
 /-- **Meaning** of a list: sequential, the first non-normal result stops. -/
 def semL (C : Ctx) (env : ExecEnv) (ω : Oracle) : List ACode → Vars → Store →
     Res

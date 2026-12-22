@@ -130,11 +130,11 @@ open Midfall.Yul in
 
     Used to tie the opening family to the specification's field arithmetic. -/
 theorem si_inv_link (P : Precompiles) (product : PairingProduct) (C : Ctx) (env : ExecEnv)
-    (y z : String) (s : Nat) (V : Vars) (σ : Store) (x : U256)
+    (y z : String) (s : Nat) {A : Nat} (V : Vars) (σ : Store) (x : U256)
     (hP : Midfall.Spec.HonestPrecompiles P product)
-    (hF : C.F.lookup "scalar_inv" = some siSig.2) (hx : look V z = some x) (h0 : x ≠ 0)
+    (hF : C.F.lookup "scalar_inv" = some (siSig A).2) (hx : look V z = some x) (h0 : x ≠ 0)
     (hr : x.toNat < frMod) :
-    ∃ w σ', (siCallPC y z s).toACode.sem C env (Oracle.ordinary P) V σ = .next ((y, w) :: V) σ' ∧
+    ∃ w σ', (siCallPC y z s A).toACode.sem C env (Oracle.ordinary P) V σ = .next ((y, w) :: V) σ' ∧
       (w.toNat * x.toNat) % frMod = 1 ∧ w.toNat < frMod := by
   -- Strategy: `si_sem`; the answer by `siIn_honest`; its bytes read back by `wordBytes_eq` and
   -- `wordFrom_wordBytes`; the product by `ZMod` arithmetic in the field `ZMod blsR`.

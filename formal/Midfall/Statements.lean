@@ -1,5 +1,6 @@
 import Midfall.Spec.Verdict
 import Midfall.Spec.Supported
+import Midfall.Spec.Text
 import Midfall.Spec.Precompiles
 import Midfall.Spec.Exclusions
 import Midfall.Reference.Accepts
@@ -10,9 +11,9 @@ import Midfall.Reference.Accepts
 ## Purpose
 The reading guide of the project (SPEC §2, §13.4). Every headline statement is here as a
 proposition about a generator `gen`, with every object it mentions quantified explicitly. None
-is proved in this file: each will become a theorem `Statements.X Midfall.gen` once the certified
-generator `Midfall.gen` exists. Two small theorems are proved, to show that the statements fit
-together as SPEC §2.4 says. Layer: the top of SPEC §3.
+is proved in this file. The theorems `Statements.X Midfall.gen`, one for each statement about the
+certified generator `Midfall.gen`, are listed in `Midfall/Proofs/Main.lean`. Two small theorems are
+proved here, to show that the statements fit together as SPEC §2.4 says. Layer: the top of SPEC §3.
 
 An auditor who reads only this file should be able to tell what the project claims. The symbols
 it uses are defined in the files listed under References; each is described below in words.
@@ -59,7 +60,8 @@ it uses are defined in the files listed under References; each is described belo
   neither reads nor writes memory in `[lo, hi)`.
 * `Statements.Lowering`, `Statements.Algebra`, `Statements.CertifiedGenerator`,
   `Statements.Coverage`, `Statements.FailureMonotone`, `Statements.GuardFailsClosed`,
-  `Statements.SoundDespiteFailures`, `Statements.MemorySafe`: the statements.
+  `Statements.SoundDespiteFailures`, `Statements.MemorySafe`, `Statements.PrintedText`: the
+  statements.
 
 ## Main statements
 How to read each one (SPEC §2.4):
@@ -68,35 +70,40 @@ How to read each one (SPEC §2.4):
   carries no value and the program's meaning says accept. It holds for every behaviour of the
   precompiles and of the hash. It says nothing about whether accepting is right. "Does not
   return `true`" covers every other ending: revert, invalid opcode, returning anything else.
-  Assumes `Linked`. To be proved in `Midfall/Proofs/Lowering/` (SPEC §4, §5, §12).
+  Assumes `Linked`. Proved in `Midfall/Proofs/Lowering/` (SPEC §4, §5, §12).
 * **Algebra.** Suppose the precompiles implement the curve and the pairing, and the bytes in the
   input encode the abstract verifying key. Then the meaning says accept exactly when the Rust
   verifier accepts the proof that the calldata encodes, unless the call is excluded. It never
   mentions Yul, memory addresses or gas. The exclusions are the three events of SPEC §2.5 and
   nothing else. Assumes `Decodes`, `HonestPrecompiles`, `Eip2537.Holds`, `Linked`, dummy
-  queries off, and, for the `raised` layout, the free-memory pointer at or below the layout's
-  base. To be proved in `Midfall/Proofs/Algebra/` (SPEC §10).
+  queries off, Rust's field constants (`RustConstants`), and, for the `raised` layout, the
+  free-memory pointer at or below the layout's base. Proved in `Midfall/Proofs/Algebra/`
+  (SPEC §10, `docs/STAGES.md`).
 * **CertifiedGenerator.** The two above, composed: a call returns `true` exactly when it carries
   no value and the Rust verifier accepts, unless excluded. This is the sentence a user of the
   contract relies on. Proved here from the two (`certifiedGenerator_of`).
 * **Coverage.** The generator does not fail on a supported input. Without it the other statements
   could be empty: a generator that always fails satisfies them. `Supported` is a condition on
-  the input alone. To be proved in `Midfall/Proofs/Coverage/` (SPEC §11).
+  the input alone. Proved in `Midfall/Proofs/Coverage/` (SPEC §11, `docs/COVERAGE.md`).
 * **FailureMonotone.** If some run returns `true` in a world where every precompile call may
   fail, then the call returns `true` in the world where none fails. So a failed call (for
   instance one that ran out of gas) can turn acceptance into rejection and never the reverse.
-  No cryptographic assumption. To be proved in `Midfall/Proofs/Lowering/` (SPEC §3.3).
-* **GuardFailsClosed** (PROPOSED, PLAN §3 decision 43). For the `raised` layout, if solc
-  reserved memory beyond the layout's base, the contract returns `true` on no call. To be
-  proved from Lowering and the meaning of the guard.
+  No cryptographic assumption. Proved in `Midfall/Proofs/Lowering/` (SPEC §3.3).
+* **GuardFailsClosed** (PLAN §3 decision 43). For the `raised` layout, if solc reserved memory
+  beyond the layout's base, the contract returns `true` on no call. Proved from Lowering and the
+  meaning of the guard.
 * **SoundDespiteFailures.** Returning `true`, whatever the gas and whatever solc reserved,
   implies that the Rust verifier accepts, unless excluded. Proved here from FailureMonotone,
   CertifiedGenerator and GuardFailsClosed (`soundDespiteFailures_of`).
-* **MemorySafe** (PROPOSED, PLAN §3 decisions 34 and 56). In a linked deployment the main
-  assembly block neither reads nor writes memory between `0x80` and the base of the low regions.
+* **MemorySafe** (PLAN §3 decisions 34 and 56). In a linked deployment the main assembly block
+  neither reads nor writes memory between `0x80` and the base of the low regions.
   With the free-memory pointer at or below that base, this is what solc's `memory-safe`
-  annotation asks for. For `pin` the window is empty and the statement says nothing. To be
-  proved with the lowering invariant (SPEC §12.1).
+  annotation asks for. For `pin` the window is empty and the statement says nothing. Proved with
+  the lowering invariant (SPEC §12.1).
+* **PrintedText** (PLAN §3 decisions 59 and 75). The two Solidity texts that the generator returns
+  say what the other statements speak of: a reader, defined without the printer, finds in them the
+  shell, the two Yul blocks and the key contract's payload. Without it, a generator that prints
+  another contract than the one it proves would satisfy all the others.
 
 **What the statements are about, and the compiler hazard F14.** Every statement is about the Yul
 that the contract's text means. solc promises to compile a `memory-safe` block as that Yul only
@@ -108,9 +115,18 @@ if the block leaves `[0x80, fmp)` alone, where solc keeps the variables it moved
   behaves as the Yul is then checked per compiled contract by `formal/tools/spillcheck`, not
   proved. The deployed Nightfall verifier is such a contract.
 
-What none of them says: how much gas a call needs (the Rust verifier accepting implies the
-contract returns `true` only for a call given enough gas, and how much is not proved); anything
-about the constructor or deployment; that `H` is Keccak-256.
+**What none of them says.**
+* How much gas a call needs: an accepted proof gives `true` only on a call with enough gas.
+* Anything about the constructor or the deployment; in particular not that the verifier's code is
+  below the chain's size limit (EIP-170).
+* That `H` is Keccak-256. The generator runs with the Keccak it is given; with a wrong one the
+  key's code hash is wrong and the contract cannot be deployed.
+* That the text is the Rust generator's, byte for byte: a test, for `pin`, on recorded circuits.
+* That the contracts deployed for Nightfall are outputs of `gen`. The recorded test prints them
+  with the same printer from records written by hand, and checks their blocks; `gen` has not been
+  run on Nightfall's key, because that input is not in this repository.
+* Anything about the Rust verifier with its dummy queries on, or with another committed instance
+  than the identity.
 
 ## Proof strategy
 The two proved theorems are compositions: introduce every object and hypothesis, apply the
@@ -233,9 +249,10 @@ namespace Statements
 
     What it does not say: whether accepting is right (that is `Algebra`).
 
-    Instance: for the Nightfall input, `gen` returns the Nightfall contracts; on any chain where
-    they are deployed and linked, a call with value is rejected, and a call without value is
-    accepted exactly when the meaning of the generated code accepts its calldata. -/
+    Instance, once `gen` has been run on the Nightfall input (see "What none of them says" above):
+    on any chain where the two contracts it returns are deployed and linked, a call with value is
+    rejected, and a call without value is accepted exactly when the meaning of the generated code
+    accepts its calldata. -/
 def Lowering (gen : Generator) : Prop :=
   ∀ (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
     (P : Precompiles) (call : Call),
@@ -253,18 +270,25 @@ def Lowering (gen : Generator) : Prop :=
 
     Hypotheses:
     * `gen H I = .ok A`.
-    * `Linked A W`: **not in SPEC §2.4's `algebra`**. The meaning reads the key from the code at
-      the immutable's address and checks its hash with `H`, which is any function; without
-      `Linked`, a world holding other code with a colliding hash would make the meaning run
-      with a different key.
+    * `Linked A W`: **not in SPEC §2.4's `algebra`**. The code first checks the size and the hash of
+      the code at the immutable's address, and the meaning reads both from the chain state. Without
+      `Linked` they may be another contract's: the meaning then rejects calls that Rust accepts.
+      (The key's bytes themselves come from the layout, not from the chain; `Lowering` is where
+      `Linked` makes the two equal.)
     * `E.dummyQueries = false`: the Reference's dummy-query switch off (SPEC §2.3: "the
       statements fix it to `false`"). With dummy queries on, the Rust verifier reads a different
       proof layout from the one the generator plans.
+    * `RustConstants E`: the Reference runs with Rust's field constants and Rust's `F::DELTA`
+      (PLAN §3 decision 68, approved by the user). `E` leaves them open, and the contract
+      contains one `DELTA`: with another one, the Reference checks other permutation identities.
     * `Decodes E c₂ I vk params`: the bytes in `I` encode `vk` and `params`.
-    * `G1CodecLaws E.g1`: the laws of the point codec `E.g1`, which is a parameter: decoding an
-      encoding gives the point back, the identity is 128 zero bytes, a point's encoding has the
-      EIP-2537 frame shape. **Not written in SPEC §2.4's `algebra`**; the proved facts about the
-      exclusions already need them (`Midfall.Spec.Exclusions`).
+    * `G1CodecLaws E.g1`: the laws of the point codec `E.g1`, which is a parameter: in both
+      forms (128 bytes in calldata, 48 bytes in a native proof) decoding an encoding gives the
+      point back, the identity is 128 zero bytes, a point's encoding has the EIP-2537 frame
+      shape. The law for the 48-byte form was added with the user's approval (PLAN §3 decision
+      75); without it the statement is false for a codec that loses a point.
+      **Not written in SPEC §2.4's `algebra`**; the proved facts about the exclusions already
+      need them (`Midfall.Spec.Exclusions`).
     * `HonestPrecompiles P product`: `P` is the byte-level EIP-2537/EIP-198 model with pairing
       oracle `product` (SPEC writes `P.product`).
     * `Eip2537.Holds E.g1 c₂ product`: that model agrees with the abstract group and pairing.
@@ -290,7 +314,7 @@ def Algebra (gen : Generator) : Prop :=
     (params : ParamsVerifierKZG G₁ G₂) (product : Midfall.Yul.PairingProduct)
     (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
     (P : Precompiles) (call : Call),
-    gen H I = .ok A → Linked A W → E.dummyQueries = false →
+    gen H I = .ok A → Linked A W → E.dummyQueries = false → RustConstants E →
     Decodes E c₂ I vk params → G1CodecLaws E.g1 → HonestPrecompiles P product →
     Eip2537.Holds E.g1 c₂ product →
     ¬ Reference.Excluded E H (Features.of I.render) params vk I.ni I.config.accumulator
@@ -320,8 +344,10 @@ def Algebra (gen : Generator) : Prop :=
 
     Instance: the Nightfall verifier, deployed and linked, returns `true` on a value-free call
     exactly when its calldata is the conversion of a native proof the Rust verifier accepts with
-    the right number of public inputs, unless Rust panics on a zero lookup denominator (A1) or
-    accepts a proof whose evaluation challenge is in the domain (A2). -/
+    the right number of public inputs and an accumulator that passes its check, unless Rust panics
+    on a zero lookup denominator (A1), accepts a proof whose evaluation challenge is in the domain
+    (A2), or rejects a pair of failed pairing checks that cancel in the contract's one batched
+    check (A3). -/
 def CertifiedGenerator (gen : Generator) : Prop :=
   ∀ {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
     [PrimeOrderWith G₁ r] [PrimeOrderWith G₂ r] [PrimeOrderWith Gₜ r]
@@ -331,7 +357,7 @@ def CertifiedGenerator (gen : Generator) : Prop :=
     (params : ParamsVerifierKZG G₁ G₂) (product : Midfall.Yul.PairingProduct)
     (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
     (P : Precompiles) (call : Call),
-    gen H I = .ok A → Linked A W → E.dummyQueries = false →
+    gen H I = .ok A → Linked A W → E.dummyQueries = false → RustConstants E →
     Decodes E c₂ I vk params → G1CodecLaws E.g1 → HonestPrecompiles P product →
     Eip2537.Holds E.g1 c₂ product →
     ¬ Reference.Excluded E H (Features.of I.render) params vk I.ni I.config.accumulator
@@ -347,12 +373,14 @@ def CertifiedGenerator (gen : Generator) : Prop :=
     In words: for every hash and every supported input, the generator succeeds.
 
     Hypothesis `Supported I`: a condition on the input alone (`Midfall.Spec.Supported`), so it
-    can be checked before generating. It is not complete yet: its module docstring lists the
-    kinds of condition still to be added once the generator is ported.
+    can be checked before generating (`midfall-corpus --supported` does it for the recorded
+    circuits). A condition too many makes the generator refuse more keys; it never makes it print a
+    wrong contract.
 
     What it does not say: that the output is the Rust output (that is a test, for `pin`).
 
-    Instance: the Nightfall input satisfies `Supported`, so `gen` returns artifacts for it. -/
+    Instance: 23 of the 25 recorded circuits satisfy `Supported`. The Nightfall input is expected
+    to; it has not been tested, because the input is not in this repository. -/
 def Coverage (gen : Generator) : Prop :=
   ∀ (H : Halo2.Hash) (I : GenInput), Supported I → ∃ A, gen H I = .ok A
 
@@ -377,7 +405,7 @@ def FailureMonotone (gen : Generator) : Prop :=
     gen H I = .ok A → Linked A W →
     Contract.AcceptsDespiteFailures A fmp W P H call → Contract.Accepts A fmp W P H call
 
-/-- **The guard fails closed** (SPEC §12.1). **PROPOSED** (PLAN §3, decision 43), open to veto.
+/-- **The guard fails closed** (SPEC §12.1; PLAN §3, decision 43).
 
     In words: for the `raised` layout, if the free-memory pointer solc compiled in is above the
     base of the layout, the contract returns `true` on no call.
@@ -415,7 +443,7 @@ def GuardFailsClosed (gen : Generator) : Prop :=
     gas).
 
     Instance: if the Nightfall verifier returns `true` on chain, the Rust verifier accepts the
-    proof, unless A1. -/
+    proof, unless A1 or A3 (A2 is a proof that Rust accepts). -/
 def SoundDespiteFailures (gen : Generator) : Prop :=
   ∀ {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
     [PrimeOrderWith G₁ r] [PrimeOrderWith G₂ r] [PrimeOrderWith Gₜ r]
@@ -425,7 +453,7 @@ def SoundDespiteFailures (gen : Generator) : Prop :=
     (params : ParamsVerifierKZG G₁ G₂) (product : Midfall.Yul.PairingProduct)
     (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
     (P : Precompiles) (call : Call),
-    gen H I = .ok A → Linked A W → E.dummyQueries = false →
+    gen H I = .ok A → Linked A W → E.dummyQueries = false → RustConstants E →
     Decodes E c₂ I vk params → G1CodecLaws E.g1 → HonestPrecompiles P product →
     Eip2537.Holds E.g1 c₂ product →
     ¬ Reference.Excluded E H (Features.of I.render) params vk I.ni I.config.accumulator
@@ -434,9 +462,7 @@ def SoundDespiteFailures (gen : Generator) : Prop :=
     Reference.Accepts E H (Features.of I.render) params vk I.ni I.config.accumulator
       call.calldata
 
-/-- **Memory safety** (SPEC §12.1, `memory_safe`). **PROPOSED** (PLAN §3, decision 34): a sixth
-    statement added to the approved list, open to veto. The assumption `Linked` was added with
-    the user's approval (decision 56).
+/-- **Memory safety** (SPEC §12.1, `memory_safe`; PLAN §3, decisions 34 and 56).
 
     In words: for every hash and input on which the generator succeeds, in every chain state where
     the verifier is linked to its key contract, the main assembly block neither reads nor writes
@@ -472,6 +498,24 @@ def MemorySafe (gen : Generator) : Prop :=
   ∀ (H : Halo2.Hash) (I : GenInput) (A : Artifacts),
     gen H I = .ok A → WindowUntouched (Linked A) 0x80 I.layoutBase A.main
 
+/-- **Printed text** (PLAN §3 decisions 59 and 75).
+
+    In words: whatever the generator returns, its two texts say what the other statements speak of
+    (`Spec.Text.Printed`): the verifier's text is the contract written out in `readVerifier`, with
+    the tokens of `A.headGuard` and `A.main` as its two assembly blocks, and the key contract's text
+    deploys `0xfe` followed by `A.payload`.
+
+    Hypothesis: `gen H I = .ok A` only.
+
+    What it does not say: that solc reads the text as the reader does (trusted; the module docstring
+    of `Midfall.Spec.Text` says why it should be believed); that the text is the Rust generator's,
+    byte for byte (a test).
+
+    Instance: `readVerifier` of the deployed Nightfall verifier gives the tokens of the verified
+    Nightfall trees (test `midfall-printed-text`). -/
+def PrintedText (gen : Generator) : Prop :=
+  ∀ (H : Halo2.Hash) (I : GenInput) (A : Artifacts), gen H I = .ok A → Text.Printed A
+
 end Statements
 
 /-! ### The statements fit together -/
@@ -490,9 +534,10 @@ theorem certifiedGenerator_of {gen : Generator} (hL : Statements.Lowering gen)
     (hA : Statements.Algebra gen) : Statements.CertifiedGenerator gen := by
   -- Rewrite the meaning in Lowering's conclusion by Algebra's equivalence.
   intro G₁ G₂ Gₜ _ _ _ _ _ _ _ _ _ _ E c₂ vk params product H I A fmp W P call hgen hlink hE
-    hvk hcodec hP hholds hx hfmp
+    hconst hvk hcodec hP hholds hx hfmp
   rw [hL H I A fmp W P call hgen hlink,
-    hA E c₂ vk params product H I A fmp W P call hgen hlink hE hvk hcodec hP hholds hx hfmp]
+    hA E c₂ vk params product H I A fmp W P call hgen hlink hE hconst hvk hcodec hP hholds hx
+      hfmp]
 
 /-- **Failure monotonicity, the headline and the guard give soundness whatever the gas.**
 
@@ -518,11 +563,11 @@ theorem soundDespiteFailures_of {gen : Generator} (hM : Statements.FailureMonoto
   -- Reference's acceptance. Otherwise the layout is `raised` with the pointer above the base,
   -- and the guard says no such run exists.
   intro G₁ G₂ Gₜ _ _ _ _ _ _ _ _ _ _ E c₂ vk params product H I A fmp W P call hgen hlink hE
-    hvk hcodec hP hholds hx hacc
+    hconst hvk hcodec hP hholds hx hacc
   have hrun := hM H I A fmp W P call hgen hlink hacc
   by_cases hfmp : I.render.layout = .raised → fmp.toNat ≤ I.layoutBase
-  · exact ((hC E c₂ vk params product H I A fmp W P call hgen hlink hE hvk hcodec hP hholds hx
-      hfmp).mp hrun).2
+  · exact ((hC E c₂ vk params product H I A fmp W P call hgen hlink hE hconst hvk hcodec hP
+      hholds hx hfmp).mp hrun).2
   · have hraised : I.render.layout = .raised := Classical.byContradiction fun h =>
       hfmp fun h' => absurd h' h
     have hlt : I.layoutBase < fmp.toNat := Nat.lt_of_not_le fun h => hfmp fun _ => h

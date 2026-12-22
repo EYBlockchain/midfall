@@ -70,8 +70,13 @@ def nightfallQuotient : QCfg where
   tail := Array.replicate (17056 - (0x4140 - 0x2700) - 0x11e0) 0 -- up to the payload's end
   nident := 4
 
-/-- A program of `n` bytes (`n` negations): the text shows the program's length, not its bytes. -/
-def progOfLen (n : Nat) : List QInstr := List.replicate n .neg
+/-- **A program of `n` bytes with the deployed program's opcodes**: one instruction of each, then
+    negations. The text shows the program's length and one arm per opcode it has, not its bytes. -/
+def progOfLen (n : Nat) : List QInstr :=
+  let each : List QInstr := [.pushMem 0, .add, .neg, .mulConstU8 0, .addMemU16 0, .mulMemU16 0,
+    .modarith7 ⟨none, none, [], [], [], [], []⟩, .native .perm, .native .lookup, .native (.ident 0),
+    .foldSelector 0 0]
+  each ++ List.replicate (n - (encodeProg each).length) .neg
 
 /-- **The lines of the interpreter block** `qBlockPC`, with a marker for the body of each native
     arm, and the markers' lines dropped. -/

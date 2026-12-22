@@ -18,9 +18,10 @@ hypothesis in `Statements.lean`, `Spec/Exclusions.lean`, `Reference/AccumulatorV
 `Reference/Calldata/Codec.lean` and `Spec/Assumptions/Eip2537.lean`.
 
 ## Main definitions
-* `G1CodecLaws c`: the seven laws of a G1 codec `c`.
+* `G1CodecLaws c`: the eight laws of a G1 codec `c`.
 * `lowDigits`: the digits the little-endian emitter writes, as a list.
 * `shortEipCodec`, `nullDecoderCodec`: two degenerate codecs, each refuting some of the laws.
+* `logCodec`: a codec that satisfies all of them.
 * `frReprKats_ok`, `codecWidthKats_ok`, `frReprBytesKats_ok`: the same facts as computations.
 
 ## Main statements
@@ -36,6 +37,7 @@ hypothesis in `Statements.lean`, `Spec/Exclusions.lean`, `Reference/AccumulatorV
 * `ofLowDigits_lt_pow`, `ofLowDigits_inj`: positional notation is bounded and unique on
   equal-length digit lists.
 * Three `example`s: `shortEipCodec` and `nullDecoderCodec` do not satisfy `G1CodecLaws`.
+* `logCodec_laws`: the eight laws hold together of one codec, so they do not contradict each other.
 
 ## Proof strategy
 The byte lemmas go through digit lists: `lowDigits_go` describes the emitter's loop, and
@@ -56,6 +58,12 @@ no instance proves it, because the library has no concrete BLS12-381 codec. Its 
 * `ofEip_toEip` (encoder first): decoding an encoding gives the point back. Needed only where
   the encoder is the library's own (`asPublicInputPoint`, `encodeContractProof`); if false, the
   calldata the library builds would not decode to the points it encodes.
+* `ofCompressed_toCompressed` (encoder first, 48-byte form; added with the user's approval on
+  2026-12-22, PLAN §3 decision 75): decoding the compressed form of a point gives the point back.
+  Real-world meaning: the prover can transmit every point of the group. If false for a point `B`,
+  no native proof ever carries `B`, while calldata can (in the 128-byte form); the contract could
+  accept such calldata and the Rust verifier could not. The other laws do not imply it
+  (`mergeCodec_not_encoderFirst` in `Midfall/Proofs/Algebra/Schedule/Codec.lean`).
 * `eipShape`: a non-identity point is encoded in the 16-48-16-48 EIP-2537 frame (EIP-2537,
   "Fine points and encoding of base elements", G1 point encoding) with coordinates below
   `pBase`, not both zero. Real-world meaning: the encoding is one the precompiles and the
@@ -85,9 +93,11 @@ open Midfall
 
 /-- The G1 codec laws the accumulator, calldata and headline statements take as a hypothesis;
     none is proved in the library. The two round trips are decoder-first
-    (`G1Codec.eipRoundtrip`, `G1Codec.compressedRoundtrip`); `ofEip_toEip` is the
-    encoder-first law, which `G1Codec` itself does not carry, and it is needed only where
-    the encoder is the library's own (`asPublicInputPoint`, `encodeContractProof`).
+    (`G1Codec.eipRoundtrip`, `G1Codec.compressedRoundtrip`); `ofEip_toEip` and
+    `ofCompressed_toCompressed` are the encoder-first laws, which `G1Codec` itself does not
+    carry. The first is needed only where the encoder is the library's own
+    (`asPublicInputPoint`, `encodeContractProof`), the second to turn the messages of a calldata
+    into native proof bytes (`schedWire_schedule`).
 
     `eipShape` is the EIP-2537 frame shape with in-field coordinates, not both zero:
     `AccumulatorHelpers.yul:152-153` rejects `(0,0)` for accumulator points, so a codec that
@@ -103,6 +113,8 @@ structure G1CodecLaws {G₁ : Type} [Group G₁] (c : G1Codec G₁) : Prop where
   /-- encoder-first, restricted to real points: needed by decodeAcc_encode and
       calldata_roundtrip. -/
   ofEip_toEip : ∀ Q : G₁, c.ofEip? (c.toEip Q) = some Q
+  /-- encoder-first for the 48-byte transcript form: every point can be transmitted. -/
+  ofCompressed_toCompressed : ∀ Q : G₁, c.ofCompressed? (c.toCompressed Q) = some Q
   /-- the 16-48-16-48 EIP-2537 frame, coordinates in field and not both zero. -/
   eipShape : ∀ Q : G₁, Q ≠ 1 → ∃ x y : Nat, x < pBase ∧ y < pBase ∧ ¬ (x = 0 ∧ y = 0) ∧
     c.toEip Q = natToBytesBE 0 16 ++ natToBytesBE x 48 ++ natToBytesBE 0 16 ++ natToBytesBE y 48
@@ -254,8 +266,8 @@ theorem primes_above_two_pow_256 : ∃ p : ℕ, 2 ^ 256 < p ∧ p.Prime := by
 
 /-! ### Non-vacuity -/
 
-/-- The bundle is not the trivial predicate: three of its seven fields are refuted by the
-    two degenerate codecs below. Both are written over `Multiplicative (ZMod 17)`, a
+/-- The bundle is not the trivial predicate: some of its fields are refuted by the two
+    degenerate codecs below. Both are written over `Multiplicative (ZMod 17)`, a
     non-trivial group that needs no curve. -/
 def shortEipCodec : G1Codec (Multiplicative (ZMod 17)) where
   toEip := fun _ => natToBytesBE 0 96
@@ -295,6 +307,87 @@ example : G1CodecLaws nullDecoderCodec → False := by
   simp [nullDecoderCodec] at h
 
 local instance : Fact (Nat.Prime 17) := ⟨by decide⟩
+
+/-- A point of the group of 17 elements, written as its logarithm in `n` big-endian bytes. -/
+def logWrite (n : Nat) (Q : Multiplicative (ZMod 17)) : Bytes :=
+  natToBytesBE (ZMod.val (Multiplicative.toAdd Q)) n
+
+/-- Reads a logarithm back; refuses every string that `logWrite n` does not produce. -/
+def logRead (n : Nat) (b : Bytes) : Option (Multiplicative (ZMod 17)) :=
+  if natToBytesBE (bytesToNatBE b) n = b ∧ bytesToNatBE b < 17 then
+    some (.ofAdd (bytesToNatBE b : ZMod 17)) else none
+
+/-- The encoding has the width asked for. -/
+theorem logWrite_size (n : Nat) (Q : Multiplicative (ZMod 17)) : (logWrite n Q).size = n := by
+  unfold logWrite natToBytesBE
+  rw [ByteArray.size]
+  simp [Array.length_toList, natToBytesLowFirst_size]
+
+/-- Decoder first: an accepted string is the encoding of the point read from it. -/
+theorem logWrite_logRead (n : Nat) (b : Bytes) (Q : Multiplicative (ZMod 17))
+    (h : logRead n b = some Q) : logWrite n Q = b := by
+  unfold logRead at h
+  split at h
+  · rename_i hb
+    cases h
+    show natToBytesBE (ZMod.val ((bytesToNatBE b : ℕ) : ZMod 17)) n = b
+    rw [ZMod.val_natCast, Nat.mod_eq_of_lt hb.2, hb.1]
+  · cases h
+
+/-- Encoder first: a point is read back from its encoding, if 17 numbers fit in `n` bytes. -/
+theorem logRead_logWrite {n : Nat} (hn : 17 ≤ 256 ^ n) (Q : Multiplicative (ZMod 17)) :
+    logRead n (logWrite n Q) = some Q := by
+  have hval : ZMod.val (Multiplicative.toAdd Q) < 17 := ZMod.val_lt _
+  have hread : bytesToNatBE (logWrite n Q) = ZMod.val (Multiplicative.toAdd Q) := by
+    rw [logWrite, bytesToNatBE_natToBytesBE, Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le hval hn)]
+  rw [logRead, hread, ite_eq_left ⟨rfl, hval⟩, ZMod.natCast_zmod_val]
+  rfl
+
+/-- 128 bytes of a logarithm are the EIP-2537 frame with `x = 0` and `y` the logarithm. -/
+theorem logWrite_frame (Q : Multiplicative (ZMod 17)) :
+    logWrite (48 + 80) Q = natToBytesBE 0 16 ++ natToBytesBE 0 48 ++ natToBytesBE 0 16 ++
+      natToBytesBE (ZMod.val (Multiplicative.toAdd Q)) 48 := by
+  have h1 := natToBytesBE_split 0 (ZMod.val (Multiplicative.toAdd Q)) 48
+    (Nat.lt_of_lt_of_le (ZMod.val_lt _) (by decide)) 80
+  have h2 := natToBytesBE_split 0 0 16 (by decide) 64
+  have h3 := natToBytesBE_split 0 0 48 (by decide) 16
+  rw [Nat.zero_mul, Nat.zero_add] at h1 h2 h3
+  rw [logWrite, h1, h2, h3]
+
+/-- The identity has the logarithm 0. -/
+theorem logWrite_one (n : Nat) : logWrite n 1 = natToBytesBE 0 n :=
+  congrArg (natToBytesBE · n) (ZMod.val_zero (n := 17))
+
+-- From here on only the lemmas above speak of the two functions; unfolding them would make Lean
+-- compute 128 bytes.
+attribute [local irreducible] logWrite logRead
+
+/-- **A codec with all the laws**: a point is written as its logarithm, in both widths. -/
+def logCodec : G1Codec (Multiplicative (ZMod 17)) where
+  toEip := logWrite g1EipWidth
+  ofEip? := logRead g1EipWidth
+  toCompressed := logWrite g1CompressedWidth
+  ofCompressed? := logRead g1CompressedWidth
+
+/-- **The eight laws do not contradict each other**: `logCodec` satisfies them. This says nothing
+    about the real codec, whose laws are an assumption. -/
+theorem logCodec_laws : G1CodecLaws logCodec where
+  eipRoundtrip := logWrite_logRead g1EipWidth
+  compressedRoundtrip := logWrite_logRead g1CompressedWidth
+  ofEip_toEip := logRead_logWrite (by decide)
+  ofCompressed_toCompressed := logRead_logWrite (by decide)
+  eipShape := by
+    intro Q hQ
+    -- the logarithm is not 0 for a point other than 1
+    have h0 : ZMod.val (Multiplicative.toAdd Q) ≠ 0 := fun h => hQ (by
+      have := ZMod.natCast_zmod_val (Multiplicative.toAdd Q)
+      rw [h, Nat.cast_zero] at this
+      exact Multiplicative.toAdd.injective this.symm)
+    exact ⟨0, _, by decide, Nat.lt_trans (ZMod.val_lt _) (by decide), fun h => h0 h.2,
+      logWrite_frame Q⟩
+  toEip_one := logWrite_one g1EipWidth
+  compressedWidth := logWrite_size g1CompressedWidth
+  eipWidth := logWrite_size g1EipWidth
 
 /-- The scalar repr check, computed at a small prime so the kernel can reduce it: 32 bytes
     out, the round trip frOfRepr_frToRepr states, and a negative control: a decoder that

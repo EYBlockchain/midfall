@@ -3,6 +3,7 @@ import Midfall.Reference.Exec.Accumulator
 import Midfall.Reference.Exec.Kzg.Params
 import Midfall.Reference.Exec.Native
 import Midfall.Spec.Assumptions.Eip2537
+import Midfall.Spec.Assumptions.TwoAdicity
 
 /-!
 # Midfall.Spec.Input: what the generator reads, and what the bytes in it mean
@@ -36,6 +37,7 @@ BLS12-381 scalar field.
 * `g2NegEip`: negation of an EIP-2537 G2 encoding, on bytes (what the generator does to `s·G2`).
 * `VerifyingKey.mapG`: a key with every commitment passed through a function.
 * `Decodes`: the input is the image of an abstract key and SRS under the codecs.
+* `RustConstants`: the Reference verifier runs with Rust's field constants (PLAN §3 decision 68).
 
 ## Main statements
 None (definitions only).
@@ -322,5 +324,18 @@ structure Decodes (E : VerifierEnv r G₁ G₂ Gₜ) (c₂ : Assumptions.G2Enc G
   sG2 : I.srs.sG2 = c₂.toEip params.sG2Prepared
   /-- Negating the encoding of `sG2Prepared` on bytes gives the encoding of its inverse. -/
   negSG2 : g2NegEip (c₂.toEip params.sG2Prepared) = c₂.toEip params.sG2Prepared⁻¹
+
+/-- **The Reference verifier runs with Rust's field constants** (PLAN §3 decision 68).
+
+    `VerifierEnv` leaves two things open that the Rust verifier fixes: the constants of the scalar
+    field and `F::DELTA`. The generated contract contains Rust's `DELTA`, and truncates challenges
+    to half of the field's 255 bits. For another `delta`, the permutation identities of the
+    Reference differ from the contract's, so the two do not accept the same proofs. -/
+structure RustConstants (E : VerifierEnv r G₁ G₂ Gₜ) : Prop where
+  /-- The field's constants are BLS12-381's (`ff::PrimeField` for `midnight_curves::Fq`). The
+      verifier reads only `numBits`, the width of a truncated challenge. -/
+  field : E.field = frFc
+  /-- `F::DELTA` is Rust's (`curves/src/bls12_381/fq.rs:490-499`). -/
+  delta : E.delta = frDelta
 
 end Midfall.Spec

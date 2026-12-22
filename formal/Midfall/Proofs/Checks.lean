@@ -1,8 +1,53 @@
 import Midfall.Proofs.Lowering.MayFail
 import Midfall.Proofs.Lowering.Window
+import Midfall.Proofs.Lowering.Assemble
+import Midfall.Proofs.Main
 import Midfall.Proofs.Coverage.Cursor
 import Midfall.Proofs.Algebra.Rules
 import Midfall.Proofs.Text.Link
+import Midfall.Proofs.Text.Stage
+import Midfall.Proofs.Coverage.Sections.Transcript.OfPlan
+import Midfall.Proofs.Coverage.Sections.Key
+import Midfall.Proofs.Coverage.Sections.Sites
+import Midfall.Proofs.Coverage.Sections.Acc.OfPlan
+import Midfall.Proofs.Coverage.Sections.Lagrange
+import Midfall.Proofs.Coverage.Sections.Pairing
+import Midfall.Proofs.Coverage.Sections.Opening
+import Midfall.Proofs.Coverage.Sections.Opening.OfPlan
+import Midfall.Proofs.Coverage.Text.Main
+import Midfall.Proofs.Coverage.Sections.Facts
+import Midfall.Proofs.Coverage.Sections.HelperTable
+import Midfall.Proofs.Algebra.Stages.Chain
+import Midfall.Proofs.Algebra.Stages.Split
+import Midfall.Proofs.Algebra.Stages.Linearization
+import Midfall.Proofs.Algebra.Stages.TranscriptV
+import Midfall.Proofs.Algebra.Stages.Transcript.Section
+import Midfall.Proofs.Algebra.Stages.Transcript.Frames
+import Midfall.Proofs.Algebra.Stages.Opening.CallsWords
+import Midfall.Proofs.Algebra.Stages.Opening.PairInputs
+import Midfall.Proofs.Algebra.Stages.Opening.PairStable
+import Midfall.Proofs.Algebra.Stages.Opening.Section
+import Midfall.Proofs.Algebra.Stages.Glue.Facts
+import Midfall.Proofs.Algebra.Stages.Entry.Run
+import Midfall.Proofs.Algebra.Stages.Entry.Lagrange
+import Midfall.Proofs.Algebra.Stages.Entry.Main
+import Midfall.Proofs.Algebra.Stages.Entry.Accumulator
+import Midfall.Proofs.Algebra.Stages.Quotient.PermRef
+import Midfall.Proofs.Algebra.Stages.Quotient.Gates
+import Midfall.Proofs.Algebra.Stages.Quotient.Prologue
+import Midfall.Proofs.Algebra.Stages.Quotient.Finish
+import Midfall.Proofs.Algebra.Stages.Glue.ChainGen
+import Midfall.Proofs.Algebra.Stages.Glue.Agrees
+import Midfall.Proofs.Algebra.Stages.OpeningRef
+import Midfall.Proofs.Algebra.Stages.OpeningRef.Shape
+import Midfall.Proofs.Algebra.Stages.Quotient.PermSets
+import Midfall.Proofs.Algebra.Stages.Quotient.PermTables
+import Midfall.Proofs.Algebra.Stages.QuotientV.Linearize
+import Midfall.Proofs.Algebra.Stages.Quotient.Block
+import Midfall.Proofs.Algebra.Stages.Garbage.Accepted
+import Midfall.Proofs.Algebra.Stages.Accumulator.Refines
+import Midfall.Proofs.Algebra.Stages.Lagrange.Refines
+import Midfall.Proofs.Algebra.Stages.Lagrange.Calm
 import Midfall.Examples.ExcC
 import Midfall.Examples.Probe
 import Midfall.Examples.Slice
@@ -12,6 +57,21 @@ import Midfall.Examples.ParamMean
 import Midfall.Examples.Guard
 import Midfall.Examples.Rom
 import Midfall.Examples.Qvm
+import Midfall.Examples.HeadShape
+import Midfall.Examples.ShellRun
+import Midfall.Proofs.Text.Main
+import Midfall.Proofs.Quotient.Correct
+import Midfall.Proofs.Quotient.Lines
+import Midfall.Proofs.Algebra.Meaning.FEval
+import Midfall.Proofs.Algebra.Schedule.Facts
+import Midfall.Proofs.Algebra.Schedule.Layout
+import Midfall.Proofs.Algebra.Schedule.Codec
+import Midfall.Proofs.Algebra.Schedule.Replay
+import Midfall.Proofs.Quotient.Total
+import Midfall.Proofs.Quotient.Example
+import Midfall.Proofs.Coverage.Sections.Quotient
+import Midfall.Proofs.Coverage.Sections.Quotient.Plan
+import Midfall.Proofs.Coverage.Sections.QuotientPlan
 
 /-!
 # Midfall.Proofs.Checks: the axioms of the named theorems
@@ -67,10 +127,35 @@ open Midfall.Examples
 #print axioms windowUntouched_empty
 #print axioms entryD_window
 #print axioms entryD_rom
+#print axioms has_killTabs
+#print axioms entryD_tab
 #print axioms windowUntouched_of_check_kill
 #print axioms footprint_ofRegions
 #print axioms memorySafe_of
 #print axioms linked_callState
+-- Lowering: the whole contract (the shell and its two blocks), and four headline statements
+#print axioms accepts_iff_blocks
+#print axioms decoder_of_shape
+#print axioms shell_lowering
+#print axioms shell_failure_monotone
+#print axioms guard_rejects
+#print axioms lowering_of_facts
+#print axioms failureMonotone_of_facts
+#print axioms guardFailsClosed_of_facts
+#print axioms memorySafe_of_facts
+#print axioms genFacts_of_assembleParts
+#print axioms genFacts_of_assemble
+#print axioms genFacts_of_stage
+#print axioms mainMap_ok
+-- Examples: why `HeadChecked` has the field `shape`; a complete small contract
+#print axioms headWrites_facts
+#print axioms headWrites_accepts
+#print axioms headCalls_facts
+#print axioms headCalls_differs
+#print axioms headAlias_facts
+#print axioms headAlias_differs
+#print axioms run_facts
+#print axioms run_lowering
 #print axioms step_block
 #print axioms holds_block
 #print axioms isBlockOf_append
@@ -79,7 +164,12 @@ open Midfall.Examples
 #print axioms someRun
 #print axioms rejects_iff
 #print axioms ends_iff
--- Lowering: the read-only region (its preservation, its reads, the key load) and `switch`
+-- Lowering: `pop`; the read-only region (its preservation, its reads, the key load), the fixed
+-- tables and `switch`
+#print axioms sound_pop
+#print axioms Midfall.Proofs.Yul.tabOk_apply
+#print axioms Midfall.Proofs.Yul.DInv.write
+#print axioms sound_store
 #print axioms Rom.wordAt_eq
 #print axioms Midfall.Proofs.Yul.romOk_apply
 #print axioms Midfall.Proofs.Yul.RomMem.write
@@ -93,6 +183,10 @@ open Midfall.Examples
 -- Coverage: monotonicity, triples, the loop rules, sequencing, the frame lemma
 #print axioms check_mono
 #print axioms checkL_mono
+#print axioms mono_pop
+#print axioms romOk_mono
+#print axioms tabOk_mono
+#print axioms fits_mono
 #print axioms Acc1.forN
 #print axioms Acc.cons
 #print axioms Acc.append
@@ -220,18 +314,246 @@ open Midfall.Examples
 #print axioms Midfall.Proofs.Quotient.romBytes_length
 -- The quotient interpreter: acceptance, for every well-formed program
 #print axioms Midfall.Proofs.Coverage.Qvm.modarith7_ok
+#print axioms Midfall.Proofs.Coverage.Qvm.addConstMem_ok
+#print axioms Midfall.Proofs.Coverage.Qvm.addProd_ok
+#print axioms Midfall.Proofs.Coverage.Qvm.run_ok
+#print axioms Midfall.Proofs.Coverage.Qvm.lin7_ok
 #print axioms Midfall.Proofs.Coverage.Qvm.step_ok
 #print axioms Midfall.Proofs.Coverage.Qvm.loop_ok
 #print axioms Midfall.Proofs.Coverage.Qvm.block_ok
 #print axioms Midfall.Proofs.Coverage.Qvm.natAcc_of_check
 #print axioms Midfall.Proofs.Coverage.Qvm.QPre.of_above
 #print axioms Midfall.Proofs.Coverage.Qvm.qBlock_sites
+-- The quotient section: its code is accepted in the main contract, with the facts of the plan
+#print axioms Midfall.Proofs.Coverage.quot_ok
+#print axioms Midfall.Proofs.Coverage.QuotFacts.of_plan
+#print axioms Midfall.Proofs.Coverage.commitment_of_plan
+#print axioms Midfall.Proofs.Coverage.Qvm.start_ok
+#print axioms Midfall.Proofs.Coverage.Qvm.nat_ok
+#print axioms Midfall.Proofs.Coverage.Qvm.finish_ok
+#print axioms Midfall.Proofs.Coverage.Qvm.quiet_block
+#print axioms Midfall.Proofs.Coverage.Qvm.perm_ok
+#print axioms Midfall.Proofs.Coverage.Qvm.lookup_ok
+-- The quotient planner: both compilations, the test of the map and the key plan succeed
+#print axioms Midfall.Proofs.Coverage.QuotientPlan.complete_ok
+#print axioms Midfall.Proofs.Coverage.QuotientPlan.build_of_plan
+#print axioms Midfall.Proofs.Coverage.QuotientPlan.compiled_total
+#print axioms Midfall.Proofs.Coverage.QuotientPlan.compile_up
+#print axioms Midfall.Proofs.Coverage.QuotientPlan.quotientProgram_up
+#print axioms Midfall.Proofs.Coverage.QuotientPlan.quotientProgram_total
+#print axioms Midfall.Proofs.Coverage.QuotientPlan.checkMap_plan
+#print axioms Midfall.Proofs.Coverage.QuotientPlan.keyPlan_total
+#print axioms Midfall.Proofs.Coverage.QuotientPlan.certificateHash_total
+#print axioms Midfall.Gen.Quotient.compilableCheck_iff
+#print axioms Midfall.Proofs.Coverage.QuotientPlan.compilable_not_enough
 -- The quotient interpreter: meaning
 #print axioms Midfall.Proofs.Algebra.Qvm.ma7_sem
+#print axioms Midfall.Proofs.Algebra.Qvm.lin7_sem
+#print axioms Midfall.Proofs.Algebra.Qvm.run_sem
 #print axioms Midfall.Proofs.Algebra.Qvm.iter_sem
 #print axioms Midfall.Proofs.Algebra.Qvm.loop_sem
 #print axioms Midfall.Proofs.Algebra.Qvm.block_sem
+-- The quotient compiler: the program computes the folds, is well-formed, and exists
+#print axioms Midfall.Proofs.Quotient.gateIds_ref
+#print axioms Midfall.Proofs.Quotient.compile_run
+#print axioms Midfall.Proofs.Quotient.toQL_encode
+#print axioms Midfall.Proofs.Quotient.compile_correct
+#print axioms Midfall.Proofs.Quotient.program_closed
+#print axioms Midfall.Proofs.Quotient.grouped_spec
+#print axioms Midfall.Proofs.Quotient.compile_groups
+#print axioms Midfall.Proofs.Quotient.foldAll_split
+#print axioms Midfall.Proofs.Quotient.compile_wf
+#print axioms Midfall.Proofs.Quotient.emitC_follows
+#print axioms Midfall.Proofs.Quotient.compile_total
+#print axioms Midfall.Proofs.Quotient.compilable_wf
+#print axioms Midfall.Proofs.Quotient.Example.one
 -- The quotient interpreter: the printed block's runs
 #print axioms Qvm.qBlock_holds
 #print axioms Qvm.qBlock_holds_run
 #print axioms Qvm.p1_holds
+-- Algebra: what the Reference reads from a proof, as a function of the key
+#print axioms Midfall.Reference.Schedule.schedRead_schedule
+#print axioms Midfall.Reference.Schedule.schedWire_schedule
+#print axioms Midfall.Reference.Schedule.schedPrefix_schedule
+#print axioms Midfall.Reference.schedule_eq_slots
+-- Algebra: the excluded events A1 and A3 contain no call that the Rust verifier accepts
+#print axioms Midfall.Reference.Schedule.prefixRunDetermined_schedule
+#print axioms Midfall.Reference.Schedule.not_accepts_of_A1
+#print axioms Midfall.Reference.Schedule.not_accepts_of_A3
+-- Text: the main block's printed tree against its checked code
+#print axioms Midfall.Proofs.Text.isBlockOf_parts
+-- The native gates: the printed lines compute the gate's value
+#print axioms Midfall.Proofs.Quotient.gateIdent_sem
+-- An early trial: the evaluation of `f`
+#print axioms Midfall.Proofs.Algebra.fEval_sem
+#print axioms Midfall.Proofs.Algebra.fEval_ok_iff
+#print axioms Midfall.Proofs.Algebra.fEval_reject_iff
+-- The headline theorems about the certified generator
+#print axioms Midfall.Proofs.gen_lowering
+#print axioms Midfall.Proofs.gen_failureMonotone
+#print axioms Midfall.Proofs.gen_guardFailsClosed
+#print axioms Midfall.Proofs.gen_memorySafe
+#print axioms Midfall.Proofs.gen_certified
+#print axioms Midfall.Proofs.gen_soundDespiteFailures
+#print axioms Midfall.Proofs.Algebra.gen_algebra
+#print axioms Midfall.Proofs.Coverage.gen_coverage
+#print axioms Midfall.Proofs.Coverage.supported_iff
+-- The printed text: what the printer writes for a tree, the two contracts, the generator
+#print axioms Midfall.Proofs.Text.lines_csts
+#print axioms Midfall.Proofs.Text.readVerifier_shell
+#print axioms Midfall.Proofs.Text.readKey_key
+#print axioms Midfall.Proofs.Text.printed_of_textOk
+#print axioms Midfall.Proofs.Text.printed_of_assemble
+#print axioms Midfall.Proofs.Text.gen_printedText
+-- Coverage, section by section
+#print axioms Midfall.Proofs.Coverage.lin_ok
+#print axioms Midfall.Proofs.Coverage.main_accepted
+#print axioms Midfall.Proofs.Coverage.assemble_ok
+#print axioms Midfall.Proofs.Coverage.tr_ok
+#print axioms Midfall.Proofs.Coverage.TrFacts.of_plan
+#print axioms Midfall.Proofs.Coverage.FirstRunFits.of_input
+#print axioms Midfall.Proofs.Coverage.key_ok
+#print axioms Midfall.Proofs.Coverage.KeyFacts.of_plan
+#print axioms Midfall.Proofs.Coverage.build_inv
+#print axioms Midfall.Proofs.Coverage.sitesOk_build
+#print axioms Midfall.Proofs.Coverage.open_ok
+#print axioms Midfall.Proofs.Coverage.OpenFacts.of_plan
+#print axioms Midfall.Proofs.Checked.opening_wf
+#print axioms Midfall.Proofs.Coverage.acc_ok
+#print axioms Midfall.Proofs.Coverage.AccFacts.of_plan
+#print axioms Midfall.Proofs.Coverage.AccLimbs.of_ok
+#print axioms Midfall.Proofs.Coverage.LagFacts.of_plan
+#print axioms Midfall.Proofs.Coverage.lag_ok
+#print axioms Midfall.Proofs.Coverage.PairFacts.of_plan
+#print axioms Midfall.Proofs.Coverage.pair_ok
+#print axioms Midfall.Proofs.Coverage.Text.textOk_build
+#print axioms Midfall.Proofs.Coverage.rotationsDiffer_iff
+#print axioms Midfall.Proofs.Coverage.permQueried_iff
+#print axioms Midfall.Proofs.Coverage.pointSets_spec
+#print axioms Midfall.Proofs.Coverage.protocol_ok
+#print axioms Midfall.Proofs.Coverage.openingSets_ok
+#print axioms Midfall.Proofs.Coverage.plan_ok
+#print axioms Midfall.Proofs.Coverage.BuildOf.records
+#print axioms Midfall.Proofs.Coverage.BuildOf.program_le
+#print axioms Midfall.Proofs.Coverage.BuildOf.sized
+#print axioms Midfall.Proofs.Coverage.LinFacts.of_plan
+#print axioms Midfall.Proofs.Coverage.acc_lookup
+#print axioms Midfall.Proofs.Coverage.quot_lookup
+#print axioms Midfall.Proofs.Coverage.BuildOf.qHelpers
+-- Algebra, stage by stage: the frame of the composition, then the sections
+#print axioms Midfall.Proofs.Algebra.Stages.algebra_of_parts
+#print axioms Midfall.Proofs.Algebra.Stages.part1_of_halves
+#print axioms Midfall.Proofs.Algebra.Stages.main_sound_of_stages
+#print axioms Midfall.Proofs.Algebra.Stages.main_complete_of_stages
+#print axioms Midfall.Proofs.Algebra.Stages.linearization_refines
+#print axioms Midfall.Proofs.Algebra.Stages.transcript_refines
+#print axioms Midfall.Proofs.Algebra.Stages.transcriptW_key
+#print axioms Midfall.Proofs.Algebra.Stages.transcriptW_acc
+#print axioms Midfall.Proofs.Algebra.Stages.traceKey_of
+#print axioms Midfall.Proofs.Algebra.Stages.transcript_total
+#print axioms Midfall.Proofs.Algebra.Stages.run_ok
+#print axioms Midfall.Proofs.Algebra.Stages.mirror
+#print axioms Midfall.Proofs.Algebra.Stages.msm_answer
+#print axioms Midfall.Proofs.Algebra.Stages.add_answer
+#print axioms Midfall.Proofs.Algebra.Stages.flagCall_point
+#print axioms Midfall.Proofs.Algebra.Stages.pairingInputs_refines
+#print axioms Midfall.Proofs.Algebra.Stages.batchAlpha_word
+#print axioms Midfall.Proofs.Algebra.Stages.batch_refines
+#print axioms Midfall.Proofs.Algebra.Stages.pairing_answer
+#print axioms Midfall.Proofs.Algebra.Stages.verdict_refines
+#print axioms Midfall.Proofs.Algebra.Stages.opening_stable
+#print axioms Midfall.Proofs.Algebra.Stages.opening_stable_later
+#print axioms Midfall.Proofs.Algebra.Stages.batch_stable_vk
+#print axioms Midfall.Proofs.Algebra.Stages.opening_refines
+#print axioms Midfall.Proofs.Algebra.Stages.calldata_head
+#print axioms Midfall.Proofs.Algebra.Stages.instCd_of_calldataOf
+#print axioms Midfall.Proofs.Algebra.Stages.cd_msg
+#print axioms Midfall.Proofs.Algebra.Stages.planKinds_eq_schedule
+#print axioms Midfall.Proofs.Algebra.Stages.entry_run
+#print axioms Midfall.Proofs.Algebra.Stages.domain_of_plan
+#print axioms Midfall.Proofs.Algebra.Stages.lagrange_values
+#print axioms Midfall.Proofs.Algebra.Stages.lagrange_ok
+#print axioms Midfall.Proofs.Algebra.Stages.assembled_of_gen
+#print axioms Midfall.Proofs.Algebra.Stages.Generated.typedFacts
+#print axioms Midfall.Proofs.payload_length
+#print axioms Midfall.Proofs.Algebra.Stages.repKey_of_payload
+#print axioms Midfall.Proofs.Algebra.Stages.RepKey.of_vk
+#print axioms Midfall.Proofs.Algebra.Stages.entry
+#print axioms Midfall.Proofs.Algebra.Stages.weight_of_plan
+#print axioms Midfall.Proofs.Algebra.Stages.permQueried_of_plan
+#print axioms Midfall.Proofs.Algebra.Stages.lagrFits_of_plan
+#print axioms Midfall.Proofs.Algebra.Stages.lagrange_none
+#print axioms Midfall.Proofs.Algebra.Stages.accT_none
+#print axioms Midfall.Proofs.Algebra.Stages.accT_some
+#print axioms Midfall.Proofs.Algebra.Stages.accT_check
+#print axioms Midfall.Proofs.Algebra.Stages.evalWords_of_quotIn
+#print axioms Midfall.Proofs.Algebra.Stages.ident_adds
+#print axioms Midfall.Proofs.Algebra.Stages.inline_adds
+#print axioms Midfall.Proofs.Algebra.Stages.native_adds
+#print axioms Midfall.Proofs.Algebra.Stages.prologue_sem
+#print axioms Midfall.Proofs.Algebra.Stages.finish_sem
+#print axioms Midfall.Proofs.Algebra.Stages.permSizes
+#print axioms Midfall.Proofs.Algebra.Stages.perm_ok
+#print axioms Midfall.Proofs.Algebra.Stages.goodPath_gen
+#print axioms Midfall.Proofs.Algebra.Stages.stageAgrees_of
+#print axioms Midfall.Proofs.Algebra.Stages.chainFrames
+#print axioms Midfall.Proofs.Algebra.Stages.agreesFacts_gen
+#print axioms Midfall.Proofs.Algebra.Stages.chainFacts_gen
+#print axioms Midfall.Proofs.Algebra.Stages.opening_sound
+#print axioms Midfall.Proofs.Algebra.Stages.opening_complete
+#print axioms Midfall.Proofs.Algebra.Stages.openShape_of_plan
+#print axioms Midfall.Proofs.Algebra.Stages.permVals_eq
+#print axioms Midfall.Proofs.Algebra.Stages.permTables_sem
+#print axioms Midfall.Proofs.Algebra.Stages.permBoundary_adds
+#print axioms Midfall.Proofs.Algebra.Stages.permLinks_adds
+#print axioms Midfall.Proofs.Algebra.Stages.permSets_adds
+#print axioms Midfall.Proofs.Algebra.Stages.lookup_ok
+#print axioms Midfall.Proofs.Algebra.Stages.linCom_ok
+#print axioms Midfall.Proofs.Algebra.Stages.shapes_ok
+#print axioms Midfall.Proofs.Algebra.Stages.collect_ok
+#print axioms Midfall.Proofs.Algebra.Stages.partially_ok
+#print axioms Midfall.Proofs.Algebra.Stages.linearize_ok
+#print axioms Midfall.Proofs.Algebra.Stages.linearize_err
+#print axioms Midfall.Proofs.Algebra.Stages.lkRels
+#print axioms Midfall.Proofs.Algebra.Stages.lk_sizes
+#print axioms Midfall.Proofs.Algebra.Stages.lookupIds_length
+#print axioms Midfall.Proofs.Algebra.Stages.inputs_sem
+#print axioms Midfall.Proofs.Algebra.Stages.lkChunk_adds
+#print axioms Midfall.Proofs.Algebra.Stages.lkEnds_adds
+#print axioms Midfall.Proofs.Algebra.Stages.lookup_adds
+#print axioms Midfall.Proofs.Algebra.Stages.trashTerm_adds
+#print axioms Midfall.Proofs.Algebra.Stages.trash_adds
+#print axioms Midfall.Proofs.Algebra.Stages.permBody_adds
+#print axioms Midfall.Proofs.Algebra.Stages.lookups_adds
+#print axioms Midfall.Proofs.Algebra.Stages.counts_eq
+#print axioms Midfall.Proofs.Algebra.Stages.quotient_sem
+#print axioms Midfall.Proofs.Algebra.Stages.quotient_refines
+#print axioms Midfall.Proofs.Algebra.Stages.quotOk_of_parts
+#print axioms Midfall.Proofs.Algebra.Stages.sections_retFree
+#print axioms Midfall.Proofs.Algebra.Stages.transcript_words
+#print axioms Midfall.Proofs.Algebra.Stages.msm_points
+#print axioms Midfall.Proofs.Algebra.Stages.finalMsm_takes
+#print axioms Midfall.Proofs.Algebra.Stages.pairingInputs_takes
+#print axioms Midfall.Proofs.Algebra.Stages.batch_truthy
+#print axioms Midfall.Proofs.Algebra.Stages.mid_slots
+#print axioms Midfall.Proofs.Algebra.Stages.calldata_of_facts
+#print axioms Midfall.Proofs.Algebra.Stages.accepted_facts
+#print axioms Midfall.Proofs.Algebra.Stages.garbage
+#print axioms Midfall.Proofs.Algebra.Stages.garbage_of_linked
+#print axioms Midfall.Proofs.Algebra.Stages.xPow_sem
+#print axioms Midfall.Proofs.Algebra.Stages.batchInvert_sem
+#print axioms Midfall.Proofs.Algebra.Stages.denominators_sem
+#print axioms Midfall.Proofs.Algebra.Stages.values_sem
+#print axioms Midfall.Proofs.Algebra.Stages.lBlind_sem
+#print axioms Midfall.Proofs.Algebra.Stages.instanceEval_sem
+#print axioms Midfall.Proofs.Algebra.Stages.results_sem
+#print axioms Midfall.Proofs.Algebra.Stages.calm_next
+#print axioms Midfall.Proofs.Algebra.Stages.lagrange_section
+#print axioms Midfall.Proofs.Algebra.Stages.lagrange_refines
+#print axioms Midfall.Proofs.Algebra.Stages.accCoord_sem
+#print axioms Midfall.Proofs.Algebra.Stages.accLoad_core
+#print axioms Midfall.Proofs.Algebra.Stages.msm1_answer
+#print axioms Midfall.Proofs.Algebra.Stages.accT_eq
+#print axioms Midfall.Proofs.Algebra.Stages.validate_sem
+#print axioms Midfall.Proofs.Algebra.Stages.acc_sem
+#print axioms Midfall.Proofs.Algebra.Stages.acc_refines

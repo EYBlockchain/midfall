@@ -57,7 +57,7 @@ abbrev aadd (a b : AExpr) : AExpr := .op2 .add a b
     at `outR[outI]` (address expression `outE`). -/
 abbrev cio (A : Nat) (inE : AExpr) (inR : RegionName) (inI inW : Nat) (outE : AExpr)
     (outR : RegionName) (outI outW : Nat) : CallIO := ⟨A, inE, inR, inI, inW, outE, outR, outI,
-        outW⟩
+        outW, none⟩
 
 /-! ### Constants of the contract, as numbers -/
 
@@ -72,8 +72,9 @@ def mask128 : Nat := 0xffffffffffffffffffffffffffffffff
 
 /-! ### Call instances -/
 
-/-- `transcript_init`'s body (no annotation needed). -/
-def tiI : List ACode := [.assign "buf_len" (al 0x80)]
+/-- `transcript_init`'s body: the transcript buffer starts at `tm` (`TRANSCRIPT_MPTR`'s value). No
+    annotation is needed. -/
+def tiI (tm : Nat) : List ACode := [.assign "buf_len" (al tm)]
 
 /-- `common_word`'s body at a call site whose cursor is word `i` of the transcript. -/
 def cwI (i : Nat) : List ACode :=
@@ -100,10 +101,11 @@ def g1I (i : Nat) : List ACode :=
    .copyCd (av "buf_len") "tr" i (av "cptr") 4,
    .assign "ret" (aadd (av "buf_len") (al 0x80))]
 
-/-- `scalar_inv`'s body (frame at `0x2600`, region `fr`); its precompile call is site `s`. -/
-def siI (s : Nat) : List ACode :=
+/-- `scalar_inv`'s body; its precompile call is site `s`. `A` is the address of its frame, region
+    `fr` (Rust `scalar_inv_scratch_mptr`; the default is the deployed value). -/
+def siI (s : Nat) (A : Nat := 0x2600) : List ACode :=
   [.guard (.op1 .iszero (av "x")),
-   .letE "p" (al 0x2600),
+   .letE "p" (al A),
    .store (aadd (av "p") (al 0x00)) "fr" 0 (al 0x20),
    .store (aadd (av "p") (al 0x20)) "fr" 1 (al 0x20),
    .store (aadd (av "p") (al 0x40)) "fr" 2 (al 0x20),
@@ -157,11 +159,12 @@ def scalarInvPF (scratch s : Nat) : PFn where
                      outE := pv "p", outR := "fr", outI := 0, outW := 1 },
      .assign "inv" (.load (pv "p") "fr" 0)]
 
-/-- `scalar_inv` at the deployed scratch address erases to `siI`. -/
-theorem scalarInvPF_toACode (s : Nat) : toACodeL (scalarInvPF 0x2600 s).body = siI s := rfl
+/-- `scalar_inv`'s printed body erases to `siI`. -/
+theorem scalarInvPF_toACode (A s : Nat) : toACodeL (scalarInvPF A s).body = siI s A := rfl
 
-/-- `transcript_init`, with the section comment before it (lines 339–352). -/
-def transcriptInitPF : PFn where
+/-- `transcript_init`, with the section comment before it (lines 339–352); `tm` is
+    `TRANSCRIPT_MPTR`'s value. -/
+def transcriptInitPF (tm : Nat) : PFn where
   pre := [.blank, c' "---------- Streaming Keccak256 transcript helpers ----------", c' "",
           c' "The transcript buffer lives at",
           c' "memory[TRANSCRIPT_MPTR..buf_len). On verifier entry it starts",
@@ -173,10 +176,10 @@ def transcriptInitPF : PFn where
   params := []
   rets := ["buf_len"]
   body := [.pre [c' "Empty transcript buffer starts exactly at TRANSCRIPT_MPTR."]
-    (.assign "buf_len" (pn "TRANSCRIPT_MPTR" 0x80))]
+    (.assign "buf_len" (pn "TRANSCRIPT_MPTR" tm))]
 
 /-- `transcript_init` erases to `tiI`. -/
-theorem transcriptInitPF_toACode : toACodeL transcriptInitPF.body = tiI := rfl
+theorem transcriptInitPF_toACode (tm : Nat) : toACodeL (transcriptInitPF tm).body = tiI tm := rfl
 
 /-- `common_word` at transcript word `i` (lines 353–359). -/
 def commonWordPF (i : Nat) : PFn where
@@ -276,8 +279,8 @@ A block's triple is proved in the smallest table that has its helpers (PLAN §3,
 decision 44) and its meaning takes the entry as a lookup hypothesis, so the entries are named
 once, here, for the coverage and the algebra proofs alike. -/
 
-/-- `scalar_inv`'s entry, at the deployed scratch address `0x2600`. -/
-abbrev siSig : String × FnSig := PFn.sig (scalarInvPF 0x2600 0)
+/-- `scalar_inv`'s entry, `A` being the address of its frame. -/
+abbrev siSig (A : Nat := 0x2600) : String × FnSig := PFn.sig (scalarInvPF A 0)
 
 /-- `common_uncompressed_g1`'s entry. -/
 abbrev g1Sig : String × FnSig := PFn.sig (g1PF 0)
@@ -285,5 +288,10 @@ abbrev g1Sig : String × FnSig := PFn.sig (g1PF 0)
 /-- `squeeze_to`'s entry, `tm` being `TRANSCRIPT_MPTR`'s value (the other parameters of
     `squeezePF` are annotations, which the entry's printed body does not show). -/
 abbrev sqSig (tm : Nat) : String × FnSig := PFn.sig (squeezePF tm 0 "ch" 0)
+
+/-- **A guarded flag call**: `if x { x := staticcall(…)  x := and(x, eq(returndatasize(), n)) }` at
+    call site `s`. If an earlier step failed (`x = 0`), the call is skipped and `x` stays 0. -/
+def flagCallIfPC (x : String) (s : Nat) (io : PCallIO) (t : List Trivia := []) : PCode :=
+  .ifNZ (pv x) [.pre t (.callFlag s x io)] false
 
 end Midfall.Ir

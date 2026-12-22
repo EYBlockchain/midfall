@@ -75,7 +75,7 @@ open Midfall.Proofs.Algebra
 
 /-- The helper table of the slice: the printed helpers, each entry `PFn.sig` of its builder. -/
 def hlpF (tm : Nat) : Fns :=
-  [scalarInvPF 0x2600 0, transcriptInitPF, commonWordPF 0, g1PF 0,
+  [scalarInvPF 0x2600 0, transcriptInitPF 0x80, commonWordPF 0, g1PF 0,
     squeezePF tm 0 "ch" 0].map PFn.sig
 
 /-- The slice's context. -/

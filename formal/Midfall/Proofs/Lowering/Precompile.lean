@@ -43,18 +43,20 @@ open YulSemantics.EVM hiding Layout
 open Midfall.Ir Midfall.Proofs.Yul
 
 /-- **What the call check guarantees**: both addresses checked and statically those of the annotated
-    words, both ranges inside their regions, input and output words meaningful. -/
+    words, the input length checked and statically `32 * inW`, both ranges inside their regions,
+    input and output words meaningful. -/
 theorem ioOk_spec {L : Layout} {S : SState} {io : CallIO} (h : ioOk L S io = true) :
     io.inE.ok L S = true ∧ io.outE.ok L S = true ∧
     io.inE.stat S.K = some (BitVec.ofNat 256 (L.addr io.inR io.inI)) ∧
     io.outE.stat S.K = some (BitVec.ofNat 256 (L.addr io.outR io.outI)) ∧
     io.inI + io.inW ≤ (L.region io.inR).words ∧ io.outI + io.outW ≤ (L.region io.outR).words ∧
     (∀ j, j < io.inW → S.D.has L io.inR (io.inI + j) = true) ∧
-    (∀ j, j < io.outW → S.D.has L io.outR (io.outI + j) = true) ∧ L.isRom io.outR = false := by
+    (∀ j, j < io.outW → S.D.has L io.outR (io.outI + j) = true) ∧ L.isRom io.outR = false ∧
+    io.lenE.ok L S = true ∧ io.lenE.stat S.K = some (BitVec.ofNat 256 (32 * io.inW)) := by
   simp only [ioOk, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_range,
     Bool.not_eq_true'] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨a, b⟩, c⟩, d⟩, e⟩, f⟩, g⟩, k⟩, l⟩ := h
-  exact ⟨a, b, c, d, e, f, g, k, l⟩
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨a, b⟩, c⟩, d⟩, e⟩, f⟩, g⟩, k⟩, l⟩, m⟩, n⟩ := h
+  exact ⟨a, b, c, d, e, f, g, k, l, m, n⟩
 
 section
 variable {st1 : EvmState} {resp : CallResponse} {pin pout : U256} {nin nout : Nat}
@@ -127,7 +129,7 @@ structure CallFacts (L : Layout) (env : ExecEnv) (S : SState) (σ : Store) (V : 
 theorem callFacts {L : Layout} {env : ExecEnv} {S : SState} {σ : Store} {V : Vars} {st : EvmState}
     {io : CallIO} (hI : Inv L env S σ V st) (hio : ioOk L S io = true) :
     CallFacts L env S σ V st io := by
-  obtain ⟨_, _, _, _, hwi, hwo, hhi, hho, hro⟩ := ioOk_spec hio
+  obtain ⟨_, _, _, _, hwi, hwo, hhi, hho, hro, _, _⟩ := ioOk_spec hio
   have hbi := L.bounded io.inR
   have hbo := L.bounded io.outR
   have hDI : ∀ st1, Same st st1 → DInv L S.D σ st1.memory := fun st1 hs => (hI.same hs).2.2.2.1
@@ -140,10 +142,12 @@ theorem callFacts {L : Layout} {env : ExecEnv} {S : SState} {σ : Store} {V : Va
     exact (hDI st1 hs).1 _ _ (hhi j hj)
   · refine DInv.write (hDI st1 hs) (fun _ _ => rfl) (fun k hk' => ?_) (fun r i _ => hk r i)
       (fun ro h e => absurd e (Layout.not_rom hro ro h))
+      (fun t h e => absurd e (Layout.not_tab hro t h))
     rw [hk]
     exact (hDI st1 hs).1 _ _ (hho k hk')
   · refine DInv.write (hDI st1 hs) (fun a ha => Bytes.copyReturn_outside _ _ _ _ a ha)
       (fun k hk => ?_) (fun r i hn => ?_) (fun ro h e => absurd e (Layout.not_rom hro ro h))
+      (fun t h e => absurd e (Layout.not_tab hro t h))
     · rw [Layout.addr_add,
           Bytes.loadWord_copyReturn _ _ _ (fun k => σ (.mem io.outR (io.outI + k))) _
         (fun j hj => by rw [← Layout.addr_add]; exact (hDI st1 hs).1 _ _ (hho j hj)) k hk]
@@ -181,17 +185,19 @@ theorem sound_callFlag (W : World) (C : Ctx) (s : Nat) (x : String) (io : CallIO
     split at h
     · rename_i hio
       cases h
-      obtain ⟨hin, hout, hsin, hsout, _, hwo, _, _⟩ := ioOk_spec hio
+      obtain ⟨hin, hout, hsin, hsout, _, hwo, _, _, _, hlen, hslen⟩ := ioOk_spec hio
       have F := callFacts hI hio
       have hinE := hI.eok funs hin
       rw [AExpr.stat_sound hI.2.2.1 env σ _ _ hsin] at hinE
       have houtE := hI.eok funs hout
       rw [AExpr.stat_sound hI.2.2.1 env σ _ _ hsout] at houtE
+      have hlenE := hI.eok funs hlen
+      rw [AExpr.stat_sound hI.2.2.1 env σ _ _ hslen] at hlenE
       have hxV : x ∈ V.map Prod.fst := hI.1 ▸ hxs'
       have hg0 : σ ghost = 0 := hI.2.2.2.2.2.2.1.1 hcl'
       simp only [ACode.emit]
-      refine TT.callFlag (A := io.addr) (nin := 32 * io.inW) (nout := 32 * io.outW) hinE houtE hxV
-        (fun st1 w resp hs hcall => ?_) (fun st1 hs => ⟨W.gasLive st1, fun w => ⟨_,
+      refine TT.callFlag (A := io.addr) (nin := 32 * io.inW) (nout := 32 * io.outW) hinE hlenE
+        houtE hxV (fun st1 w resp hs hcall => ?_) (fun st1 hs => ⟨W.gasLive st1, fun w => ⟨_,
             W.live ω hω s _ st1⟩⟩)
       obtain ⟨ω', hω', hkeep, hresp⟩ := W.resp ω hω s _ st1 resp hcall
       refine ⟨⟨ω', hω', fun t ht => hkeep t (by omega), ?_⟩, scSt_memKeep hwo hs F.outN F.outS⟩
@@ -255,12 +261,14 @@ theorem sound_callRevert (W : World) (C : Ctx) (s : Nat) (io : CallIO) :
     split at h
     · rename_i hio
       cases h
-      obtain ⟨hin, hout, hsin, hsout, _, hwo, _, _⟩ := ioOk_spec hio
+      obtain ⟨hin, hout, hsin, hsout, _, hwo, _, _, _, hlen, hslen⟩ := ioOk_spec hio
       have F := callFacts hI hio
       have hinE := hI.eok funs hin
       rw [AExpr.stat_sound hI.2.2.1 env σ _ _ hsin] at hinE
       have houtE := hI.eok funs hout
       rw [AExpr.stat_sound hI.2.2.1 env σ _ _ hsout] at houtE
+      have hlenE := hI.eok funs hlen
+      rw [AExpr.stat_sound hI.2.2.1 env σ _ _ hslen] at hlenE
       have horacle : ∀ st1 w resp, Same st st1 → W.calls.Call (scReq io.addr w (scIn st1
           (BitVec.ofNat 256 (C.L.addr io.inR io.inI)) (32 * io.inW))) st1 resp →
           ∃ ω', W.Adm ω' ∧ Keep s (s + 1) ω ω' ∧
@@ -270,8 +278,9 @@ theorem sound_callRevert (W : World) (C : Ctx) (s : Nat) (io : CallIO) :
         refine ⟨ω', hω', fun t ht => hkeep t (by omega), ?_⟩
         rw [hresp]; congr 2; exact F.input st1 hs
       simp only [ACode.emit]
-      refine TT.callRevert (A := io.addr) (nin := 32 * io.inW) (nout := 32 * io.outW) hinE houtE
-        (fun st1 w resp hs hcall hbad V' st' hrj hm => ?_) (fun st1 w resp hs hcall hf hl => ?_)
+      refine TT.callRevert (A := io.addr) (nin := 32 * io.inW) (nout := 32 * io.outW) hinE hlenE
+        houtE (fun st1 w resp hs hcall hbad V' st' hrj hm => ?_)
+        (fun st1 w resp hs hcall hf hl => ?_)
         (fun st1 hs => ⟨W.gasLive st1, fun w => ⟨_, W.live ω hω s _ st1⟩⟩)
       · obtain ⟨ω', hω', hk, hresp⟩ := horacle st1 w resp hs hcall
         refine ⟨⟨ω', hω', hk, ?_⟩, by rw [hm]; exact scSt_memKeep hwo hs F.outN F.outS⟩

@@ -65,11 +65,23 @@ theorem toAstL_postLast (g : Nat) (s : String) (l : List Cst) :
       | nil => simp [postLast, toAstL, Cst.toAst]
       | cons d l => simp only [postLast] at ih ⊢; simp only [toAstL, ih]
 
+/-- Putting a call's arguments on their own lines changes no erasure. Used for `brkRhs`. -/
+theorem toAstL_brkFirst (l : List Cst) : toAstL (brkFirst l) = toAstL l := by
+  unfold brkFirst
+  split <;> simp [toAstL, Cst.toAst, CExpr.toExpr]
+
+/-- Printing items at one indentation changes no erasure. Used for `flush`. -/
+theorem toAstL_flush (l : List Cst) : toAstL (l.map .flush) = toAstL l := by
+  induction l with
+  | nil => rfl
+  | cons c l ih => simp only [List.map_cons, toAstL, Cst.toAst, ih]
+
 /-- An expression's tree erases to its code's Yul. Used by every case of `toAst_toCst`. -/
 theorem toExpr_toCExpr (e : PExpr) : e.toCExpr.toExpr = e.toAExpr.toYul := by
   induction e with
   | lit | var | cdsize => rfl
-  | brk e ih => simpa only [PExpr.toCExpr, PExpr.toAExpr, CExpr.toExpr] using ih
+  | brk e ih | pad _ e ih | note _ e ih =>
+      simpa only [PExpr.toCExpr, PExpr.toAExpr, CExpr.toExpr] using ih
   | rom o a _ ih =>
       cases o <;> simp [PExpr.toCExpr, PExpr.toAExpr, RomOp.wrapC, RomOp.wrap, CExpr.toExpr,
         toExprL, AExpr.toYul, ih]
@@ -87,9 +99,16 @@ theorem toExprL_map (as : List PExpr) :
   | nil => rfl
   | cons a as ih => simp [toExprL, toExpr_toCExpr, ih]
 
+/-- The input-length tree erases to the call's printed length. Used by `scC_toExpr`. -/
+theorem inC_toExpr (io : PCallIO) : io.inC.toExpr = io.toCallIO.lenE.toYul := by
+  cases h : io.inL <;>
+    simp [PCallIO.inC, PCallIO.toCallIO, CallIO.lenE, h, CExpr.toExpr, toExpr_toCExpr,
+      AExpr.toYul]
+
 /-- The `staticcall` tree erases to the call's printed `staticcall`. Used for precompile calls. -/
 theorem scC_toExpr (io : PCallIO) : io.scC.toExpr = io.toCallIO.scYul := by
-  simp [PCallIO.scC, PCallIO.toCallIO, CallIO.scYul, CExpr.toExpr, toExprL, toExpr_toCExpr]
+  simp [PCallIO.scC, CallIO.scYul, CExpr.toExpr, toExprL, toExpr_toCExpr, inC_toExpr]
+  simp [PCallIO.toCallIO]
 
 /-- The output-length tree erases to the call's printed length test. Used for precompile
     calls. -/
@@ -151,6 +170,18 @@ theorem toAst_toCst : ∀ (c : PCode), toAstL c.toCst = c.toACode.emit
   | .codeCopy a d w f => by
       simp [PCode.toCst, toAstL, Cst.toAst, PCode.toACode, ACode.emit, CExpr.toExpr, toExprL,
         toExpr_toCExpr]
+  | .pop e => by
+      simp [PCode.toCst, toAstL, Cst.toAst, PCode.toACode, ACode.emit, CExpr.toExpr, toExprL,
+        toExpr_toCExpr]
+  | .brkRhs c => by
+      simp only [PCode.toCst, PCode.toACode, toAstL_brkFirst]
+      exact toAst_toCst c
+  | .flush c => by
+      simp only [PCode.toCst, PCode.toACode, toAstL_flush]
+      exact toAst_toCst c
+  | .after c t => by
+      simp only [PCode.toCst, PCode.toACode, toAstL_append, toAstL_trivia, List.append_nil]
+      exact toAst_toCst c
   | .pre t c => by
       simp only [PCode.toCst, PCode.toACode, toAstL_append, toAstL_trivia, List.nil_append]
       exact toAst_toCst c

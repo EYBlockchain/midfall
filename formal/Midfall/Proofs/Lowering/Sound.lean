@@ -13,7 +13,7 @@ says at SOME admissible precompile oracle, and a run exists. Instantiated twice:
   instances are `World.ordinary P gf` and `World.ordinaryAny P`): the only admissible oracle is
   `Oracle.ordinary P`, so both halves are round 3's theorem at the meaning
   `sem (Oracle.ordinary P)`;
-* the may-fail world (`World.mayFail P`, round 2's `MF P`): every run ends as the meaning says for
+* the may-fail world (`World.mayFail P`): every run ends as the meaning says for
   SOME choice of failing call sites (all-runs), and a run exists. Plus round 1's four statement
   forms as corollaries in the ordinary world.
 
@@ -84,6 +84,7 @@ theorem sound (W : World) (C : Ctx) : (x : ACode) → Sound1 W C x
   | .ret a r i => sound_ret W C a r i
   | .switch e n key arm => sound_switch W C e n key arm (fun j => soundL W C (arm j))
   | .codeCopy a d w => sound_codeCopy W C a d w
+  | .pop e => sound_pop W C e
 
 /-- **Soundness of the annotated code type** (a list). -/
 theorem soundL (W : World) (C : Ctx) : (cs : List ACode) → SoundL W C cs
@@ -170,7 +171,7 @@ theorem holds_ordinaryAny (P : Precompiles) (C : Ctx)
         MemKeep C.L st.memory st'.memory) :=
   holds_ordinaryG P _ (World.ordinaryAny P).gasLive C p S R h n hs env funs hF V σ st hI
 
-/-- **The may-fail world** (round 2's `MF P`). Reading guide:
+/-- **The may-fail world.** Reading guide:
     * Statement: in the dialect in which every call may fail (or answer as `P`) and `gas()` is any
       word, every run of an accepted program's printed Yul ends as the meaning says at
       `Oracle.chosen P c` for SOME choice `c` of failing sites, and some run exists (the one in

@@ -17,7 +17,7 @@ with an erasure, like the rest of this layer; the programs on it (`toCst`, the p
 * `CExpr`: decorated expressions (a literal with its format, a variable, a built-in call, a
   user function call).
 * `Cst`: decorated statements, `switch` with the text of each case (`CaseFmt`) included;
-  `trivia` and `post` are the two that print without being Yul.
+  `trivia`, `post` and `flush` print, or change the print, without being Yul.
 * `CExpr.toExpr`, `toExprL`: erasure of expressions.
 * `Cst.toAst`, `toAstL`: erasure of statements; a trivia item erases to no statement, so a
   statement erases to a list.
@@ -52,6 +52,10 @@ inductive CExpr
   | call (f : String) (args : List CExpr)
   /-- The call `e` with each argument on its own line; erases as `e` (`PExpr.brk`). -/
   | brk (e : CExpr)
+  /-- `k` spaces, then `e`; erases as `e` (`PExpr.pad`). -/
+  | pad (k : Nat) (e : CExpr)
+  /-- The comment lines `t`, then `e` on a line of its own; erases as `e` (`PExpr.note`). -/
+  | note (t : List String) (e : CExpr)
 
 /-- Decorated plain Yul statements. Comment and blank lines are list items, as in a concrete
     syntax tree, so a statement list keeps them in place. -/
@@ -80,6 +84,8 @@ inductive Cst
   | trivia (t : Trivia)
   /-- `c`, then `gap` spaces and `// s` after its last line; erases as `c`. -/
   | post (gap : Nat) (s : String) (c : Cst)
+  /-- `c` with every line at the current indentation; erases as `c` (`PCode.flush`). -/
+  | flush (c : Cst)
 
 mutual
 /-- Erase an expression's decorations: the formats go, the values stay. -/
@@ -88,7 +94,7 @@ def CExpr.toExpr : CExpr → Expr EVM.Op
   | .var x => .var x
   | .builtin o as => .builtin o (toExprL as)
   | .call f as => .call f (toExprL as)
-  | .brk e => e.toExpr
+  | .brk e | .pad _ e | .note _ e => e.toExpr
 /-- Erase a list of expressions, one by one. -/
 def toExprL : List CExpr → List (Expr EVM.Op)
   | [] => []
@@ -96,8 +102,8 @@ def toExprL : List CExpr → List (Expr EVM.Op)
 end
 
 mutual
-/-- Erase a statement: no statement for a trivia item, one statement otherwise (a trailing
-    comment erases as the statement it follows). -/
+/-- Erase a statement: no statement for a trivia item, one statement otherwise (`post` and `flush`
+    erase as the statement they decorate). -/
 def Cst.toAst : Cst → List (Stmt EVM.Op)
   | .letDecl xs e => [.letDecl xs (e.map CExpr.toExpr)]
   | .assign xs e => [.assign xs e.toExpr]
@@ -111,6 +117,7 @@ def Cst.toAst : Cst → List (Stmt EVM.Op)
   | .leave => [.leave]
   | .trivia _ => []
   | .post _ _ c => c.toAst
+  | .flush c => c.toAst
 /-- Erase a statement list: the concatenation of the erasures. -/
 def toAstL : List Cst → List (Stmt EVM.Op)
   | [] => []

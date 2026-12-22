@@ -8,7 +8,7 @@ PLAN.md section 3 and ADR 0008. -->
 
 Read-only analysis at commit `33281c58`. No build or test was run; every statement about behaviour comes from reading.
 
-**Path abbreviations** (all under the worktree `/Users/juliencoolen/midfall/.claude/worktrees/lean4-solidity-formal-verify-5151dc`):
+**Path abbreviations** (relative to the repository root):
 
 | Short | File | Lines |
 |---|---|---|

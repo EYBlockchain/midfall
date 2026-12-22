@@ -60,14 +60,22 @@ def _root_.Midfall.Ir.PExpr.toCExpr : PExpr → CExpr
   | .ext o a => .builtin o.yul [a.toCExpr]
   | .cdsize => .builtin .calldatasize []
   | .brk e => .brk e.toCExpr
+  | .pad k e => .pad k e.toCExpr
+  | .note t e => .note t e.toCExpr
 
 /-- `revert(0, 0)`, with decimal zeros. -/
 def revertC : Cst := .expr (.builtin .revert [.lit 0 .dec, .lit 0 .dec])
 
+/-- The input length of a precompile call: `inL`, or the literal `32·inW` in its format. -/
+def _root_.Midfall.Ir.PCallIO.inC (io : PCallIO) : CExpr :=
+  match io.inL with
+  | some e => e.toCExpr
+  | none => .lit (32 * io.inW) io.inF
+
 /-- `staticcall(gas(), A, in, 32·inW, out, 32·outW)`, each number in its format. -/
 def _root_.Midfall.Ir.PCallIO.scC (io : PCallIO) : CExpr :=
   .builtin .staticcall [.builtin .gas [], .lit io.addr io.addrF, io.inE.toCExpr,
-    .lit (32 * io.inW) io.inF, io.outE.toCExpr, .lit (32 * io.outW) io.outF]
+    io.inC, io.outE.toCExpr, .lit (32 * io.outW) io.outF]
 
 /-- `eq(returndatasize(), 32·outW)`. -/
 def _root_.Midfall.Ir.PCallIO.lenC (io : PCallIO) : CExpr :=
@@ -80,10 +88,18 @@ def postLast (g : Nat) (s : String) : List Cst → List Cst
   | [c] => [.post g s c]
   | c :: cs => c :: postLast g s cs
 
+/-- Mark the value of the first item, a `let` or an assignment, to be printed with each argument on
+    its own line (`PCode.brkRhs`); any other item, and the items after it, are unchanged. -/
+def brkFirst : List Cst → List Cst
+  | .letDecl xs (some e) :: cs => .letDecl xs (some (.brk e)) :: cs
+  | .assign xs e :: cs => .assign xs (.brk e) :: cs
+  | cs => cs
+
 mutual
 /-- **The tree of a statement**, following `ACode.emit` case by case: a loop prints its init, `post
     0` and `body 0`; a helper call prints the call, not the instance; `pre` gives trivia items
-    before the statement's items, and `post` decorates the last of them. -/
+    before the statement's items, `after` puts them behind, `post` decorates the last item, and
+    `flush` every item. -/
 def _root_.Midfall.Ir.PCode.toCst : PCode → List Cst
   | .letE x e => [.letDecl [x] (some e.toCExpr)]
   | .assign x e => [.assign [x] e.toCExpr]
@@ -108,8 +124,12 @@ def _root_.Midfall.Ir.PCode.toCst : PCode → List Cst
   | .switch e n key arm fmt => [.switch e.toCExpr n key (fun j => toCstL (arm j)) fmt]
   | .codeCopy a d w f =>
       [.expr (.builtin .extcodecopy [a.toCExpr, d.toCExpr, .lit 1 .hexEven, .lit (32 * w) f])]
+  | .pop e => [.expr (.builtin .pop [e.toCExpr])]
   | .pre t c => t.map .trivia ++ c.toCst
   | .post g s c => postLast g s c.toCst
+  | .brkRhs c => brkFirst c.toCst
+  | .flush c => c.toCst.map .flush
+  | .after c t => c.toCst ++ t.map .trivia
 /-- The tree of a statement list: the concatenation of the statements' trees. -/
 def toCstL : List PCode → List Cst
   | [] => []

@@ -629,7 +629,7 @@ The verdict column is `same` or a finding id. "same (Fn)" means the behaviour is
 - `i32` bounds and overflow behaviour of `Rotation` and of the `usize`/`i32` subtractions under debug overflow checks (F8, F9).
 - The Blake2b transcript (`implementors.rs:43-60`, `:133-180`): its keyed init, prefix bytes and `from_uniform_bytes` sampling. Out of scope by design.
 - The `dev-curves` BN256 impls.
-- `TranscriptInputBytes` and every `#[cfg(feature = "solidity-verifier-trace")]` block in `verifier.rs`, `permutation/verifier.rs`, `logup/verifier.rs`, `trash/verifier.rs`, `kzg/mod.rs`, `kzg/msm.rs` and `accumulator.rs:153-173`. These only record and have no effect on the transcript or the result. Only `verifier.rs:441-473` has one extra `invert().unwrap()`, inside such a block.
+- `TranscriptInputBytes` and every `#[cfg(feature = "solidity-verifier-trace")]` block in `verifier.rs`, `permutation/verifier.rs`, `logup/verifier.rs`, `trash/verifier.rs`, `kzg/mod.rs`, `kzg/msm.rs` and `accumulator.rs:153-173`. The port follows the build without the feature. The blocks change no transcript byte and no value, but a build with the feature can panic where a build without it goes on: `verifier.rs:450` (`(xn - 1).invert().unwrap()`) runs even when no trace was started, and fails when `x^n = 1`.
 - The MSM back ends (`multi_exp`, `msm_best`, the 2^18 threshold) and `G2Prepared` / `multi_miller_loop().final_exponentiation()`. They are abstracted as sums of scalar multiples and by `AdmissiblePairing`.
 - `AccumulatorEncoding::validate_for_vk` (`api.rs:202-239`). Its condition is restated in `readAccA`.
 - The Poseidon sponge that derives `r` in `verify_final` (`aggregation/src/ivc/verifier.rs:111-151`). Already known.
@@ -668,7 +668,7 @@ Same commit, same rules as the first pass: read-only, nothing built, no proof au
 - `Calldata/Codec.lean:348-3487`: theorems and KATs.
 - `Exec/Circuit.lean:1800-2201` (KATs) and the rest of `Exec/Native.lean:52-160` (comment block).
 - `generator`-side layout construction (`ProofCalldataLayout::from_protocol`, `kzg::num_point_sets`, `kzg::num_dummy_queries`). The plan counts are compared with the verifier only structurally (G2), not computed.
-- The blst C sources (not in the tree, no network): `blst_p1_affine_serialize`, `blst_lendian_from_fp`, `blst_p1_uncompress` (G3).
+- The blst C sources: `blst_lendian_from_fp`, `blst_p1_uncompress`. (`blst_p1_affine_serialize` was read later; see "Settled after the audit", G3.)
 - `Theory/`, and every proof.
 
 ### Which Rust function `repack` models
@@ -923,7 +923,7 @@ There are two Rust conversion programs at this commit, and `Reference.repack` (`
 | Carries | Exclusions.lean:622 | (composition) | G1 | |
 | lookupInvertSite / LookupZeroDenominator | Exclusions.lean:652,686 | logup.rs:458-461 | same (G1) | the only proof-dependent panic in linearize |
 | EvalChallengeInDomain / PairingCancelsOn / AccPairingCancels / Excluded | Exclusions.lean:720-799 | domain.rs:448-473; Lagrange.yul:34, 89; accumulator.rs:139-149 | same (G1) | |
-| ReadKindsDetermined / ReadKindsPrefix / PrefixRunDetermined | Exclusions.lean:1138-1170 | (none) | ASSUMED (G2) | hypotheses of the sanity theorems |
+| ReadKindsDetermined / ReadKindsPrefix / PrefixRunDetermined | Exclusions.lean:1138-1170 | (none) | PROVED | in `Proofs/Algebra/Schedule/`: `Facts.lean`, `Replay.lean` |
 | Expression.containsSimpleSelector | Circuit.lean:579 | circuit.rs:1243-1257 | same | |
 | Expression.neg / add / sub / mul / scaledMul | Circuit.lean:596-649 | circuit.rs:1322-1462 | same | not on the verdict path |
 | ConstraintSystem.queryFixedIndex | Circuit.lean:1260 | circuit.rs:2009-2022 | same | |
@@ -939,8 +939,9 @@ There are two Rust conversion programs at this commit, and `Reference.repack` (`
   `check_mod_256(a, BLS12_381_r) | bytes_are_zero(a, 32)`, and the portable `check_mod_n`
   returns 1 exactly for a non-zero value below the modulus. So the check accepts exactly the
   values below `r`, zero included, and the port's `frOfRepr?` agrees. Read in blst's public
-  source (`src/exports.c`, `src/no_asm.h`, `src/vect.h`, master branch); the assembly variants
-  and the constant `BLS12_381_r` were not read.
+  source (`src/exports.c`, `src/no_asm.h`, `src/vect.h`, master branch). The second audit
+  (2026-12-22) read both assembly variants and the constant `BLS12_381_r` in the vendored blst
+  0.3.17, with the same result.
 - **G3, one encoder for two Rust functions.** Rust's `to_input` for a G1 point writes 128 zero
   bytes for the identity and otherwise copies the two 48-byte halves of
   `blst_p1_affine_serialize` behind 16 zero bytes each (`proofs/src/transcript/implementors.rs`,
@@ -948,7 +949,8 @@ There are two Rust conversion programs at this commit, and `Reference.repack` (`
   `x().to_bytes_be()` and `y().to_bytes_be()` behind 16 zero bytes each
   (`lowering/calldata.rs:73-85`). These agree provided blst's uncompressed serialisation of a
   non-identity point is `x ‖ y` big-endian with no flag bit, which is the standard format. Both
-  Rust functions were read; blst's serialiser was not.
+  Rust functions were read. The second audit (2026-12-22) read blst's serialiser in the vendored
+  0.3.17 (`src/e1.c:139-162`): `x ‖ y`, big-endian, no flag bit for a non-identity point.
 - **G1, the count of public inputs.** Accepted. `Reference.Accepts`, `Carries` and the three
   events take the count; see SPEC.md §2.3 and PLAN.md §3, decision 29.
 - **F1, the dummy-query switch.** Accepted; see SPEC.md §2.3 and PLAN.md §3, decision 22. The

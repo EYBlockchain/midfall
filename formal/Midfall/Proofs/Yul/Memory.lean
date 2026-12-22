@@ -12,7 +12,8 @@ built-ins leave in memory.
 
 ## Main definitions
 * `RomMem`: the words of the read-only region that `D` has hold the payload (SPEC §7.1).
-* `DInv`: memory holds the store on `D`, and `RomMem`. (The store read off memory,
+* `TabMem`: the words of the fixed tables that `D` has hold the tables' values.
+* `DInv`: memory holds the store on `D`, `RomMem` and `TabMem`. (The store read off memory,
   `Store.ofMem`, is in `Midfall.Ir.Layout`.)
 
 ## Main statements
@@ -47,9 +48,18 @@ def RomMem (L : Layout) (D : DSet) (mem : Nat → UInt8) : Prop :=
   ∀ ro, L.rom = some ro → ∀ i, i < (L.region ro.name).words → D.has L ro.name i = true →
     ∀ k, k < 32 → mem (L.addr ro.name i + k) = byteFrom ro.bytes (32 * i + k)
 
-/-- **Memory holds the store on `D`**, and the read-only words of `D` hold the payload. -/
+/-- **The table clause** (PLAN §3 decision 62): every meaningful word of a fixed table has, in the
+    store, the value the table gives it. The check only accepts a store of that value
+    (`AExpr.fits`), and any other write to the word makes it meaningless. -/
+def TabMem (L : Layout) (D : DSet) (σ : Store) : Prop :=
+  ∀ t ∈ L.tabs, ∀ i v, t.2[i]? = some v → D.has L t.1 i = true →
+    σ (.mem t.1 i) = BitVec.ofNat 256 v
+
+/-- **Memory holds the store on `D`**, the read-only words of `D` hold the payload, and the table
+    words of `D` hold the tables' values. -/
 def DInv (L : Layout) (D : DSet) (σ : Store) (mem : Nat → UInt8) : Prop :=
-  (∀ r i, D.has L r i = true → loadWord mem (L.addr r i) = σ (.mem r i)) ∧ RomMem L D mem
+  (∀ r i, D.has L r i = true → loadWord mem (L.addr r i) = σ (.mem r i)) ∧ RomMem L D mem ∧
+    TabMem L D σ
 
 /-- A layout without a read-only region: the read-only clause holds of everything. -/
 theorem RomMem.none {L : Layout} (h : L.rom = none) (D : DSet) (mem : Nat → UInt8) :
@@ -61,23 +71,34 @@ theorem Layout.not_rom {L : Layout} {r : RegionName} (h : L.isRom r = false) :
   intro ro hr he
   simp [Layout.isRom, hr, he] at h
 
+/-- A region that the check calls writable is not a fixed table. -/
+theorem Layout.not_tab {L : Layout} {r : RegionName} (h : L.isRom r = false) :
+    ∀ t ∈ L.tabs, r ≠ t.1 := by
+  intro t ht he
+  simp only [Layout.isRom, Layout.isTab, Bool.or_eq_false_iff, List.any_eq_false,
+    decide_eq_true_eq] at h
+  exact h.2 t ht he.symm
+
 /-- **At the start, every slot is meaningful** for the store read off memory, if the read-only
-    clause holds (it does when the layout has no read-only region, `RomMem.none`). -/
-theorem DInv.start (L : Layout) (mem : Nat → UInt8) (hR : RomMem L DSet.all mem) :
-    DInv L DSet.all (Store.ofMem L mem) mem :=
-  ⟨fun _ _ _ => rfl, hR⟩
+    clause holds (it does when the layout has no read-only region, `RomMem.none`) and the layout
+    has no fixed table. -/
+theorem DInv.start (L : Layout) (mem : Nat → UInt8) (hR : RomMem L DSet.all mem)
+    (hT : L.tabs = []) : DInv L DSet.all (Store.ofMem L mem) mem :=
+  ⟨fun _ _ _ => rfl, hR, fun t ht => by rw [hT] at ht; cases ht⟩
 
 /-- `DInv` survives joining with any set, on the left. -/
 theorem DInv.join_left {L : Layout} {D1 D2 : DSet} {σ : Store} {m : Nat → UInt8}
     (h : DInv L D1 σ m) : DInv L (D1.join D2) σ m :=
   ⟨fun r i hi => h.1 r i (DSet.has_join_left hi),
-    fun ro hr i hi hd => h.2 ro hr i hi (DSet.has_join_left hd)⟩
+    fun ro hr i hi hd => h.2.1 ro hr i hi (DSet.has_join_left hd),
+    fun t ht i v hv hd => h.2.2 t ht i v hv (DSet.has_join_left hd)⟩
 
 /-- `DInv` survives joining with any set, on the right. -/
 theorem DInv.join_right {L : Layout} {D1 D2 : DSet} {σ : Store} {m : Nat → UInt8}
     (h : DInv L D2 σ m) : DInv L (D1.join D2) σ m :=
   ⟨fun r i hi => h.1 r i (DSet.has_join_right hi),
-    fun ro hr i hi hd => h.2 ro hr i hi (DSet.has_join_right hd)⟩
+    fun ro hr i hi hd => h.2.1 ro hr i hi (DSet.has_join_right hd),
+    fun t ht i v hv hd => h.2.2 t ht i v hv (DSet.has_join_right hd)⟩
 
 /-- **The read-only clause after a write** of the run `r₀[i₀] … r₀[i₀+w-1]`:
     memory changed only inside the run's bytes (`hout`); if the run is the read-only region's, its
@@ -111,20 +132,35 @@ theorem RomMem.write {L : Layout} {D : DSet} {m m' : Nat → UInt8} {r₀ : Regi
 
 /-- **`DInv` after a write** of the run `r₀[i₀] … r₀[i₀+w-1]`. Memory changed only inside the
     run's bytes; the run's slots read back as the new store says; every other slot keeps its store
-    value. Then memory holds the new store on `D.write L r₀ i₀ w`. -/
+    value; if the run is the read-only region's its bytes are the payload's (`hrom`), and if it is
+    a fixed table's its words are the table's (`htab`). Then memory holds the new store on
+    `D.write L r₀ i₀ w`. -/
 theorem DInv.write {L : Layout} {D : DSet} {σ σ' : Store} {m m' : Nat → UInt8} {r₀ : RegionName}
     {i₀ w : Nat} (h : DInv L D σ m)
     (hout : ∀ a, ¬ (L.addr r₀ i₀ ≤ a ∧ a < L.addr r₀ i₀ + 32 * w) → m' a = m a)
     (hnew : ∀ k, k < w → loadWord m' (L.addr r₀ (i₀ + k)) = σ' (.mem r₀ (i₀ + k)))
     (hkeep : ∀ r i, ¬ (r = r₀ ∧ i₀ ≤ i ∧ i < i₀ + w) → σ' (.mem r i) = σ (.mem r i))
     (hrom : ∀ ro, L.rom = some ro → r₀ = ro.name → ∀ k, k < 32 * w →
-      m' (L.addr r₀ i₀ + k) = byteFrom ro.bytes (32 * i₀ + k)) :
+      m' (L.addr r₀ i₀ + k) = byteFrom ro.bytes (32 * i₀ + k))
+    (htab : ∀ t ∈ L.tabs, r₀ = t.1 → ∀ i v, i₀ ≤ i → i < i₀ + w → t.2[i]? = some v →
+      σ' (.mem r₀ i) = BitVec.ofNat 256 v) :
     DInv L (D.write L r₀ i₀ w) σ' m' := by
   -- Strategy: (1) a slot of the run reads back directly (`hnew` at `i - i₀`); (2) any other slot
   -- of the new set was in `D` with bytes outside the run's (`DSet.has_write`), so its word
   -- (`Word.loadWord_congr`) and its store value (`hkeep`) are unchanged. The read-only clause is
-  -- `RomMem.write`.
-  refine ⟨fun r i hi => ?A, RomMem.write h.2 hout hrom⟩
+  -- `RomMem.write`; (3) a table word is in the run (`htab`) or was in `D` and keeps its value.
+  refine ⟨fun r i hi => ?A, RomMem.write h.2.1 hout hrom, fun t ht i v hv hd => ?B⟩
+  case B =>
+    -- (3)
+    by_cases hn : t.1 = r₀ ∧ i₀ ≤ i ∧ i < i₀ + w
+    · obtain ⟨e, h1, h2⟩ := hn
+      rw [e]; exact htab t ht e.symm i v h1 h2 hv
+    · rw [hkeep _ _ hn]
+      rw [DSet.has_write] at hd
+      simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hd
+      rcases hd with h1 | ⟨h1, _⟩
+      · exact absurd h1 (fun h' => hn ⟨h'.1, h'.2⟩)
+      · exact h.2.2 t ht i v hv h1
   case A =>
     by_cases hn : r = r₀ ∧ i₀ ≤ i ∧ i < i₀ + w
     · -- (1)

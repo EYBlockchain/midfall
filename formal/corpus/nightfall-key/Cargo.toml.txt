@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = ["aggregation", "export"]
+[workspace.dependencies]
+ff = "0.13.1"
+midnight-circuits = { path = "PIN_TREE/circuits", features = ["truncated-challenges"] }
+midnight-curves = { path = "PIN_TREE/curves", default-features = false }
+midnight-proofs = { path = "PIN_TREE/proofs", features = ["keccak-transcript", "truncated-challenges"] }
+num-bigint = "0.4.6"
+sha3 = "0.10.8"
+[patch.crates-io]
+midnight-proofs = { path = "PIN_TREE/proofs" }
+midnight-curves = { path = "PIN_TREE/curves" }
+midnight-circuits = { path = "PIN_TREE/circuits" }
+[patch."https://github.com/midnightntwrk/midnight-zk"]
+midnight-proofs = { path = "PIN_TREE/proofs" }
+midnight-curves = { path = "PIN_TREE/curves" }
+midnight-circuits = { path = "PIN_TREE/circuits" }
+[patch."https://github.com/eryxcoop/blake2b_halo2"]
+blake2b_halo2 = { path = "PIN_TREE/third_party/blake2b_halo2" }

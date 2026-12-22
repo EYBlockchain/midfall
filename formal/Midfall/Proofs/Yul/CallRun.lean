@@ -46,9 +46,10 @@ open YulSemantics hiding Res
 open YulSemantics.EVM hiding Layout
 open Midfall.Ir
 
-/-- The printed `staticcall(gas(), A, inE, nin, outE, nout)`. -/
-def scE (A : Nat) (inE : Expr EVM.Op) (nin : Nat) (outE : Expr EVM.Op) (nout : Nat) : Expr EVM.Op :=
-  .builtin .staticcall [.builtin .gas [], .lit (.number A), inE, .lit (.number nin), outE,
+/-- The printed `staticcall(gas(), A, inE, lenE, outE, nout)`: the input length `lenE` is any
+    expression (the rules below ask that its value is `nin`), the output length a literal. -/
+def scE (A : Nat) (inE lenE outE : Expr EVM.Op) (nout : Nat) : Expr EVM.Op :=
+  .builtin .staticcall [.builtin .gas [], .lit (.number A), inE, lenE, outE,
     .lit (.number nout)]
 
 /-- The request the call makes with gas word `w` and input bytes `inp`. -/
@@ -140,22 +141,22 @@ theorem EX.builtin {funs : FunEnv (DG c g)} {V : VEnv (DG c g)} {st : EvmState} 
     response satisfies `K` in every state reached after the arguments, a result with such a response
     exists. -/
 theorem sc_eval {funs : FunEnv (DG c g)} {V : VEnv (DG c g)} {st0 : EvmState} {A nin nout : Nat}
-    {inE outE : Expr EVM.Op} {pin pout : U256} (hin : EOk funs V st0 inE pin)
-    (hout : EOk funs V st0 outE pout) :
-    (∀ r, EvalExpr (DG c g) funs V st0 (scE A inE nin outE nout) r →
+    {inE lenE outE : Expr EVM.Op} {pin pout : U256} (hin : EOk funs V st0 inE pin)
+    (hlen : EOk funs V st0 lenE (BitVec.ofNat 256 nin)) (hout : EOk funs V st0 outE pout) :
+    (∀ r, EvalExpr (DG c g) funs V st0 (scE A inE lenE outE nout) r →
       ∃ st1 w resp, Same st0 st1 ∧ c.Call (scReq A w (scIn st1 pin nin)) st1 resp ∧
         r = .vals [resp.flag] (scSt st1 resp pin nin pout nout)) ∧
     (∀ K : EvmState → CallResponse → Prop,
       (∀ st1, Same st0 st1 → (∃ w, g.Gas st1 w) ∧
         ∀ w, ∃ resp, c.Call (scReq A w (scIn st1 pin nin)) st1 resp ∧ K st1 resp) →
       ∃ st1 resp, Same st0 st1 ∧ K st1 resp ∧
-        EvalExpr (DG c g) funs V st0 (scE A inE nin outE nout)
+        EvalExpr (DG c g) funs V st0 (scE A inE lenE outE nout)
           (.vals [resp.flag] (scSt st1 resp pin nin pout nout))) := by
   -- Strategy: the five literal/checked arguments are deterministic (`AOk`); `gas()` is the last
   -- argument evaluated and gives a permitted word; the built-in is `externalCall`.
-  have htail : AOk funs V st0 [.lit (.number A), inE, .lit (.number nin), outE, .lit (.number nout)]
+  have htail : AOk funs V st0 [.lit (.number A), inE, lenE, outE, .lit (.number nout)]
       [BitVec.ofNat 256 A, pin, BitVec.ofNat 256 nin, pout, BitVec.ofNat 256 nout] :=
-    AOk.cons (EOk.lit _ _ _ _) (AOk.cons hin (AOk.cons (EOk.lit _ _ _ _) (AOk.cons hout
+    AOk.cons (EOk.lit _ _ _ _) (AOk.cons hin (AOk.cons hlen (AOk.cons hout
       (AOk.cons (EOk.lit _ _ _ _) (AOk.nil _ _ _)))))
   refine ⟨fun r hr => ?_, fun K hK => ?_⟩
   · cases hr with
@@ -201,18 +202,19 @@ theorem sc_eval {funs : FunEnv (DG c g)} {V : VEnv (DG c g)} {st0 : EvmState} {A
 
 /-- **`iszero` of the call expression**, as `sc_eval`. -/
 theorem iszero_sc_eval {funs : FunEnv (DG c g)} {V : VEnv (DG c g)} {st0 : EvmState}
-    {A nin nout : Nat} {inE outE : Expr EVM.Op} {pin pout : U256} (hin : EOk funs V st0 inE pin)
+    {A nin nout : Nat} {inE lenE outE : Expr EVM.Op} {pin pout : U256}
+    (hin : EOk funs V st0 inE pin) (hlen : EOk funs V st0 lenE (BitVec.ofNat 256 nin))
     (hout : EOk funs V st0 outE pout) :
-    (∀ r, EvalExpr (DG c g) funs V st0 (.builtin .iszero [scE A inE nin outE nout]) r →
+    (∀ r, EvalExpr (DG c g) funs V st0 (.builtin .iszero [scE A inE lenE outE nout]) r →
       ∃ st1 w resp, Same st0 st1 ∧ c.Call (scReq A w (scIn st1 pin nin)) st1 resp ∧
         r = .vals [b2w (resp.flag = 0)] (scSt st1 resp pin nin pout nout)) ∧
     (∀ K : EvmState → CallResponse → Prop,
       (∀ st1, Same st0 st1 → (∃ w, g.Gas st1 w) ∧
         ∀ w, ∃ resp, c.Call (scReq A w (scIn st1 pin nin)) st1 resp ∧ K st1 resp) →
       ∃ st1 resp, Same st0 st1 ∧ K st1 resp ∧
-        EvalExpr (DG c g) funs V st0 (.builtin .iszero [scE A inE nin outE nout])
+        EvalExpr (DG c g) funs V st0 (.builtin .iszero [scE A inE lenE outE nout])
           (.vals [b2w (resp.flag = 0)] (scSt st1 resp pin nin pout nout))) := by
-  have hsc := sc_eval (A := A) (nin := nin) (nout := nout) hin hout
+  have hsc := sc_eval (A := A) (nin := nin) (nout := nout) hin hlen hout
   have hz : ∀ (a : U256) (st : EvmState) r, (DG c g).Builtin .iszero [a] st r ↔
       r = .ok [b2w (a = 0)] st := fun a st r =>
     (builtin_local rfl _ _ _).trans ⟨fun h => (Option.some.inj h).symm, fun h => h ▸ rfl⟩
@@ -285,25 +287,27 @@ theorem EX.lenEq (funs : FunEnv (DG c g)) (V : VEnv (DG c g)) (st : EvmState) (n
     * Existence: if `gas()` has an answer and some response is permitted (`hlive`), a run exists.
     * Hypothesis `hx`: `x` is bound (the second statement reads it). -/
 theorem TT.callFlag {funs : FunEnv (DG c g)} {V : VEnv (DG c g)} {st : EvmState} {x : String}
-    {A nin nout : Nat} {inE outE : Expr EVM.Op} {pin pout : U256}
+    {A nin nout : Nat} {inE lenE outE : Expr EVM.Op} {pin pout : U256}
     {Q : VEnv (DG c g) → EvmState → Outcome → Prop}
-    (hin : EOk funs V st inE pin) (hout : EOk funs V st outE pout) (hx : x ∈ V.map Prod.fst)
+    (hin : EOk funs V st inE pin)
+    (hlen : EOk funs V st lenE (BitVec.ofNat 256 nin)) (hout : EOk funs V st outE pout)
+    (hx : x ∈ V.map Prod.fst)
     (hpost : ∀ st1 w resp, Same st st1 → c.Call (scReq A w (scIn st1 pin nin)) st1 resp →
       Q (vset V x (resp.flag &&& b2w (decide (BitVec.ofNat 256 resp.returndata.length =
         BitVec.ofNat 256 nout)))) (scSt st1 resp pin nin pout nout) .normal)
     (hlive : ∀ st1, Same st st1 → (∃ w, g.Gas st1 w) ∧
       ∀ w, ∃ resp, c.Call (scReq A w (scIn st1 pin nin)) st1 resp) :
-    TT funs V st (.stmts [.assign [x] (scE A inE nin outE nout),
+    TT funs V st (.stmts [.assign [x] (scE A inE lenE outE nout),
       .assign [x] (.builtin .and [.var x, .builtin .eq [.builtin .returndatasize [],
         .lit (.number nout)]])]) Q := by
   -- Strategy: `TT.append` of the two assignments; the first by `sc_eval`, the second exact.
-  have hsc := sc_eval (A := A) (nin := nin) (nout := nout) hin hout
+  have hsc := sc_eval (A := A) (nin := nin) (nout := nout) hin hlen hout
   have hset : ∀ (W : VEnv (DG c g)) (v : U256), VEnv.setMany W [x] [v] = vset W x v := by
     intro W v; simp [VEnv.setMany, venv_set_eq]
   let R : VEnv (DG c g) → EvmState → Outcome → Prop := fun V1 st2 o =>
     o = .normal ∧ ∃ st1 w resp, Same st st1 ∧ c.Call (scReq A w (scIn st1 pin nin)) st1 resp ∧
       V1 = vset V x resp.flag ∧ st2 = scSt st1 resp pin nin pout nout
-  have T1 : TT funs V st (.stmts [.assign [x] (scE A inE nin outE nout)]) R := by
+  have T1 : TT funs V st (.stmts [.assign [x] (scE A inE lenE outE nout)]) R := by
     refine TT.single ⟨fun V' st' o hr => ?_, ?_⟩
     · cases hr with
       | assignVal h1 _ =>
@@ -316,9 +320,9 @@ theorem TT.callFlag {funs : FunEnv (DG c g)} {V : VEnv (DG c g)} {st : EvmState}
           obtain ⟨⟨w, hw⟩, hr⟩ := hlive st1 hs
           exact ⟨⟨w, hw⟩, fun w' => let ⟨resp, h⟩ := hr w'; ⟨resp, h, w', h⟩⟩)
       exact ⟨_, _, _, Step.assignVal he rfl, rfl, st1, w, resp, hs, hc, hset V _, rfl⟩
-  have : [Stmt.assign [x] (scE A inE nin outE nout), .assign [x] (.builtin .and [.var x,
+  have : [Stmt.assign [x] (scE A inE lenE outE nout), .assign [x] (.builtin .and [.var x,
       .builtin .eq [.builtin .returndatasize [], .lit (.number nout)]])] =
-      [Stmt.assign [x] (scE A inE nin outE nout)] ++ [.assign [x] (.builtin .and [.var x,
+      [Stmt.assign [x] (scE A inE lenE outE nout)] ++ [.assign [x] (.builtin .and [.var x,
       .builtin .eq [.builtin .returndatasize [], .lit (.number nout)]])] := rfl
   rw [this]
   refine TT.append T1 (fun V1 st2 hR => ?_) (fun V1 st2 o ho hR => absurd hR.1 ho)
@@ -347,9 +351,10 @@ theorem TT.callFlag {funs : FunEnv (DG c g)} {V : VEnv (DG c g)} {st : EvmState}
       (`hok`).
     * Existence: as `TT.callFlag`. -/
 theorem TT.callRevert {funs : FunEnv (DG c g)} {V : VEnv (DG c g)} {st : EvmState}
-    {A nin nout : Nat} {inE outE : Expr EVM.Op} {pin pout : U256}
+    {A nin nout : Nat} {inE lenE outE : Expr EVM.Op} {pin pout : U256}
     {Q : VEnv (DG c g) → EvmState → Outcome → Prop}
-    (hin : EOk funs V st inE pin) (hout : EOk funs V st outE pout)
+    (hin : EOk funs V st inE pin)
+    (hlen : EOk funs V st lenE (BitVec.ofNat 256 nin)) (hout : EOk funs V st outE pout)
     (hrej : ∀ st1 w resp, Same st st1 → c.Call (scReq A w (scIn st1 pin nin)) st1 resp →
       (resp.flag = 0 ∨ BitVec.ofNat 256 resp.returndata.length ≠ BitVec.ofNat 256 nout) →
       ∀ V' st', Rejected st' → st'.memory = (scSt st1 resp pin nin pout nout).memory →
@@ -359,19 +364,19 @@ theorem TT.callRevert {funs : FunEnv (DG c g)} {V : VEnv (DG c g)} {st : EvmStat
       Q V (scSt st1 resp pin nin pout nout) .normal)
     (hlive : ∀ st1, Same st st1 → (∃ w, g.Gas st1 w) ∧
       ∀ w, ∃ resp, c.Call (scReq A w (scIn st1 pin nin)) st1 resp) :
-    TT funs V st (.stmts [.cond (.builtin .iszero [scE A inE nin outE nout])
+    TT funs V st (.stmts [.cond (.builtin .iszero [scE A inE lenE outE nout])
         [.exprStmt (.builtin .revert [.lit (.number 0), .lit (.number 0)])],
       .cond (.builtin .iszero [.builtin .eq [.builtin .returndatasize [], .lit (.number nout)]])
         [.exprStmt (.builtin .revert [.lit (.number 0), .lit (.number 0)])]]) Q := by
   -- Strategy: `TT.append`; the first `if` by `iszero_sc_eval` (its body is `TT.revertBlock`),
   -- the second by `TT.condX` on the exact length test.
-  have hsc := iszero_sc_eval (A := A) (nin := nin) (nout := nout) hin hout
+  have hsc := iszero_sc_eval (A := A) (nin := nin) (nout := nout) hin hlen hout
   have hb2w : ∀ b : Bool, (b2w b = 0) ↔ b = false := by intro b; cases b <;> decide
   let R : VEnv (DG c g) → EvmState → Outcome → Prop := fun V1 st2 o =>
     (o = .normal ∧ V1 = V ∧ ∃ st1 w resp,
         Same st st1 ∧ c.Call (scReq A w (scIn st1 pin nin)) st1 resp ∧
       resp.flag ≠ 0 ∧ st2 = scSt st1 resp pin nin pout nout) ∨ (o = .halt ∧ Q V1 st2 .halt)
-  have T1 : TT funs V st (.stmts [.cond (.builtin .iszero [scE A inE nin outE nout])
+  have T1 : TT funs V st (.stmts [.cond (.builtin .iszero [scE A inE lenE outE nout])
       [.exprStmt (.builtin .revert [.lit (.number 0), .lit (.number 0)])]]) R := by
     refine TT.single ⟨fun V' st' o hr => ?_, ?_⟩
     · cases hr with
@@ -404,11 +409,11 @@ theorem TT.callRevert {funs : FunEnv (DG c g)} {V : VEnv (DG c g)} {st : EvmStat
         exact ⟨_, _, _, Step.ifTrue he hnz hb, Or.inr hq⟩
       · have hz : b2w (decide (resp.flag = 0)) = (0 : U256) := by rw [decide_eq_false hf]; rfl
         exact ⟨_, _, _, Step.ifFalse he hz, Or.inl ⟨rfl, rfl, st1, w, resp, hs, hcl, hf, rfl⟩⟩
-  have : [Stmt.cond (.builtin .iszero [scE A inE nin outE nout])
+  have : [Stmt.cond (.builtin .iszero [scE A inE lenE outE nout])
         [.exprStmt (.builtin .revert [.lit (.number 0), .lit (.number 0)])],
       .cond (.builtin .iszero [.builtin .eq [.builtin .returndatasize [], .lit (.number nout)]])
         [.exprStmt (.builtin .revert [.lit (.number 0), .lit (.number 0)])]] =
-      [Stmt.cond (.builtin .iszero [scE A inE nin outE nout])
+      [Stmt.cond (.builtin .iszero [scE A inE lenE outE nout])
         [.exprStmt (.builtin .revert [.lit (.number 0), .lit (.number 0)])]] ++
       [.cond (.builtin .iszero [.builtin .eq [.builtin .returndatasize [], .lit (.number nout)]])
         [.exprStmt (.builtin .revert [.lit (.number 0), .lit (.number 0)])]] := rfl

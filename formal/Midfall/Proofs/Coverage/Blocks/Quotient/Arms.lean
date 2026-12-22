@@ -1,33 +1,34 @@
-import Midfall.Proofs.Coverage.Blocks.Quotient.Arith
+import Midfall.Proofs.Coverage.Blocks.Quotient.Reads
 
 /-!
-# Midfall.Proofs.Coverage.Blocks.Quotient.Arms: the small arms are accepted
+# Midfall.Proofs.Coverage.Blocks.Quotient.Arms: the frame of an iteration, and the small arms
 
 ## Purpose
-One lemma per small arm of the interpreter (template 487–607): the check accepts the iteration of
-an instruction `wfStep` admits, from the bound `QBound a` into `QBound (stepAbs a i)`. Then the
-frame (`fetch_acc`, `iter_frame`) that reduces an iteration to its arm, for the arms proved
-piecewise (`modarith7`, `fold_selector`, the native arms).
+An iteration of the interpreter is the opcode's fetch and a switch. This file proves once that the
+iteration is accepted when the arm of its instruction is (`iter_frame`, `iter_arm`), whatever arms
+are printed beside it; and it proves the small arms (template 487–607), one lemma per shape of arm,
+each instruction `wfStep` admits. Layer: coverage (SPEC §3, §11).
 
 ## Main definitions
+* `IterOk`: the iteration of an instruction leads from its bound to the next one.
 * `Sq`: the state at the head of an arm.
+* `qcheck`: evaluating an arm's check.
 
 ## Main statements
-* `fetch_ok`, `u16_ok`, `u8_ok`, `const_ok`: the opcode, operand and constant reads.
-* `neg_ok`, `add_ok`, `mulConstU8_ok`, `memU16_ok`, `pushMem_ok`: the arms.
-* `fetch_acc`, `iter_frame`: the frame.
+* `fetch_acc`, `iter_frame`, `iter_arm`: the frame.
+* `neg_ok`, `pop_ok` (`add`, `mul`), `constU8_ok` (`add_const_u8`, `mul_const_u8`), `memU16_ok`
+  (`add_mem_u16`, `mul_mem_u16`), `pushMem_ok`, `pushConstU8_ok`: the arms.
 
 ## Proof strategy
-A small arm is one evaluation of the check at the bound (`Acc1.of_check`, the macro `qcheck`),
+A small arm is one evaluation of the check at the arm's head (`Acc.of_check`, the macro `qcheck`),
 with the payload facts and the word arithmetic in context; `qle` compares the result with the
-next bound.
+next bound. A push splits on whether the top is live.
 
 ## Assumptions
-`Fit` (the layout below `2^32`), `QPre` (the start facts).
+`At` (all of it from `Qvm.wf`), `QPre` (the start facts).
 
 ## References
-`Setup.lean`, `Arith.lean`; the arms' text is that of
-`Midfall/Ir/Blocks/Quotient/Arms.lean`.
+`Setup.lean`, `Reads.lean`; the arms' text is that of `Midfall/Ir/Blocks/Quotient/Arms.lean`.
 -/
 
 set_option autoImplicit false
@@ -37,19 +38,6 @@ open YulSemantics hiding Res
 open YulSemantics.EVM hiding Layout
 open Midfall.Ir Midfall.Ir.Qvm Midfall.Proofs.Yul Midfall.Proofs.Quotient
 
-/-- The encoding's first byte is the opcode. -/
-theorem encode_byte0 (i : QInstr) : byteFrom i.encode 0 = UInt8.ofNat i.op := by
-  cases i with
-  | native n => cases n <;> rfl
-  | _ => rfl
-
-/-- `selSw_op` on the literals `simp` produces. -/
-theorem selSw_lits : selSw 11 qKeys 5#256 = 0 ∧ selSw 11 qKeys 6#256 = 1 ∧
-    selSw 11 qKeys 8#256 = 2 ∧
-    selSw 11 qKeys 13#256 = 3 ∧ selSw 11 qKeys 16#256 = 4 ∧ selSw 11 qKeys 17#256 = 5 ∧
-    selSw 11 qKeys 33#256 = 6 ∧ selSw 11 qKeys 11#256 = 10 :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
 /-- **Closing an arm**: the bound is below the check's state when each of its known values is
     known there with the same value and its slots are meaningful there. -/
 theorem qle {L : Layout} {ns : List String} {K K' : List (String × U256)} {D D' : DSet}
@@ -58,251 +46,42 @@ theorem qle {L : Layout} {ns : List String} {K K' : List (String × U256)} {D D'
   ⟨rfl, fun x v hx => by have := hK _ (look_mem hx); exact this, hD, FLe.of_bot rfl rfl⟩
 
 section
-variable {cfg : QCfg} {prog : List QInstr} {nb : NK → List PCode} {F : Fns}
+variable {L : Layout} {cfg : QCfg} {prog : List QInstr} {nb : NK → List PCode} {F : Fns}
+  {ops : List Nat}
+  {S0 : SState} {a : QAbs} {i : QInstr}
 
-/-- **The opcode fetch is accepted** at the bound. -/
-theorem fetch_ok (h : Fit cfg prog) (S0 : SState) (a : QAbs) (i : QInstr)
-    (hoff : a.off + i.size ≤ qlen prog)
-    (hb : ∀ t, t < i.size → byteFrom (cfg.romBytes prog) (32 * cfg.pre.length + (a.off + t)) =
-      byteFrom i.encode t) :
-    romOk (qLayout cfg prog) (Dh cfg prog S0 a.depth) (BitVec.ofNat 256 (cfg.progAddr + a.off))
-      .byte0
-      i.op = true := by
-  obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
-  have hs : 1 ≤ i.size := size_pos i
-  refine romOk_q h S0 a.depth (by decide) (by omega) (by simp only [RomOp.len]; omega) ?_
-  rw [rom_byte0, show cfg.progAddr + a.off - cfg.base = 32 * cfg.pre.length + (a.off + 0) by
-    omega, hb 0 hs, encode_byte0]
-  have : i.op < 256 := by
-    cases i with
-    | native n => cases n <;> simp [QInstr.op, NK.op]
-    | _ => simp [QInstr.op]
-  simp [Nat.mod_eq_of_lt this]
+/-! ### The iteration's frame -/
 
-/-- **A `u16` operand read is accepted** at the bound: the two bytes after the opcode are the
-    operand's big-endian bytes. -/
-theorem u16_ok (h : Fit cfg prog) (S0 : SState) (a : QAbs) (i : QInstr) (v : Nat)
-    (hoff : a.off + i.size ≤ qlen prog) (hsz : 3 ≤ i.size) (hv : v < 65536)
-    (hb : ∀ t, t < i.size → byteFrom (cfg.romBytes prog) (32 * cfg.pre.length + (a.off + t)) =
-      byteFrom i.encode t)
-    (he : byteFrom i.encode 1 = UInt8.ofNat (v / 256) ∧ byteFrom i.encode 2 = UInt8.ofNat v) :
-    romOk (qLayout cfg prog) (Dh cfg prog S0 a.depth) (BitVec.ofNat 256 (cfg.progAddr + a.off + 1))
-      (.top 2) v = true := by
-  obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
-  refine romOk_q h S0 a.depth (by decide) (by omega) (by simp only [RomOp.len]; omega) ?_
-  rw [rom_top _ _ 2 (by decide)]
-  simp only [List.range_succ, List.range_zero, List.nil_append, List.cons_append,
-    List.foldl_cons, List.foldl_nil, Nat.zero_mul, Nat.zero_add, Nat.add_zero]
-  rw [show cfg.progAddr + a.off + 1 - cfg.base = 32 * cfg.pre.length + (a.off + 1) by
-      omega, show 32 * cfg.pre.length + (a.off + 1) + 1 = 32 * cfg.pre.length + (a.off + 2)
-      by omega, hb 1 (by omega), hb 2 (by omega), he.1, he.2]
-  simp only [UInt8.toNat_ofNat']
-  apply congrArg (BitVec.ofNat 256); omega
-
-/-- **A `u8` operand read is accepted** at the bound: the byte after the opcode. -/
-theorem u8_ok (h : Fit cfg prog) (S0 : SState) (a : QAbs) (i : QInstr) (v : Nat)
-    (hoff : a.off + i.size ≤ qlen prog) (hsz : 2 ≤ i.size) (hv : v < 256)
-    (hb : ∀ t, t < i.size → byteFrom (cfg.romBytes prog) (32 * cfg.pre.length + (a.off + t)) =
-      byteFrom i.encode t)
-    (he : byteFrom i.encode 1 = UInt8.ofNat v) :
-    romOk (qLayout cfg prog) (Dh cfg prog S0 a.depth) (BitVec.ofNat 256 (cfg.progAddr + a.off + 1))
-      .byte0 v = true := by
-  obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
-  refine romOk_q h S0 a.depth (by decide) (by omega) (by simp only [RomOp.len]; omega) ?_
-  rw [rom_byte0, show cfg.progAddr + a.off + 1 - cfg.base = 32 * cfg.pre.length + (a.off + 1)
-    by omega, hb 1 (by omega), he]
-  simp [Nat.mod_eq_of_lt hv]
-
-/-- **A constant read is accepted** at the bound: the word at constant `c` is the constant. -/
-theorem const_ok (h : Fit cfg prog) (S0 : SState) (d c : Nat)
-    (hc : cfg.chead + c < cfg.pre.length) :
-    romOk (qLayout cfg prog) (Dh cfg prog S0 d) (BitVec.ofNat 256 (cfg.constAddr + c * 32)) .word
-      (cAt cfg c) = true := by
-  obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
-  refine romOk_q h S0 d (by decide) (by simp only [QCfg.constAddr]; omega)
-    (by simp only [RomOp.len, QCfg.constAddr]; omega) ?_
-  rw [show cfg.constAddr + c * 32 - cfg.base = 32 * (cfg.chead + c) by
-    simp only [QCfg.constAddr]; omega]
-  simp only [RomOp.apply, pre_word cfg prog _ hc, cAt, QCfg.const, List.getD_eq_getElem?_getD,
-    List.getElem?_eq_getElem hc, Option.getD_some, BitVec.ofNat_toNat, BitVec.setWidth_eq]
-
-/-- **Evaluating an arm's check at the bound**: unfold the check, the arm, the bound, and compute
-    with every fact in context (the read-only reads, the freshness of the arm's names, the word
-    arithmetic). -/
-macro "qcheck" : tactic => `(tactic| simp [ACode.check, checkL, iterPC_toACode, QBound, Kq, regs,
-  armNames, AExpr.ok, AExpr.stat, qC, look_cons, bindE, atE, selSw_lits, joinO, Except.map,
-  stepAbs, qArmsPC, negPC_toACode, addPC_toACode, pushMemU16PC_toACode, mulConstU8PC_toACode,
-  memU16PC_toACode, foldArgs, foldSelectorPC_toACode, dIdx, QInstr.op, QInstr.size, QAbs.pushD,
-  bv_add, Op2.eval, Op1.eval, Op3.eval, setFlag, isFlagE, skipS, bodyS, skipClean, exitBlock,
-  exitTo, kset, slotOk, Layout.isRom, Layout.addr, Layout.varFree, qrom, qRom_name, qRom_var, b2w,
-  *])
-
-/-- `neg`. -/
-theorem neg_ok (h : Fit cfg prog) (S0 : SState) (hP : QPre cfg prog S0) (a : QAbs)
-    (hoff : a.off + 1 ≤ qlen prog)
-    (hb : ∀ t, t < QInstr.size .neg → byteFrom (cfg.romBytes prog)
-      (32 * cfg.pre.length + (a.off + t)) = byteFrom (QInstr.encode .neg) t) :
-    Acc1 (qC cfg prog F) none (QBound cfg prog S0 a)
-      (.block (toACodeL (iterPC cfg (qlen prog) (qRom cfg prog) nb a .neg)))
-      (QBound cfg prog S0 (stepAbs a .neg)) := by
-  have hf := fetch_ok h S0 a .neg hoff hb
-  simp only [QInstr.op] at hf
-  have fr := hP.fr
-  have hr := hP.hr
-  clear hb
-  refine Acc1.of_check ?_
-  qcheck
-  refine qle ?_ (DLe.refl _ _)
-  simp [look_cons, Nat.add_assoc]
-
-/-- `add`. -/
-theorem add_ok (h : Fit cfg prog) (S0 : SState) (hP : QPre cfg prog S0) (a : QAbs)
-    (hd : a.depth ≤ cfg.nstack) (hw : wfStep cfg (qlen prog) a .add = true)
-    (hoff : a.off + 1 ≤ qlen prog)
-    (hb : ∀ t, t < QInstr.size .add → byteFrom (cfg.romBytes prog)
-      (32 * cfg.pre.length + (a.off + t)) = byteFrom (QInstr.encode .add) t) :
-    Acc1 (qC cfg prog F) none (QBound cfg prog S0 a)
-      (.block (toACodeL (iterPC cfg (qlen prog) (qRom cfg prog) nb a .add)))
-      (QBound cfg prog S0 (stepAbs a .add)) := by
-  have hf := fetch_ok h S0 a .add hoff hb
-  simp only [QInstr.op] at hf
-  have hw' : a.top = true ∧ 1 ≤ a.depth := by simpa [wfStep] using hw
-  obtain ⟨ht, h1⟩ := hw'
-  have fr := hP.fr
-  have hr := hP.hr
-  have rs := qreg_stack h
-  have hs := hasQ_stack h S0 a.depth (a.depth - 1) (by omega)
-  have hlt : a.depth - 1 < cfg.nstack := by omega
-  have h32 : cfg.stackAddr (qlen prog) + 32 * a.depth < 2 ^ 32 := by
-    obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
-    simp only [Fit] at h; omega
-  have hsub : BitVec.ofNat 256 (cfg.stackAddr (qlen prog) + 32 * a.depth) - BitVec.ofNat 256 32 =
-      BitVec.ofNat 256 (cfg.stackAddr (qlen prog) + 32 * (a.depth - 1)) := by
-    rw [bv_sub (by omega) h32]; congr 1; omega
-  clear hb hw
-  refine Acc1.of_check ?_
-  qcheck
-  refine qle ?_ (dle_pop h S0 a.depth hd)
-  simp [look_cons, Nat.add_assoc]
-
-/-- `mul_const_u8`. -/
-theorem mulConstU8_ok (h : Fit cfg prog) (S0 : SState) (hP : QPre cfg prog S0) (a : QAbs)
-    (c : Nat) (hw : wfStep cfg (qlen prog) a (.mulConstU8 c) = true)
-    (hoff : a.off + 2 ≤ qlen prog)
-    (hb : ∀ t, t < QInstr.size (.mulConstU8 c) → byteFrom (cfg.romBytes prog)
-      (32 * cfg.pre.length + (a.off + t)) = byteFrom (QInstr.encode (.mulConstU8 c)) t) :
-    Acc1 (qC cfg prog F) none (QBound cfg prog S0 a)
-      (.block (toACodeL (iterPC cfg (qlen prog) (qRom cfg prog) nb a (.mulConstU8 c))))
-      (QBound cfg prog S0 (stepAbs a (.mulConstU8 c))) := by
-  have hf := fetch_ok h S0 a (.mulConstU8 c) hoff hb
-  simp only [QInstr.op] at hf
-  have hw' : a.top = true ∧ cfg.chead + c < cfg.pre.length ∧ c < 256 := by
-    simpa [wfStep, QCfg.c8] using hw
-  obtain ⟨ht, hc, hc8⟩ := hw'
-  have hq := u8_ok h S0 a (.mulConstU8 c) c hoff (by simp [QInstr.size]) hc8 hb rfl
-  have hk : romOk (qLayout cfg prog) (Dh cfg prog S0 a.depth)
-      (BitVec.ofNat 256 cfg.constAddr + BitVec.ofNat 256 c <<< 5) .word (cAt cfg c) = true := by
-    rw [bv_shl, bv_add]
-    exact const_ok h S0 a.depth c hc
-  have fr := hP.fr
-  have hr := hP.hr
-  clear hb hw
-  refine Acc1.of_check ?_
-  qcheck
-  refine qle ?_ (DLe.refl _ _)
-  simp [look_cons, Nat.add_assoc]
-
-/-- `add_mem_u16` and `mul_mem_u16`. -/
-theorem memU16_ok (h : Fit cfg prog) (S0 : SState) (hP : QPre cfg prog S0) (a : QAbs)
-    (i : QInstr) (p : Nat) (hi : i = .addMemU16 p ∨ i = .mulMemU16 p)
-    (hw : wfStep cfg (qlen prog) a i = true) (hoff : a.off + 3 ≤ qlen prog)
-    (hb : ∀ t, t < i.size → byteFrom (cfg.romBytes prog)
-      (32 * cfg.pre.length + (a.off + t)) = byteFrom i.encode t) :
-    Acc1 (qC cfg prog F) none (QBound cfg prog S0 a)
-      (.block (toACodeL (iterPC cfg (qlen prog) (qRom cfg prog) nb a i)))
-      (QBound cfg prog S0 (stepAbs a i)) := by
-  have hsz : i.size = 3 := by rcases hi with rfl | rfl <;> rfl
-  have hf := fetch_ok h S0 a i (by omega) hb
-  have hw' : a.top = true ∧ cfg.dptr (qlen prog) p = true := by
-    rcases hi with rfl | rfl <;> simpa [wfStep] using hw
-  obtain ⟨ht, hp⟩ := hw'
-  simp only [QCfg.dptr, Bool.and_eq_true, decide_eq_true_eq] at hp
-  obtain ⟨⟨⟨hp16, hp1⟩, hp2⟩, hp3⟩ := hp
-  have hq := u16_ok h S0 a i p (by omega) (by omega) hp16 hb
-    (by rcases hi with rfl | rfl <;> exact ⟨rfl, rfl⟩)
-  have hpa : cfg.dataAddr (qlen prog) + 32 * ((p - cfg.dataAddr (qlen prog)) / 32) = p := by omega
-  have hdd := hasQ_data h hP a.depth _ hp3
-  have fr := hP.fr
-  have hr := hP.hr
-  have rd := qreg_data h
-  clear hb hw
-  refine Acc1.of_check ?_
-  rcases hi with rfl | rfl
-  all_goals
-    simp only [QInstr.op] at hf
-    qcheck
-    refine qle ?_ (DLe.refl _ _)
-    simp [look_cons, Nat.add_assoc]
-
-/-- `push_mem_u16`. -/
-theorem pushMem_ok (h : Fit cfg prog) (S0 : SState) (hP : QPre cfg prog S0) (a : QAbs) (p : Nat)
-    (hw : wfStep cfg (qlen prog) a (.pushMem p) = true)
-    (hoff : a.off + 3 ≤ qlen prog)
-    (hb : ∀ t, t < QInstr.size (.pushMem p) → byteFrom (cfg.romBytes prog)
-      (32 * cfg.pre.length + (a.off + t)) = byteFrom (QInstr.encode (.pushMem p)) t) :
-    Acc1 (qC cfg prog F) none (QBound cfg prog S0 a)
-      (.block (toACodeL (iterPC cfg (qlen prog) (qRom cfg prog) nb a (.pushMem p))))
-      (QBound cfg prog S0 (stepAbs a (.pushMem p))) := by
-  have hf := fetch_ok h S0 a (.pushMem p) hoff hb
-  simp only [QInstr.op] at hf
-  have hw' : cfg.dptr (qlen prog) p = true ∧ (a.top = false ∨ a.depth < cfg.nstack) := by
-    simpa [wfStep] using hw
-  obtain ⟨hp, hsp⟩ := hw'
-  simp only [QCfg.dptr, Bool.and_eq_true, decide_eq_true_eq] at hp
-  obtain ⟨⟨⟨hp16, hp1⟩, hp2⟩, hp3⟩ := hp
-  have hq := u16_ok h S0 a (.pushMem p) p hoff (by simp [QInstr.size]) hp16 hb ⟨rfl, rfl⟩
-  have hpa : cfg.dataAddr (qlen prog) + 32 * ((p - cfg.dataAddr (qlen prog)) / 32) = p := by omega
-  have hdd := hasQ_data h hP a.depth _ hp3
-  have fr := hP.fr
-  have hr := hP.hr
-  have rs := qreg_stack h
-  have rd := qreg_data h
-  clear hb hw
-  refine Acc1.of_check ?_
-  cases ht : a.top
-  · qcheck
-    refine qle ?_ (DLe.refl _ _)
-    simp [look_cons, Nat.add_assoc]
-  · have hds : a.depth < cfg.nstack := by simpa [ht] using hsp
-    have hle := dle_spill h S0 a.depth
-    have hdd2 := hle _ _ (hasQ_data h hP (a.depth + 1) _ hp3)
-    qcheck
-    refine qle ?_ hle
-    simp [look_cons, Nat.add_assoc, Nat.mul_add]
-
-/-! ### The iteration frame, for arms proved compositionally -/
+variable (L cfg prog nb F ops S0 a i) in
+/-- **The iteration of `i` at abstract state `a` is accepted**: the check goes from the bound at
+    `a` to the bound at `stepAbs a i`, whatever was known besides. -/
+abbrev IterOk : Prop :=
+  Acc1 (qC L F) none (QBound L cfg prog S0 a)
+    (.block (toACodeL (iterPC cfg (qlen prog) (qRom cfg prog) nb ops a i)))
+    (QBound L cfg prog S0 (stepAbs a i))
 
 /-- **The state at the head of an arm**: the opcode `op` known, the pc one past it. -/
 def Sq (S0 : SState) (a : QAbs) (op : Nat) : SState :=
   ⟨"q_op" :: regs ++ S0.ns,
     ("q_op", BitVec.ofNat 256 op) :: Kq cfg prog ⟨a.off + 1, a.depth, a.top⟩,
-    Dh cfg prog S0 a.depth, false, []⟩
+    Dh L cfg prog S0 a.depth, false, []⟩
 
 /-- **The fetch is accepted**: from the bound, `let q_op := byte(0, mload(q_pc))` and
     `q_pc := add(q_pc, 1)` lead to the head of the arm. -/
-theorem fetch_acc (h : Fit cfg prog) (S0 : SState) (hP : QPre cfg prog S0) (a : QAbs)
-    (i : QInstr) (hoff : a.off + i.size ≤ qlen prog)
-    (hb : ∀ t, t < i.size → byteFrom (cfg.romBytes prog) (32 * cfg.pre.length + (a.off + t)) =
-      byteFrom i.encode t) :
-    Acc (qC cfg prog F) none (QBound cfg prog S0 a)
+theorem fetch_acc (A : At L cfg prog ops a i) (hP : QPre L cfg S0) :
+    Acc (qC L F) none (QBound L cfg prog S0 a)
       [.letE "q_op" (.rom .byte0 (av "q_pc") i.op), .assign "q_pc" (.op2 .add (av "q_pc") (al 1))]
-      (Sq (cfg := cfg) (prog := prog) S0 a i.op) := by
-  have hf := fetch_ok h S0 a i hoff hb
+      (Sq (L := L) (cfg := cfg) (prog := prog) S0 a i.op) := by
+  have hs := size_pos i
+  have ho := A.off
+  have hf := byte_ok A.fit S0 a.depth a.off i.op (by omega) (op_lt i)
+    ((A.bytes 0 hs).trans (encode_byte0 i))
   have fr := hP.fr
-  clear hb
+  have hL := A.fit.side
+  clear A
   refine Acc.of_check ?_
-  simp [ACode.check, checkL, QBound, Kq, regs, AExpr.ok, AExpr.stat, qC, look_cons, bindE, atE,
-    bv_add, Op2.eval, setFlag, isFlagE, kset, Layout.varFree, qrom, qRom_var, joinO, *]
+  simp [ACode.check, checkL, QBound, Kq, regs, AExpr.ok, AExpr.stat, look_cons, bindE, atE,
+    bv_add, Op2.eval, setFlag, isFlagE, kset, Layout.varFree, qRom_var, joinO, *]
   refine qle ?_ (DLe.refl _ _)
   simp [Kq, look_cons, Nat.add_assoc]
 
@@ -310,32 +89,28 @@ theorem fetch_acc (h : Fit cfg prog) (S0 : SState) (hP : QPre cfg prog S0) (a : 
     and ends in a state of the arm's scope that knows the registers of `stepAbs a i` and has the
     bound's slots, the whole iteration is accepted from the bound at `a` into the bound at
     `stepAbs a i`. -/
-theorem iter_frame (h : Fit cfg prog) (S0 : SState) (hP : QPre cfg prog S0) (a : QAbs)
-    (i : QInstr) (hoff : a.off + i.size ≤ qlen prog)
-    (hb : ∀ t, t < i.size → byteFrom (cfg.romBytes prog) (32 * cfg.pre.length + (a.off + t)) =
-      byteFrom i.encode t) (T : SState) (xs : List String)
-    (harm : Acc (qC cfg prog F) none (Sq (cfg := cfg) (prog := prog) S0 a i.op)
-      (toACodeL (qArmsPC cfg (qlen prog) (qRom cfg prog) nb a i (armIdx i))) T)
+theorem iter_frame (A : At L cfg prog ops a i) (hP : QPre L cfg S0) (T : SState)
+    (xs : List String)
+    (harm : Acc (qC L F) none (Sq (L := L) (cfg := cfg) (prog := prog) S0 a i.op)
+      (toACodeL (qArmPC cfg (qlen prog) (qRom cfg prog) nb a i i.op)) T)
     (hns : T.ns = xs ++ "q_op" :: regs ++ S0.ns)
     (hK : ∀ p ∈ Kq cfg prog (stepAbs a i), look T.K p.1 = some p.2)
-    (hD : DLe (qLayout cfg prog) (Dh cfg prog S0 (stepAbs a i).depth) T.D) :
-    Acc1 (qC cfg prog F) none (QBound cfg prog S0 a)
-      (.block (toACodeL (iterPC cfg (qlen prog) (qRom cfg prog) nb a i)))
-      (QBound cfg prog S0 (stepAbs a i)) := by
-  -- Strategy: the fetch (`fetch_acc`), the switch selects arm `armIdx i` (`selSw_op`), the arm's
+    (hD : DLe L (Dh L cfg prog S0 (stepAbs a i).depth) T.D) :
+    IterOk L cfg prog nb F ops S0 a i := by
+  -- Strategy: the fetch (`fetch_acc`), the switch selects the opcode's arm (`selSw_op`), the arm's
   -- triple; leaving the arm's block drops the arm's names `xs`, leaving the iteration's drops
   -- `q_op`; the registers' values are kept by the filters (they are names of the bound's scope).
   have fr := hP.fr
   let ns1 := "q_op" :: regs ++ S0.ns
-  have hsw : Acc1 (qC cfg prog F) none (Sq (cfg := cfg) (prog := prog) S0 a i.op)
-      (.switch (av "q_op") 11 qKeys
-        (fun j => toACodeL (qArmsPC cfg (qlen prog) (qRom cfg prog) nb a i j)))
+  have hsw : Acc1 (qC L F) none (Sq (L := L) (cfg := cfg) (prog := prog) S0 a i.op)
+      (.switch (av "q_op") ops.length (ops.getD · 0)
+        (fun j => toACodeL (qArmPC cfg (qlen prog) (qRom cfg prog) nb a i (ops.getD j 0))))
       ⟨ns1, scopeK ns1 T.K, T.D, T.clean, scopeF ns1 T.flags⟩ := by
     refine Acc1.switch_sel (T := T) (v := BitVec.ofNat 256 i.op) (by simp [AExpr.ok, Sq])
       (by simp [AExpr.stat, Sq, look_cons]) ?_ (exitTo_cons (xs := xs) (by simpa [Sq] using hns))
-    rw [selSw_op]; exact harm
-  have hacc := Acc.append (fetch_acc h S0 hP a i hoff hb) (Acc.cons hsw (Acc.nil (SLe.refl _ _)))
-  have hex := exitTo_cons (ns := (QBound cfg prog S0 a).ns) (xs := ["q_op"])
+    rw [selSw_op A.opsLt A.op]; exact harm
+  have hacc := Acc.append (fetch_acc A hP) (Acc.cons hsw (Acc.nil (SLe.refl _ _)))
+  have hex := exitTo_cons (ns := (QBound L cfg prog S0 a).ns) (xs := ["q_op"])
     (S := ⟨ns1, scopeK ns1 T.K, T.D, T.clean, scopeF ns1 T.flags⟩) (by simp [QBound, ns1])
   refine Acc1.weaken (Acc1.block hacc hex) ⟨rfl, ?_, hD, FLe.of_bot rfl rfl⟩
   intro x v hx
@@ -346,6 +121,170 @@ theorem iter_frame (h : Fit cfg prog) (S0 : SState) (hP : QPre cfg prog S0) (a :
   simp only [look_scopeK, QBound, List.mem_append, hxr, true_or, ite_true, ns1, List.mem_cons,
     or_true]
   exact hK _ hm
+
+/-- **An iteration from one evaluation of its arm**: the arm declares `xs`, and the check's result
+    is above the next bound with these names. -/
+theorem iter_arm (A : At L cfg prog ops a i) (hP : QPre L cfg S0) (xs : List String)
+    (harm : ∃ R, checkL (qC L F) none (Sq (L := L) (cfg := cfg) (prog := prog) S0 a i.op) 0
+        (toACodeL (qArmPC cfg (qlen prog) (qRom cfg prog) nb a i i.op)) = .ok R ∧ R.lv = none ∧
+      OLe L (some ⟨xs ++ "q_op" :: regs ++ S0.ns, Kq cfg prog (stepAbs a i),
+        Dh L cfg prog S0 (stepAbs a i).depth, false, []⟩) R.nx) :
+    IterOk L cfg prog nb F ops S0 a i := by
+  refine iter_frame A hP _ xs (Acc.of_check harm) rfl (fun p hp => ?_) (DLe.refl _ _)
+  simp only [Kq, List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl <;> simp [Kq, look_cons]
+
+/-! ### The small arms -/
+
+/-- **Evaluating an arm's check at the arm's head**: unfold the check, the arm, the bound, and
+    compute with every fact in context (the read-only reads, the freshness of the arm's names, the
+    word arithmetic). -/
+macro "qcheck" : tactic => `(tactic| simp [ACode.check, checkL, Sq, Kq, regs,
+  AExpr.ok, AExpr.stat, look_cons, bindE, atE, joinO, Except.map,
+  stepAbs, qArmPC, negPC_toACode, popPC_toACode, pushMemU16PC_toACode, pushConstU8PC_toACode,
+  constU8PC_toACode, memU16PC_toACode, foldArgs, foldSelectorPC_toACode, dIdx, QInstr.op,
+  QInstr.size, QAbs.pushD, bv_add, Op2.eval, Op1.eval, Op3.eval, setFlag, isFlagE, skipS, bodyS,
+  skipClean, exitBlock, exitTo, kset, slotOk, Layout.isRom, Layout.addr, Layout.varFree,
+  qRom_name, qRom_var, b2w, *])
+
+/-- `neg`. -/
+theorem neg_ok (A : At L cfg prog ops a .neg) (hP : QPre L cfg S0) :
+    IterOk L cfg prog nb F ops S0 a .neg := by
+  refine iter_arm A hP [] ?_
+  have hr := hP.hr
+  have hL := A.fit.side
+  clear A
+  qcheck
+  refine qle ?_ (DLe.refl _ _)
+  simp [look_cons]
+
+/-- `add` and `mul`: the spilled word below the top is popped. -/
+theorem pop_ok (hi : i = .add ∨ i = .mul) (A : At L cfg prog ops a i) (hP : QPre L cfg S0) :
+    IterOk L cfg prog nb F ops S0 a i := by
+  refine iter_arm A hP [] ?_
+  have ⟨ht, h1⟩ : a.top = true ∧ 1 ≤ a.depth := by
+    rcases hi with rfl | rfl <;> simpa [wfStep] using A.wf
+  have h := A.fit
+  have hd := A.depth
+  have hr := hP.hr
+  have rs := h.stack
+  have hs := hasQ_stack (L := L) (cfg := cfg) (prog := prog) S0 a.depth (a.depth - 1) (by omega)
+  have hlt : a.depth - 1 < cfg.nstack := by omega
+  have h32 : cfg.stackAddr (qlen prog) + 32 * a.depth < 2 ^ 32 := by
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
+    have := h.small; omega
+  have hsub : BitVec.ofNat 256 (cfg.stackAddr (qlen prog) + 32 * a.depth) - BitVec.ofNat 256 32 =
+      BitVec.ofNat 256 (cfg.stackAddr (qlen prog) + 32 * (a.depth - 1)) := by
+    rw [bv_sub (by omega)]; congr 1; omega
+  have hL := A.fit.side
+  clear A
+  rcases hi with rfl | rfl <;>
+  · qcheck
+    refine qle ?_ (dle_pop h S0 a.depth hd)
+    simp [look_cons]
+
+/-- **The constant operand's two reads are accepted** at the arm's head: its index, one byte, and
+    the table's word there. -/
+theorem constU8_reads {c : Nat} (A : At L cfg prog ops a i) (h2 : 2 ≤ i.size)
+    (hc : cfg.c8 c = true) (he : byteFrom i.encode 1 = UInt8.ofNat c) :
+    romOk L (Dh L cfg prog S0 a.depth)
+      (BitVec.ofNat 256 (cfg.progAddr + (a.off + 1))) .byte0 c = true ∧
+    ∀ d, romOk L (Dh L cfg prog S0 d)
+      (BitVec.ofNat 256 cfg.constAddr + BitVec.ofNat 256 c <<< 5) .word (cAt cfg c) = true := by
+  simp only [QCfg.c8, Bool.and_eq_true, decide_eq_true_eq] at hc
+  have ho := A.off
+  refine ⟨byte_ok A.fit S0 a.depth _ c (by omega) hc.2 ((A.bytes 1 h2).trans he), fun d => ?_⟩
+  rw [bv_shl, bv_add]
+  exact const_ok A.fit S0 d c hc.1
+
+/-- `add_const_u8` and `mul_const_u8`. -/
+theorem constU8_ok {c : Nat} (hi : i = .addConstU8 c ∨ i = .mulConstU8 c)
+    (A : At L cfg prog ops a i) (hP : QPre L cfg S0) : IterOk L cfg prog nb F ops S0 a i := by
+  refine iter_arm A hP ["qconst"] ?_
+  have ⟨ht, hc⟩ : a.top = true ∧ cfg.c8 c = true := by
+    rcases hi with rfl | rfl <;> simpa [wfStep] using A.wf
+  obtain ⟨hq, hk⟩ := constU8_reads (S0 := S0) A
+    (by rcases hi with rfl | rfl <;> exact Nat.le_refl _) hc
+    (by rcases hi with rfl | rfl <;> rfl)
+  have fr := hP.fr
+  have hr := hP.hr
+  have hL := A.fit.side
+  clear A
+  rcases hi with rfl | rfl <;>
+  · qcheck
+    refine qle ?_ (DLe.refl _ _)
+    simp [look_cons, Nat.add_assoc]
+
+/-- `add_mem_u16` and `mul_mem_u16`. -/
+theorem memU16_ok {p : Nat} (hi : i = .addMemU16 p ∨ i = .mulMemU16 p)
+    (A : At L cfg prog ops a i) (hP : QPre L cfg S0) : IterOk L cfg prog nb F ops S0 a i := by
+  refine iter_arm A hP ["q_ptr"] ?_
+  have ⟨ht, hp⟩ : a.top = true ∧ cfg.dptr (qlen prog) p = true := by
+    rcases hi with rfl | rfl <;> simpa [wfStep] using A.wf
+  obtain ⟨hp16, hpa, hp3, hdd⟩ := dptr_facts A.fit hP hp
+  have hq := A.u16_ok (S0 := S0) (by rcases hi with rfl | rfl <;> exact Nat.le_refl _) hp16
+    (by rcases hi with rfl | rfl <;> exact ⟨rfl, rfl⟩)
+  have hdd := hdd a.depth
+  have fr := hP.fr
+  have hr := hP.hr
+  have rd := A.fit.dat
+  have hL := A.fit.side
+  clear A
+  rcases hi with rfl | rfl <;>
+  · qcheck
+    refine qle ?_ (DLe.refl _ _)
+    simp [look_cons, Nat.add_assoc]
+
+/-- `push_mem_u16`. -/
+theorem pushMem_ok {p : Nat} (A : At L cfg prog ops a (.pushMem p)) (hP : QPre L cfg S0) :
+    IterOk L cfg prog nb F ops S0 a (.pushMem p) := by
+  refine iter_arm A hP ["q_ptr"] ?_
+  have ⟨hp, hsp⟩ : cfg.dptr (qlen prog) p = true ∧ (a.top = false ∨ a.depth < cfg.nstack) := by
+    simpa [wfStep] using A.wf
+  obtain ⟨hp16, hpa, hp3, hdd⟩ := dptr_facts A.fit hP hp
+  have hq := A.u16_ok (S0 := S0) (Nat.le_refl _) hp16 ⟨rfl, rfl⟩
+  have fr := hP.fr
+  have hr := hP.hr
+  have rs := A.fit.stack
+  have rd := A.fit.dat
+  have hle := dle_spill A.fit S0 a.depth
+  have hdd1 := hdd a.depth
+  have hdd2 := hle _ _ (hdd (a.depth + 1))
+  have hL := A.fit.side
+  clear A hdd
+  cases ht : a.top
+  · qcheck
+    refine qle ?_ (DLe.refl _ _)
+    simp [look_cons, Nat.add_assoc]
+  · have hds : a.depth < cfg.nstack := by simpa [ht] using hsp
+    qcheck
+    refine qle ?_ hle
+    simp [look_cons, Nat.add_assoc, Nat.mul_add]
+
+/-- `push_const_u8`. -/
+theorem pushConstU8_ok {c : Nat} (A : At L cfg prog ops a (.pushConstU8 c)) (hP : QPre L cfg S0) :
+    IterOk L cfg prog nb F ops S0 a (.pushConstU8 c) := by
+  -- Strategy: as `pushMem_ok`; the constant is read after the spill, whose write keeps the slots.
+  refine iter_arm A hP ["qconst"] ?_
+  have ⟨hc, hsp⟩ : cfg.c8 c = true ∧ (a.top = false ∨ a.depth < cfg.nstack) := by
+    simpa [wfStep] using A.wf
+  obtain ⟨hq, hk⟩ := constU8_reads (S0 := S0) A (Nat.le_refl _) hc rfl
+  have fr := hP.fr
+  have hr := hP.hr
+  have rs := A.fit.stack
+  have hle := dle_spill A.fit S0 a.depth
+  have hk1 := hk a.depth
+  have hk2 := romOk_mono hle (hk (a.depth + 1))
+  have hL := A.fit.side
+  clear A hk
+  cases ht : a.top
+  · qcheck
+    refine qle ?_ (DLe.refl _ _)
+    simp [look_cons, Nat.add_assoc]
+  · have hds : a.depth < cfg.nstack := by simpa [ht] using hsp
+    qcheck
+    refine qle ?_ hle
+    simp [look_cons, Nat.add_assoc, Nat.mul_add]
 
 end
 

@@ -64,8 +64,8 @@ Not applicable (the one theorem is by `decide`).
 ## Assumptions
 `delta` (the field's `DELTA`) and the codec `g1` are parameters (docs/port-audit.md F3, F5).
 Machine arithmetic follows a release build (wrapping), not a debug build (docs/port-audit.md F8);
-rotations are `Int`, not `i32` (F9). Not ported: the `solidity-verifier-trace` blocks, which only
-record values (see the note before `namespace Verifier`).
+rotations are `Int`, not `i32` (F9). The build feature `solidity-verifier-trace` is off: its blocks
+are not ported (see the note before `namespace Verifier`).
 
 ## References
 docs/SPEC.md §2.3; `proofs/src/plonk/verifier.rs`, `proofs/src/plonk/mod.rs:488-608`,
@@ -678,8 +678,11 @@ still possible. No end-to-end run of `Verifier.prepare` is in this file.
     over a value the surrounding code already has. Note :441-473 recomputes
     `blinding_factors` and `l_i_range` purely to log them, and :450 adds an
     `(xn - 1).invert().unwrap()` that exists only inside that logging block (as does
-    the `invert().unwrap()` at :311), so neither is reachable on the real path.
-    Dropping the blocks changes no value, no error class and no transcript byte. -/
+    the `invert().unwrap()` at :311, which cannot fail for `n = 2^k`), so neither is
+    reachable in a build without the feature, the only build that is ported.
+    Without the feature nothing is dropped. A build WITH it differs in one event, even
+    when no trace was started: :450 panics when `x^n = 1` (exclusion A2), where a
+    build without it goes on. No value and no transcript byte differs. -/
 
 namespace Verifier
 

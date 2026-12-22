@@ -11,8 +11,9 @@ value, printed and proved about (SPEC §9, "Text"). Layer 2 (`Ir`) of SPEC §5.3
 
 ## Main definitions
 * `cloopPC`: the counted loop `for { let i := 0 } lt(i, bound) { i := add(i, 1) } { … }`.
-* `accAddPC`: one term added to `q_acc`; `term3PC`, `prodReadPC`: the reads of a term's fields;
-  `rowHeadPC`: the head of a row.
+* `accToPC`, `accAddPC`: one term added to an accumulator, to `q_acc`.
+* `Fld`, `recReadPC`: a field of a record, the read of a record; `term3PC`, `prodReadPC`: two
+  instances; `rowHeadPC`: the head of a row.
 * `linTermPX`, `prodTermPX`: the terms.
 * `linGroupPC`, `rowGroupPC`, `pairGroupPC`, `memGroupPC`, `prodGroupPC`: the five groups.
 * `MA7.kCounts`, `MA7.kLin`, …: the program byte each part starts at (annotations only).
@@ -35,7 +36,7 @@ q_acc := addmod(
 | `vk[…]` | flags, pointers, counts, constants |
 
 ## Main statements
-* `cloopPC_toACode`, `accAddPC_toACode`, `term3PC_toACode`, `rowHeadPC_toACode`,
+* `cloopPC_toACode`, `accToPC_toACode`, `accAddPC_toACode`, `term3PC_toACode`, `rowHeadPC_toACode`,
   `prodReadPC_toACode`, `linTermPX_toAExpr`, `prodTermPX_toAExpr`: the pieces of the groups,
   decorations dropped (`rfl`).
 * `ma7PrePC_toACode`, `ma7PostPC_toACode`: the header and the tail, decorations dropped (`rfl`).
@@ -64,21 +65,38 @@ def cloopPC (n : Nat) (i : String) (bound : PExpr) (body : Nat → List PCode) :
   .forN n [.letE i (pd 0)] (.op2 .lt (pv i) bound)
     (fun _ => [.assign i (padd (pv i) (pd 1))]) body .line
 
-/-- `q_acc := addmod(q_acc, t, r)`, one argument per line. -/
-def accAddPC (t : PExpr) : PCode :=
-  .assign "q_acc" (.brk (.op3 .addmod (pv "q_acc") t (pv "r")))
+/-- `x := addmod(x, t, r)`, one argument per line: a term added to the accumulator `x`. -/
+def accToPC (x : String) (t : PExpr) : PCode :=
+  .assign x (.brk (.op3 .addmod (pv x) t (pv "r")))
 
-/-- `and(shr(s, q_word), 0xffff)`: two bytes of the word read. -/
-def field16PX (s : Nat) : PExpr := .op2 .and (.op2 .shr (pd s) (pv "q_word")) (ph 0xffff)
+/-- A term added to `q_acc`. -/
+def accAddPC (t : PExpr) : PCode := accToPC "q_acc" t
+
+/-- **A field of a record**, in the word read at the record's first byte. -/
+inductive Fld
+  /-- The byte `j`: a `u8` operand. -/
+  | b (j : Nat)
+  /-- The bytes `j` and `j + 1`: a `u16` operand. -/
+  | w (j : Nat)
+
+/-- A field's expression: `byte(j, q_word)`; `and(shr(s, q_word), 0xffff)`, where `s` leaves the
+    field in the low bytes; without the mask for the leading field. -/
+def Fld.px : Fld → PExpr
+  | .b j => .op2 .byte (pd j) (pv "q_word")
+  | .w 0 => .op2 .shr (pd 240) (pv "q_word")
+  | .w j => .op2 .and (.op2 .shr (pd (8 * (32 - (j + 2)))) (pv "q_word")) (ph 0xffff)
+
+/-- **The read of a record** at program byte `k`: `let q_word := mload(q_pc)`, one `let` per field,
+    and the cursor advanced by `adv`, the record's width. -/
+def recReadPC (k : Nat) (fs : List (String × Fld)) (adv : PExpr) : List PCode :=
+  .letE "q_word" (.rom .word (pv "q_pc") (wAt cfg ro k)) :: fs.map (fun f => .letE f.1 f.2.px) ++
+    [.assign "q_pc" (padd (pv "q_pc") adv)]
 
 /-- **The read of a (constant, pointer) term** at program byte `k`: `let q_word := mload(q_pc)`,
     `let qconst := byte(0, q_word)`, `let ptr := and(shr(232, q_word), 0xffff)`, and the cursor
     advanced by three. -/
-def term3PC (k : Nat) (ptr : String) : List PCode := [
-  .letE "q_word" (.rom .word (pv "q_pc") (wAt cfg ro k)),
-  .letE "qconst" (.op2 .byte (pd 0) (pv "q_word")),
-  .letE ptr (field16PX 232),
-  advPC 3]
+def term3PC (k : Nat) (ptr : String) : List PCode :=
+  recReadPC cfg ro k [("qconst", .b 0), (ptr, .w 1)] (pd 3)
 
 /-- **The head of a row** with left pointer `p`: the pointer is read, its value loaded. -/
 def rowHeadPC (p : Nat) : List PCode := [
@@ -88,12 +106,8 @@ def rowHeadPC (p : Nat) : List PCode := [
 
 /-- **The read of a (constant, pointer, pointer) term** at program byte `k`: one word, its three
     fields, and the cursor advanced by five. -/
-def prodReadPC (k : Nat) : List PCode := [
-  .letE "q_word" (.rom .word (pv "q_pc") (wAt cfg ro k)),
-  .letE "qconst" (.op2 .byte (pd 0) (pv "q_word")),
-  .letE "q_lhs" (field16PX 232),
-  .letE "q_rhs" (field16PX 216),
-  advPC 5]
+def prodReadPC (k : Nat) : List PCode :=
+  recReadPC cfg ro k [("qconst", .b 0), ("q_lhs", .w 1), ("q_rhs", .w 3)] (pd 5)
 
 /-- The term `mulmod(constant, mload(q_ptr), r)`, constant `t.1`, pointer `t.2`. -/
 def linTermPX (t : Nat × Nat) : PExpr :=
@@ -267,6 +281,10 @@ theorem cloopPC_toACode (n : Nat) (i : String) (bound : PExpr) (body : Nat → L
         (fun _ => [.assign i (aadd (av i) (al 1))]) (fun j => toACodeL (body j)) := rfl
 
 /-- The accumulation of a term, decorations dropped. -/
+theorem accToPC_toACode (x : String) (t : PExpr) : (accToPC x t).toACode =
+    .assign x (.op3 .addmod (av x) t.toAExpr (av "r")) := rfl
+
+/-- The accumulation in `q_acc`, decorations dropped. -/
 theorem accAddPC_toACode (t : PExpr) : (accAddPC t).toACode =
     .assign "q_acc" (.op3 .addmod (av "q_acc") t.toAExpr (av "r")) := rfl
 

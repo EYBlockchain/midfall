@@ -188,7 +188,7 @@ def vkLoadPC (P : VkLoadPlan) : PCode :=
   .pre vkBanner (.block (vkKeyPC P.vkA P.words P.codehash ++ vkHeaderPC P ++ vkAbiPC P))
 
 /-- **The accumulator's early check**: `success := validate_public_accumulator(success, r)` and its
-    guard. `inst` is the helper's body annotated for this call; the helper is not written yet. -/
+    guard. `inst` is the helper's body annotated for this call (`Midfall.Ir.accValidateI`). -/
 def accPrecheckPC (inst : List ACode) : List PCode :=
   [.pre [c' "Fail malformed accumulator public inputs before transcript,",
          c' "quotient, PCS, and final pairing work. The late accumulator block",

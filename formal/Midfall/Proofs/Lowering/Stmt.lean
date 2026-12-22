@@ -16,8 +16,8 @@ and lifted (`TT.lift`); sequencing merges the oracles of the two parts
 None.
 
 ## Main statements
-* `sound_letE`, `sound_assign`, `sound_store`, `sound_copyCd`, `sound_copyM`, `sound_revert0`,
-  `sound_leave`, `sound_ret`: the call-free leaf statements.
+* `sound_letE`, `sound_assign`, `sound_pop`, `sound_store`, `sound_copyCd`, `sound_copyM`,
+  `sound_revert0`, `sound_leave`, `sound_ret`: the call-free leaf statements.
 * `soundL_nil`, `soundL_cons`: sequencing (the oracle of the first part and that of the rest are
   merged: the rest's oracle agrees with the first's on the first part's sites).
 * `block_tt`, `sound_block`, `sound_ifNZ`: blocks and `if` (known condition, or join).
@@ -70,7 +70,9 @@ theorem tt_write {funs : FunEnv (DG c g)} {V : Vars} {st : EvmState} {op : EVM.O
     (hg : σ' ghost = σ ghost)
     (hfp : ∀ m, MemKeep L m (M m))
     (hrom : ∀ ro, L.rom = some ro → r₀ = ro.name → ∀ m k, k < 32 * w →
-      M m (L.addr r₀ i₀ + k) = byteFrom ro.bytes (32 * i₀ + k)) (fs : Option (List String)) :
+      M m (L.addr r₀ i₀ + k) = byteFrom ro.bytes (32 * i₀ + k))
+    (htab : ∀ t ∈ L.tabs, r₀ = t.1 → ∀ i v, i₀ ≤ i → i < i₀ + w → t.2[i]? = some v →
+      σ' (.mem r₀ i) = BitVec.ofNat 256 v) (fs : Option (List String)) :
     TT funs V st (.stmts [.exprStmt (.builtin op args)]) (fun V' st' o =>
       Post L env fs S.ns.length (.next V σ') ⟨some { S with D := S.D.write L r₀ i₀ w }, none⟩
         V' st' o ∧ MemKeep L st.memory st'.memory) := by
@@ -82,6 +84,7 @@ theorem tt_write {funs : FunEnv (DG c g)} {V : Vars} {st : EvmState} {op : EVM.O
     h7.ghost_eq rfl rfl hg, h8⟩, ?_⟩
   · rw [hm]
     exact DInv.write h4 (hout _) (hnew _ h4) hkeep (fun ro hr e k hk => hrom ro hr e _ k hk)
+      htab
   · rw [hm, ← hs.1]
     exact hfp _
 
@@ -131,6 +134,22 @@ theorem sound_assign (W : World) (C : Ctx) (x : String) (e : AExpr) :
         (fun y hxy => look_vset_ne V x y _ (Ne.symm hxy))
   · split at h <;> (try split at h) <;> exact absurd h fail_ne
 
+/-- `pop(e)`: the expression is evaluated and nothing changes. -/
+theorem sound_pop (W : World) (C : Ctx) (e : AExpr) : Sound1 W C (.pop e) := by
+  intro fs S R lo hi h _ env funs V σ st ω hω _ _ hI
+  refine TT.lift hω ?_
+  simp only [ACode.check] at h
+  split at h
+  · rename_i hc
+    cases h
+    refine TT.single (TT.exprBuiltin (AOk.cons (hI.eok funs hc) (AOk.nil funs V st))
+      (fun st1 => .ok [] st1) ?_ fun st1 hs => ⟨?_, MemKeep.of_same hs⟩)
+    · intro st1 _ r'
+      rw [builtin_local rfl]
+      exact ⟨fun h => (Option.some.inj h).symm, fun h => h ▸ rfl⟩
+    · exact ⟨rfl, rfl, _, rfl, Nat.le_refl _, hI.same hs⟩
+  · exact absurd h fail_ne
+
 /-- A word stored at `p` changes only bytes `p … p+31`. -/
 theorem storeWord_out (m : Nat → UInt8) (p : Nat) (v : U256) (a : Nat)
     (h : ¬ (p ≤ a ∧ a < p + 32)) : storeWord m p v a = m a := by
@@ -153,7 +172,26 @@ theorem sound_store (W : World) (C : Ctx) (a : AExpr) (r : RegionName) (i : Nat)
     cases h
     have hae : a.ok C.L S = true ∧ e.ok C.L S = true := by simpa using hab
     have hvi : i < (C.L.region r).words := by simp [slotOk] at hsl; exact hsl.1
-    have hro : C.L.isRom r = false := by simp [slotOk] at hsl; exact hsl.2
+    have hfit : C.L.isRom r = false ∨ e.fits C.L S.K r i = true := by
+      simp only [slotOk, Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true,
+        Bool.or_eq_true] at hsl
+      exact hsl.2
+    have hro : ∀ ro, C.L.rom = some ro → r ≠ ro.name := by
+      rcases hfit with h | h
+      · exact Layout.not_rom h
+      · intro ro hr
+        simp only [AExpr.fits, hr, Bool.and_eq_true, decide_eq_true_eq] at h
+        exact h.1
+    have htb : ∀ t ∈ C.L.tabs, r = t.1 → ∀ v, t.2[i]? = some v →
+        e.eval env V σ = BitVec.ofNat 256 v := by
+      intro t ht hrt v hv
+      rcases hfit with h | h
+      · exact absurd hrt (Layout.not_tab h t ht)
+      · simp only [AExpr.fits, Bool.and_eq_true, List.all_eq_true] at h
+        have := h.2 t ht
+        simp only [hrt, ne_eq, not_true_eq_false, decide_false, Bool.false_or] at this
+        rw [hv] at this
+        exact AExpr.stat_sound hI.2.2.1 env σ e _ (of_decide_eq_true this)
     have hlt := C.L.addr_lt hvi
     have hva := AExpr.stat_sound hI.2.2.1 env σ a _ hst
     have ha := AOk.cons (hI.eok funs hae.1) (AOk.cons (hI.eok funs hae.2) (AOk.nil funs V st))
@@ -167,7 +205,10 @@ theorem sound_store (W : World) (C : Ctx) (a : AExpr) (r : RegionName) (i : Nat)
       ?_ ?_ ?_ (by simp [Store.set, ghost_ne_mem])
       (fun m => MemKeep.of_words (r := r) (i := i) (w := 1) (by omega)
         (fun a' ha' => storeWord_out m _ _ a' (by omega)))
-      (fun ro h e => absurd e (Layout.not_rom hro ro h)) fs
+      (fun ro h e => absurd e (hro ro h))
+      (fun t ht hrt j v h1 h2 hv => by
+        obtain rfl : j = i := by omega
+        simp [Store.set, htb t ht hrt v hv]) fs
     · intro st1 _ r'
       rw [builtin_local rfl]
       show some _ = some r' ↔ _
@@ -219,7 +260,8 @@ theorem sound_copyCd (W : World) (C : Ctx) (dst : AExpr) (r : RegionName) (i : N
       hI ha ?_ (fun _ => ⟨rfl, rfl, rfl⟩) ?_ ?_ ?_ ?_
       (fun m => MemKeep.of_words hw (fun a' ha' => by
         simp only [copyInto]; rw [ite_eq_right ha']))
-      (fun ro h e => absurd e (Layout.not_rom hro ro h)) fs
+      (fun ro h e => absurd e (Layout.not_rom hro ro h))
+      (fun t h e => absurd e (Layout.not_tab hro t h)) fs
     · intro st1 hs1 r'
       rw [builtin_local rfl]
       show some _ = some r' ↔ _
@@ -283,7 +325,8 @@ theorem sound_copyM (W : World) (C : Ctx) (dst : AExpr) (r : RegionName) (i : Na
       hI ha ?_ (fun _ => ⟨rfl, rfl, rfl⟩) ?_ ?_ ?_ ?_
       (fun m => MemKeep.of_words hw.1 (fun a' ha' => by
         simp only [copyWithin]; rw [ite_eq_right ha']))
-      (fun ro h e => absurd e (Layout.not_rom hro ro h)) fs
+      (fun ro h e => absurd e (Layout.not_rom hro ro h))
+      (fun t h e => absurd e (Layout.not_tab hro t h)) fs
     · intro st1 _ r''
       rw [builtin_local rfl]
       show some _ = some r'' ↔ _

@@ -74,9 +74,94 @@ root = "RomBench"
 [[lean_lib]]
 name = "QvmTest"
 srcDir = "test/qvm"
-roots = ["NativeBody"]
+roots = ["NativeBody", "DeployedProgram"]
 
 [[lean_exe]]
 name = "midfall-qvm-deployed"
 srcDir = "test/qvm"
 root = "QvmDeployed"
+
+# The whole deployed Nightfall verifier and its key contract, printed from Lean piece by piece,
+# compared byte for byte, and checked (test/nightfall/README.md). Not a default target: it needs the
+# deployed key and verifier, its two arguments.
+[[lean_lib]]
+name = "NightfallTest"
+srcDir = "test/nightfall"
+roots = ["Harness", "ShellPieces", "AccumulatorPieces", "LagrangePieces", "QuotientPieces",
+  "StepsParse", "StepsPieces", "PcsPieces", "FEvalPieces", "AssemblyPieces"]
+
+[[lean_exe]]
+name = "midfall-nightfall"
+srcDir = "test/nightfall"
+root = "NightfallMain"
+
+# The deployed contract through the generator's last stage, `Midfall.Gen.assemble`, which runs every
+# check the lowering theorems rely on (test/nightfall/StageMain.lean). Not a default target; its
+# arguments are the deployed key and verifier.
+[[lean_exe]]
+name = "midfall-stage"
+srcDir = "test/nightfall"
+root = "StageMain"
+
+# The circuits recorded with the pinned Rust generator (corpus/pin-outputs): their inputs as
+# `GenInput`, and the comparison of the Lean generator's output with the recorded contracts.
+[[lean_lib]]
+name = "CorpusTest"
+srcDir = "test/corpus"
+roots = ["Corpus", "ToyPairing", "QuotientProgram", "QuotientValues", "PlanCheck", "StageCheck",
+  "Certificate", "InterpreterText", "QuotientIdentities", "BuildCheck", "Cuts"]
+
+[[lean_exe]]
+name = "midfall-corpus"
+srcDir = "test/corpus"
+root = "CorpusMain"
+
+# The read schedule of the Reference verifier (Midfall/Gen/Plan/Schedule.lean) on the recorded
+# circuits and proofs. Not a default target: `midfall-schedule <corpus/pin-outputs> <bundle> …`.
+[[lean_exe]]
+name = "midfall-schedule"
+srcDir = "test/corpus"
+root = "ScheduleMain"
+
+# The multi-open section of the other verifiers of corpus/pin-outputs, with the reader and builder
+# of the test above (test/nightfall/PcsCorpus.lean). Not a default target; its arguments are the
+# verifiers: `.lake/build/bin/midfall-pcs-corpus corpus/pin-outputs/*/Halo2Verifier.sol`.
+[[lean_exe]]
+name = "midfall-pcs-corpus"
+srcDir = "test/nightfall"
+root = "PcsCorpus"
+
+# The same for the generated identities (test/nightfall/StepsCorpus.lean): read as steps, printed
+# again, compared and checked. Its arguments are the outputs of the generator that contain them.
+[[lean_exe]]
+name = "midfall-steps-corpus"
+srcDir = "test/nightfall"
+root = "StepsCorpus"
+
+# The same for the Lagrange, accumulator and final pairing parts (AccumulatorCorpus.lean).
+[[lean_exe]]
+name = "midfall-accumulator-corpus"
+srcDir = "test/nightfall"
+root = "AccumulatorCorpus"
+
+# The same for the text around the main block and the key contracts (ShellCorpus.lean). Its argument
+# is the directory corpus/pin-outputs.
+[[lean_exe]]
+name = "midfall-shell-corpus"
+srcDir = "test/nightfall"
+root = "ShellCorpus"
+
+# The generator on the key of the deployed Nightfall contracts (test/corpus/DeployedKey.lean). Not a
+# default target: `midfall-deployed-key <directory of the key> <key contract .sol> <verifier .sol>`.
+[[lean_exe]]
+name = "midfall-deployed-key"
+srcDir = "test/corpus"
+root = "DeployedKey"
+
+# The trusted reader of the printed text (Midfall/Spec/Text.lean) on the recorded outputs and on the
+# deployed Nightfall contracts, with controls (test/corpus/PrintedText.lean). Not a default target:
+# `midfall-printed-text <corpus/pin-outputs> [<key contract .sol> <verifier .sol>]`.
+[[lean_exe]]
+name = "midfall-printed-text"
+srcDir = "test/corpus"
+root = "PrintedText"

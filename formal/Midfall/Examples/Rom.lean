@@ -14,6 +14,7 @@ examples (SPEC §3).
 ## Main definitions
 * `romBytes`, `romLayout`, `romLayoutWith`: the payload, the layout, the layout with another
   payload.
+* `tabLayout`, `tabOk'`, `putTab`, `viaTab`: the same for the fixed tables.
 * `romOkL`, `romOk'`: the check's verdict on a program, from the state where every slot is
   meaningful.
 * `romCode`: the program of the theorem.
@@ -73,7 +74,7 @@ def readByte : ACode := .letE "x" (.rom .byte0 (al 0x101) 7)
 /-- `let x := mload(0x120)`: the payload's second word, 9. -/
 def readWord : ACode := .letE "x" (.rom .word (al 0x120) 9)
 /-- A precompile call whose output is `out[0]`, the same bytes as `vk[1]`. -/
-def callOver : ACode := .callRevert 0 ⟨5, al 0x120, "out", 0, 0, al 0x120, "out", 0, 1⟩
+def callOver : ACode := .callRevert 0 ⟨5, al 0x120, "out", 0, 0, al 0x120, "out", 0, 1, none⟩
 
 -- A read-only read is accepted: a byte, a two-byte number, a whole word.
 #guard romOk' [readByte]
@@ -125,8 +126,42 @@ def switchOn (e : AExpr) : ACode :=
 -- The variable `vk` is never assigned nor declared.
 #guard !romOk' [.assign "vk" (al 0)]
 #guard !romOk' [.letE "vk" (al 0)]
-#guard !romOk' [.callFlag 0 "vk" ⟨5, al 0x200, "res", 0, 0, al 0x200, "res", 0, 1⟩]
+#guard !romOk' [.callFlag 0 "vk" ⟨5, al 0x200, "res", 0, 0, al 0x200, "res", 0, 1, none⟩]
 #guard romOk' [.assign "n" (al 0)]
+
+/-! ### Tests of the fixed tables (PLAN §3 decision 62) -/
+
+/-- Two tables at the same two words, `0x300`: the addresses `0x400`, `0x420` and the addresses
+    `0x420`, `0x420`; and two words of data at `0x400`. -/
+def tabLayout : Layout :=
+  Layout.ofRegions [("t0", ⟨0x300, 2⟩), ("t1", ⟨0x300, 2⟩), ("dat", ⟨0x400, 2⟩)] none rfl
+    [("t0", [0x400, 0x420]), ("t1", [0x420, 0x420])]
+
+/-- Whether the check accepts `p` in `tabLayout`, from the state where no table is stored. -/
+def tabOk' (p : List ACode) : Bool :=
+  (checkL ⟨tabLayout, []⟩ none ⟨[], [], tabLayout.entryD 0 0, true, []⟩ 0 p).toOption.isSome
+
+/-- `mstore(0x300 + 32 i, v)` into the table `t`. -/
+def putTab (t : String) (i v : Nat) : ACode := .store (al (0x300 + 32 * i)) t i (al v)
+/-- `let x := mload(mload(0x300 + 32 i))`: the data word whose address the table holds. -/
+def viaTab (i v : Nat) : ACode :=
+  .letE "x" (.load (.rom .word (al (0x300 + 32 * i)) v) "dat" ((v - 0x400) / 32))
+
+-- a stored word is known, and the address read from it gives the data word
+#guard tabOk' [putTab "t0" 1 0x420, viaTab 1 0x420]
+-- the annotation must be the table's value, and so must the value stored
+#guard !tabOk' [putTab "t0" 1 0x420, viaTab 1 0x400]
+#guard !tabOk' [putTab "t0" 1 0x400]
+#guard !tabOk' [.store (al 0x300) "t0" 0 (.cd (al 0))]
+-- a word is not known before it is stored
+#guard !tabOk' [viaTab 1 0x420]
+#guard !tabOk' [putTab "t0" 1 0x420, viaTab 0 0x400]
+-- the second table at the same bytes replaces the first
+#guard tabOk' [putTab "t0" 0 0x400, putTab "t1" 0 0x420, viaTab 0 0x420]
+#guard !tabOk' [putTab "t0" 0 0x400, putTab "t1" 0 0x420, viaTab 0 0x400]
+-- no other write may be annotated with a table
+#guard !tabOk' [.copyCd (al 0x300) "t0" 0 (al 0) 1]
+#guard !tabOk' [.copyM (al 0x300) "t0" 0 (al 0x400) "dat" 0 1]
 
 /-! ### A block, end to end -/
 
@@ -160,8 +195,8 @@ theorem romS0_inv (st : EvmState) (A : U256) (hh : st.halted = none)
     Inv romLayout st.env romS0 (Store.ofMem romLayout st.memory) [("vk", A)] st := by
   -- Strategy: the conjuncts of `Inv` in order; two are not immediate. The read-only clause is
   -- vacuous because no word of `vk` is meaningful in `romS0`; `RomVar` is `hA`.
-  refine ⟨rfl, by decide, fun _ _ h => (by cases h), ⟨fun _ _ _ => rfl, ?_⟩, hh, rfl,
-    ⟨fun _ => rfl, fun _ _ h => (by cases h)⟩, ?_⟩
+  refine ⟨rfl, by decide, fun _ _ h => (by cases h), ⟨fun _ _ _ => rfl, ?_,
+    fun t ht => (by cases ht)⟩, hh, rfl, ⟨fun _ => rfl, fun _ _ h => (by cases h)⟩, ?_⟩
   · intro ro hro i hi hD
     cases hro
     have hi : i < 2 := hi

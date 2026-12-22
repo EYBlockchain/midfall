@@ -1,3 +1,5 @@
+import Midfall.Ir.Blocks.Regions
+
 /-!
 # Midfall.Ir.Blocks.Transcript.Plan: the data the transcript segment depends on
 
@@ -134,9 +136,12 @@ def trashcanBase : Nat := p.lookupZBase + 128 * p.numLookups
 /-- `QUOTIENT_LIMB_COMMS_MPTR_BASE` (`layout/memory.rs:755-756`). -/
 def quotientBase : Nat := p.trashcanBase + 128 * p.numTrashcans
 
-/-- The challenge slot index under `CHALLENGE_MPTR` of the named challenge `k` words after
-    `THETA_MPTR` (`ThetaSlot`: theta 0, beta 1, gamma 2, trash 3, y 4, x 5, x1 6, x2 7, x3 8,
-    x4 9). An annotation: the slot `ch[i]` is at `CHALLENGE_MPTR + 32 i`. -/
+/-- The word of the region `data` at the address `a` (`Midfall.Ir.Blocks.Regions`). -/
+def dIx (a : Nat) : Nat := dataIx p.challengeMptr a
+
+/-- The index under `CHALLENGE_MPTR` of the named challenge `k` words after `THETA_MPTR`
+    (`ThetaSlot`: theta 0, beta 1, gamma 2, trash 3, y 4, x 5, x1 6, x2 7, x3 8, x4 9). An
+    annotation: the word `data[i]` is at `CHALLENGE_MPTR + 32 i`. -/
 def chIdx (k : Nat) : Nat := (p.thetaMptr - p.challengeMptr) / 32 + k
 
 /-- The address of the named challenge `k` words after `THETA_MPTR`. -/

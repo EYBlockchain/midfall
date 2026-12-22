@@ -65,19 +65,23 @@ open Midfall.Ir Midfall.Ir.Qvm Midfall.Proofs.Yul Midfall.Proofs.Lowering
       about an ill-formed program, even one the check accepts.
     * Used by: `qBlock_holds_run`. -/
 theorem qBlock_holds (P : Precompiles) (cfg : QCfg) (prog : List QInstr) (hash : Nat) (F : Fns)
-    (nb : NK → List PCode) (hwf : Qvm.wf cfg prog = true) (S0 : SState) (hP : QPre cfg prog S0)
-    (hnb : NatAcc cfg prog S0 F nb) (hnbs : ∀ k n, sitesL (toACodeL (nb k)) n = some n)
+    (nb : NK → List PCode) (hwf : Qvm.wf cfg prog = true) (S0 : SState)
+      (hP : QPre (qLayout cfg prog) cfg S0)
+    (hnb : NatAcc (qLayout cfg prog) cfg prog S0 F nb) (hnbs : ∀ k n, sitesL (toACodeL (nb k)) n =
+      some n)
     (env : ExecEnv) (funs : FunEnv (DG (ordinaryCalls P) ExternalGas.any))
     (V : Vars) (σ : Store) (st : EvmState) (hI : Inv (qLayout cfg prog) env S0 σ V st) :
-    ∃ R, checkL (qC cfg prog F) none S0 0 (qBlock cfg prog hash nb) = .ok R ∧
-      OLe (qLayout cfg prog) (some (QBound cfg prog S0 (QAbs.fin prog))) R.nx ∧
+    ∃ R, checkL (qC (qLayout cfg prog) F) none S0 0 (qBlock cfg prog hash nb) = .ok R ∧
+      OLe (qLayout cfg prog) (some (QBound (qLayout cfg prog) cfg prog S0 (QAbs.fin prog))) R.nx ∧
       TT funs V st (.stmt (.block (emitFns F ++ emitL (qBlock cfg prog hash nb))))
         (fun V' st' o => ∃ Vb, V' = restore V Vb ∧
           Post (qLayout cfg prog) env none S0.ns.length
-            (semL (qC cfg prog F) env (Oracle.ordinary P) (qBlock cfg prog hash nb) V σ) R Vb st' o
+            (semL (qC (qLayout cfg prog) F) env (Oracle.ordinary P) (qBlock cfg prog hash nb) V σ)
+              R Vb st' o
           ∧ MemKeep (qLayout cfg prog) st.memory st'.memory) := by
-  obtain ⟨R, hR, -, hle⟩ := block_ok hwf S0 hP hash hnb S0 (SLe.refl _ _)
-  exact ⟨R, hR, hle, holds_block_any P (qC cfg prog F) _ _ (isBlockOf_append F _) S0 R hR 0
+  obtain ⟨R, hR, -, hle⟩ := block_ok (.of_wf hwf) hwf S0 hP hash hnb S0 (SLe.refl _ _)
+  exact ⟨R, hR, hle, holds_block_any P (qC (qLayout cfg prog) F) _ _ (isBlockOf_append F _) S0 R hR
+      0
     (qBlock_sites cfg prog hash nb hnbs) env funs V σ st hI⟩
 
 /-- **The printed interpreter computes `Qvm.run`.** Reading guide:
@@ -92,16 +96,18 @@ theorem qBlock_holds (P : Precompiles) (cfg : QCfg) (prog : List QInstr) (hash :
     * Used by: `p1_holds`; meant for the generator's quotient phase. -/
 theorem qBlock_holds_run (P : Precompiles) (cfg : QCfg) (prog : List QInstr) (hash : Nat) (F : Fns)
     (nb : NK → List PCode) (nat : NK → Nat → Store → Store)
-    (hwf : Qvm.wf cfg prog = true) (S0 : SState) (hP : QPre cfg prog S0)
-    (hnb : NatAcc cfg prog S0 F nb) (hnbs : ∀ k n, sitesL (toACodeL (nb k)) n = some n)
+    (hwf : Qvm.wf cfg prog = true) (S0 : SState) (hP : QPre (qLayout cfg prog) cfg S0)
+    (hnb : NatAcc (qLayout cfg prog) cfg prog S0 F nb) (hnbs : ∀ k n, sitesL (toACodeL (nb k)) n =
+      some n)
     (env : ExecEnv) (funs : FunEnv (DG (ordinaryCalls P) ExternalGas.any))
     (V : Vars) (σ : Store) (st : EvmState) (hI : Inv (qLayout cfg prog) env S0 σ V st)
     (A : U256) (hA : look V "vk" = some A)
     (hkey : ExtOp.size.eval env A = BitVec.ofNat 256 ((cfg.romBytes prog).length + 1) ∧
       ExtOp.hash.eval env A = BitVec.ofNat 256 hash)
-    (hnat : NatSem (qC cfg prog F) env (Oracle.ordinary P) cfg (encodeProg prog).length nb nat
+    (hnat : NatSem (qC (qLayout cfg prog) F) env (Oracle.ordinary P) cfg (encodeProg prog).length
+      nb nat
       (σ (.mem "data" cfg.yIdx)) V) :
-    ∃ R, checkL (qC cfg prog F) none S0 0 (qBlock cfg prog hash nb) = .ok R ∧
+    ∃ R, checkL (qC (qLayout cfg prog) F) none S0 0 (qBlock cfg prog hash nb) = .ok R ∧
       TT funs V st (.stmt (.block (emitFns F ++ emitL (qBlock cfg prog hash nb))))
         (fun V' st' o => ∃ Vb, V' = restore V Vb ∧
           Post (qLayout cfg prog) env none S0.ns.length
@@ -113,7 +119,8 @@ theorem qBlock_holds_run (P : Precompiles) (cfg : QCfg) (prog : List QInstr) (ha
           MemKeep (qLayout cfg prog) st.memory st'.memory) := by
   obtain ⟨R, hR, -, h⟩ := qBlock_holds P cfg prog hash F nb hwf S0 hP hnb hnbs env funs V σ st hI
   refine ⟨R, hR, ?_⟩
-  rwa [block_sem (qC cfg prog F) env (Oracle.ordinary P) hash hwf nb nat rfl V A hA hkey σ hnat]
+  rwa [block_sem (qC (qLayout cfg prog) F) env (Oracle.ordinary P) hash hwf nb nat rfl V A hA hkey
+      σ hnat]
     at h
 
 /-! ### Tests
@@ -265,11 +272,12 @@ def natT (r : U256) (_ : NK) (_ : Nat) (σ : Store) : Store :=
   (σ.set (.mem "stack" 0) v).set (.mem "numer" 0) (Op3.addmod.eval (σ (.mem "numer" 0)) v r)
 
 /-- The bodies `nbT` satisfy the acceptance hypothesis: the check is run on each. -/
-theorem nbT_acc : NatAcc cfg0 p1 (S0t 21) [] nbT := natAcc_of_check (by decide +kernel)
+theorem nbT_acc : NatAcc (qLayout cfg0 p1) cfg0 p1 (S0t 21) [] nbT := natAcc_of_check
+    (by decide +kernel)
 
 /-- The bodies `nbT` mean `natT`, from every register file. -/
 theorem nbT_sem (env : ExecEnv) (ω : Oracle) (y : U256) (V : Vars) :
-    NatSem (qC cfg0 p1 []) env ω cfg0 21 nbT (natT ((look V "r").getD 0)) y V := by
+    NatSem (qC (qLayout cfg0 p1) []) env ω cfg0 21 nbT (natT ((look V "r").getD 0)) y V := by
   intro n off τ
   refine ⟨[], ?_⟩
   cases n <;> simp [nbT, natT, natV, Vq, toACodeL, PCode.toACode, PExpr.toAExpr, semL, ACode.sem,
@@ -291,9 +299,10 @@ theorem p1_holds (P : Precompiles) (hash : Nat) (env : ExecEnv)
       ∃ S' W, Inv (qLayout cfg0 p1) env S'
         (Qvm.run cfg0 21 (natT r) r (σ (.mem "data" cfg0.yIdx)) p1 0 (σStart cfg0 p1 σ) 10).2
         W st') := by
-  have h32 : Fit cfg0 p1 := by decide +kernel
+  have h32 : Fit (qLayout cfg0 p1) cfg0 p1 := .own (by decide +kernel)
   have hb : cfg0.base ≤ cfg0.dataAddr 21 := by decide +kernel
-  have hP : QPre cfg0 p1 (S0t 21) := .of_above h32 (by decide) (by decide) (by decide)
+  have hP : QPre (qLayout cfg0 p1) cfg0 (S0t 21) := .of_above h32 (by decide) (by decide)
+      (by decide)
     fun r i hi => by
       simp only [S0t, DSet.has_kill_iff]
       exact ⟨⟨rfl, .inr (.inr (Nat.le_trans hb hi))⟩,

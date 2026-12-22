@@ -280,6 +280,7 @@ class Machine:
         self.obs = []              # what the outside can see: hash and call inputs, result
         self.wtrace = []           # every access overlapping the window, in order
         self.no_spill = False
+        self.fail_at = None  # the index of the precompile call that fails
         self.seen = set()          # lines of executed statements
 
     # ---- memory with ownership
@@ -456,6 +457,11 @@ class Machine:
     def b_staticcall(self, a, x, l):
         _, addr, ip, isz, op, osz = a
         inp = self.read(VER, ip, isz, l, "staticcall.in")
+        if len(self.calls) == self.fail_at:  # this call fails: no output, no return data
+            self.calls.append((l, addr, ip, isz, op, osz))
+            self.obs.append(("failed call", addr, inp.hex(), osz))
+            self.rds = 0
+            return [0]
         if addr == 5:
             bs, es, ms = (int.from_bytes(inp[i:i + 32], "big") for i in (0, 32, 64))
             body = inp[96:].ljust(bs + es + ms, b"\0")

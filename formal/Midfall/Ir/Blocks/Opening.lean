@@ -78,8 +78,9 @@ set_option autoImplicit false
 namespace Midfall.Ir
 
 /-- The `x4` powers and `v`. Rust parameters: `n_sets` (`nSets`) and `truncated_challenges`
-    (`trunc`); `fEval` is `F_EVAL_MPTR`'s value. -/
-def x4BlockPC (nSets : Nat) (trunc : Bool) (fEval : Nat) : List PCode :=
+    (`trunc`); `fEval` is `F_EVAL_MPTR`'s value, the address of `rf[i]`. -/
+def x4BlockPC (nSets : Nat) (trunc : Bool) (fEval : Nat) (rf : RegionName := "fEval")
+    (i : Nat := 0) : List PCode :=
   let pows : List PCode :=
     if trunc then
       .letE "x4_pow_full" (pd 1) :: (List.range nSets).flatMap fun k =>
@@ -95,14 +96,17 @@ def x4BlockPC (nSets : Nat) (trunc : Bool) (fEval : Nat) : List PCode :=
   pows ++ [.letE "v" (.cd (pv "Q_EVAL_CPTR"))] ++
     (List.range (nSets - 1)).map
       (fun k => term (.cd (padd (pv "Q_EVAL_CPTR") (pm (32 * (k + 1))))) (k + 1)) ++
-    [term (.load (pn "F_EVAL_MPTR" fEval) "fEval" 0) nSets]
+    [term (.load (pn "F_EVAL_MPTR" fEval) rf i) nSets]
 
-/-- `let x4 := mload(X4_MPTR)`: the read of the challenge `x4` from its slot `ch[ic]`, whose
+/-- `let x4 := mload(X4_MPTR)`: the read of the challenge `x4` from its slot `rc[ic]`, whose
     address is the constant `X4_MPTR` of value `cA`. -/
-def x4GluePC (cA ic : Nat) : PCode := .letE "x4" (.load (pn "X4_MPTR" cA) "ch" ic)
+def x4GluePC (cA ic : Nat) (rc : RegionName := "ch") : PCode :=
+  .letE "x4" (.load (pn "X4_MPTR" cA) rc ic)
 
-/-- The call site `let y := scalar_inv(x)`; the helper's precompile call is site `s`. -/
-def siCallPC (y x : String) (s : Nat) : PCode := .call true [y] "scalar_inv" [pv x] (siI s)
+/-- The call site `let y := scalar_inv(x)`; the helper's precompile call is site `s`, and its frame
+    is at `A` (`Midfall.Ir.siI`). -/
+def siCallPC (y x : String) (s : Nat) (A : Nat := 0x2600) : PCode :=
+  .call true [y] "scalar_inv" [pv x] (siI s A)
 
 /-! ### The erasure -/
 
@@ -145,7 +149,7 @@ theorem x4GluePC_toACode (cA ic : Nat) :
     (x4GluePC cA ic).toACode = .letE "x4" (.load (al cA) "ch" ic) := rfl
 
 /-- The `scalar_inv` call site, decorations dropped. -/
-theorem siCallPC_toACode (y x : String) (s : Nat) :
-    (siCallPC y x s).toACode = .call true [y] "scalar_inv" [av x] (siI s) := rfl
+theorem siCallPC_toACode (y x : String) (s A : Nat) :
+    (siCallPC y x s A).toACode = .call true [y] "scalar_inv" [av x] (siI s A) := rfl
 
 end Midfall.Ir

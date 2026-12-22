@@ -6,8 +6,9 @@ import Midfall.Ir.Check
 
 ## Purpose
 Builders write each block once, as a value of `PCode`: the constructors of the annotated code
-type `ACode` (SPEC §5.3), with a format on each literal, layout flags on `if` and `for`, and two
-decorations that wrap a statement (comment lines before it, a comment after it). The value
+type `ACode` (SPEC §5.3), with a format on each literal, layout flags on `if` and `for`, and
+decorations that wrap a statement (comment lines before or after it, a comment at its end, its
+arguments on lines of their own, all its lines at one indentation). The value
 erases two ways: `PCode.toACode` drops the decorations and gives the code every proof is about;
 `PCode.toCst` (in `Midfall.Gen.ToCst`) drops the annotations and gives the tree that is printed.
 `Midfall.Proofs.Text.toAstL_toCstL` proves that the two meet: the printed tree erases to the
@@ -71,6 +72,12 @@ inductive PExpr
       line the call starts on, and the closing parenthesis back at that line's indentation.
       Deployed lines 836–839, the key check. No effect on a literal or a variable. -/
   | brk (e : PExpr)
+  /-- Decoration: `k` more spaces before `e`, an argument lined up with the one on the line above
+      (deployed lines 539–542, `mcopy(scratch,              lhs_mptr, …)`). -/
+  | pad (k : Nat) (e : PExpr)
+  /-- Decoration: the comment lines `t`, then `e` on a line of its own: a comment before an argument
+      of a call printed with `brk` (deployed lines 640–641). -/
+  | note (t : List String) (e : PExpr)
 
 /-- The static data of a precompile call (`CallIO`), with formats for its three printed
     numbers. -/
@@ -93,15 +100,18 @@ structure PCallIO where
   outI : Nat
   /-- The number of output words. -/
   outW : Nat
+  /-- The printed input length when it is not a literal (`CallIO.inL`). -/
+  inL : Option PExpr := none
   /-- How the address is written. -/
   addrF : NumFmt := .hexEven
-  /-- How the input length `32·inW` is written. -/
+  /-- How the input length `32·inW` is written (unused with `inL`). -/
   inF : NumFmt := .hexEven
   /-- How the output length `32·outW` is written. -/
   outF : NumFmt := .hexEven
 
-/-- **Decorated code**: `ACode`'s constructors with formats and layout flags, plus two
-    decorations (`pre`, `post`) that change the text and not the code. -/
+/-- **Decorated code**: `ACode`'s constructors with formats and layout flags, plus five
+    decorations (`pre`, `post`, `brkRhs`, `flush`, `after`) that change the text and not the
+    code. -/
 inductive PCode
   /-- `let x := e`. -/
   | letE (x : String) (e : PExpr)
@@ -140,10 +150,24 @@ inductive PCode
   | switch (e : PExpr) (n : Nat) (key : Nat → Nat) (arm : Nat → List PCode) (fmt : Nat → CaseFmt)
   /-- The key load `extcodecopy(a, dst, 0x01, 32·w)`; `f` formats the length. -/
   | codeCopy (a dst : PExpr) (w : Nat) (f : NumFmt)
+  /-- `pop(e)`. -/
+  | pop (e : PExpr)
   /-- The trivia lines `t`, then the statement `c`. -/
   | pre (t : List Trivia) (c : PCode)
   /-- The statement `c`, then `gap` spaces and `// s` after its last line. -/
   | post (gap : Nat) (s : String) (c : PCode)
+  /-- The statement `c`, an assignment or a `let` whose value is a call, with each argument of that
+      call on its own line, as `PExpr.brk` does inside an expression. For the calls that are not
+      expressions here: a helper call (deployed lines 675–681) and the first line of a flag call
+      (lines 788–795). -/
+  | brkRhs (c : PCode)
+  /-- The statement `c` with every line at the current indentation, the lines of nested blocks
+      included: Rust generates some texts as a list of lines, which the template then indents alike
+      (deployed lines 1466–1564, the inline identities; 2495–2687, the trash terms). -/
+  | flush (c : PCode)
+  /-- The statement `c`, then the trivia lines `t`: comments after the last statement of a block
+      (deployed lines 799–800), where `pre` has no statement to attach to. -/
+  | after (c : PCode) (t : List Trivia)
 
 /-- A helper definition as builders write it: leading trivia, header, decorated body. -/
 structure PFn where
@@ -171,15 +195,16 @@ def PExpr.toAExpr : PExpr → AExpr
   | .rom o a w => .rom o a.toAExpr w
   | .ext o a => .ext o a.toAExpr
   | .cdsize => .cdsize
-  | .brk e => e.toAExpr
+  | .brk e | .pad _ e | .note _ e => e.toAExpr
 
 /-- Drop the formats of a precompile call's static data. -/
 def PCallIO.toCallIO (io : PCallIO) : CallIO :=
-  ⟨io.addr, io.inE.toAExpr, io.inR, io.inI, io.inW, io.outE.toAExpr, io.outR, io.outI, io.outW⟩
+  ⟨io.addr, io.inE.toAExpr, io.inR, io.inI, io.inW, io.outE.toAExpr, io.outR, io.outI, io.outW,
+    io.inL.map PExpr.toAExpr⟩
 
 mutual
 /-- **Drop the decorations** of a statement: the code the proofs are about (structural,
-    total). `pre` and `post` vanish. -/
+    total). The five decorations vanish. -/
 def PCode.toACode : PCode → ACode
   | .letE x e => .letE x e.toAExpr
   | .assign x e => .assign x e.toAExpr
@@ -198,8 +223,12 @@ def PCode.toACode : PCode → ACode
   | .ret a r i => .ret a.toAExpr r i
   | .switch e n key arm _ => .switch e.toAExpr n key (fun j => toACodeL (arm j))
   | .codeCopy a dst w _ => .codeCopy a.toAExpr dst.toAExpr w
+  | .pop e => .pop e.toAExpr
   | .pre _ c => c.toACode
   | .post _ _ c => c.toACode
+  | .brkRhs c => c.toACode
+  | .flush c => c.toACode
+  | .after c _ => c.toACode
 /-- Drop the decorations of a statement list, one by one. -/
 def toACodeL : List PCode → List ACode
   | [] => []

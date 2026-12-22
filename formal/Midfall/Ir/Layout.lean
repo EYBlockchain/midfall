@@ -139,6 +139,15 @@ structure Layout where
   bounded : ∀ r, (region r).base + 32 * (region r).words < 2 ^ 32
   /-- The read-only region, if the code has one (SPEC §7.1). -/
   rom : Option Rom := none
+  /-- **The fixed tables** (PLAN §3 decision 62): regions whose words the code writes itself, each
+      word with one value known at generation. The deployed opening stages such tables: it stores
+      the addresses of the evaluations it is about to read, then a loop reads an address and loads
+      from it, `mload(mload(p))`. The check needs that address, so a table's word may only be
+      stored with its value here (`AExpr.fits`), and a read of a stored word is then known
+      (`tabOk`). Two tables may live at the same bytes under two names: writing the second makes
+      the first unreadable, as for any two regions. A table is empty of meaningful words at entry
+      (`Layout.entryD`). -/
+  tabs : List (RegionName × List Nat) := []
 
 /-- `x` is not the variable holding the key's address: the code may declare or assign `x` (the
     key's variable is bound outside and never changed). -/
@@ -147,41 +156,60 @@ def Layout.varFree (L : Layout) (x : String) : Bool :=
   | some ro => decide (x ≠ ro.var)
   | none => true
 
-/-- Region `r` is the read-only region: no write may be annotated with it, except the load. -/
-def Layout.isRom (L : Layout) (r : RegionName) : Bool :=
-  match L.rom with
-  | some ro => decide (r = ro.name)
-  | none => false
+/-- Region `r` is a fixed table. -/
+def Layout.isTab (L : Layout) (r : RegionName) : Bool := L.tabs.any fun t => decide (t.1 = r)
 
-/-- **The read-only region, if there is one, is called `r` and its address variable `x`.** True of
-    every layout without a read-only region. The acceptance triples of blocks that do not touch the
-    key take it as their one hypothesis about it: a name they assign is then free
-    (`RomNamed.varFree`) and a region they write is writable (`RomNamed.isRom`) as soon as it is
-    spelled differently. -/
+/-- Region `r` holds words fixed at generation: it is the read-only region or a fixed table. No
+    write may be annotated with it, except the key load (the read-only region) and an `mstore` of
+    the table's own word (a table). -/
+def Layout.isRom (L : Layout) (r : RegionName) : Bool :=
+  (match L.rom with
+  | some ro => decide (r = ro.name)
+  | none => false) || L.isTab r
+
+/-- The names of ordinary regions, that is, of regions that are never fixed tables: those of
+    `Midfall.Ir.MainMap.table` and those of the examples. `Layout.RomNamed` says so, and
+    `RomNamed.isRom` reads it. -/
+def Layout.plainNames : List RegionName :=
+  ["data", "sel", "numer", "spow", "stack", "inv", "msm", "tr", "acc", "pcs", "bat", "pair", "out",
+   "fr", "fmp", "adv", "evals", "ch", "fEval"]
+
+/-- **The read-only region, if there is one, is called `r` and its address variable `x`, and no
+    fixed table has an ordinary name.** True of every layout without a read-only region and
+    without tables. The acceptance triples of blocks that do not touch the key take it as their
+    one hypothesis about it: a name they assign is then free (`RomNamed.varFree`) and an ordinary
+    region they write is writable (`RomNamed.isRom`) as soon as it is spelled differently. -/
 def Layout.RomNamed (L : Layout) (r : RegionName) (x : String) : Prop :=
-  ∀ ro, L.rom = some ro → ro.name = r ∧ ro.var = x
+  (∀ ro, L.rom = some ro → ro.name = r ∧ ro.var = x) ∧ ∀ t ∈ L.tabs, t.1 ∉ Layout.plainNames
 
 /-- A name other than the key's address variable may be declared and assigned. -/
 theorem Layout.RomNamed.varFree {L : Layout} {r : RegionName} {x : String} (h : L.RomNamed r x)
     {y : String} (hy : y ≠ x) : L.varFree y = true := by
   unfold Layout.varFree
   split
-  · rename_i ro hr; simpa [(h ro hr).2] using hy
+  · rename_i ro hr; simpa [(h.1 ro hr).2] using hy
   · rfl
 
-/-- A region other than the read-only one may be written. -/
+/-- An ordinary region other than the read-only one may be written. -/
 theorem Layout.RomNamed.isRom {L : Layout} {r : RegionName} {x : String} (h : L.RomNamed r x)
-    {q : RegionName} (hq : q ≠ r) : L.isRom q = false := by
+    {q : RegionName} (hq : q ≠ r) (hp : q ∈ Layout.plainNames := by decide) :
+    L.isRom q = false := by
+  have ht : L.isTab q = false := by
+    rw [Layout.isTab, List.any_eq_false]
+    intro t htm he
+    exact h.2 t htm (of_decide_eq_true he ▸ hp)
   unfold Layout.isRom
+  rw [ht, Bool.or_false]
   split
-  · rename_i ro hr; simpa [(h ro hr).1] using hq
+  · rename_i ro hr; simpa [(h.1 ro hr).1] using hq
   · rfl
 
 /-- **A layout from a table of regions**, computed once by the caller; a name not in the table is
     the empty region at 0. Looking a region up walks the table and nothing else: in particular it
     never looks at the payload. -/
 def Layout.ofRegions (rs : List (RegionName × Region)) (rom : Option Rom)
-    (h : rs.all (fun p => decide (p.2.base + 32 * p.2.words < 2 ^ 32)) = true) : Layout where
+    (h : rs.all (fun p => decide (p.2.base + 32 * p.2.words < 2 ^ 32)) = true)
+    (tabs : List (RegionName × List Nat) := []) : Layout where
   region r := (rs.lookup r).getD ⟨0, 0⟩
   bounded r := by
     -- Strategy: induction on the table; the entry found is one the hypothesis speaks of.
@@ -193,6 +221,7 @@ def Layout.ofRegions (rs : List (RegionName × Region)) (rom : Option Rom)
         · simp only [List.lookup, hp, Option.getD_some]; exact h.1
         · simp only [List.lookup, hp]; exact ih h.2
   rom := rom
+  tabs := tabs
 
 /-- Byte address of word `i` of region `r`. Defined for every `i`; `i` is valid when it is below the
     region's `words`. -/

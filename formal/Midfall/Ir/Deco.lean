@@ -43,10 +43,14 @@ inductive NumFmt
   | hexEven
   /-- Rust's `{:#x}`: lowercase, the fewest digits (`0x780`, `0x0`). -/
   | hexMin
+  /-- Rust's `hex_padded(k)`: lowercase, zeros in front up to `k` digits. -/
+  | hexPad (k : Nat)
   /-- The name of a Solidity constant standing for the value (`FR_MODULUS`). That the name is
-      bound to the value is a condition on the text, tested, not proved (SPEC §9, "Text to
-      tree"). -/
+      bound to the value is a condition on the whole text; `Midfall.Gen.textOk` tests it. -/
   | name (s : String)
+  /-- `k` more spaces, then the number as `f` writes it: a last argument lined up with the one on
+      the line above (deployed lines 539–542, 3431–3434). -/
+  | pad (k : Nat) (f : NumFmt)
   deriving DecidableEq, Repr
 
 /-- A line that erases to no statement. -/

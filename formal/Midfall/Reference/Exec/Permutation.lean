@@ -35,7 +35,7 @@ Two choices shape the file:
 * `readProductCommitments`: one commitment per chunk of `cs_degree - 2` columns
   (`permutation/verifier.rs:26-62`).
 * `VerifyingKey.evaluate`: one scalar per sigma commitment (`permutation/verifier.rs:64-91`).
-* `Committed.evaluate`: `3k - 2` scalars for `k` sets (`permutation/verifier.rs:93-142`).
+* `Committed.evaluate`: `3k - 1` scalars for `k` sets (`permutation/verifier.rs:93-142`).
 * `Evaluated.queries`, `CommonEvaluated.queries`: the openings
   (`permutation/verifier.rs:144-198`).
 * `expressions`: the first-set, last-set, cross-set and grand-product identities
@@ -220,7 +220,7 @@ def VerifyingKey.evaluate {p : ℕ} [Fact (Nat.Prime p)] {G₁ : Type}
     the count after that advance. So the third eval is read for every set except the
     last, and the last set's `permutation_product_last_eval` is `None`, which makes the two
     `unwrap()`s downstream (verifier.rs:178 and permutation.rs:225) unreachable for
-    anything this function built. Total reads: `3k - 2` for `k >= 1`, and `0` for
+    anything this function built. Total reads: `3k - 1` for `k >= 1`, and `0` for
     `k = 0` (the loop body never runs, so an argument with no product commitments
     contributes no evals at all). -/
 def Committed.evaluate {p : ℕ} [Fact (Nat.Prime p)] {G₁ : Type}
@@ -499,7 +499,7 @@ def readProductCommitments_kats_ok : Bool :=
        | _ => false)
   | .error _ => false
 
-/-- `Committed::evaluate` reads `3k - 2` scalars: for `k = 2`, five of them, and
+/-- `Committed::evaluate` reads `3k - 1` scalars: for `k = 2`, five of them, and
     the *last* set is the one whose `last_eval` is `None`. With `k = 0` it reads
     nothing at all. -/
 def committedEvaluate_kats_ok : Bool :=

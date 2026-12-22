@@ -30,8 +30,9 @@ proof that does not close is first treated as a possible bug (SPEC.md §13.3).
 - **Supported profile (v1):** separate verifying-key contract; quotient inside the verifier; accumulator
   absent, point pair, or point and scalar; truncated challenges on; single-H off; fewer point sets
   off; no trace or gas-checkpoint output.
-- **One deliberate departure from the Rust output:** the Lagrange table is registered in the Lean
-  layout (see `contract-improvements.md`, F1). Output is identical while the table fits.
+- **No departure from the Rust output.** Where the Rust generator would emit a broken contract, the
+  Lean generator refuses the key: a Lagrange table that does not fit (`contract-improvements.md`, F1;
+  decision 90), a first transcript run that does not fit (F38).
 - **Toolchain:** Lean 4.35.0, mathlib `56a00585`, ArkLib `d023c5d3`, vendored powdr `yul-semantics`
   at `c9914c1`, the set `formal/baseline` already resolves. Lean itself is unpacked in the
   git-ignored `formal/.toolchain`; no toolchain manager is installed on this machine.
@@ -582,14 +583,23 @@ phases below depend on them.
    Needed for milestone M3. **Done** (`AExpr.cdsize`); the hand-written tree is gone.
 
 59. **The printed text gets its own statement** (2026-12-22; found while writing
-   `design.tex`; proposed, not yet in `Statements.lean`).
+   `design.tex`; approved by the user the same day: "yes, add the printed text theorem"; not
+   yet in `Statements.lean`, because the parser it mentions does not exist).
    - **Gap:** every statement is about the trees `A.main` and `A.headGuard`. None mentions
      the string `A.verifierSol`. ADR 0003 says a round-trip theorem ties text to tree, but no
      statement asks for it, so a generator that prints something else would satisfy all of
      them.
    - **Proposal:** a statement `PrintedText`: parsing `A.verifierSol` gives the shell around
      `A.headGuard` and `A.main`. It needs the parser of phase 3, budgeted in §5.9.
-   - Until then the printer (`Gen/Print`, `Ir/Cst`: about 320 lines) is on the trusted list.
+   - **In v1.** This replaces SPEC.md §9, "Text to tree", which had the round trip as a test, with
+     a proof possible later. The comparison with solc's parser stays as a test.
+   - **What it moves:** the parser's definition is then read and trusted in place of the
+     printer. It should be small, and it refuses whatever it does not know.
+   - **To settle in the exact statement,** which is shown to the user before it is added:
+     Solidity constants are replaced by their values; the Solidity text around the two assembly
+     blocks; and whether `A.vkSol` is tied to `A.payload` in the same way (recommended, since the
+     key contract is deployed too).
+   - Until it is proved the printer (`Gen/Print`, `Ir/Cst`: about 320 lines) is on the trusted list.
 
 60. **The interpreter moves into the tree now** (2026-12-22; SPEC.md §18.11). All eleven
    deployed opcodes are proved in the prototype. The move brings its builder, acceptance and
@@ -627,12 +637,401 @@ phases below depend on them.
      corpus program, since generation would have panicked otherwise. Comparing it with
      `Qvm.wf` on mutated programs needs a scratch crate that includes the sources unmodified.
 
+62. **One memory naming for the whole main block, and five additions to the core for the rest of
+   the deployed text** (2026-12-22).
+   - **Region names** (`Ir/Blocks/Regions.lean`): every word that outlives the block that writes
+     it is in one region, `data`, from the end of the key's payload to the selector buckets; the
+     payload is `vk`; each user of scratch memory has a name of its own. A word that one block
+     writes and another reads must have one name in both, because the check treats a word written
+     under one name as lost under every other. The transcript's builders were moved to it.
+   - **Additions to the code type and the check:** `pop(e)`; a precompile call's input length may
+     be an expression the check knows (`CallIO.inL`); **fixed tables** in the layout
+     (`Layout.tabs`), needed because the deployed opening stores evaluation addresses in memory
+     and then reads `mload(mload(p))`. A table's word may only be stored with the value the
+     layout gives it, so reading it back gives a known address. No word of a table is meaningful
+     at entry (`Layout.entryD`).
+   - **Additions to the printer only:** a call with one argument per line on the right of a `let`
+     or an assignment (`brkRhs`), and extra spaces before an argument (`pad`).
+   - **The headline statements are unchanged.** `RomEntry`, the condition on the slots at entry,
+     now also covers the tables; `MainChecked` is unchanged because `entryD` meets it.
+   - **Test harness:** `midfall-nightfall` prints, compares and checks the deployed contract part
+     by part (`test/nightfall/README.md`).
+   - **Alternative rejected:** recording the known value of every stored word in the static
+     state. It changes the state, its order and its joins, and slows the check on every store;
+     the tables cost nothing where there is none.
+
+63. **Four review points and two early trials** (2026-12-22; asked for by the user). Between
+   the review points the work is autonomous. The points, their conditions and the trials are in
+   §7.1. The whole contract still comes first (decision 53): the trials run beside it. The
+   choice of what each trial proves is the coordinator's, open to veto.
+
+64. **A skeleton pass before review point R1** (2026-12-22; approved by the user, design written
+   by Fable 5.2). The later phases are a direction, not a list of tasks. The pass writes the
+   missing definitions and every intermediate theorem in Lean, with the proofs left as `sorry`,
+   and derives the headline theorems from them. It lives outside the main library, which stays
+   free of `sorry`. Its design is `docs/SKELETON.md`; its place in the order is §7.2.
+
+65. **The least the supported class may contain in v1** (2026-12-22; decided by the user: "take
+   the minimum for v1, widen it later").
+   - `Supported` must contain Nightfall and every corpus circuit that fits the v1 profile.
+   - A form that one of these circuits uses must be proved. A form that none of them uses may be
+     refused with a named error; each refusal is listed as a known limit.
+   - Going below this minimum needs the user's yes. Widening the class comes after v1.
+   - No circuit is added to the corpus: the only planned deployment is Nightfall with block size 8
+     (the user, 2026-12-22: "no other circuits for now, just nightfall (block size 8)").
+   - **Exception: `ethereum-signature`** (the user, 2026-12-22: "Yes, leave it out"). The Rust
+     verifier panics on its honest proofs (`contract-improvements.md`, A5), so no contract can
+     agree with it. The generator refuses keys whose evaluation counts differ between the Rust
+     prover and verifier (`CountsAgree`), with a named error; it is listed as a known limit. The
+     circuit can return after a re-pin to a Rust version with the fix.
+   - **Exception: a scalar tail** (`public-words--acc-point-and-scalar-fixed-tail`; the user, "refuse";
+     decisions 81 and 96).
+
+66. **Work stops only at R4** (2026-12-22; decided by the user: "yes, continue past R1 to R3,
+   stop only at R4"). It changes decision 63.
+   - At R1, R2 and R3 a written report is given to the user, and work goes on without waiting.
+     The user can veto later.
+   - At R4 the work that depends on it waits for the user's yes.
+   - A failed trial still stops what depends on it until the design is revised. A changed
+     headline statement or a new assumption still needs the user's yes, at any time.
+
+67. **After v1, the port is proved equal to an Aeneas extraction** (2026-12-22; decided by the
+   user: "yes, prove the two versions agree, after v1"). It changes ADR 0006, which had the
+   extraction as a cross-check only.
+   - To prove: the extracted Rust verifier and the Reference verifier give the same verdict. The
+     Reference verifier stays, so no proof of v1 changes.
+   - Trust then moves from the port to Aeneas's translation and to the models of library code
+     written by hand, such as the curve operations.
+   - Not tested: whether Aeneas can translate this Rust code. That is the first thing to try.
+   - The algebra theorem is needed either way and stays in v1.
+
+68. **The Reference runs with Rust's field constants** (2026-12-22; approved by the user: "yes,
+   add the RustConstants condition to those three theorems"; found by reading the recorded
+   circuits into `GenInput`).
+   - **The problem.** `Algebra`, `CertifiedGenerator` and `SoundDespiteFailures` spoke of "every
+     `E`", and `E` contains `F::DELTA` and the field's constants as free values. The contract
+     contains one `DELTA`. So `Algebra` and `CertifiedGenerator` were false as written for any
+     generator that succeeds on a key with a permutation argument: take another `DELTA`.
+   - **The change.** One more hypothesis in the three statements, `RustConstants E`
+     (`Spec/Input.lean`): `E.field = frFc` and `E.delta = frDelta`. It stands beside
+     `E.dummyQueries = false`, which is the same kind of condition. It is not a cryptographic
+     assumption: it says that the Rust verifier is the Rust verifier.
+   - **Also corrected:** `frRootOfUnity` was a valid root of unity, but not Rust's (`5^t`, Rust
+     has `7^t`). No theorem depended on the value. `midfall-corpus` now compares the domains of
+     23 recorded keys with it.
+
+69. **Technical choices from the review of the skeleton design** (2026-12-22; open to the user's
+   veto). All of them only refuse keys, which decision 65 allows; no headline statement changes.
+   - **Keys whose opening points can merge are refused.** Rust groups opening points by value. At
+     `x = 0` all points coincide; if a key has two or more rotations and no commitment opened at
+     two of them, the number of messages read changes and the verdicts differ. No recorded
+     circuit seems to be such a key; `midfall-corpus` is to confirm it.
+   - **No layout fixpoint in Lean:** the generator refuses addresses that do not print with four
+     hex digits or do not fit a `u16` operand, and key contracts over 24,576 bytes (EIP-170).
+     Rust accepts some of these keys.
+   - **`x3` equal to an opening point needs no exclusion:** Rust panics and the contract reverts.
+
+70. **Results of the trials T1 and T2, and what they fix for the rest** (2026-12-22; technical, open
+   to veto; measurements in `docs/trials.md`).
+   - T1 (one gate through the quotient compiler) took 767 lines against 890 estimated, T2 (the
+     evaluation of `f`) 1,062 against 820 (stop at 1,640). Both passed, so R2 and R3 are passed and
+     the design is kept.
+   - Compiler proofs state what a piece of code does to the machine's stack and top register
+     (`Pushes`), which composes; the emitter's forms get one lemma each.
+   - Algebra proofs state a block's meaning as an equation on `ZMod r` with the values the memory
+     holds (`SetWords`, `fEval_sem`), and name the Reference's own function when it has one.
+71. **The main block is one value** (2026-12-22; technical). `Midfall.Gen.Main` lists the block's
+   parts once. The printed text, the code the check runs on, and the helper table are three
+   functions of that list, and `isBlockOf_parts` proves for every list that they belong together.
+   So the field `block` of `MainChecked` is no longer a condition to establish per contract.
+72. **Every named constant is tested by the generator itself** (2026-12-22; technical). The assembly
+   prints numbers as names of Solidity constants. `namesAgree` (`Midfall.Gen.Names`) tests that each
+   name is declared once and with the value the code has. Before, this was a test on some sections
+   only (`NumFmt.name`). `assemble` will refuse a contract that fails it.
+73. **The frame of `scalar_inv` is a parameter** (2026-12-22; technical). Its address depends on the
+   circuit (256 bytes below `VK_MPTR`); the definitions had the deployed value. The theorems now
+   hold for every address, with 0x2600 as the default of the definitions.
+74. **The guard before the main block has a fixed shape** (2026-12-22; technical, internal). The
+   record `HeadChecked` gets the field `shape`: the block is one `if … { revert(0, 0) }`. Without
+   it the theorems on the whole contract are false: a guard that writes memory or calls a helper can
+   pass the check. No headline statement changes.
+
+75. **Two approvals by the user** (2026-12-22; "yes to" both, as put to them).
+   - **One more law in `G1CodecLaws`:** encoding a point in the 48-byte form and decoding it gives
+     the point back (`∀ Q, c.ofCompressed? (c.toCompressed Q) = some Q`). Without it
+     `Statements.Algebra` is false for a codec that loses a point (`not_algebra_of_accepted_call`).
+   - **`PrintedText` compares token streams, with no parser** (candidate B of `SKELETON.md` §10):
+     the tokens of the two assembly blocks are those of the verified trees, the Solidity text
+     around them is the expected one, and the key contract carries the verified payload. This
+     settles the form left open in decision 59. The reader's final definition is reviewed at R4.
+
+76. **The read schedule is a planner's definition, with one condition on the key** (2026-12-22;
+   technical, from tasks S1 to S3).
+   - `schedule vk F` (`Gen/Plan/Schedule.lean`) lists what the Rust verifier reads from a proof. It
+     is not in `Reference/`, because it is ours and not a port; three theorems tie it to the port
+     (`Proofs/Algebra/Schedule/Facts.lean`).
+   - `PointSetsFixed vk F` replaces conditions 2 to 5 of `SKELETON.md` §3.1: the number of point sets
+     at `x = 0` is the usual one, or the grouping fails there. The planner tests it and refuses the
+     key otherwise. It holds for all 23 recorded circuits.
+   - `CountsAgree vk F` is the condition under which the generator's counts and the verifier's agree;
+     the planner tests it (decision 65).
+   - Three docstrings in `Reference/Exec/Permutation.lean` said `3k - 2` scalars for `k` sets; the
+     code reads `3k - 1`. Corrected; comments only.
+
+77. **Every declaration's axioms are checked, not a list** (2026-12-22; technical).
+   `tools/AxiomWalk.lean` walks all declarations of the library with everything they use; the gate
+   fails on any axiom but Lean's three, and on a module that `Midfall.lean` does not import. The list
+   in `Proofs/Checks.lean` stays as a table of contents of the main theorems.
+
+78. **The planner refuses nine kinds of key that Rust does not refuse** (2026-12-22; technical, from
+   tasks P1 to P3; `Gen/Plan/Protocol.lean`, `PlanError`).
+   - They are: options outside version 1, parts of the key that do not fit
+     together (`keyShape`), a wrong degree or domain in the key, a challenge after the last advice
+     phase (F36), `CountsAgree` (decision 65), two rotations equal modulo the number of rows, a
+     polynomial opened twice at one rotation, and `PointSetsFixed` (decision 76).
+   - None of the 22 circuits of version 1 is refused; each refusal is tested on a key made wrong on
+     purpose. Coverage needs each condition in `Supported`, or a proof that `Supported` implies it;
+     the new conjuncts are part of R4.
+   - All records of the blocks are functions of one `Plan`. An address is written once.
+   - The planner has no test for overlapping memory regions, which Rust has. The check of the
+     assembled code catches a clash that matters.
+
+79. **The planner supports the raised layout** (2026-12-22; technical, carries out decisions 33, 39
+    and 40).
+   - `LayoutPlan.mode` says which layout; every address that is not calldata is computed from
+     `LayoutPlan.low = lowBase mode`. The guard is the first part of the main block and the first
+     statement of the constructor's probe (`guardPC`, `layoutGuardPC`).
+   - Tested on the recorded circuits (`raisedDiff`, `test/corpus/PlanCheck.lean`): outside the
+     quotient block and without the two guards, the raised text has the lines of the `pin` text, and
+     each numeral that differs is higher by `0xf80`. The numbers in two comments follow the layout.
+   - The key contract's construction buffer stays at `0x80` (SPEC §9.1).
+
+80. **The quotient's compiler depends on the addresses' order and distances** (2026-12-22; from
+    task P0; corrects `SKELETON.md` §7.2).
+   - Two conditions make the program independent of where the evaluations are: every address in
+     `[0x100, 0x10000)`, and one common distance for all evaluations and challenges. Both layouts
+     satisfy the second.
+   - Correctness does not rest on this. The generator checks the range, compiles with the final
+     addresses, and compares the regions with those the program needs; a difference is an error, not
+     a wrong contract. Coverage needs the two conditions proved.
+   - The choice of the native gates is Rust's (equal on 23 circuits) and no theorem depends on it.
+   - Proved: the printed block of any native gate computes the Reference's value of the gate, the
+     seven-limb fusion included (`gateIdent_sem`). So the refusal of F20 (`CError.unbound`) is
+     enough.
+
+81. **Accumulators with a fixed-base scalar tail are refused in version 1** (2026-12-22; approved by
+    the user, decisions 95 and 96).
+   - *What it is.* In the point-and-scalar encoding the public inputs may end with one scalar for
+     each fixed base. The contract leaves out the pairs whose scalar is 0, so the address of the next
+     pair and the length of the multiplication depend on the calldata.
+   - *Why it does not fit.* The annotated code gives every memory access one slot fixed at
+     generation. Here the slot depends on how many earlier scalars were 0.
+   - *Who needs it.* One recorded test circuit, `public-words--acc-point-and-scalar-fixed-tail`.
+     Nightfall has the point-pair encoding, which has no tail.
+   - *What is done now.* `Plan.build` refuses such an input with a named error. The text is still
+     printed and compared with Rust's (equal), because the refusal is made after the plan.
+   - *To support it later:* a new construct in the annotated language, a chain of conditionals, whose
+     annotations depend on the step and on the number of nonzero scalars so far, and which prints as
+     the same Yul. The check keeps one state for each count, so its work is quadratic in the number
+     of bases. It changes `Ir/Sem.lean` and `Ir/Code.lean`, trusted files, and adds a case to every
+     proof by induction on code; 600 to 900 lines. Only a draft of the definitions exists; nothing is
+     proved about it.
+
+82. **The quotient compiler's proof uses a machine on field elements** (2026-12-22; technical;
+    replaces the form of trial T1).
+   - `compile_correct`: if the compiler succeeds, running its program leaves the folded values of the
+     Reference's identities in the main accumulator and the buckets. `compile_wf`: such a program is
+     well-formed. The lemmas of T1 on pieces of a program are superseded and go.
+   - `compilable` is a decidable condition on the key under which the compiler succeeds; it is a
+     candidate for `Supported`, reviewed at R4.
+   - `Qvm.wf` no longer asks for a table of powers when a gap is 0: the contract does not read the
+     table then.
+
+83. **The generator computes the hash of the quotient's certificate itself** (2026-12-22; closes a gap
+    in "byte for byte").
+   - *The gap.* Both contracts print this hash: it is word 11 of the key's header and a constant of
+     the verifier. Until now it was an argument, and the tests passed the value that Rust recorded.
+     A generator with such an argument needs Rust's output to print the same text.
+   - *Found by* reading the planner's last function while checking that `gen : Hash → GenInput → …`
+     has everything it prints: `Plan.build` had one argument more than the statement allows.
+   - *Now.* `Midfall/Gen/Plan/Quotient/Certificate.lean` ports the certificate's bytes, with the
+     expressions of the permutation, lookup and trash identities. The hash of every identity's
+     expression and of the whole certificate is equal to Rust's on the 25 recorded circuits
+     (`midfall-corpus --certificate`), and a changed gap is noticed.
+   - No theorem speaks of the value: the contract compares the word with a constant, and the two are
+     equal because both are printed from one record.
+
+84. **The last stage of the generator knows nothing of the planner** (2026-12-22; technical).
+   - `assemble I M S K` takes the planner's three records (main block, shell, key contract), makes
+     the code, the memory map and the two texts, runs every check the theorems use, and returns the
+     contract or an error (`Midfall/Gen/Assemble.lean`).
+   - `genFacts_of_assemble`: a contract that comes out has every fact of `GenFacts`, whatever the
+     records were. So `Lowering`, `FailureMonotone`, `GuardFailsClosed` and `MemorySafe` are proved
+     for every generator that ends with this stage (`Midfall/Proofs/Lowering/Main.lean`). A mistake
+     in the planner can make the generator refuse a key; it cannot make these four false.
+   - The first assembly block must be one guard (`HeadChecked.shape`): without this condition the
+     theorems on the shell are false, with three proved counterexamples
+     (`Midfall/Examples/HeadShape.lean`).
+   - The lint of written slots is a tool, not a condition of the stage: no theorem uses it, it has a
+     false alarm on the deployed contract (`y^0`, read only under a condition), and every condition
+     of the stage costs a proof in `Coverage`.
+
+85. **The certified generator is one function, `Midfall.gen`** (2026-12-22; task G1).
+   - `gen H I` runs the planner, `Plan.build`, and then the last stage, `assemble`
+     (`Midfall/Gen/Generator.lean`). It reads nothing of Rust's output.
+   - Proved for it without hypotheses (`Midfall/Proofs/Main.lean`): `Lowering`, `FailureMonotone`,
+     `GuardFailsClosed`, `MemorySafe`. `CertifiedGenerator` and `SoundDespiteFailures` are proved
+     from `Algebra`. `Algebra`, `Coverage` and `PrintedText` were open then; all three are proved
+     since (`docs/STAGES.md`, decisions 91 and 88).
+   - Tested: on 23 recorded circuits both texts are byte for byte Rust's; the generator succeeds on
+     the same 23 in the raised layout; it refuses the two that version 1 excludes (decisions 65 and
+     81). `midfall-corpus --stage`.
+   - The deployed Nightfall pair is still printed from records written by hand: its key and options
+     are not recorded anywhere the tests may read. A run of `gen` on it needs the fixture export
+     (phase 10), which waits for the user. (Done later the same day: decision 97.)
+
+86. **The quotient compiler is proved: correct, well formed, total** (2026-12-22; task Q4 done).
+   - *Correct* (`compile_correct`, `compile_groups`): the interpreter's run of the compiled program,
+     with what is folded before and after it, gives the groups of the Reference's linearization.
+   - *Well formed* (`compile_wf`): the program passes the interpreter's test, on which the coverage
+     proof of the interpreter's block rests.
+   - *Total* (`compile_total`, `compilable_wf`): both hold whenever `compilable` is true. That is a
+     test on one gate at a time and on four numbers, with eight numbered conditions in its docstring.
+     It is true on 22 recorded circuits and false on `ethereum-signature`. It is proposed as a
+     conjunct of `Supported`, so it goes to the user at R4.
+   - *Cost:* 5,433 lines with their documentation, twice the estimate of 2,700. Two parts were not in
+     the estimate: totality (`Takes`, `Grow`, `Total`, 1,240 lines) and the fusion passes, which are
+     proved one by one (`Fuse`, `Compact`, `Modarith`).
+   - *Open for the quotient block:* the meaning of the generated native code (permutation, lookups,
+     trash, the native gates' folds) and of the code around the interpreter's loop.
+
+87. **Coverage is cut into sections with one bound at every cut** (2026-12-22; `docs/COVERAGE.md`).
+   - The check's state between two sections is bounded from below by one shape, `cutS`: the names in
+     scope, `r`, the key and `data` written. Tested on every recorded circuit in both layouts before
+     proving anything (`midfall-corpus --bounds`).
+   - Proved: the sections' triples give the check of the whole block (`main_accepted`), and with the
+     tests of the records the last stage returns a contract (`assemble_ok`). Four of eleven sections
+     are proved. The rest is a table of tasks.
+   - `Supported` needs more conjuncts than it has. The proposal has a Boolean mirror that agrees with
+     the generator on the 25 recorded circuits (`--supported`). Two bounds are new to this work: at
+     most eight point sets (recorded: 5), and at most 173 public inputs and blinding rows together
+     (recorded: 45), because the Lagrange table must end before the next window (F1). All new conjuncts
+     go to the user at R4.
+
+88. **The printed-text theorem is proved for `gen`, and `gen` tests what it needs** (2026-12-22).
+   - `gen_printedText : PrintedText gen`, without hypothesis: a small trusted reader
+     (`Midfall/Spec/Text.lean`, about 240 lines of code) reads both texts back and finds the tokens of the
+     two proved trees and the bytes of the key. The user approved the statement (comparison symbol by
+     symbol); the reader's file is new in the trusted base and is shown at R4.
+   - It needs one more reason to refuse, `textOk`: names, number formats and comments that can be read
+     back. It replaces the test `namesAgree` of decision 72, which is weaker. Coverage has to show that
+     it never fails (task R6).
+   - The claim about solc that the reader makes trusted is tested with solc's own syntax tree
+     (`tools/solctokens.py`): on 81 texts, 665,921 tokens, the two readings are equal; solc refuses 5
+     more; none differs (solc 0.8.35 and 0.8.30).
+
+89. **One more condition on supported keys, `firstRun`** (2026-12-22; proposed for `Supported`, R4).
+   - What the transcript absorbs before its first challenge must fit its buffer. The Rust generator
+     sizes the buffer without the second phase's commitments (finding F38), and the byte-identical
+     layout copies the size. So keys with more than 67 public inputs, two or more advice phases and no
+     challenge after the first phase are outside version 1. The generator refuses them already.
+   - The alternative, a larger buffer for these keys, gives another text than Rust's. Left for later.
+
+90. **The generator refuses four more kinds of keys** (2026-12-22; technical, for veto).
+   - Found while the algebra's stages were stated: for each kind, `gen` returned a contract and
+     `Statements.Algebra` would have been false for it. The statements stay as they are; the checks
+     are in the planner (`checkInput`), each with a control in `midfall-corpus --plan`.
+     1. The key's barycentric weight is not `1 / 2^k`. The Rust verifier takes it from the key; the
+        contract computes `1 / 2^k` itself.
+     2. A column of the permutation argument is not queried in the current row. The Rust verifier
+        panics on every proof; the contract would read another word.
+     3. The table of the Lagrange block does not fit (F1): more than 173 public inputs and blinding
+        rows together.
+     4. The key has no commitment at all: no fixed column and no permutation. The interpreter reads
+        its program in whole words, so at the last bytes it would read past the key's data.
+   - A key made by Rust's `keygen` never has the first two; the fourth has nothing to prove. No recorded circuit is refused.
+   - This replaces the plan of 2026-12-21 for F1, "the Lean layout moves the later slots up". It was
+     never built, and a second memory layout for such keys is more to prove than it is worth in
+     version 1.
+
+91. **The class of supported keys is final, and `Coverage` is proved for it** (2026-12-22; for R4).
+   - `Supported` has 23 conditions, all on the input alone (`Midfall/Spec/Supported.lean`). Each says
+     of what kind it is: a refusal of the Rust generator, true of every key that Rust makes, the length
+     of a table of the contract, or a limit of version 1. `docs/COVERAGE.md` §6 lists them.
+   - The condition on the quotient is `QuotientOk`, six tests on one gate at a time. The compiler's own
+     condition, `compilable`, is not enough: `compilable_not_enough` has a key for which the second
+     compilation, with the real addresses, fails. Found while proving that the second compilation
+     succeeds whenever the first does.
+   - `Supported` names definitions of the generator (`Compilable`, `keyChecks`), whose files are not
+     among the trusted ones. A change there can make the class smaller or larger, never a contract wrong.
+
+92. **The reader refuses a constant with the name of a word of Yul's** (2026-12-22; for R4).
+   - Before, the reader could be led to read a statement `leave` as a number (finding H6). One more
+     test in `readVerifier`; the proof that printed contracts are read back needed ten lines more.
+
+93. **An independent audit of the final statements before R4** (2026-12-22; Fable 5.2, reading only).
+   - It found one hole (H6, fixed) and sentences that promised too much: they now say that A3 is
+     excluded for Nightfall too, and that `gen` has not been run on Nightfall's key.
+   - It pointed out that one fact behind "Rust rejects every call in A1" was assumed
+     (`PrefixRunDetermined`). It is proved now, by a stronger form of the logic for reads: a run gives
+     the same result over any proof with the same slices (`Schedule/Replay.lean`, 194 lines).
+   - It did not look at: the Rust port below `Accepts`, `Ir/Sem.lean` in detail, the numbers in
+     `Supported` against Rust's `memory.rs`, solc without `--via-ir`, `spillcheck`.
+   - It noted that `HonestPrecompiles` speaks of every input, also of those the contract never sends.
+     On a chain whose MODEXP has no length limit (EIP-7823) the hypothesis is false as it is written,
+     for inputs longer than the contract's. Kept: the target is a chain with the Osaka rules.
+
+94. **A second audit, of what the first did not read** (2026-12-22; two readers, Opus 5.6).
+   - The port against Rust: no difference in the ported build. Four wrong explanations corrected; one
+     names a build that behaves differently (the trace feature, SPEC §2.3).
+   - `Ir/Sem.lean`, `Supported`, `TwoAdicity`, `Codec`: no error in a definition. The reason given for
+     `Linked` in `Algebra` was wrong; corrected.
+   - `tools/spillcheck` gave a verdict on runs that had checked nothing (register F14, point 6). Fixed;
+     it now has controls (`selftest.py`) and is one of the gates.
+   - The list of trusted files was incomplete by four files of `Ir/`. The list is now computed from
+     the statements (`tools/TrustedClosure.lean`) and compared by the gates.
+
+95. **R4 is approved by the user** (2026-12-22: "Yes, approve").
+   - The question named: the nine statements, the three exclusions, the supported keys (with the
+     refusal of decision 81), the list of trusted files, the move of the proofs into the main tree,
+     and the record of the new fingerprints.
+   - The approved versions are those whose SHA-256 is in `tools/statements.sha256`. They are the ones
+     that were shown: compared before and after the move.
+   - Not part of it: a commit, a push, and the export of Nightfall's key (Phase 10).
+
+96. **The refusal of decision 81 is final for version 1** (2026-12-22; decided by the user: "refuse").
+   - *What happened.* Less than a minute after the approval of decision 95, the user answered the
+     question on decision 81, still open in a side chat, with "Keep it in v1". Work on the support
+     began. They then said that they had taken the format for Nightfall's compact encoding. That
+     one is the point pair, which version 1 supports. Asked again with the formats explained, they
+     answered "refuse". Each answer was checked in the transcript of the session where it was typed.
+   - *What follows.* Decision 95 stands as approved: `accNoTail` stays, and no trusted file changes.
+     It is an exception to decision 65 that the user agreed to, beside `ethereum-signature`.
+   - The work begun was in a copy, and was stopped; nothing of it is in the tree.
+
+97. **`gen` was run on Nightfall's own key, and prints the two deployed files** (2026-12-22; the user:
+    "Rebuild and run").
+   - The key was put together again from the deployed key contract and from Moonlight's circuit
+     (`corpus/nightfall-key`; Phase 10 says why this works). Its digest is the deployed one.
+   - On it the pinned Rust generator and `Midfall.gen` both give the deployed files byte for byte:
+     202,201 and 78,585 bytes, after Nightfall's renaming of the two contracts. The trusted reader
+     (`Text.Printed`) finds in the deployed texts the blocks and the payload that the theorems speak
+     of. So the nine theorems apply to the deployed pair. Their hypotheses stay: the exclusions A1 to
+     A3, and the assumptions in `ARCHITECTURE.md` §8.
+   - What is not a proof here: that this compiled run of `gen` returned these texts, that the two
+     files are what is on a chain, and that solc compiles them right (register F14, `spillcheck`).
+   - The key is inside `Supported`, by computing every condition (`midfall-corpus --supported`), and
+     `gen` accepts it in the `raised` layout too.
+   - The key is not stored in the repository. `tools/gates.py` runs the comparison where it exists.
+   - A comment in `Midfall/Statements.lean` still says that `gen` was not run on this key. That file is
+     trusted, so its change waits for the user's yes. The statements do not change.
+
 ## 4. Who does what
 
 | Work | Model |
 | --- | --- |
 | Statement file, engine design, the first lemma of each kind, loop and interpreter invariants, the layout argument in coverage, review of every milestone | Fable 5.2 |
-| Reading Rust, inventories, porting templates and choice functions to Lean, the audit of the Reference verifier, repeating an established lemma pattern, test harnesses | Opus 5.5 |
+| Reading Rust, inventories, porting templates and choice functions to Lean, the audit of the Reference verifier, repeating an established lemma pattern, test harnesses | Opus 5.6 |
 | Approving any change to the statement file; exporting Nightfall inputs; decisions | you |
 
 ## 5. Structure of the code and the proofs
@@ -781,11 +1180,10 @@ Each layer imports only layers above it.
 
 ### 5.4 What the generator calls
 
-Names in the first column are as built where the part exists (`checkL`, `emitL`, `toCstL`,
-the printer) and planned otherwise (`gen`, `Plan.build`).
+Names in the first column are those of the tree, as far as they are names.
 
 ```
-gen                                     Gen/Main            (planned)
+gen                                     Gen/Generator
 ├─ Plan.build                           Gen/Plan            ported choices; decide text, not truth
 │  ├─ protocol facts                      counts, rotations, query lists
 │  ├─ proof layout                        calldata offsets
@@ -806,17 +1204,17 @@ Four functions have the same spine, which is what keeps the proofs aligned:
 | --- | --- | --- |
 | `emitL` | the Yul | concatenation of the erasures of the statements |
 | `semL` | the meaning on words | composition of the statements' meanings |
-| `Typed.run` (planned) | the algorithm on field values | composition of 8 stages |
+| the typed program (`stagesOf`, `Program.Tacc`) | the algorithm on field elements and points | a chain of six stages and a verdict (`STAGES.md`) |
 | `verifyMsgs` | the Rust verifier | `prepare`, then the pairing check |
 
 ### 5.5 What proves what
 
-Rewritten on 2026-12-22 to the structure as built. Names are those of the tree; "planned"
-marks what does not exist yet. The short version is in `ARCHITECTURE.md`.
+The structure as built (2026-12-22). Names are those of the tree. The short version is in
+`ARCHITECTURE.md`; the two large parts have their own documents, `STAGES.md` and `COVERAGE.md`.
 
 ```
 certified_generator                                  Statements.certifiedGenerator_of   [proved]
-├─ lowering                                          Proofs/Lowering (Main: planned)
+├─ lowering                                          Proofs/Lowering
 │  ├─ gen facts            unfold gen once: the code is the plan's, checkL accepted it,
 │  │                       the text is the print of the shell around its erasure
 │  ├─ entry                the shell model and Linked give the invariant at the first statement
@@ -830,16 +1228,17 @@ certified_generator                                  Statements.certifiedGenerat
 │  │     ├─ helper and precompile calls   Proofs/Lowering/Call, Precompile
 │  │     └─ read-only region, switch, key load   Proofs/Lowering/Rom
 │  └─ block_returns_iff, block_rejects_iff   the two readings of a block's end
-├─ algebra                                           Proofs/Algebra (Main: planned)
+├─ algebra                                           Proofs/Algebra, Main
 │  ├─ meaning lemmas       per builder: semL of its code is a named function on words
 │  │  │                    Algebra/Meaning/*, with the rules of Algebra/Rules (forIter, sequencing)
 │  │  └─ interpreter         block_sem: the block computes Qvm.run of the program
 │  ├─ compiler             Qvm.run of the compiled program is the reference's grouped sum of
-│  │                       identities, pass by pass (SPEC.md §7.4)                    [planned]
-│  ├─ words_refine_typed   8 stage lemmas; needs the precompile hypothesis            [planned]
-│  │  └─ garbage rejects
-│  └─ typed_eq_reference   8 stage lemmas; needs the exclusions                       [planned]
-└─ (the hypotheses: gen = ok, Linked, dummy queries off, Decodes, G1CodecLaws,
+│  │                       identities, pass by pass (SPEC.md §7.4)
+│  ├─ Part1                words against the typed program, one theorem Refines for each section;
+│  │  └─ Garbage             calldata that encodes nothing is rejected
+│  └─ Part2                the typed program against the Rust verifier, stage by stage; here the
+│                          exclusions are used (Algebra/Stages/*, STAGES.md)
+└─ (the hypotheses: gen = ok, Linked, dummy queries off, RustConstants, Decodes, G1CodecLaws,
    HonestPrecompiles, Eip2537.Holds, not Excluded)
 
 failure_monotone                                     Proofs/Lowering/MayFail
@@ -850,17 +1249,20 @@ failure_monotone                                     Proofs/Lowering/MayFail
 memory_safe                                          Proofs/Lowering/Window
 └─ memorySafe_of           from MainChecked: the check accepted from an entry state that knows
                            nothing in the window, and no region meets the window
-                           (to be re-stated under Linked: §3, decision 56)
 
-coverage                                             Proofs/Coverage (Main: planned)
-├─ every check in Plan.build passes on a supported input                              [planned]
-├─ both layout fixpoints converge                                                     [planned]
+printed_text                                         Proofs/Text
+└─ printed_of_textOk       what the printer writes, the reader reads back, if textOk holds;
+                           gen tests textOk, and coverage proves the test never fails
+
+coverage                                             Proofs/Coverage, Main
+├─ every check in Plan.build passes on a supported input
+├─ both layout fixpoints converge
 └─ checkL accepts the plan's code
    ├─ check_mono           the check is monotone in what the static state knows       [once]
    ├─ acceptance triples   Acc S code T, one per builder: Coverage/Blocks/*
    │  ├─ rules               Acc.cons, Acc1.forN, Acc1.forCursor, Acc.ext, Frame      [once]
    │  └─ interpreter         block_ok, for every program Qvm.wf accepts
-   └─ the compiler emits programs Qvm.wf accepts                                      [planned]
+   └─ the compiler emits programs Qvm.wf accepts
 ```
 
 Proofs compose in six ways and no others:
@@ -1317,6 +1719,9 @@ verifier printed and checked.
 
 ### Phase 7. Generator assembly and the lowering theorem
 
+- **Status (2026-12-22): exit reached**, decision 85: byte identity on the 23 recorded circuits of the
+  version 1 class, and `gen_lowering` proved for every input on which `gen` succeeds.
+
 - **Deliverables:** choice functions and layout planner ported literally; `gen`; the generic
   composition theorem over a well-formed program; the shell model joined to the Yul body.
 - **The join, designed 2026-12-21.** The main block holds the printed definitions of the
@@ -1355,6 +1760,21 @@ verifier printed and checked.
 
 ### Phase 10. Nightfall and release
 
+- **How to get Nightfall's key without its key generation** (done on 2026-12-22, decision 97; the
+  program is `corpus/nightfall-key`). The key is not on this machine. To generate it takes the setup file of
+  402 MB, and Nightfall's guide recommends a server with 750 GB of memory. But most of the key is in
+  the deployed key contract: the commitments, the domain, the digest and the setup points. Only the
+  constraint system is missing.
+  - `WrapCircuit::configure` (`aggregation/src/proof_recursion/context.rs:347` in Moonlight, at
+    `a7fc1be`, the commit that Nightfall pins) makes it from no parameter. The step that turns
+    selectors into fixed columns gives the same constraint system for all values of the selectors
+    (`proofs/src/plonk/circuit.rs:2160`).
+  - *The check that it is the right key:* the digest (`transcript_repr`, word 0 of the key contract)
+    is a hash of `k`, all commitments, the domain and the constraint system
+    (`proofs/src/plonk/mod.rs:229-280`). Computed again from the parts, it must be the word that is
+    deployed.
+  - Then `gen` runs on it, and its two texts are compared with the deployed files: both are equal,
+    byte for byte, after Nightfall's renaming (`midfall-deployed-key`).
 - **Deliverables:** fixture bundle exported from `nightfall_4_PV` (verifying key, the SRS points
   the generator reads, configuration, the rename rule); byte identity against the committed
   Nightfall files; a document listing every trusted assumption; axiom audit of the headline.
@@ -1365,12 +1785,13 @@ verifier printed and checked.
     verifier on 2026-12-21 with solc 0.8.35 and 0.8.30: none (register F14).
 - **Exit:** Nightfall files reproduced byte for byte after the rename; the deployment gate
   passed on the deployed bytecode; trusted-base document reviewed by you.
-- **The export needs you:** the inputs are not committed in either repository.
+- **The export:** done with the user's word. The key is not stored here; its recipe is.
 
 ### After v1
 
 - Direct quotient lowering, once `origin/quotient-hybrid` is merged, then re-pin.
-- Aeneas extraction of the Rust verifier, time-boxed, as a cross-check of the port.
+- Aeneas extraction of the Rust verifier, and a proof that it gives the same verdict as the port
+  (decision 67). First a short trial of whether Aeneas can translate the Rust code.
 - A real BLS12-381 instance to discharge the precompile hypothesis.
 - Embedded verifying key, external quotient evaluator, single-H, fewer point sets.
 
@@ -1387,6 +1808,7 @@ From 2026-12-22 (M1 and M2 passed; decisions 53 to 55), inside phases 5 to 9:
 
 ```
 commit -> M3: whole deployed contract printed and checked        (phase 6, step 1 of each package)
+            |-> trials T1 (compiler pass) and T2 (algebra block), started now     (§7.1)
             |-> interpreter moved from the prototype into the tree          (phase 5)
             |-> compiler passes, deployed set; first measurement: files 1, 2, 5 and 7
             |   of the inventory, then emission without modarith7           (decision 55)
@@ -1395,6 +1817,50 @@ commit -> M3: whole deployed contract printed and checked        (phase 6, step 
             acceptance triples (coverage) and meaning lemmas (algebra)      (phase 6, step 2)
         then gen, the Main files and the headline theorems                  (phases 7 to 9)
 ```
+
+### 7.1 Review points and early trials
+
+Decisions 63 and 66. At R1, R2 and R3 the user gets a written report and work goes on; the user
+can veto later. **Only R4 stops the work:** what depends on it waits for the user's yes.
+
+| Point | Reached when | What the user reviews | What builds on it |
+| --- | --- | --- | --- |
+| R1 | M3: the whole deployed contract is printed byte for byte, and `checkL` accepts the main block from the entry state | The result, the findings, and the decisions of §3 still open to veto | Step 2 of the packages of Phase 6 |
+| R2 | Trial T1 is proved | The statement, the measured cost against the inventory's estimate, any design change | The other compiler passes |
+| R3 | Trial T2 is proved | The same, for the algebra | The rest of Phase 8 |
+| R4 | The statement file, the exclusions and the list of trusted assumptions are final, before the headline proofs are assembled | Whether the theorems say what is wanted: each hypothesis, each exclusion, and the parts of the Reference verifier they rest on | The `Main` files and Phase 10 |
+
+**The trials** start now, beside the printing work of M3, each in its own copy of the tree. They
+test the two parts of the plan that nothing has tried end to end, and are the likeliest to force
+a design change.
+
+- **T1, one compiler pass:** expression lowering, without folding, limb recognition or
+  `modarith7`. To prove: for every gate expression the pass accepts, `Qvm.run` on the emitted
+  instructions gives the value of the expression as the Reference verifier computes it. This is
+  also the first link between the interpreter and the circuit.
+- **T2, one algebra block:** the evaluation of `f` in the multi-open argument (deployed
+  sub-block 8: Lagrange basis, shared inversion, Horner over the point sets). To prove: for every
+  list of point sets, the meaning of the code is the value the Reference verifier computes, under
+  named hypotheses only (such as distinct points). Its builder comes from package F.
+- **Both end at a theorem, not a sketch:** no `sorry`, only the standard axioms, no hypothesis
+  that hides the difficulty.
+- **If a trial fails** (it needs a changed statement or a new assumption, or costs more than twice
+  its estimate, which is written down before it starts), it stops, and the design is revised
+  before anything is built on it. A changed headline statement or a new assumption goes to the
+  user first (decision 66).
+- **No date for the whole project** is given before R2 and R3.
+
+### 7.2 The skeleton pass
+
+Decision 64. It is reported at R1, beside M3.
+
+- **What it closes:** the algebra has no typed program and no stage statements; `Plan.build` has
+  no plan record, memory planner or error list; `Supported` is too weak for coverage; no rule
+  says how far the class may shrink; the later phases have no task briefs.
+- **Done when** the headline statements are derived in Lean from the skeleton's intermediate
+  statements, every remaining `sorry` is one named task with its files and dependencies, and the
+  new definitions are in the R1 report. The user's review of them is part of R4.
+- **What it does not show:** that each task is provable. The trials of §7.1 test that.
 
 ## 8. Risks
 
@@ -1412,6 +1878,8 @@ commit -> M3: whole deployed contract printed and checked        (phase 6, step 
 | Reference verifier port differs from Rust | Conformance failure | Fix the port; the link stays a trusted assumption |
 | Toolchain or ArkLib churn | Upstream break | Stay on the pinned set until v1 |
 | The compiler proof costs more than the inventory's estimate | The first four files (expression lowering, affine form, constant table, folding) take more than twice their estimate | Narrow v1 to the fused forms the deployed program uses; the others return an error |
+| The compiler proof or the algebra does not fit the design | Trial T1 or T2 fails (§7.1) | Stop and revise the design before the other passes or blocks are started; the user decides any changed statement or new assumption |
+| A theorem is proved but does not say what is wanted | Nothing automatic shows it | Review points R1 to R4 (§7.1), R4 above all |
 | The check is too slow or too large to run on the whole contract | M3: `checkL` on the deployed code does not finish in minutes | Check per segment with the exit state of one as the entry state of the next; the composition lemma exists (`Acc.cons`) |
 
 ## 9. What stays trusted at the end
@@ -1425,7 +1893,7 @@ commit -> M3: whole deployed contract printed and checked        (phase 6, step 
 - The precompiles satisfy the EIP-2537 hypothesis on the real curve.
 - The Keccak the generator runs with is the EVM's.
 - The exported input describes the verifying key you mean.
-- The printer writes the verified tree faithfully (decision 59), until the round-trip theorem.
+- solc reads the printed text as the small reader of `Spec/Text.lean` does, or refuses it (decision 88).
 - For a concrete contract: that the compiled Lean program computed `gen H I = .ok A` correctly.
   The theorems are about the function; one run of it is compiled code, which the kernel does
   not re-check (SPEC.md §5.10 measured that it cannot, for a whole contract). Added

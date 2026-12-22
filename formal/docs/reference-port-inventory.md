@@ -10,7 +10,7 @@
 
 
 Written on 2026-12-21, when the Lean port of the Rust verifier was copied from the
-earlier project (`/Users/juliencoolen/midfall/formal`, branch `formal/baseline`, commit
+earlier project (branch `formal/baseline`, commit
 `7730c420`, working tree clean for every copied file) into this Lake project. This is a
 record of what was copied, what was cut, and what the copy contains. It is the input to
 the audit of PLAN §6 Phase 2; nothing here has been audited yet.

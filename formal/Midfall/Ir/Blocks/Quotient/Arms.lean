@@ -7,14 +7,14 @@ import Midfall.Ir.Blocks.Quotient.Layout
 ## Purpose
 The quotient interpreter reads a program stored in the key's payload, one instruction per loop
 iteration: it fetches the opcode, advances the cursor and switches on the opcode. This file writes
-the arms of the opcodes whose code has no loop, as decorated code (`PCode`): one value, printed
-and proved about (SPEC §9, "Text"). They are the six small arms, `fold_selector`, and the frames
-of the three native arms, around bodies given as a parameter. `Modarith7.lean` has the remaining
-arm, `Dispatch.lean` the switch and the loop. Layer 2 (`Ir`) of SPEC §5.3.
+the arms of the opcodes with at most one operand and `fold_selector`, as decorated code (`PCode`):
+one value, printed and proved about (SPEC §9, "Text"); and the frames of the three native arms,
+around bodies given as a parameter. `Modarith7.lean` and `Records.lean` have the arms that read
+records, `Dispatch.lean` the switch and the loop. Layer 2 (`Ir`) of SPEC §5.3.
 
 ## Main definitions
 * `advPC`, `ptrPC`, `spillPC`, `constReadPX`: the pieces the arms share.
-* `pushMemU16PC`, `addPC`, `negPC`, `mulConstU8PC`, `memU16PC`: the small arms.
+* `pushMemU16PC`, `pushConstU8PC`, `popPC`, `negPC`, `constU8PC`, `memU16PC`: the small arms.
 * `foldSelectorPC`: `fold_selector`.
 * `natResetPC`, `prePC`: the reset of the native arms; comment lines before a list of statements.
 * `nativePermPC`, `nativeLookupPC`, `nativeIdentPC`: the native frames.
@@ -37,15 +37,15 @@ checked at generation against those variables' known values.
 | Slot | Use |
 | --- | --- |
 | `stack[depth]` | written by a push when a value is on top (`spillPC`) |
-| `stack[depth - 1]` | read by `add` |
+| `stack[depth - 1]` | read by `add` and `mul` |
 | `data[dIdx p]` | the word at the pointer `p`, read by `0x05`, `0x10`, `0x11` |
 | `numer[0]`, `sel[idx]`, `spow[gap]` | the accumulators and the power, by `fold_selector` |
 | `vk[…]` | opcode, operands, constants |
 
 ## Main statements
-* `spillPC_toACode`, `pushMemU16PC_toACode`, `addPC_toACode`, `negPC_toACode`,
-  `mulConstU8PC_toACode`, `memU16PC_toACode`, `foldSelectorPC_toACode`, `natResetPC_toACode`:
-  the pieces, decorations dropped (`rfl`).
+* `spillPC_toACode`, `pushMemU16PC_toACode`, `pushConstU8PC_toACode`, `popPC_toACode`,
+  `negPC_toACode`, `constU8PC_toACode`, `memU16PC_toACode`, `foldSelectorPC_toACode`,
+  `natResetPC_toACode`: the pieces, decorations dropped (`rfl`).
 * `nativePermPC_toACode`, `nativeLookupPC_toACode`, `nativeIdentPC_toACode`: the native frames
   are the reset, then the body.
 
@@ -58,7 +58,8 @@ None.
 ## References
 SPEC §7.1 (the interpreter as checked code), §9 ("Text"); PLAN §3 decision 47; template
 `proofs/solidity-verifier/templates/partials/quotient_numerator/QuotientNumeratorBlock.yul` lines
-487–500 (`0x05`), 503–509 (`0x06`), 521–526 (`0x08`), 562–569 (`0x0d`), 591–598 (`0x10`), 601–607
+487–500 (`0x05`), 503–509 (`0x06`), 512–518 (`0x07`), 521–526 (`0x08`), 537–549 (`0x09`), 552–559
+(`0x0c`), 562–569 (`0x0d`), 591–598 (`0x10`), 601–607
 (`0x11`), 1048–1071 (`0x19`), 1074–1096 (`0x1f`), 1099–1126 (`0x1b`), 1147–1180 (`0x0b`). Deployed
 contract lines 1617–1666 and 1841–2475.
 -/
@@ -100,12 +101,11 @@ def pushMemU16PC (d p : Nat) : List PCode :=
   [spillPC d, .assign "q_top" (.load (pv "q_ptr") "data" (dIdx cfg len p)),
    .assign "q_has_top" (pd 1)]
 
-/-- **Opcode `0x06`** (`add`), `d` words spilled: pop one spilled word and add it to the top. -/
-def addPC (d : Nat) : List PCode :=
-  [.pre [c' "The safety validator guarantees a spilled operand",
-         c' "exists before ADD. q_top is the right operand."]
-     (.assign "q_sp" (.op2 .sub (pv "q_sp") (ph 0x20))),
-   .assign "q_top" (.op3 .addmod (.load (pv "q_sp") "stack" (d - 1)) (pv "q_top") (pv "r"))]
+/-- **Opcodes `0x06` (`add`, `o = addmod`) and `0x07` (`mul`, `o = mulmod`)**, `d` words spilled:
+    pop one spilled word and combine it with the top; `t` are the arm's comment lines. -/
+def popPC (o : Op3) (t : List Trivia) (d : Nat) : List PCode :=
+  [.pre t (.assign "q_sp" (.op2 .sub (pv "q_sp") (ph 0x20))),
+   .assign "q_top" (.op3 o (.load (pv "q_sp") "stack" (d - 1)) (pv "q_top") (pv "r"))]
 
 /-- **Opcode `0x08`** (`neg`): negate the top. -/
 def negPC : List PCode :=
@@ -113,14 +113,20 @@ def negPC : List PCode :=
          c' "nonzero scalar to its canonical additive inverse."]
      (.assign "q_top" (.op3 .addmod (pd 0) (.op2 .sub (pv "r") (pv "q_top")) (pv "r")))]
 
-/-- **Opcode `0x0d`** (`mul_const_u8`): multiply the top by constant `c` of the table, itself a
-    part of the read-only region. -/
-def mulConstU8PC (c : Nat) : List PCode :=
-  [.pre [c' "One-byte constant-index multiply, used by short",
-         c' "affine chains after an initial PUSH."]
+/-- **Opcode `0x09`** (`push_const_u8`), `d` words spilled: push constant `c` of the table. The
+    cursor is advanced last. -/
+def pushConstU8PC (d c : Nat) : List PCode :=
+  [.pre [c' "One-byte variant for the common case where the",
+         c' "constant table has fewer than 256 referenced slots."]
      (.letE "qconst" (.rom .byte0 (pv "q_pc") c)),
-   advPC 1,
-   .assign "q_top" (pmulmod (pv "q_top") (constReadPX cfg c) (pv "r"))]
+   spillPC d, .assign "q_top" (constReadPX cfg c), .assign "q_has_top" (pd 1), advPC 1]
+
+/-- **Opcodes `0x0c` (`add_const_u8`, `o = addmod`) and `0x0d` (`mul_const_u8`, `o = mulmod`)**:
+    combine the top with constant `c` of the table, itself a part of the read-only region; `t` are
+    the arm's comment lines. -/
+def constU8PC (o : Op3) (t : List Trivia) (c : Nat) : List PCode :=
+  [.pre t (.letE "qconst" (.rom .byte0 (pv "q_pc") c)), advPC 1,
+   .assign "q_top" (.op3 o (pv "q_top") (constReadPX cfg c) (pv "r"))]
 
 /-- **Opcodes `0x10` (`add_mem_u16`, `o = addmod`) and `0x11` (`mul_mem_u16`, `o = mulmod`)**:
     combine the top with the data word at the operand `p`; `t` are the arm's comment lines. -/
@@ -244,20 +250,29 @@ theorem pushMemU16PC_toACode (d p : Nat) : toACodeL (pushMemU16PC cfg len d p) =
      .assign "q_top" (.load (av "q_ptr") "data" (dIdx cfg len p)),
      .assign "q_has_top" (al 1)] := rfl
 
-/-- Opcode `0x06`, decorations dropped. -/
-theorem addPC_toACode (d : Nat) : toACodeL (addPC d) =
+/-- Opcodes `0x06` and `0x07`, decorations dropped. -/
+theorem popPC_toACode (o : Op3) (t : List Trivia) (d : Nat) : toACodeL (popPC o t d) =
     [.assign "q_sp" (.op2 .sub (av "q_sp") (al 0x20)),
-     .assign "q_top" (.op3 .addmod (.load (av "q_sp") "stack" (d - 1)) (av "q_top")
-       (av "r"))] := rfl
+     .assign "q_top" (.op3 o (.load (av "q_sp") "stack" (d - 1)) (av "q_top") (av "r"))] := rfl
 
 /-- Opcode `0x08`, decorations dropped. -/
 theorem negPC_toACode : toACodeL negPC =
     [.assign "q_top" (.op3 .addmod (al 0) (.op2 .sub (av "r") (av "q_top")) (av "r"))] := rfl
 
-/-- Opcode `0x0d`, decorations dropped. -/
-theorem mulConstU8PC_toACode (c : Nat) : toACodeL (mulConstU8PC cfg c) =
+/-- Opcode `0x09`, decorations dropped. -/
+theorem pushConstU8PC_toACode (d c : Nat) : toACodeL (pushConstU8PC cfg d c) =
+    [.letE "qconst" (.rom .byte0 (av "q_pc") c),
+     .ifNZ (av "q_has_top") [.store (av "q_sp") "stack" d (av "q_top"),
+       .assign "q_sp" (aadd (av "q_sp") (al 0x20))],
+     .assign "q_top" (.rom .word (aadd (av "q_const_mptr") (.op2 .shl (al 5) (av "qconst")))
+       (cAt cfg c)),
+     .assign "q_has_top" (al 1), .assign "q_pc" (aadd (av "q_pc") (al 1))] := rfl
+
+/-- Opcodes `0x0c` and `0x0d`, decorations dropped. -/
+theorem constU8PC_toACode (o : Op3) (t : List Trivia) (c : Nat) :
+    toACodeL (constU8PC cfg o t c) =
     [.letE "qconst" (.rom .byte0 (av "q_pc") c), .assign "q_pc" (aadd (av "q_pc") (al 1)),
-     .assign "q_top" (.op3 .mulmod (av "q_top")
+     .assign "q_top" (.op3 o (av "q_top")
        (.rom .word (aadd (av "q_const_mptr") (.op2 .shl (al 5) (av "qconst"))) (cAt cfg c))
        (av "r"))] := rfl
 

@@ -121,7 +121,7 @@ theorem check_ext (C : Ctx) (F' : Fns) (hF : FSub C.F F') : (x : ACode) → Ext1
   -- `checkL_ext`, the iterations by `loopChk_ext`. (4) Helper calls: the lookup is the same in
   -- `F'` (`hF`), the instance by `checkL_ext`.
   | .letE _ _ | .assign _ _ | .store .. | .copyCd .. | .copyM .. | .revert0 | .leave
-  | .callRevert .. | .callFlag .. | .ret .. | .codeCopy .. => fun _ _ _ h => h
+  | .callRevert .. | .callFlag .. | .ret .. | .codeCopy .. | .pop .. => fun _ _ _ h => h
   | .switch e n key arm => fun fs S R h => by
       simp only [ACode.check] at h ⊢
       split at h

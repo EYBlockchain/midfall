@@ -1,4 +1,5 @@
 import Midfall.Proofs.Coverage.Blocks.Quotient.Record
+import Midfall.Proofs.Coverage.Blocks.Quotient.Ma7Bytes
 
 /-!
 # Midfall.Proofs.Coverage.Blocks.Quotient.Ma7Groups: the loop groups of `modarith7` are accepted
@@ -9,18 +10,17 @@ number of records below 256: `LIN7`, `BILIN7_ROW`, the extra linear terms and th
 and `BILIN7_PAIRWISE` for zero blocks only (`Qvm.wf` rejects it otherwise).
 
 ## Main definitions
-* `same_yul`: the tactic that closes erasure equalities between two records.
+* `nsM`, `KM`, `SM`: the scope, the known values and the bound in the middle of the arm.
 
 ## Main statements
-* `linear_ok`: one linear term `q_acc += c · data[p]` (a limb of `LIN7`, an extra term).
-* `limbs_ok`: a seven-limb inner loop, from its limb.
+* `mid_M`: the middle of the arm keeps what its loops need (`Mid`).
 * `lin_ok`, `row_ok`, `mem_ok`, `prod_ok`, `pair_ok`: the groups.
 * `groups_ok`: the five in sequence.
 
 ## Proof strategy
-Each group is `grp_ok` over its records; each record is `rec_ok` over its field reads and its
-term (`Record.lean`). What is left here is, per group, where its bytes are (`Ma7Bytes.lean`) and
-which reads its term makes.
+Each group is `counted_ok` (`Mid.lean`) over its records; each record is `recordB_ok` over its
+fields and its term (`Record.lean`). What is left here is, per group, where its bytes are
+(`Ma7Bytes.lean`) and which reads its term makes.
 
 ## Assumptions
 `Ma7At`: a well-formed `modarith7` in the program (all of it from `Qvm.wf`); `QPre`.
@@ -35,265 +35,204 @@ open YulSemantics hiding Res
 open YulSemantics.EVM hiding Layout
 open Midfall.Ir Midfall.Ir.Qvm Midfall.Proofs.Yul Midfall.Proofs.Quotient
 
+/-! ### The middle of `modarith7` -/
+
 section
-variable {cfg : QCfg} {prog : List QInstr} {F : Fns} {S0 : SState} {a : QAbs} {m : MA7}
+variable {L : Layout} {cfg : QCfg} {prog : List QInstr} {F : Fns} {S0 : SState} {a : QAbs} {m : MA7}
 
-/-- The bodies of a group's loop erase to the same Yul (annotations do not reach the text). -/
-macro "same_yul" : tactic => `(tactic| exact fun _ => erase_same (by
-  simp [emitL, ACode.emit, AExpr.toYul, toACodeL, toACodeL_append, term3PC_toACode,
-    rowHeadPC_toACode, prodReadPC_toACode, accAddPC_toACode, linTermPX_toAExpr,
-    prodTermPX_toAExpr, constReadPX_toAExpr, cloopPC_toACode, PCode.toACode, PExpr.toAExpr]))
+/-- **The scope in the middle of `modarith7`**: the arm's nine names, the opcode, the registers,
+    the start state's. -/
+def nsM (S0 : SState) : List String :=
+  ["q_product_count", "q_mem_count", "q_pairwise_count", "q_row_count", "q_lin_count",
+    "q_counts_word", "q_acc", "q_cond_ptr", "q_flags", "q_op"] ++ regs ++ S0.ns
 
-/-- **A record that is one (constant, pointer) term** (template 946–954, 964–976, 1008–1016):
-    from its three bytes at `q_pc`, `q_acc += tm` and `q_pc += 3`, for any term `tm` that the check
-    accepts wherever the constant and the data word can be read (`ht`). -/
-theorem rec3_ok (A : Ma7At cfg prog a m) (hP : QPre cfg prog S0) {xs : List String}
-    {ks : List (String × U256)} (ho : Own xs ks) {k : Nat} {t : Nat × Nat}
-    (hR : Rec3 cfg prog k t) (ptr : String) (hptr : ptr = "q_ptr" ∨ ptr = "q_rhs") {tm : PExpr}
-    (ht : ∀ T : SState, (constReadPX cfg t.1).toAExpr.ok (qLayout cfg prog) T = true →
-      (AExpr.load (av ptr) "data" (dIdx cfg (qlen prog) t.2)).ok (qLayout cfg prog) T = true →
-      "r" ∈ T.ns → (∀ x ∈ xs, x ∈ T.ns) → tm.toAExpr.ok (qLayout cfg prog) T = true) :
-    Acc1 (qC cfg prog F) none (SX cfg prog S0 a m xs ks k)
-      (.block (toACodeL (term3PC cfg (qRom cfg prog) k ptr ++ [accAddPC tm])))
-      (SX cfg prog S0 a m xs ks (k + 3)) := by
-  have hr := hP.hr
-  have hxs : ∀ x, x ∉ loopNs → x ∉ xs := fun x hx hm => hx (ho.1 x hm)
-  have hk : look (ks ++ KM cfg prog a m k) "q_const_mptr" =
-      some (BitVec.ofNat 256 cfg.constAddr) := (ho.look (by decide)).trans (by simp [KM, look_cons])
-  have hok : cfg.c8 t.1 = true ∧ cfg.dptr (qlen prog) t.2 = true := by
-    simpa [QCfg.t3] using hR.ok
-  refine rec_ok hP ho _ ?_ (read3_ok hP A.fit A.tail ho hR ptr hptr) (ht _ ?_ ?_ ?_ ?_)
-  · rcases hptr with rfl | rfl <;> simp [recNs, hxs "q_ptr" (by decide), hxs "q_rhs" (by decide),
-      hxs "qconst" (by decide), hxs "q_word" (by decide)]
-  · refine constRead_ok A.fit rfl hok.1 (by simp [decls]) (by simp [decls, SX, nsM, regs]) ?_ ?_ <;>
-      rcases hptr with rfl | rfl <;> simp [decls, look_cons, SX, hk]
-  · refine load_ok A.fit hP rfl hok.2 (by simp [decls]) ?_
-    rcases hptr with rfl | rfl <;> simp [decls, look_cons]
-  · simp [decls, SX, nsM, hr]
-  · intro x hx; simp [decls, SX, hx]
+variable (cfg prog) in
+/-- **The known values in the middle of `modarith7`**, `q_pc` at program byte `pc`: the counts, the
+    flags, the condition pointer, the opcode, and the registers after the spill (`q_has_top`
+    unchanged, `q_top` and `q_acc` unknown). -/
+def KM (a : QAbs) (m : MA7) (pc : Nat) : List (String × U256) :=
+  [("q_pc", BitVec.ofNat 256 (cfg.progAddr + pc)),
+   ("q_lin_count", BitVec.ofNat 256 m.lin.length),
+   ("q_row_count", BitVec.ofNat 256 m.rows.length),
+   ("q_pairwise_count", BitVec.ofNat 256 m.pairs.length),
+   ("q_mem_count", BitVec.ofNat 256 m.mems.length),
+   ("q_product_count", BitVec.ofNat 256 m.prods.length), ("q_flags", BitVec.ofNat 256 m.flags),
+   ("q_cond_ptr", BitVec.ofNat 256 (m.cond.getD 0)), ("q_op", BitVec.ofNat 256 0x21),
+   ("q_has_top", BitVec.ofNat 256 a.top.toNat),
+   ("q_sp", BitVec.ofNat 256 (cfg.stackAddr (qlen prog) + 32 * a.pushD)),
+   ("q_end", BitVec.ofNat 256 (cfg.progAddr + qlen prog)),
+   ("q_program_mptr", BitVec.ofNat 256 cfg.progAddr),
+   ("q_const_mptr", BitVec.ofNat 256 cfg.constAddr)]
 
-/-- **One linear term**: `q_acc += const · data` (template 946–954, 1008–1016). -/
-theorem linear_ok (A : Ma7At cfg prog a m) (hP : QPre cfg prog S0) {xs : List String}
-    {ks : List (String × U256)} (ho : Own xs ks) {k : Nat} {t : Nat × Nat}
-    (hR : Rec3 cfg prog k t) :
-    Acc1 (qC cfg prog F) none (SX cfg prog S0 a m xs ks k)
-      (.block (toACodeL (term3PC cfg (qRom cfg prog) k "q_ptr" ++
-        [accAddPC (linTermPX cfg (qlen prog) t)])))
-      (SX cfg prog S0 a m xs ks (k + 3)) :=
-  rec3_ok A hP ho hR "q_ptr" (Or.inl rfl) fun T h1 h2 h3 _ => by
-    rw [linTermPX_toAExpr]
-    simp only [AExpr.ok, Bool.and_eq_true, decide_eq_true_eq] at h1 h2 ⊢
-    exact ⟨⟨h1, h2⟩, h3⟩
+variable (L cfg prog) in
+/-- **The bound in the middle of `modarith7`**, `q_pc` at program byte `pc`. -/
+abbrev SM (S0 : SState) (a : QAbs) (m : MA7) (pc : Nat) : SState :=
+  SB L cfg prog S0 (nsM S0) (KM cfg prog a m) a.pushD pc
 
-/-- **A seven-limb inner loop** (template 945, 963): limb `i` is at `k + 3 i`. -/
-theorem limbs_ok (hP : QPre cfg prog S0) {xs : List String} {ks : List (String × U256)}
-    (ho : Own xs ks) (hx : "q_i" ∉ xs) (k : Nat) {body : Nat → List PCode}
-    (herase : ∀ j, SyntaxEq.stmtsBeq (emitL (toACodeL (body j)))
-      (emitL (toACodeL (body 0))) = true)
-    (hbody : ∀ i, i < 7 → Own ("q_i" :: xs) (("q_i", BitVec.ofNat 256 i) :: ks) →
-      Acc1 (qC cfg prog F) none
-        (SX cfg prog S0 a m ("q_i" :: xs) (("q_i", BitVec.ofNat 256 i) :: ks) (k + 3 * i))
-        (.block (toACodeL (body i)))
-        (SX cfg prog S0 a m ("q_i" :: xs) (("q_i", BitVec.ofNat 256 i) :: ks) (k + 3 * i + 3))) :
-    Acc1 (qC cfg prog F) none (SX cfg prog S0 a m xs ks k) (cloopPC 7 "q_i" (pd 7) body).toACode
-      (SX cfg prog S0 a m xs ks (k + 21)) :=
-  grp_ok hP a m ho 3 k (by decide) hx (by decide) (Or.inl rfl) herase
-    fun i hi => hbody i hi (ho.cons (by decide) hx)
+/-- The middle of the arm keeps what its loops need. -/
+theorem mid_M (hP : QPre L cfg S0) : Mid cfg prog "q_acc" (nsM S0) (KM cfg prog a m) := by
+  refine ⟨fun pc p hp => ?_, fun pc pc' x hx => ?_, fun pc => by simp [KM, look_cons],
+    fun pc => by simp [KM, look_cons], by simp [nsM, hP.hr]⟩
+  · simp only [KM, List.mem_cons, List.not_mem_nil, or_false] at hp
+    rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+      rfl <;> simp [nsM, regs, KM, look_cons]
+  · simp only [KM, look_cons, ite_eq_right (Ne.symm hx)]
+
+set_option hygiene false in
+/-- A name of a loop or of a record is fresh in the middle of the arm (`hP` in context). -/
+macro "fresh_M" : tactic => `(tactic| (have fr := hP.fr; simp [nsM, regs, fr]))
+
+/-! ### The groups -/
 
 /-- **The `LIN7` group is accepted** (template 943–956). -/
-theorem lin_ok (A : Ma7At cfg prog a m) (hP : QPre cfg prog S0) :
-    Acc1 (qC cfg prog F) none (SM cfg prog S0 a m (m.kLin a.off))
+theorem lin_ok (A : Ma7At L cfg prog a m) (hP : QPre L cfg S0) :
+    Acc1 (qC L F) none (SM L cfg prog S0 a m (m.kLin a.off))
       (linGroupPC cfg (qlen prog) (qRom cfg prog) (m.kLin a.off) m.lin).toACode
-      (SM cfg prog S0 a m (m.kRow a.off)) := by
+      (SM L cfg prog S0 a m (m.kRow a.off)) := by
   obtain ⟨-, -, hn, -⟩ := MA7.ok_parts A.ok
-  refine grp_ok hP a m Own.nil 21 _ (by decide) (by simp) hn.1
-    (Or.inr ⟨_, rfl, by decide, by simp [nsM], fun _ => by simp [KM, look_cons]⟩) (by same_yul) ?_
-  intro b hb
-  have ho := Own.nil.cons (x := "q_lin_block") (v := BitVec.ofNat 256 b) (by decide) (by simp)
-  exact Acc1.block_to [] (Acc.cons (limbs_ok hP ho (by decide) _ (by same_yul)
-    fun i hi ho' => linear_ok A hP ho' (A.lin_rec hb hi)) (Acc.nil (SLe.refl _ _))) rfl rfl rfl rfl
-    (SX_keys ho _) (DLe.refl _ _)
+  refine counted_ok (mid_M (prog := prog) hP) A.fit 21 _ (by fresh_M) (by decide) hn.1
+    (Or.inr ⟨_, rfl, fun _ => by simp [KM, look_cons]⟩) (by same_yul) fun b hb => ?_
+  have M := (mid_M (prog := prog) (a := a) (m := m) hP).cons (x := "q_lin_block")
+      (BitVec.ofNat 256 b)
+    (by fresh_M)
+  exact Acc1.block_to [] (Acc.cons (counted_ok M A.fit 3 _ (by fresh_M) (by decide) (by decide)
+    (Or.inl rfl) (by same_yul) fun i hi => linear_ok (M.cons _ (by fresh_M)) A.fit A.tail hP
+      (A.lin_rec hb hi) (by fresh_M)) (Acc.nil (SLe.refl _ _))) rfl rfl rfl rfl M.exit
+    (DLe.refl _ _)
 
 /-- **A row's head is accepted** (template 960–962): the left pointer is read, `q_pc` moves by
     two, the left value is loaded. -/
-theorem row_head_ok (A : Ma7At cfg prog a m) (hP : QPre cfg prog S0) {b : Nat}
+theorem row_head_ok (A : Ma7At L cfg prog a m) (hP : QPre L cfg S0) {b : Nat}
     (hb : b < m.rows.length) :
     let k := m.kRow a.off + 23 * b
     let p := (m.rows.getD b (0, [])).1
-    Acc (qC cfg prog F) none
-      (SX cfg prog S0 a m ["q_row_block"] [("q_row_block", BitVec.ofNat 256 b)] k)
+    Acc (qC L F) none
+      (SB L cfg prog S0 ("q_row_block" :: nsM S0)
+        (fun pc => ("q_row_block", BitVec.ofNat 256 b) :: KM cfg prog a m pc) a.pushD k)
       (toACodeL (rowHeadPC cfg (qlen prog) p))
-      (SX cfg prog S0 a m ["q_lhs_value", "q_lhs", "q_row_block"]
-        [("q_lhs", BitVec.ofNat 256 p), ("q_row_block", BitVec.ofNat 256 b)] (k + 2)) := by
+      (SB L cfg prog S0 ("q_lhs_value" :: "q_lhs" :: "q_row_block" :: nsM S0)
+        (fun pc => ("q_lhs", BitVec.ofNat 256 p) :: ("q_row_block", BitVec.ofNat 256 b) ::
+          KM cfg prog a m pc) a.pushD (k + 2)) := by
   -- Strategy: three one-line rules; the bytes from `Ma7At.row_head`.
   intro k p
   obtain ⟨hlt, h0, h1⟩ := A.row_head hb
   obtain ⟨-, -, -, -, hr, -⟩ := MA7.ok_parts A.ok
   have hp : cfg.dptr (qlen prog) p = true := (hr _ (getD_mem hb _).2).1
-  have hp16 : p < 65536 := by
-    simp only [QCfg.dptr, Bool.and_eq_true, decide_eq_true_eq] at hp; exact hp.1.1.1
-  have hrd := top2_ok A.fit S0 a.pushD k p hlt hp16 h0 h1
-  have fl := (fresh_nsM hP).1
+  have hrd := top2_ok A.fit S0 a.pushD k p hlt (dptr_facts A.fit hP hp).1 h0 h1
+  have fr := hP.fr
   rw [rowHeadPC_toACode]
   refine Acc.cons (Acc1.letE_known (v := BitVec.ofNat 256 p) ?_ rfl
-    (by simp [SX, fl "q_lhs" (by decide)]) (varFree_q (by decide))) ?_
-  · simp [AExpr.ok, AExpr.stat, SX, KM, look_cons, nsM, regs]; exact hrd
+    (by simp [SB, nsM, regs, fr]) (A.fit.varFree (by decide))) ?_
+  · simp [AExpr.ok, AExpr.stat, SB, KM, look_cons, nsM, regs]; exact Or.inl hrd
   refine Acc.cons (Acc1.assign_low (K' := [("q_lhs", BitVec.ofNat 256 p),
     ("q_row_block", BitVec.ofNat 256 b)] ++ KM cfg prog a m (k + 2))
-    (by simp [AExpr.ok, SX, nsM, regs])
-    (by simp [SX, nsM, regs]) (varFree_q (by decide)) ?_) ?_
+    (by simp [AExpr.ok, SB, nsM, regs])
+    (by simp [SB, nsM, regs]) (A.fit.varFree (by decide)) ?_) ?_
   · intro x v hx
     rw [look_kset]
     split
     · rename_i e
       subst e
-      simpa [AExpr.stat, SX, KM, look_cons, ev_add, bv_add, Nat.add_assoc] using hx
+      simpa [AExpr.stat, SB, KM, look_cons, ev_add, bv_add, Nat.add_assoc] using hx
     · rename_i e
-      simp only [SX, List.cons_append, List.nil_append, look_cons, KM_pc a m k (k + 2)
-        (Ne.symm e)] at hx ⊢
+      simp only [SB, List.cons_append, List.nil_append, look_cons,
+        (mid_M (prog := prog) (a := a) (m := m) hP).only k (k + 2) _ (Ne.symm e)] at hx ⊢
       exact hx
   refine Acc.cons (Acc1.letE_low (load_ok A.fit hP rfl hp (by simp) (by simp [look_cons]))
-    (by simp [SX, fl "q_lhs_value" (by decide)]) (varFree_q (by decide)) (KLe.kset_fresh _ ?_))
+    (by simp [SB, nsM, regs, fr]) (A.fit.varFree (by decide)) (KLe.kset_fresh _ ?_))
     (Acc.nil (SLe.refl _ _))
   simp [KM, look_cons]
 
 /-- **The `BILIN7_ROW` group is accepted** (template 958–978). -/
-theorem row_ok (A : Ma7At cfg prog a m) (hP : QPre cfg prog S0) :
-    Acc1 (qC cfg prog F) none (SM cfg prog S0 a m (m.kRow a.off))
+theorem row_ok (A : Ma7At L cfg prog a m) (hP : QPre L cfg S0) :
+    Acc1 (qC L F) none (SM L cfg prog S0 a m (m.kRow a.off))
       (rowGroupPC cfg (qlen prog) (qRom cfg prog) (m.kRow a.off) m.rows).toACode
-      (SM cfg prog S0 a m (m.kPair a.off)) := by
-  -- Strategy: `grp_ok`; a row is its head, then `limbs_ok` whose limb is `rec3_ok`.
+      (SM L cfg prog S0 a m (m.kPair a.off)) := by
+  -- Strategy: `counted_ok`; a row is its head, then a counted loop whose record is a product with
+  -- the left value.
   obtain ⟨-, -, hn, -⟩ := MA7.ok_parts A.ok
-  refine grp_ok hP a m Own.nil 23 _ (by decide) (by simp) hn.2.1
-    (Or.inr ⟨_, rfl, by decide, by simp [nsM], fun _ => by simp [KM, look_cons]⟩) (by same_yul) ?_
-  intro b hb
+  refine counted_ok (mid_M (prog := prog) hP) A.fit 23 _ (by fresh_M) (by decide) hn.2.1
+    (Or.inr ⟨_, rfl, fun _ => by simp [KM, look_cons]⟩) (by same_yul) fun b hb => ?_
   dsimp only
   rw [toACodeL_append]
-  have ho := Own.nil.cons (x := "q_row_block") (v := BitVec.ofNat 256 b) (by decide) (by simp)
-  have ho' := (ho.cons (x := "q_lhs") (v := BitVec.ofNat 256 (m.rows.getD b (0, [])).1)
-    (by decide) (by decide)).name (x := "q_lhs_value") (by decide)
+  have M := (mid_M (prog := prog) (a := a) (m := m) hP).cons (x := "q_row_block")
+      (BitVec.ofNat 256 b)
+    (by fresh_M)
+  have M' := (M.cons (x := "q_lhs") (BitVec.ofNat 256 (m.rows.getD b (0, [])).1)
+    (by fresh_M)).name "q_lhs_value"
   refine Acc1.block_to ["q_lhs_value", "q_lhs"] (Acc.append (row_head_ok A hP hb)
-    (Acc.cons (limbs_ok hP ho' (by decide) _ (by same_yul) fun i hi ho2 =>
-      rec3_ok A hP ho2 (A.row_rec hb hi) "q_rhs" (Or.inr rfl) fun T h1 h2 h3 h4 => ?_)
-      (Acc.nil (SLe.refl _ _)))) rfl rfl rfl rfl (fun p hp => ⟨(SX_keys ho _ p hp).1, ?_⟩)
+    (Acc.cons (counted_ok M' A.fit 3 _ (by fresh_M) (by decide) (by decide) (Or.inl rfl)
+      (by same_yul)
+      fun i hi => ?_) (Acc.nil (SLe.refl _ _)))) rfl rfl rfl rfl (fun p hp => ⟨(M.exit p hp).1, ?_⟩)
     (DLe.refl _ _)
-  · have h5 := h4 "q_lhs_value" (by simp)
-    rw [prodTermPX_toAExpr]
-    simp only [PExpr.toAExpr, AExpr.ok, Bool.and_eq_true, decide_eq_true_eq] at h1 h2 ⊢
-    exact ⟨⟨⟨⟨h5, h2⟩, h3⟩, h1⟩, h3⟩
-  · have h := (SX_keys ho _ p hp).2
-    simp only [SX, List.cons_append, List.nil_append, look_cons] at h ⊢
+  · have M2 := M'.cons (x := "q_i") (BitVec.ofNat 256 i) (by fresh_M)
+    have hR := A.row_rec hb hi
+    generalize (m.rows.getD b (0, [])).2.getD i (0, 0) = t at hR
+    refine recordB_ok M2 (w := 3) (adv := pd 3) A.fit A.tail hR.lt
+      [("qconst", .b 0, t.1), ("q_rhs", .w 1, t.2)] rfl (by simpa using hR.flds) (by simp)
+      (by fresh_M) fun T hD hs hc hf => by
+        simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hf
+        have hr := hs _ M2.scope.1
+        exact mul_ok (mul_ok (by simp [PExpr.toAExpr, AExpr.ok, hs "q_lhs_value" (by simp)])
+          (load_ok A.fit hP hD hR.args.2 hf.2.1 hf.2.2) hr)
+          (constRead_ok A.fit hD hR.args.1 hf.1.1 (hs _ (M2.mem (M2.cst 0)).1) hf.1.2 hc) hr
+  · have h := (M.exit p hp).2
+    simp only [SB, look_cons] at h ⊢
     split
     · rename_i e
       simp [← e, KM, look_cons] at h
     · exact h
 
-/-- **One extra product** (template 1021–1034): from its five bytes at `q_pc`,
-    `q_acc += data · data · const` and `q_pc += 5`. -/
-theorem prod_rec_ok (A : Ma7At cfg prog a m) (hP : QPre cfg prog S0) {xs : List String}
-    {ks : List (String × U256)} (ho : Own xs ks) (hx : "q_lhs" ∉ xs) {k : Nat}
-    {t : Nat × Nat × Nat} (hk : k < qlen prog) (hc : cfg.c8 t.1 = true)
-    (hl : cfg.dptr (qlen prog) t.2.1 = true) (hr : cfg.dptr (qlen prog) t.2.2 = true)
-    (hbt : ∀ s, s < 5 → pbyte cfg prog (k + s) =
-      byteFrom (UInt8.ofNat t.1 :: (u16 t.2.1 ++ u16 t.2.2)) s) :
-    Acc1 (qC cfg prog F) none (SX cfg prog S0 a m xs ks k)
-      (.block (toACodeL (prodReadPC cfg (qRom cfg prog) k ++
-        [accAddPC (prodTermPX cfg (.load (pv "q_lhs") "data" (dIdx cfg (qlen prog) t.2.1))
-          (.load (pv "q_rhs") "data" (dIdx cfg (qlen prog) t.2.2)) t.1)])))
-      (SX cfg prog S0 a m xs ks (k + 5)) := by
-  -- Strategy: `rec_ok`; the reads by one-line rules, the fields by `fld8`, `fld16` at bytes 1, 3.
-  obtain ⟨c, l, r⟩ := t
-  have hc8 : c < 256 := by
-    simp only [QCfg.c8, Bool.and_eq_true, decide_eq_true_eq] at hc; exact hc.2
-  have h16 : ∀ {p}, cfg.dptr (qlen prog) p = true → p < 65536 := fun hp => by
-    simp only [QCfg.dptr, Bool.and_eq_true, decide_eq_true_eq] at hp; exact hp.1.1.1
-  have h1 := fld8 (k := k) (t := 0) (by decide) hc8 ((hbt 0 (by decide)).trans (by simp [byteFrom]))
-  have h2 := fld16 (k := k) 1 (by decide) (h16 hl) ((hbt 1 (by decide)).trans (by
-    simp [u16, byteFrom])) ((hbt 2 (by decide)).trans (by simp [u16, byteFrom]))
-  have h3 := fld16 (k := k) 3 (by decide) (h16 hr) ((hbt 3 (by decide)).trans (by
-    simp [u16, byteFrom])) ((hbt 4 (by decide)).trans (by simp [u16, byteFrom]))
-  have hw := word_ok A.fit A.tail S0 a.pushD k hk
-  obtain ⟨fl, f1, f2, -, f4⟩ := fresh_nsM hP
-  have fl := fl "q_lhs" (by decide)
-  have hxs : ∀ x, x ∉ loopNs → x ∉ xs := fun x hx hm => hx (ho.1 x hm)
-  have g1 := hxs "q_word" (by decide)
-  have g2 := hxs "qconst" (by decide)
-  have g3 := hxs "q_rhs" (by decide)
-  have hpc : look (ks ++ KM cfg prog a m k) "q_pc" = some (BitVec.ofNat 256 (cfg.progAddr + k)) :=
-    (ho.look (by decide)).trans (by simp [KM, look_cons])
-  have hcm : look (ks ++ KM cfg prog a m k) "q_const_mptr" =
-      some (BitVec.ofNat 256 cfg.constAddr) := (ho.look (by decide)).trans (by simp [KM, look_cons])
-  have hpm : "q_pc" ∈ nsM S0 := by simp [nsM, regs]
-  have key : ∀ T : SState, (constReadPX cfg c).toAExpr.ok (qLayout cfg prog) T = true →
-      (AExpr.load (av "q_lhs") "data" (dIdx cfg (qlen prog) l)).ok (qLayout cfg prog) T = true →
-      (AExpr.load (av "q_rhs") "data" (dIdx cfg (qlen prog) r)).ok (qLayout cfg prog) T = true →
-      "r" ∈ T.ns → AExpr.ok (qLayout cfg prog) T (.op3 .mulmod (.op3 .mulmod
-        (.load (av "q_lhs") "data" (dIdx cfg (qlen prog) l))
-        (.load (av "q_rhs") "data" (dIdx cfg (qlen prog) r)) (av "r"))
-        (constReadPX cfg c).toAExpr (av "r")) = true := fun T h1 h2 h3 h4 => by
-    simp only [AExpr.ok, Bool.and_eq_true, decide_eq_true_eq] at h1 h2 h3 ⊢
-    exact ⟨⟨⟨⟨h2, h3⟩, h4⟩, h1⟩, h4⟩
-  refine rec_ok hP ho [("q_rhs", BitVec.ofNat 256 r), ("q_lhs", BitVec.ofNat 256 l),
-    ("qconst", BitVec.ofNat 256 c), ("q_word", BitVec.ofNat 256 (wAt cfg (qRom cfg prog) k))]
-    (by simp [recNs, hx, g1, g2, g3]) ?_ (key _ ?_ ?_ ?_ (by simp [decls, SX, nsM, hP.hr]))
-  · rw [prodReadPC_toACode]
-    refine Acc.cons (Acc1.letE_known (v := BitVec.ofNat 256 (wAt cfg (qRom cfg prog) k))
-      (by simp [AExpr.ok, AExpr.stat, SX, hpc, hpm]; exact hw) rfl (by simp [SX, f1, g1])
-      (varFree_q (by decide))) ?_
-    refine Acc.cons (Acc1.letE_known (v := BitVec.ofNat 256 c) (by simp [AExpr.ok])
-      (by simpa [AExpr.stat, look_cons] using h1) (by simp [SX, f2, g2])
-      (varFree_q (by decide))) ?_
-    refine Acc.cons (Acc1.letE_known (v := BitVec.ofNat 256 l) (by simp [AExpr.ok])
-      (by simpa [AExpr.stat, look_cons] using h2) (by simp [SX, fl, hx])
-      (varFree_q (by decide))) ?_
-    refine Acc.cons (Acc1.letE_known (v := BitVec.ofNat 256 r) (by simp [AExpr.ok])
-      (by simpa [AExpr.stat, look_cons] using h3) (by simp [SX, f4, g3])
-      (varFree_q (by decide))) ?_
-    exact Acc.cons (Acc1.assign_known (v := BitVec.ofNat 256 (cfg.progAddr + (k + 5)))
-      (by simp [AExpr.ok, SX, hpm])
-      (by simp [AExpr.stat, SX, look_cons, hpc, ev_add, bv_add, Nat.add_assoc])
-      (by simp [SX, hpm]) (varFree_q (by decide))) (Acc.nil (SLe.refl _ _))
-  · exact constRead_ok A.fit rfl hc (by simp [decls]) (by simp [decls, SX, nsM, regs])
-      (by simp [decls, look_cons]) (by simp [decls, SX, look_cons, hcm])
-  · exact load_ok A.fit hP rfl hl (by simp [decls]) (by simp [decls, look_cons])
-  · exact load_ok A.fit hP rfl hr (by simp [decls]) (by simp [decls, look_cons])
-
 /-- **The extra linear terms are accepted** (template 1006–1017). -/
-theorem mem_ok (A : Ma7At cfg prog a m) (hP : QPre cfg prog S0) :
-    Acc1 (qC cfg prog F) none (SM cfg prog S0 a m (m.kMem a.off))
+theorem mem_ok (A : Ma7At L cfg prog a m) (hP : QPre L cfg S0) :
+    Acc1 (qC L F) none (SM L cfg prog S0 a m (m.kMem a.off))
       (memGroupPC cfg (qlen prog) (qRom cfg prog) (m.kMem a.off) m.mems).toACode
-      (SM cfg prog S0 a m (m.kProd a.off)) := by
+      (SM L cfg prog S0 a m (m.kProd a.off)) := by
   obtain ⟨-, -, hn, -⟩ := MA7.ok_parts A.ok
-  exact grp_ok hP a m Own.nil 3 _ (by decide) (by simp) hn.2.2.2.1
-    (Or.inr ⟨_, rfl, by decide, by simp [nsM], fun _ => by simp [KM, look_cons]⟩) (by same_yul)
-    fun b hb => linear_ok A hP (Own.nil.cons (by decide) (by simp)) (A.mem_rec hb)
+  exact counted_ok (mid_M (prog := prog) hP) A.fit 3 _ (by fresh_M) (by decide) hn.2.2.2.1
+    (Or.inr ⟨_, rfl, fun _ => by simp [KM, look_cons]⟩) (by same_yul)
+    fun b hb => linear_ok ((mid_M (prog := prog) hP).cons _ (by fresh_M)) A.fit A.tail hP
+      (A.mem_rec hb)
+      (by fresh_M)
 
 /-- **The pairwise group is accepted for zero blocks** (template 980–1004). -/
-theorem pair_ok (A : Ma7At cfg prog a m) (hP : QPre cfg prog S0) :
-    Acc1 (qC cfg prog F) none (SM cfg prog S0 a m (m.kPair a.off))
+theorem pair_ok (A : Ma7At L cfg prog a m) (hP : QPre L cfg S0) :
+    Acc1 (qC L F) none (SM L cfg prog S0 a m (m.kPair a.off))
       (pairGroupPC cfg (qlen prog) (qRom cfg prog) (m.kPair a.off) m.pairs).toACode
-      (SM cfg prog S0 a m (m.kMem a.off)) :=
-  grp_ok hP a m Own.nil 17 _ (by decide) (by simp) (by simp [A.pairs])
-    (Or.inr ⟨_, rfl, by decide, by simp [nsM], fun _ => by simp [KM, look_cons]⟩) (by same_yul)
+      (SM L cfg prog S0 a m (m.kMem a.off)) :=
+  counted_ok (mid_M (prog := prog) hP) A.fit 17 _ (by fresh_M) (by decide) (by simp [A.pairs])
+    (Or.inr ⟨_, rfl, fun _ => by simp [KM, look_cons]⟩) (by same_yul)
     fun b hb => absurd hb (by simp [A.pairs])
 
 /-- **The extra products are accepted** (template 1019–1035). -/
-theorem prod_ok (A : Ma7At cfg prog a m) (hP : QPre cfg prog S0) :
-    Acc1 (qC cfg prog F) none (SM cfg prog S0 a m (m.kProd a.off))
+theorem prod_ok (A : Ma7At L cfg prog a m) (hP : QPre L cfg S0) :
+    Acc1 (qC L F) none (SM L cfg prog S0 a m (m.kProd a.off))
       (prodGroupPC cfg (qlen prog) (qRom cfg prog) (m.kProd a.off) m.prods).toACode
-      (SM cfg prog S0 a m (m.kProd a.off + 5 * m.prods.length)) := by
+      (SM L cfg prog S0 a m (m.kProd a.off + 5 * m.prods.length)) := by
   obtain ⟨-, -, hn, -, -, -, hq⟩ := MA7.ok_parts A.ok
-  exact grp_ok hP a m Own.nil 5 _ (by decide) (by simp) hn.2.2.2.2
-    (Or.inr ⟨_, rfl, by decide, by simp [nsM], fun _ => by simp [KM, look_cons]⟩) (by same_yul)
-    fun b hb => prod_rec_ok A hP (Own.nil.cons (by decide) (by simp)) (by decide)
-      (A.prod_byte hb (by decide : 0 < 5)).1 (hq _ (getD_mem hb _).2).1 (hq _ (getD_mem hb _).2).2.1
-      (hq _ (getD_mem hb _).2).2.2 fun s hs => (A.prod_byte hb hs).2
+  refine counted_ok (mid_M (prog := prog) hP) A.fit 5 _ (by fresh_M) (by decide) hn.2.2.2.2
+    (Or.inr ⟨_, rfl, fun _ => by simp [KM, look_cons]⟩) (by same_yul) fun b hb => ?_
+  obtain ⟨hc, hl, hr⟩ := hq _ (getD_mem hb (0, 0, 0)).2
+  have H := fun s hs => (A.prod_byte hb (s := s) hs).2
+  have M := (mid_M (prog := prog) (a := a) (m := m) hP).cons (x := "q_product_block")
+      (BitVec.ofNat 256 b)
+    (by fresh_M)
+  have hk := (A.prod_byte hb (by decide : 0 < 5)).1
+  dsimp only
+  generalize m.prods.getD b (0, 0, 0) = t at hc hl hr H
+  refine product_ok M A.fit A.tail hP hk hc hl hr
+    [("qconst", .b 0, t.1), ("q_lhs", .w 1, t.2.1), ("q_rhs", .w 3, t.2.2)] ?_ (by simp)
+    (by fresh_M) (jc := .b 0) (jl := .w 1) (jr := .w 3) (by simp) (by simp) (by simp)
+  simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
+  exact ⟨⟨by decide, c8_lt hc, H 0 (by decide)⟩,
+    ⟨by decide, (dptr_facts A.fit hP hl).1, H 1 (by decide), H 2 (by decide)⟩,
+    by decide, (dptr_facts A.fit hP hr).1, H 3 (by decide), H 4 (by decide)⟩
 
 /-- **The five groups are accepted** (template 943–1035): `q_pc` ends past the instruction. -/
-theorem groups_ok (A : Ma7At cfg prog a m) (hP : QPre cfg prog S0) :
-    Acc (qC cfg prog F) none (SM cfg prog S0 a m (m.kLin a.off))
+theorem groups_ok (A : Ma7At L cfg prog a m) (hP : QPre L cfg S0) :
+    Acc (qC L F) none (SM L cfg prog S0 a m (m.kLin a.off))
       (toACodeL (ma7GroupsPC cfg (qlen prog) (qRom cfg prog) a.off m))
-      (SM cfg prog S0 a m (a.off + (QInstr.modarith7 m).size)) := by
+      (SM L cfg prog S0 a m (a.off + (QInstr.modarith7 m).size)) := by
   have h5 := prod_ok (F := F) A hP
   rw [kEnd_eq A.ok A.pairs] at h5
   exact Acc.cons (lin_ok A hP) (Acc.cons (row_ok A hP) (Acc.cons (pair_ok A hP)

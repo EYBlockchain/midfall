@@ -38,7 +38,8 @@ open YulSemantics.EVM hiding Layout
 open Midfall.Ir Midfall.Ir.Qvm
 
 section
-variable (cfg : QCfg) (prog : List QInstr) (S0 : SState) (F : Fns) (nb : NK → List PCode)
+variable (L : Layout) (cfg : QCfg) (prog : List QInstr) (S0 : SState) (F : Fns)
+  (nb : NK → List PCode)
 
 /-- **The hypothesis on the native bodies**: at every program position where a native instruction
     `n` stands, the check accepts the body `nb n` from the bound after the arm's reset (`NB`:
@@ -46,8 +47,8 @@ variable (cfg : QCfg) (prog : List QInstr) (S0 : SState) (F : Fns) (nb : NK → 
     the same bound holds: no register was changed, every slot the interpreter relies on is still
     meaningful. The stack region is not relied on, so the body may use it as scratch. -/
 def NatAcc : Prop := ∀ j (hj : j < prog.length) n, prog[j] = .native n →
-  Acc (qC cfg prog F) none (NB cfg prog S0 n (absAt prog (j + 1)).off) (toACodeL (nb n))
-    (NB cfg prog S0 n (absAt prog (j + 1)).off)
+  Acc (qC L F) none (NB L cfg prog S0 n (absAt prog (j + 1)).off) (toACodeL (nb n))
+    (NB L cfg prog S0 n (absAt prog (j + 1)).off)
 
 /-- **`S` keeps the bound `T`**, decided: the same scope, every value known in `T` known in `S`,
     and the same meaningful slots once the bytes of the stack region are forgotten. (Sufficient:
@@ -61,13 +62,13 @@ def keepsB (T S : SState) : Bool :=
     from its bound, and its end state keeps the bound. -/
 def natAccB : Bool := (List.range prog.length).all fun j => match prog[j]? with
   | some (.native n) =>
-      let T := NB cfg prog S0 n (absAt prog (j + 1)).off
-      match checkL (qC cfg prog F) none T 0 (toACodeL (nb n)) with
+      let T := NB L cfg prog S0 n (absAt prog (j + 1)).off
+      match checkL (qC L F) none T 0 (toACodeL (nb n)) with
       | .ok ⟨some S, none⟩ => keepsB cfg prog T S
       | _ => false
   | _ => true
 
-variable {cfg prog S0 F nb}
+variable {L cfg prog S0 F nb}
 
 /-- Forgetting bytes only loses slots. -/
 theorem dle_kill (L : Layout) (D : DSet) (a b : Nat) : DLe L (D.kill a b) D :=
@@ -75,15 +76,15 @@ theorem dle_kill (L : Layout) (D : DSet) (a b : Nat) : DLe L (D.kill a b) D :=
 
 /-- A state that keeps the bound is above it. -/
 theorem keepsB_sound {n : NK} {off : Nat} {S : SState}
-    (h : keepsB cfg prog (NB cfg prog S0 n off) S = true) :
-    SLe (qLayout cfg prog) (NB cfg prog S0 n off) S := by
+    (h : keepsB cfg prog (NB L cfg prog S0 n off) S = true) :
+    SLe L (NB L cfg prog S0 n off) S := by
   simp only [keepsB, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
   obtain ⟨⟨hns, hK⟩, hD⟩ := h
   exact ⟨hns, fun x v hx => (hK _ (look_mem hx)).trans hx, hD ▸ dle_kill _ _ _ _, .of_bot rfl rfl⟩
 
 /-- **The decision is sound**: if the function returns `true`, the native bodies satisfy the
     acceptance theorem's hypothesis. -/
-theorem natAcc_of_check (h : natAccB cfg prog S0 F nb = true) : NatAcc cfg prog S0 F nb := by
+theorem natAcc_of_check (h : natAccB L cfg prog S0 F nb = true) : NatAcc L cfg prog S0 F nb := by
   intro j hj n hn
   have h := List.all_eq_true.mp h j (List.mem_range.mpr hj)
   simp only [List.getElem?_eq_getElem hj, hn] at h

@@ -17,7 +17,7 @@ excerpt.
 * `excL`: the memory layout the excerpt touches: the transcript buffer `tr` (`0x80`, 308 words, up
   to `VK_DIGEST_MPTR`), the verifying-key digest `vk` (`0x2700`, 1 word), the advice commitments
   `adv` (`ADVICE_COMMS_MPTR_BASE = 0x91e0`, 15 points = 60 words).
-* The helper instances `tiI`, `cwI i`, `g1I i` (the bodies of `transcript_init`, `common_word`,
+* The helper instances `tiI tm`, `cwI i`, `g1I i` (the bodies of `transcript_init`, `common_word`,
   `common_uncompressed_g1` annotated for a call site whose transcript cursor is at word `i`), the
   shorthands `av`, `al`, `aadd` and the constants `bPHi`, `bPLo`, `frMod`, `mask128` were defined
   here; they now live in `Midfall.Ir.Helpers`, which also writes each helper as printed.
@@ -171,7 +171,7 @@ def advBody (j : Nat) : List ACode :=
 
 /-- **The excerpt as an IR value.** -/
 def excIR : List ACode :=
-  [.call true ["buf_len"] "transcript_init" [] tiI,
+  [.call true ["buf_len"] "transcript_init" [] (tiI 0x80),
    .call false ["buf_len"] "common_word" [av "buf_len", .load (al 0x2700) "vk" 0] (cwI 0),
    .block [
      .store (av "buf_len") "tr" 1 (al 0),
@@ -203,7 +203,7 @@ theorem excIR_erase : emitL excIR = excYul := rfl
 
 /-- The helper table's bodies are the erasures of the annotated instances (at any site). -/
 theorem excF_bodies (i : Nat) :
-    emitL tiI = tiYul ∧ emitL (cwI i) = cwYul ∧ emitL (g1I i) = g1Yul :=
+    emitL (tiI 0x80) = tiYul ∧ emitL (cwI i) = cwYul ∧ emitL (g1I i) = g1Yul :=
   ⟨rfl, rfl, rfl⟩
 
 /-- **The check accepts the excerpt** (kernel evaluation). -/

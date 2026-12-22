@@ -8,9 +8,10 @@ Prints a decorated Yul tree (`Midfall.Ir.Cst`) as the text of the contract, line
 printer of the project (PLAN §5.1, rule 1; SPEC §9, "Text"). It reads the decorations (number
 formats, trivia lines, trailing comments, `if` and `for` layouts) and nothing else, so two trees
 that differ only in decorations erase to the same Yul. Layer 3 (`Gen`) of SPEC §5.3: it runs, it
-is tested against the deployed file (`test/text`), and nothing about it is proved. The theorem
-about text is `Midfall.Proofs.Text.toAstL_toCstL`, on the tree; that the text parses back to the
-tree is solc's parser, trusted (SPEC §9, "Text to tree"; §12.1).
+is tested against the deployed file (`test/text`). That a small reader finds the tree's Yul in the
+text again is proved for every tree that passes the generator's test `textOk`
+(`Midfall/Proofs/Text/`, `gen_printedText`); that solc reads a text as that reader does is trusted
+(SPEC §9, "Text to tree"; §12.1).
 
 ## Main definitions
 * `NumFmt.show`: a literal in its format.
@@ -23,7 +24,7 @@ tree is solc's parser, trusted (SPEC §9, "Text to tree"; §12.1).
   `tallPost`.
 
 ## Main statements
-None (a program; tested, not proved).
+None here; see `Midfall/Proofs/Text/`.
 
 ## Proof strategy
 Not applicable.
@@ -52,19 +53,25 @@ def _root_.Midfall.Ir.NumFmt.show (c : Nat) : NumFmt → String
       let d := hexDigits c
       "0x" ++ (if d.isEmpty then "00" else if d.length % 2 = 1 then "0" ++ d else d)
   | .hexMin => let d := hexDigits c; "0x" ++ (if d.isEmpty then "0" else d)
+  | .hexPad k =>
+      let d := hexDigits c
+      "0x" ++ String.ofList (List.replicate (k - d.length) '0') ++ d
   | .name s => s
+  | .pad k f => String.ofList (List.replicate k ' ') ++ f.show c
 
 /-- `f(a, b, …)`. -/
 def app (f : String) (as : List String) : String := f ++ "(" ++ ", ".intercalate as ++ ")"
 
 mutual
-/-- Print an expression, on one line (`brk` ignored). -/
+/-- Print an expression, on one line (`brk` and `note` ignored). -/
 def _root_.Midfall.Ir.CExpr.show : CExpr → String
   | .lit c f => f.show c
   | .var x => x
   | .builtin o as => app (EVM.opName o) (showL as)
   | .call f as => app f (showL as)
   | .brk e => e.show
+  | .pad k e => String.ofList (List.replicate k ' ') ++ e.show
+  | .note _ e => e.show
 /-- Print a list of expressions, one string each. -/
 def showL : List CExpr → List String
   | [] => []
@@ -121,6 +128,10 @@ def _root_.Midfall.Ir.CExpr.lines (ind : Nat) (tall : Bool) : CExpr → List Str
   | .builtin o as => callLines ind tall (EVM.opName o) (argLines (if tall then ind + 4 else ind) as)
   | .call f as => callLines ind tall f (argLines (if tall then ind + 4 else ind) as)
   | .brk e => e.lines ind true
+  | .pad k e => cat [sp k] (e.lines ind false)
+  | .note [] e => e.lines ind false
+  | .note (t :: ts) e =>
+      cmt t :: ts.map (sp ind ++ cmt ·) ++ cat [sp ind] (e.lines ind false)
 /-- `lines` of each of a list of arguments. -/
 def argLines (ind : Nat) : List CExpr → List (List String)
   | [] => []
@@ -185,6 +196,7 @@ def _root_.Midfall.Ir.Cst.lines (ind : Nat) : Cst → List String
   | .leave => [sp ind ++ "leave"]
   | .trivia t => [t.line ind]
   | .post g s c => glue (c.lines ind) (sp g ++ "// " ++ s)
+  | .flush c => (c.lines ind).map fun l => if l.isEmpty then l else sp ind ++ unindent l
 /-- The lines of a statement list at indentation `ind`, one statement after the other. -/
 def linesL (ind : Nat) : List Cst → List String
   | [] => []

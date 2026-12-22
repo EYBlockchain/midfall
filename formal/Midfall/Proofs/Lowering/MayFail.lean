@@ -173,6 +173,7 @@ theorem ghost_sticky (C : Ctx) (env : ExecEnv) (ω : Oracle) :
   | .codeCopy .., V, σ, h => by
       simp only [ACode.sem]
       split <;> exact h
+  | .pop .., _, _, h => h
 /-- The ghost is sticky (a list). -/
 theorem ghost_stickyL (C : Ctx) (env : ExecEnv) (ω : Oracle) :
     (cs : List ACode) → ∀ V σ, σ ghost ≠ 0 → GhostSet (semL C env ω cs V σ)
@@ -239,7 +240,7 @@ theorem mono_sem (C : Ctx) (env : ExecEnv) {ω1 ω2 : Oracle} (hle : OracleLe ω
     (x : ACode) → ∀ V σ, Clean (x.sem C env ω1 V σ) → x.sem C env ω2 V σ = x.sem C env ω1 V σ
   | .letE .., _, _, _ | .assign .., _, _, _ | .store .., _, _, _ | .copyCd .., _, _, _
   | .copyM .., _, _, _ | .revert0, _, _, _ | .leave, _, _, _
-  | .ret .., _, _, _ | .codeCopy .., _, _, _ => rfl
+  | .ret .., _, _, _ | .codeCopy .., _, _, _ | .pop .., _, _, _ => rfl
   | .switch e n key arm, V, σ, h => by
       simp only [ACode.sem] at h ⊢
       rw [mono_semL C env hle _ V σ h.of_block]

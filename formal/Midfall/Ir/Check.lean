@@ -13,7 +13,8 @@ and the reason. `sound` (`Midfall.Proofs.Lowering.Sound`) says what acceptance b
 
 ## Main definitions
 * `SState`: the static state. `slotOk`, `AExpr.ok`, `AExpr.why`: the expression check. `romOk`: the
-  check of a read of the read-only region, against the payload.
+  check of a read of the read-only region, against the payload. `tabOk`: of a read of a fixed
+  table; `AExpr.fits`: of a store into one.
 * `CErr`, `CRes`, `fail`, `atE`, `bindE`: the check's result and its monad.
 * `kjoin`, `fjoin`, `joinS`, `joinO`, `exitTo`, `exitBlock`: joins and scope exits.
 * `isFlagE`, `skipClean`, `setFlag`, `bodyS`, `skipS`, `paramFlags`, `retFlags`, `fnStart`,
@@ -75,6 +76,24 @@ def romOk (L : Layout) (D : DSet) (p : U256) (o : RomOp) (w : Nat) : Bool :=
       decide (o.apply (ro.wordAt (p.toNat - (L.region ro.name).base)) =
         BitVec.ofNat 256 w)
 
+/-- **A read of a fixed table** at byte address `p`: `p` is the address of word `i` of a table of
+    the layout, that word was stored (it is meaningful), and `w` is its value in the table. The
+    only stores the check accepts there are of that value (`ACode.check`, `AExpr.fits`). -/
+def tabOk (L : Layout) (D : DSet) (p : U256) (o : RomOp) (w : Nat) : Bool :=
+  decide (o = .word) && L.tabs.any fun t =>
+    let i := (p.toNat - (L.region t.1).base) / 32
+    decide (p.toNat = L.addr t.1 i) && decide (t.2[i]? = some w) && D.has L t.1 i
+
+/-- **`e` may be stored into word `i` of the fixed table `r`**: `r` is not the read-only region,
+    and `e` is statically the value every table called `r` has at `i`. -/
+def AExpr.fits (L : Layout) (K : List (String × U256)) (r : RegionName) (i : Nat) (e : AExpr) :
+    Bool :=
+  (match L.rom with | some ro => decide (r ≠ ro.name) | none => true) &&
+  L.tabs.all fun t => decide (t.1 ≠ r) ||
+    match t.2[i]? with
+    | some v => decide (e.stat K = some (BitVec.ofNat 256 v))
+    | none => true
+
 /-- **The expression check**: every variable read is in scope; every `load` has its address
     statically equal to its annotated slot's address, the slot valid and meaningful. -/
 def AExpr.ok (L : Layout) (S : SState) : AExpr → Bool
@@ -91,7 +110,7 @@ def AExpr.ok (L : Layout) (S : SState) : AExpr → Bool
       && decide (n.stat S.K = some (BitVec.ofNat 256 (32 * w)))
       && decide (i + w ≤ (L.region r).words) && (List.range w).all (fun j => S.D.has L r (i + j))
   | .rom o a w => a.ok L S && match a.stat S.K with
-      | some p => romOk L S.D p o w
+      | some p => romOk L S.D p o w || tabOk L S.D p o w
       | none => false
   | .ext _ a => a.ok L S
 
@@ -261,8 +280,9 @@ def fnStart (sig : FnSig) (ks : List (Option U256)) (D : DSet) (cl : Bool) (pf :
   ⟨sig.params ++ sig.rets, known (sig.params.zip ks) ++ sig.rets.map (·, 0), D, cl, pf ++ sig.rets⟩
 
 /-- The address and slot checks of a call: input and output addresses statically those of the
-    annotated words, the words inside their regions and meaningful (the output words too: when the
-    answer is short, the old bytes stay and the meaning names them). -/
+    annotated words, the input length statically `32 * inW`, the words inside their regions and
+    meaningful (the output words too: when the answer is short, the old bytes stay and the meaning
+    names them). -/
 def ioOk (L : Layout) (S : SState) (io : CallIO) : Bool :=
   io.inE.ok L S && io.outE.ok L S
   && decide (io.inE.stat S.K = some (BitVec.ofNat 256 (L.addr io.inR io.inI)))
@@ -272,6 +292,7 @@ def ioOk (L : Layout) (S : SState) (io : CallIO) : Bool :=
   && (List.range io.inW).all (fun j => S.D.has L io.inR (io.inI + j))
   && (List.range io.outW).all (fun j => S.D.has L io.outR (io.outI + j))
   && !L.isRom io.outR
+  && io.lenE.ok L S && decide (io.lenE.stat S.K = some (BitVec.ofNat 256 (32 * io.inW)))
 
 /-- Why `ioOk` fails (diagnostics only). -/
 def ioWhy (L : Layout) (S : SState) (io : CallIO) : String :=
@@ -281,6 +302,9 @@ def ioWhy (L : Layout) (S : SState) (io : CallIO) : String :=
     s!"call input address is not statically that of {io.inR}[{io.inI}]"
   else if io.outE.stat S.K ≠ some (BitVec.ofNat 256 (L.addr io.outR io.outI)) then
     s!"call output address is not statically that of {io.outR}[{io.outI}]"
+  else if !io.lenE.ok L S then io.lenE.why L S
+  else if io.lenE.stat S.K ≠ some (BitVec.ofNat 256 (32 * io.inW)) then
+    s!"call input length is not statically {32 * io.inW}"
   else if !decide (io.inI + io.inW ≤ (L.region io.inR).words) then "call input outside its region"
   else if !decide (io.outI + io.outW ≤ (L.region io.outR).words) then
       "call output outside its region"
@@ -338,8 +362,8 @@ def ACode.check (C : Ctx) (fs : Option (List String)) (S : SState) : ACode → E
       else fail s!"{x} := …: name not in scope"
   | .store a r i e =>
       if !(a.ok C.L S && e.ok C.L S) then fail (if !a.ok C.L S then a.why C.L S else e.why C.L S)
-      else if !(slotOk C.L r i && !C.L.isRom r) then
-        fail s!"mstore: slot {r}[{i}] outside its region, or read-only"
+      else if !(slotOk C.L r i && (!C.L.isRom r || e.fits C.L S.K r i)) then
+        fail s!"mstore: slot {r}[{i}] outside its region, read-only, or not the table's value"
       else if a.stat S.K = some (BitVec.ofNat 256 (C.L.addr r i)) then
         .ok ⟨some { S with D := S.D.write C.L r i 1 }, none⟩
       else fail s!"mstore address is not statically the address {C.L.addr r i} of {r}[{i}]"
@@ -455,9 +479,11 @@ def ACode.check (C : Ctx) (fs : Option (List String)) (S : SState) : ACode → E
       | some ro =>
           if a.ok C.L S && dst.ok C.L S && decide (a = .var ro.var) &&
               decide (dst.stat S.K = some (BitVec.ofNat 256 (C.L.addr ro.name 0))) &&
-              decide (w = (C.L.region ro.name).words) && decide (ro.arr.size = 32 * w) then
+              decide (w = (C.L.region ro.name).words) && decide (ro.arr.size = 32 * w) &&
+              !C.L.isTab ro.name then
             .ok ⟨some { S with D := S.D.write C.L ro.name 0 w }, none⟩
           else fail "extcodecopy: not the key load into the whole read-only region"
+  | .pop e => if e.ok C.L S then .ok ⟨some S, none⟩ else fail (e.why C.L S)
 /-- **The check of a list**, from index `k`. Code after a statement that never ends normally is dead
     and not checked. -/
 def checkL (C : Ctx) (fs : Option (List String)) (S : SState) (k : Nat) :

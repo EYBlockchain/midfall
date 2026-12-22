@@ -75,6 +75,13 @@ theorem lt_eval_ofNat (a b : Nat) (ha : a < 2 ^ 256) (hb : b < 2 ^ 256) :
   simp [Op2.eval, BitVec.ult_eq_decide, BitVec.toNat_ofNat, Nat.mod_eq_of_lt ha,
       Nat.mod_eq_of_lt hb]
 
+/-- `lt` of two known numbers. -/
+theorem stat_lt {K : List (String × U256)} {a b : AExpr} {x y : Nat}
+    (ha : a.stat K = some (BitVec.ofNat 256 x))
+    (hb : b.stat K = some (BitVec.ofNat 256 y)) (hx : x < 2 ^ 256) (hy : y < 2 ^ 256) :
+    (AExpr.op2 .lt a b).stat K = some (b2w (decide (x < y))) := by
+  simp only [AExpr.stat, ha, hb, lt_eval_ofNat _ _ hx hy]
+
 /-- A value read from "entries `E`, then what `S` keeps outside `N`" is a value `S` knows of a
     name in its scope, provided every entry of `E` is one. Used by `Acc1.forCursorPost` for the
     start of the loop. -/
@@ -83,12 +90,12 @@ theorem look_entries_keepK {E : List (String × U256)} {N : List String} {S : SS
     (h : look (E ++ keepK N S) y = some v) : y ∈ S.ns ∧ look S.K y = some v := by
   cases hy : look E y with
   | none =>
-      rw [look_append_of_none hy, look_keepK] at h
+      rw [Lowering.look_append_none hy, look_keepK] at h
       split at h
       · exact ⟨‹_ ∧ _›.2, h⟩
       · cases h
   | some w =>
-      rw [look_append_of_some hy] at h
+      rw [Lowering.look_append_some hy] at h
       cases h
       exact hE _ (look_mem hy)
 
@@ -212,9 +219,9 @@ theorem Acc1.forCursorPostF {C : Ctx}
       rw [hkeep e (fun h => (hA j e h).2 rfl) List.mem_cons_self]
       simp [cursorQ, look_cons, hce]
     cases hl : look (E (j + 1)) y with
-    | some w => rw [look_append_of_some hl] at hy; cases hy; exact hE2 _ (look_mem hl)
+    | some w => rw [Lowering.look_append_some hl] at hy; cases hy; exact hE2 _ (look_mem hl)
     | none =>
-      rw [look_append_of_none hl, look_keepK] at hy
+      rw [Lowering.look_append_none hl, look_keepK] at hy
       split at hy
       · rename_i hk
         rw [hkeep y (fun h => hk.1 (hA j y h).1) (List.mem_cons_of_mem _ hk.2)]

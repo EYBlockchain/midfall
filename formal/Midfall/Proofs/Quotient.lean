@@ -14,7 +14,7 @@ switches' choice, and with the place where `modarith7` ends. Those facts are her
 None.
 
 ## Main statements
-* `bv_add`, `bv_sub`, `bv_shl`, `bv_eq`, `bv_shr16`, `bv_and16`, `ev_add`: arithmetic on words that
+* `bv_shl`, `bv_eq`, `bv_shr16`, `bv_and16`, `ev_add`: arithmetic on words that
   hold small numbers.
 * `pay_fields`: the two fields of `fold_selector`'s operand.
 * `flags_bits`: the two bits of `modarith7`'s flags.
@@ -42,18 +42,6 @@ open YulSemantics.EVM hiding Layout
 open Midfall.Ir Midfall.Ir.Qvm Midfall.Proofs.Yul
 
 /-! ### Small numbers in words -/
-
-/-- Addition of small numbers. -/
-theorem bv_add (a b : Nat) : BitVec.ofNat 256 a + BitVec.ofNat 256 b = BitVec.ofNat 256 (a + b) :=
-  BitVec.ofNat_add_ofNat a b
-
-/-- Subtraction without wrap. -/
-theorem bv_sub {a b : Nat} (h : b ≤ a) (ha : a < 2 ^ 32) :
-    BitVec.ofNat 256 a - BitVec.ofNat 256 b = BitVec.ofNat 256 (a - b) := by
-  apply BitVec.eq_of_toNat_eq
-  rw [BitVec.toNat_sub, toNat_ofNat_small ha, toNat_ofNat_small (by omega),
-    toNat_ofNat_small (by omega)]
-  omega
 
 /-- A left shift is a multiplication. -/
 theorem bv_shl (c k : Nat) : BitVec.ofNat 256 c <<< k = BitVec.ofNat 256 (c * 2 ^ k) := by
@@ -125,25 +113,14 @@ theorem selSw_id {n k : Nat} (hk : k < n) (h : k < 65536) :
 
 /-! ### The payload's length -/
 
-/-- Every word's bytes are 32 bytes. -/
-theorem wordBytes_length (w : U256) : (Bytes.wordBytes w).length = 32 := by
-  simp [Bytes.wordBytes]
-
-/-- The bytes of a list of words are 32 per word. -/
-theorem words_length (cs : List U256) : (cs.flatMap Bytes.wordBytes).length = 32 * cs.length := by
-  induction cs with
-  | nil => rfl
-  | cons c cs ih => simp only [List.flatMap_cons, List.length_append, wordBytes_length, ih,
-      List.length_cons]; omega
-
 /-- **The payload fills the read-only region exactly**: constants, program, zero padding to a
     word, the tail (whole words). -/
 theorem romBytes_length {cfg : QCfg} {prog : List QInstr} (htl : cfg.tail.size % 32 = 0) :
     (cfg.romBytes prog).length = 32 * cfg.nrom (encodeProg prog).length := by
   have := Nat.div_mul_le_self ((encodeProg prog).length + 31) 32
   have := Nat.lt_div_mul_add (a := (encodeProg prog).length + 31) (b := 32) (by decide)
-  simp only [QCfg.romBytes, QCfg.nrom, List.length_append, words_length, List.length_replicate,
-    Array.length_toList]
+  simp only [QCfg.romBytes, QCfg.nrom, List.length_append, Yul.Bytes.words_length,
+    List.length_replicate, Array.length_toList]
   omega
 
 /-! ### Where the parts of `modarith7` are -/

@@ -4,15 +4,18 @@ import Midfall.Ir.Layout
 # Midfall.Ir.Qvm.Instr: the quotient interpreter's instructions and their static discipline
 
 ## Purpose
-The quotient interpreter's instruction set (PLAN §3 decision 47): the eleven arms the deployed
-contract's quotient VM has (`QUOTIENT_OPCODE_TABLE`,
-`src/lowering/quotient_numerator/vm/mod.rs` of `proofs/solidity-verifier` at the pin
-`33281c58`), their byte encoding, and the Boolean well-formedness `Qvm.wf` that the acceptance
-theorem rests on. Layer 2 (`Ir`) of SPEC §5.3. The eleven arms are `push_mem_u16`
-(0x05), `add` (0x06), `neg` (0x08), `fold_selector` (0x0b), `mul_const_u8` (0x0d), `add_mem_u16`
-(0x10), `mul_mem_u16` (0x11), `modarith7` (0x21), and the frames of the three native arms
-`native_permutation` (0x19), `native_identity` (0x1b, a `u16` index and an inner switch) and
-`native_lookup` (0x1f), whose generated bodies are a parameter of the builder.
+The quotient interpreter's instruction set (PLAN §3 decisions 47 and 65), its byte encoding, and the
+Boolean well-formedness `Qvm.wf` that the acceptance theorem rests on. The set is eighteen of the
+Rust's instructions (`QUOTIENT_OPCODE_TABLE`, `src/lowering/quotient_numerator/vm/mod.rs` of
+`proofs/solidity-verifier` at the pin `33281c58`). Layer 2 (`Ir`) of SPEC §5.3.
+
+The deployed Nightfall program uses eleven: `push_mem_u16` (0x05), `add` (0x06), `neg` (0x08),
+`fold_selector` (0x0b), `mul_const_u8` (0x0d), `add_mem_u16` (0x10), `mul_mem_u16` (0x11),
+`modarith7` (0x21), and the frames of the three native arms `native_permutation` (0x19),
+`native_identity` (0x1b, a `u16` index and an inner switch) and `native_lookup` (0x1f), whose
+generated bodies are a parameter of the builder. Other recorded circuits use seven more: `mul`
+(0x07), `push_const_u8` (0x09), `add_const_u8` (0x0c), `add_mul_const_u8_mem_u16` (0x13),
+`add_mul_mem_mem` (0x14), `run_add_mul_mem_mem_const_u8` (0x15) and `lin7` (0x1c).
 
 The acceptance theorem is stated stepwise: an abstract machine state `QAbs` (byte offset of the
 pc, spilled stack depth, whether `q_top` is live), its transition `stepAbs`, and a per-instruction
@@ -44,11 +47,16 @@ Induction on the program, with the abstract run's start state generalized.
 ## Assumptions
 None.
 
+## Not covered
+The instructions that no recorded circuit of version 1 uses: among them `fold_main` (0x0a), which
+only `ethereum-signature` has, the forms with wide operands, and `modarith7`'s pairwise group
+(encoded here, refused by `wfStep`, see `MA7.proved`).
+
 ## References
 Rust `validate_quotient_program` (stack discipline), `validate_quotient_program_operands`
 (constant slots, pointers). Template `QuotientNumeratorBlock.yul` at the pin, lines 486–607
-(the small arms), 888–1045 (`modarith7`), 1048–1126 (the native arms), 1147–1180
-(`fold_selector`). SPEC §7.1, §18.10.
+(the small arms), 632–683 (0x13 to 0x15), 771–801 (`lin7`), 888–1045 (`modarith7`), 1048–1126
+(the native arms), 1147–1180 (`fold_selector`). SPEC §7.1, §18.10.
 -/
 set_option autoImplicit false
 
@@ -128,21 +136,35 @@ def NK.width : NK → Nat
   | .ident _ => 2
   | _ => 0
 
-/-- The interpreted instructions of the deployed contract, and the native frames
-    (Rust opcode in brackets). -/
+/-- The interpreter's instructions, and the native frames (Rust opcode in brackets). -/
 inductive QInstr
   /-- `push_mem_u16` [0x05]: push the memory word at byte address `p` (`u16`). -/
   | pushMem (p : Nat)
   /-- `add` [0x06]: pop one spilled word and add it to the top, mod `r`. -/
   | add
+  /-- `mul` [0x07]: pop one spilled word and multiply the top by it, mod `r`. -/
+  | mul
   /-- `neg` [0x08]: negate the top, mod `r`. -/
   | neg
+  /-- `push_const_u8` [0x09]: push constant `c` (`u8` index). -/
+  | pushConstU8 (c : Nat)
+  /-- `add_const_u8` [0x0c]: add constant `c` to the top. -/
+  | addConstU8 (c : Nat)
   /-- `mul_const_u8` [0x0d]: multiply the top by constant `c` (`u8` index). -/
   | mulConstU8 (c : Nat)
   /-- `add_mem_u16` [0x10]: add the memory word at `p` to the top. -/
   | addMemU16 (p : Nat)
   /-- `mul_mem_u16` [0x11]: multiply the top by the memory word at `p`. -/
   | mulMemU16 (p : Nat)
+  /-- `add_mul_const_u8_mem_u16` [0x13]: add to the top constant `c` times the word at `p`. -/
+  | addConstMem (p c : Nat)
+  /-- `add_mul_mem_mem` [0x14]: add to the top the word at `p` times the word at `q`. -/
+  | addProd (p q : Nat)
+  /-- `run_add_mul_mem_mem_const_u8` [0x15]: for each `(p, q, c)` of a list, add to the top the word
+      at `p` times the word at `q` times constant `c`. -/
+  | runProdConst (ts : List (Nat × Nat × Nat))
+  /-- `lin7` [0x1c]: push the sum of seven terms (constant, address). -/
+  | lin7 (ts : List (Nat × Nat))
   /-- `modarith7` [0x21]: push one fused affine seven-limb identity value. -/
   | modarith7 (m : MA7)
   /-- `fold_selector` [0x0b]: consume the top into selector bucket `idx` (`u8`), after advancing
@@ -155,16 +177,27 @@ inductive QInstr
 
 /-- The opcode byte (Rust `Q_OP_*`). -/
 def QInstr.op : QInstr → Nat
-  | .pushMem _ => 0x05 | .add => 0x06 | .neg => 0x08 | .mulConstU8 _ => 0x0d
-  | .addMemU16 _ => 0x10 | .mulMemU16 _ => 0x11 | .modarith7 _ => 0x21
+  | .pushMem _ => 0x05 | .add => 0x06 | .mul => 0x07 | .neg => 0x08 | .pushConstU8 _ => 0x09
+  | .addConstU8 _ => 0x0c | .mulConstU8 _ => 0x0d
+  | .addMemU16 _ => 0x10 | .mulMemU16 _ => 0x11 | .addConstMem _ _ => 0x13
+  | .addProd _ _ => 0x14 | .runProdConst _ => 0x15 | .lin7 _ => 0x1c | .modarith7 _ => 0x21
   | .foldSelector _ _ => 0x0b | .native n => n.op
+
+/-- The bytes of one term of `runProdConst`: two pointers, then the constant's index. -/
+def prodItem (t : Nat × Nat × Nat) : List UInt8 := u16 t.1 ++ u16 t.2.1 ++ [UInt8.ofNat t.2.2]
 
 /-- **The encoding** of one instruction: the opcode, then its operands big-endian. -/
 def QInstr.encode : QInstr → List UInt8
   | .pushMem p => UInt8.ofNat 0x05 :: u16 p
+  | .pushConstU8 c => [UInt8.ofNat 0x09, UInt8.ofNat c]
+  | .addConstU8 c => [UInt8.ofNat 0x0c, UInt8.ofNat c]
   | .mulConstU8 c => [UInt8.ofNat 0x0d, UInt8.ofNat c]
   | .addMemU16 p => UInt8.ofNat 0x10 :: u16 p
   | .mulMemU16 p => UInt8.ofNat 0x11 :: u16 p
+  | .addConstMem p c => UInt8.ofNat 0x13 :: (u16 p ++ [UInt8.ofNat c])
+  | .addProd p q => UInt8.ofNat 0x14 :: (u16 p ++ u16 q)
+  | .runProdConst ts => UInt8.ofNat 0x15 :: (u16 ts.length ++ ts.flatMap prodItem)
+  | .lin7 ts => UInt8.ofNat 0x1c :: linBytes ts
   | .modarith7 m => UInt8.ofNat 0x21 :: m.encode
   | .foldSelector idx gap => UInt8.ofNat 0x0b :: UInt8.ofNat idx :: u16 gap
   | .native n => UInt8.ofNat n.op :: n.args
@@ -173,9 +206,12 @@ def QInstr.encode : QInstr → List UInt8
 /-- The encoded length of an instruction. -/
 def QInstr.size : QInstr → Nat
   | .pushMem _ | .addMemU16 _ | .mulMemU16 _ => 3
-  | .mulConstU8 _ => 2
+  | .pushConstU8 _ | .addConstU8 _ | .mulConstU8 _ => 2
   | .modarith7 m => m.encode.length + 1
-  | .foldSelector _ _ => 4
+  | .foldSelector _ _ | .addConstMem _ _ => 4
+  | .addProd _ _ => 5
+  | .runProdConst ts => (ts.flatMap prodItem).length + 3
+  | .lin7 ts => (linBytes ts).length + 1
   | .native n => n.width + 1
   | _ => 1
 
@@ -267,13 +303,16 @@ def QAbs.init : QAbs := ⟨0, 0, false⟩
 def QAbs.pushD (a : QAbs) : Nat := a.depth + (if a.top then 1 else 0)
 
 /-- **The abstract transition** of one instruction (the template's effect on `q_pc`, `q_sp`,
-    `q_has_top`). A push (`push_mem_u16`, `modarith7`) spills a live top; `add` pops;
+    `q_has_top`). A push (`push_mem_u16`, `push_const_u8`, `modarith7`) spills a live top; `add` and
+    `mul` pop;
     `fold_selector` consumes the top; the native arms reset the stack. -/
 def stepAbs (a : QAbs) (i : QInstr) : QAbs :=
   match i with
-  | .pushMem _ | .modarith7 _ => ⟨a.off + i.size, a.pushD, true⟩
-  | .add => ⟨a.off + 1, a.depth - 1, true⟩
-  | .neg | .mulConstU8 _ | .addMemU16 _ | .mulMemU16 _ => ⟨a.off + i.size, a.depth, a.top⟩
+  | .pushMem _ | .pushConstU8 _ | .lin7 _ | .modarith7 _ => ⟨a.off + i.size, a.pushD, true⟩
+  | .add | .mul => ⟨a.off + 1, a.depth - 1, true⟩
+  | .neg | .addConstU8 _ | .mulConstU8 _ | .addMemU16 _ | .mulMemU16 _ | .addConstMem _ _
+  | .addProd _ _ | .runProdConst _ =>
+      ⟨a.off + i.size, a.depth, a.top⟩
   | .foldSelector _ _ => ⟨a.off + 4, a.depth, false⟩
   | .native n => ⟨a.off + (n.width + 1), 0, false⟩
 
@@ -316,18 +355,27 @@ def MA7.ok (cfg : QCfg) (len : Nat) (m : MA7) : Bool :=
 def MA7.proved (m : MA7) : Bool := m.pairs.isEmpty
 
 /-- **One instruction is well-formed at `a`** (decided). Pushes: a live top is spilled below the
-    stack's end; the operands are in range. `add`: a live top and a spilled word. The in-place
-    arms: a live top. `fold_selector`: a live top with nothing spilled below it, the bucket and the
-    power in range. The native frames: the identity's index is a case of the inner switch. -/
+    stack's end; the operands are in range. `add`, `mul`: a live top and a spilled word. The
+    in-place arms: a live top. `fold_selector`: a live top with nothing spilled below it, the bucket
+    in range, and the power in range unless it is 0: the arm does not read the table then (template
+    `QuotientNumeratorBlock.yul:1178`), and a program that needs no power has no table. The native
+    frames: the identity's index is a case of the inner switch. -/
 def wfStep (cfg : QCfg) (len : Nat) (a : QAbs) : QInstr → Bool
   | .pushMem p => cfg.dptr len p && (!a.top || decide (a.depth < cfg.nstack))
-  | .add => a.top && decide (1 ≤ a.depth)
+  | .pushConstU8 c => cfg.c8 c && (!a.top || decide (a.depth < cfg.nstack))
+  | .add | .mul => a.top && decide (1 ≤ a.depth)
   | .neg => a.top
-  | .mulConstU8 c => a.top && cfg.c8 c
+  | .addConstU8 c | .mulConstU8 c => a.top && cfg.c8 c
   | .addMemU16 p | .mulMemU16 p => a.top && cfg.dptr len p
+  | .addConstMem p c => a.top && (cfg.dptr len p && cfg.c8 c)
+  | .addProd p q => a.top && (cfg.dptr len p && cfg.dptr len q)
+  | .runProdConst ts => a.top && (decide (ts.length < 65536) &&
+      ts.all fun t => cfg.dptr len t.1 && cfg.dptr len t.2.1 && cfg.c8 t.2.2)
+  | .lin7 ts => decide (ts.length = 7) && ts.all (cfg.t3 len) &&
+      (!a.top || decide (a.depth < cfg.nstack))
   | .modarith7 m => m.ok cfg len && m.proved && (!a.top || decide (a.depth < cfg.nstack))
   | .foldSelector idx gap => a.top && decide (a.depth = 0) && decide (idx < cfg.nsel) &&
-      decide (idx < 256) && decide (gap < cfg.npow) && decide (gap < 65536)
+      decide (idx < 256) && decide (gap = 0 ∨ gap < cfg.npow) && decide (gap < 65536)
   | .native (.ident k) => decide (k < cfg.nident) && decide (k < 65536)
   | .native _ => true
 

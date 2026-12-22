@@ -137,7 +137,7 @@ theorem sound_codeCopy (W : World) (C : Ctx) (a dst : AExpr) (w : Nat) :
   · rename_i hc
     cases h
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-    obtain ⟨⟨⟨⟨⟨ha1, ha2⟩, hsa⟩, hsd⟩, hw⟩, -⟩ := hc
+    obtain ⟨⟨⟨⟨⟨⟨ha1, ha2⟩, hsa⟩, hsd⟩, hw⟩, -⟩, hnt⟩ := hc
     subst hw
     have hb := C.L.bounded ro.name
     have hd : C.L.addr ro.name 0 + 32 * (C.L.region ro.name).words < 2 ^ 32 := by
@@ -168,7 +168,10 @@ theorem sound_codeCopy (W : World) (C : Ctx) (a dst : AExpr) (w : Nat) :
       hI hargs ?_ (fun _ => ⟨rfl, rfl, rfl⟩) ?_ ?_ ?_ rfl
       (fun m => MemKeep.of_words (r := ro.name) (i := 0) (w := (C.L.region ro.name).words)
         (by omega) (fun a' ha' => by
-        simp only [copyInto]; rw [ite_eq_right ha'])) ?_ fs
+        simp only [copyInto]; rw [ite_eq_right ha'])) ?_
+      (fun t ht e => absurd e.symm (by
+        simp only [Layout.isTab, Bool.not_eq_true', List.any_eq_false, decide_eq_true_eq] at hnt
+        exact hnt t ht)) fs
     · intro st1 hs1 r'
       rw [builtin_local rfl]
       show some _ = some r' ↔ _

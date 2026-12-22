@@ -183,7 +183,7 @@ theorem check_clean (C : Ctx) : (x : ACode) → Cl1 C x
         · cases h; exact ⟨ClO.none, ClO.some hS⟩
         · cases h
   | .callFlag .. => fun _ _ _ hn _ _ => by simp [ACode.noFlag] at hn
-  | .codeCopy .. => fun _ S R _ hS h => by
+  | .codeCopy .. | .pop .. => fun _ S R _ hS h => by
       simp only [ACode.check] at h
       iterate 2 all_goals (try split at h)
       all_goals (cases h; try exact ⟨ClO.some hS, ClO.none⟩)

@@ -93,7 +93,10 @@ its round trip `E.g1.compressedRoundtrip`; `p ≤ 2^256` (a scalar fits one word
 only they compare two native proofs through the calldata, and the calldata fixes the messages
 only once their kinds are known (a 128-byte point and four 32-byte scalars can have the same
 bytes): sanity 5 takes `ReadKindsDetermined`, sanity 4 takes `ReadKindsPrefix` and
-`PrefixRunDetermined`. They are stated without layout and are not yet proved for the port.
+`PrefixRunDetermined`. They are stated without layout. All three are proved for the port:
+`readKindsDetermined_schedule`, `readKindsPrefix_schedule` and `prefixRunDetermined_schedule` in
+`Midfall/Proofs/Algebra/Schedule/`, where `not_accepts_of_A1` and `not_accepts_of_A3` are sanity 4
+and 5 without them.
 Nothing is assumed of the hash `H` here; for A3 to describe the contract, `H` must model the
 contract's `keccak256` opcode and the four hashed points must be the contract's exactly, two
 obligations of the algebra theorem (see `AccPairingCancels`).
@@ -706,8 +709,9 @@ def lookupInvertSite : String := "proofs/src/plonk/logup.rs:460"
     call whose tail the contract cannot parse is rejected by both sides. It is exactly right
     when the kinds of the messages the verifier reads do not depend on the data
     (`ReadKindsPrefix`) and the first half of the run depends only on the messages it consumed
-    (`PrefixRunDetermined`): under those two hypotheses (and the codec laws) every call in A1
-    is rejected by Rust (`not_accepts_of_lookupZeroDenominator`). -/
+    (`PrefixRunDetermined`). Both are proved for the port, so every call in A1, of a size that
+    calldata can have, is rejected by Rust (`not_accepts_of_A1`, from
+    `not_accepts_of_lookupZeroDenominator`). -/
 def LookupZeroDenominator (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (ni : Nat) (cd : Bytes) : Prop :=
   ∃ (π : Bytes) (inst : Array (Fr p)) (ms₁ ms₂ : List (Msg (Fr p) G₁))
@@ -1170,7 +1174,8 @@ of public inputs (the events and `Accepts` take the same `ni`; for two `Carries`
 the proof bytes (`calldataOf_inj_of_size`), but it fixes the messages only once their kinds
 (point or scalar, position by position) are known. The hypotheses below say that the kinds of
 the messages the verifier reads do not depend on the data. They are stated without any calldata
-layout, as fixed targets for a later schedule lemma about the port. -/
+layout, and proved for the port in `Midfall/Proofs/Algebra/Schedule/` (`Facts.lean`,
+`Replay.lean`). -/
 
 section NotAccepts
 
@@ -1182,8 +1187,10 @@ variable {p : ℕ} [Fact (Nat.Prime p)] {G₁ G₂ Gₜ : Type}
 
 /-- **Schedule hypothesis for A3: the kinds of the messages read are fixed.** For the same
     public inputs, any two native proofs that the verifier reads to the end yield message lists
-    with the same kind at each position. Expected to hold because the read schedule of
-    `prepare` depends only on `F`, `vk` and the Solidity shape; not yet proved for the port. -/
+    with the same kind at each position. Proved for the port with the dummy queries off and
+    `PointSetsFixed vk F` (`readKindsDetermined_schedule`): the kinds are a function of `F` and
+    `vk`, except that at the challenge `x = 0` the opening proof may have fewer point sets, for a
+    key that `PointSetsFixed` excludes. -/
 def ReadKindsDetermined (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) : Prop :=
   ∀ (inst : Array (Fr p)) (π π' : Bytes) (ms ms' : List (Msg (Fr p) G₁)),
@@ -1194,7 +1201,8 @@ def ReadKindsDetermined (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Featu
 /-- **Schedule hypothesis for A1, kinds: the first half reads a prefix of every full read.**
     For the same public inputs, if the first half of the run on `π` succeeds and its logged
     messages decode to `ms₁`, and the verifier reads `π'` to the end as `ms'`, then the kinds
-    of `ms₁` are a prefix of the kinds of `ms'`. Not yet proved for the port. -/
+    of `ms₁` are a prefix of the kinds of `ms'`. Proved for the port with the dummy queries off
+    (`readKindsPrefix_schedule`). -/
 def ReadKindsPrefix (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) : Prop :=
   ∀ (inst : Array (Fr p)) (π π' : Bytes) (tr : VerifierTrace (Fr p) G₁)
@@ -1208,8 +1216,8 @@ def ReadKindsPrefix (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
     the same public inputs, if the first half of the run on `π` succeeds with `(tr, alg)` after
     reading the messages `ms₁`, and the verifier reads `π'` to the end as a list `ms'` that
     starts with `ms₁`, then the first half of the run on `π'` succeeds with the same
-    `(tr, alg)`. Expected from the determinism of the transcript (the absorbed bytes are a
-    function of the messages under the codec laws); not yet proved for the port. -/
+    `(tr, alg)`. Proved for the port with the dummy queries off and one law of the point codec
+    (`prefixRunDetermined_schedule`): the run looks only at the bytes it consumes. -/
 def PrefixRunDetermined (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) : Prop :=
   ∀ (inst : Array (Fr p)) (π π' : Bytes) (tr : VerifierTrace (Fr p) G₁)

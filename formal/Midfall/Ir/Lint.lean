@@ -13,7 +13,7 @@ no proof and makes no soundness claim.
 
 ## Main definitions
 * `Read`: a reported read (path of statement indices, region, word).
-* `AExpr.reads`, `ioLint`, `lint1`, `lintL`: the walk; `lint`: its report on a list.
+* `AExpr.reads`, `addSlots`, `ioLint`, `lint1`, `lintL`: the walk; `lint`: its report on a list.
 
 ## Main statements
 None. The examples run it (`Midfall.Examples.Round3`).
@@ -66,22 +66,28 @@ def unwritten (p : List Nat) (W : List (RegionName × Nat)) (rs : List (RegionNa
 def slotsFrom (r : RegionName) (i w : Nat) : List (RegionName × Nat) := (List.range w).map (r,
     i + ·)
 
+/-- Add the slots `xs` to the written slots `W`, each once. The list then has at most one entry for
+    each slot of the layout, however many times a loop writes it. -/
+def addSlots (xs W : List (RegionName × Nat)) : List (RegionName × Nat) :=
+  xs.foldl (fun W s => if W.contains s then W else s :: W) W
+
 /-- The reads and writes of a precompile call: its address expressions and input words are read, its
     output words written. -/
 def ioLint (p : List Nat) (W : List (RegionName × Nat)) (io : CallIO) :
     List Read × List (RegionName × Nat) :=
-  (unwritten p W (io.inE.reads ++ io.outE.reads ++ slotsFrom io.inR io.inI io.inW),
-    slotsFrom io.outR io.outI io.outW ++ W)
+  (unwritten p W (io.inE.reads ++ io.lenE.reads ++ io.outE.reads ++
+      slotsFrom io.inR io.inI io.inW),
+    addSlots (slotsFrom io.outR io.outI io.outW) W)
 
 mutual
 /-- The walk over one statement at (reversed) path `p` with written slots `W`: the reports and the
     written slots after it. -/
 def lint1 (p : List Nat) (W : List (RegionName × Nat)) : ACode → List Read × List (RegionName × Nat)
-  | .letE _ e | .assign _ e => (unwritten p W e.reads, W)
-  | .store a r i e => (unwritten p W (a.reads ++ e.reads), (r, i) :: W)
-  | .copyCd d r i s w => (unwritten p W (d.reads ++ s.reads), slotsFrom r i w ++ W)
+  | .letE _ e | .assign _ e | .pop e => (unwritten p W e.reads, W)
+  | .store a r i e => (unwritten p W (a.reads ++ e.reads), addSlots [(r, i)] W)
+  | .copyCd d r i s w => (unwritten p W (d.reads ++ s.reads), addSlots (slotsFrom r i w) W)
   | .copyM d r i s r' i' w =>
-      (unwritten p W (d.reads ++ s.reads ++ slotsFrom r' i' w), slotsFrom r i w ++ W)
+      (unwritten p W (d.reads ++ s.reads ++ slotsFrom r' i' w), addSlots (slotsFrom r i w) W)
   | .revert0 | .leave => ([], W)
   | .block b => lintL p 0 W b
   | .ifNZ c b => let (rs, W') := lintL p 0 W b; (unwritten p W c.reads ++ rs, W')
@@ -101,7 +107,7 @@ def lint1 (p : List Nat) (W : List (RegionName × Nat)) : ACode → List Read ×
       -- each arm from `W`; afterwards every slot some arm writes counts as written
       let step := fun (acc : List Read × List (RegionName × Nat)) (j : Nat) =>
         let (ra, Wa) := lintL (j :: p) 0 W (arm j)
-        (acc.1 ++ ra, Wa ++ acc.2)
+        (acc.1 ++ ra, addSlots Wa acc.2)
       (List.range (n + 1)).foldl step (unwritten p W e.reads, W)
   | .codeCopy a d _ => (unwritten p W (a.reads ++ d.reads), W)
 /-- The walk over a list, numbering statements from `k`. -/

@@ -159,10 +159,10 @@ def phaseHdr (phase : Nat) : List Trivia :=
 
 /-- The advice loop of user phase `phase` (Rust: the phase's index and its commitment count `n`,
     `UserPhase::advice_bytes = 128 n`, `render/models.rs:360`), with its comments; `t0` and `a0`
-    are the first transcript and advice words. The G1 loop with the walk `advice_walk` over
-    `adv`. -/
-def advLoopPC (phase n t0 a0 : Nat) : PCode :=
-  g1LoopPC (phaseHdr phase) "advice_walk" "adv"
+    are the first transcript and advice words. The G1 loop with the walk `advice_walk` over the
+    region `r`: `data` in the whole contract (`Midfall.Ir.Blocks.Regions`), `adv` in the slice. -/
+def advLoopPC (phase n t0 a0 : Nat) (r : RegionName := "adv") : PCode :=
+  g1LoopPC (phaseHdr phase) "advice_walk" r
     [c' "Store the commitment at its phase-ordered advice slot."] n t0 a0
 
 /-- **The printed advice loop is the G1 loop at `advice_walk` and `adv`**, for every phase
@@ -173,14 +173,15 @@ theorem advLoopPC_toACode (phase n t0 a0 : Nat) :
 /-! ### Scalar reads -/
 
 /-- Iteration body of a scalar loop: read the word at `proof_cptr`, revert unless it is below
-    `r` (comment `chk` before the test), spill it to `evals[e]` when `spill`, absorb it at
+    `r` (comment `chk` before the test), spill it to `ev[e]` when `spill`, absorb it at
     transcript word `t`, advance `proof_cptr` by 32 bytes. -/
-def frBodyPC (chk : List Trivia) (spill : Bool) (t e : Nat) : List PCode :=
+def frBodyPC (chk : List Trivia) (spill : Bool) (t e : Nat) (ev : RegionName := "evals") :
+    List PCode :=
   [.letE "eval" (.cd (pv "proof_cptr")),
    .pre chk (.ifNZ (.op1 .iszero (.op2 .lt (pv "eval") (pv "r"))) [.revert0] true)] ++
   (if spill then
     [.pre [c' "Spill for quotient numerator and PCS codegen."]
-       (.store (pv "eval_buf") "evals" e (pv "eval")),
+       (.store (pv "eval_buf") ev e (pv "eval")),
      .assign "eval_buf" (padd (pv "eval_buf") (ph 0x20))]
    else []) ++
   [.pre (if spill then [c' "Absorb the exact BE field word used by the native",
@@ -190,21 +191,22 @@ def frBodyPC (chk : List Trivia) (spill : Bool) (t e : Nat) : List PCode :=
 
 /-- **A scalar loop**: `n` proof scalars (Rust: the section's `byte_len = 32 n`,
     `abi/proof.rs:22`; `template_constants.word_bytes`, `render/models.rs:31`, is the 32), each
-    range-checked, absorbed at transcript words `t0 …`, and spilled to `evals[e0 …]` (through
+    range-checked, absorbed at transcript words `t0 …`, and spilled to `ev[e0 …]` (through
     `eval_buf`) when `spill`. The evaluation loop spills, the `q_eval` loop does not. -/
-def frLoopPC (chk : List Trivia) (spill : Bool) (n t0 e0 : Nat) : PCode :=
+def frLoopPC (chk : List Trivia) (spill : Bool) (n t0 e0 : Nat) (ev : RegionName := "evals") :
+    PCode :=
   .forN n [.letE "end" (padd (pv "proof_cptr") (ph (32 * n)))]
     (.op2 .lt (pv "proof_cptr") (pv "end")) (fun _ => [])
-    (fun j => frBodyPC chk spill (t0 + j) (e0 + j)) .broken
+    (fun j => frBodyPC chk spill (t0 + j) (e0 + j) ev) .broken
 
 /-! ### Challenges -/
 
 /-- The squeeze call site `buf_len := squeeze_to(buf_len, a)`: absorb the transcript words
-    `tr[0 … w-1]` (from `TRANSCRIPT_MPTR = tm`), store the challenge at `ch[ic]`, whose address
+    `tr[0 … w-1]` (from `TRANSCRIPT_MPTR = tm`), store the challenge at `rc[ic]`, whose address
     is `a`: a named constant (`THETA_MPTR`) or, for a user-phase challenge,
     `add(CHALLENGE_MPTR, 32 k)`. Rust: the challenge's constant name or offset. -/
-def sqCallPC (a : PExpr) (tm w ic : Nat) : PCode :=
-  .call false ["buf_len"] "squeeze_to" [pv "buf_len", a] (squeezeI tm w "ch" ic)
+def sqCallPC (a : PExpr) (tm w ic : Nat) (rc : RegionName := "ch") : PCode :=
+  .call false ["buf_len"] "squeeze_to" [pv "buf_len", a] (squeezeI tm w rc ic)
 
 /-- **The printed squeeze call site, decorations dropped.** -/
 theorem sqCallPC_toACode (a : PExpr) (tm w ic : Nat) :
@@ -213,9 +215,9 @@ theorem sqCallPC_toACode (a : PExpr) (tm w ic : Nat) :
   rfl
 
 /-- The 128-bit mask of `x3` right after its squeeze, with the template's comment: `x3` is
-    `ch[ic]`, at the constant `X3_MPTR` of value `cA`. Printed only when the Rust switch
+    `rc[ic]`, at the constant `X3_MPTR` of value `cA`. Printed only when the Rust switch
     `truncated_challenges` (`render/models.rs:517`) is on. -/
-def x3MaskPC (cA ic : Nat) : PCode :=
+def x3MaskPC (cA ic : Nat) (rc : RegionName := "ch") : PCode :=
   .pre [c' "truncated-challenges mirrors midnight-proofs",
         c' "proofs/src/poly/kzg/mod.rs:",
         c' "  - x3 is the f_com evaluation point and is truncated",
@@ -225,7 +227,7 @@ def x3MaskPC (cA ic : Nat) : PCode :=
         c' "    keeping the internal power accumulators full precision.",
         c' "This direct x3 mask is therefore one part of the PCS truncation",
         c' "rule, not the only truncated value used by the verifier."]
-    (.store (pn "X3_MPTR" cA) "ch" ic
-      (.op2 .and (.load (pn "X3_MPTR" cA) "ch" ic) (ph mask128)))
+    (.store (pn "X3_MPTR" cA) rc ic
+      (.op2 .and (.load (pn "X3_MPTR" cA) rc ic) (ph mask128)))
 
 end Midfall.Ir

@@ -184,16 +184,6 @@ theorem RomVar.cons {L : Layout} {env : ExecEnv} {ns : List String} {V : Vars} {
   obtain ⟨a, ha, hc⟩ := h ro hr hm'
   exact ⟨a, by simp [look_cons, hne, ha], hc⟩
 
-/-- A list of declarations of names other than the key's variable keeps the clause. -/
-theorem RomVar.append {L : Layout} {env : ExecEnv} {ns : List String} {V : Vars}
-    (h : RomVar L env ns V) (W : Vars) (hx : (W.map Prod.fst).all L.varFree = true) :
-    RomVar L env (W.map Prod.fst ++ ns) (W ++ V) := by
-  induction W with
-  | nil => simpa using h
-  | cons p W ih =>
-      simp only [List.map_cons, List.all_cons, Bool.and_eq_true] at hx
-      exact RomVar.cons (ih hx.2) hx.1
-
 /-- **Frame of the clause**: a new scope and variables in which the key's variable, when in scope,
     was in scope before and still looks up to the same value. -/
 theorem RomVar.frame {L : Layout} {env : ExecEnv} {ns ns' : List String} {V V' : Vars}
@@ -341,10 +331,6 @@ theorem Inv.exit {L : Layout} {env : ExecEnv} {S : SState} {σ : Store} {V : Var
   · simp only [List.mem_filter, decide_eq_true_eq] at hx
     rw [look_drop_of_mem (h1 ▸ h2) (by rw [hnames]; exact hx.2)]
     exact h7.2 hg x hx.1
-
-/-- The vendored `restore` is `restoreV`. -/
-theorem restore_eq {c : ExternalCalls} {g : ExternalGas} (V V' : VEnv (DG c g)) :
-    restore V V' = restoreV V V' := rfl
 
 /-- **Leaving a block, normal exit.** -/
 theorem exitTo_inv {L : Layout} {env : ExecEnv} {S' S'' : SState} {σ : Store} {V Vb : Vars}
@@ -617,15 +603,6 @@ theorem FlagInv.ghost_eq {S S' : SState} {σ σ' : Store} {V : Vars} (h : FlagIn
     FlagInv S' σ' V :=
   ⟨fun h1 => by rw [hg]; exact h.1 (hc ▸ h1), fun h2 x hx => h.2 (hg ▸ h2) x (hf ▸ hx)⟩
 
-/-- Not clean with no flags: the flag invariant holds of every store and variables. -/
-theorem FlagInv.none (S : SState) (σ : Store) (V : Vars) (hc : S.clean = false) (hf : S.flags = [])
-    :
-    FlagInv S σ V :=
-  ⟨fun h => absurd (hc ▸ h) (by decide), fun _ x hx => absurd (hf ▸ hx) (List.not_mem_nil)⟩
-
-
-
-
 /-- The two oracles agree at every site of `[lo, hi)`. -/
 def AgreeOn (lo hi : Nat) (ω ω' : Oracle) : Prop := ∀ s, lo ≤ s → s < hi → ω s = ω' s
 
@@ -769,7 +746,7 @@ theorem sites_local (C : Ctx) : (x : ACode) → ∀ lo hi, x.sites lo = some hi 
       rw [(sitesL_local C (arm (selSw k key (e.eval env V σ))) a b h3).2 ω ω' (hag.sub h1 h2)]
   | .letE .., lo, hi, h | .assign .., lo, hi, h | .store .., lo, hi, h | .copyCd .., lo, hi, h
   | .copyM .., lo, hi, h | .revert0, lo, hi, h | .leave, lo, hi, h
-  | .ret .., lo, hi, h | .codeCopy .., lo, hi, h => by
+  | .ret .., lo, hi, h | .codeCopy .., lo, hi, h | .pop .., lo, hi, h => by
       simp only [ACode.sites, Option.some.injEq] at h
       exact ⟨h ▸ Nat.le_refl _, fun _ _ _ _ _ _ => rfl⟩
 /-- **Locality of a list.** -/
@@ -923,6 +900,7 @@ theorem ghost_noFlag (C : Ctx) (env : ExecEnv) (ω : Oracle) :
   | .codeCopy .., _, V, σ => by
       simp only [ACode.sem]
       split <;> rfl
+  | .pop .., _, _, _ => rfl
 /-- Code without flag calls keeps the ghost (a list). -/
 theorem ghost_noFlagL (C : Ctx) (env : ExecEnv) (ω : Oracle) :
     (cs : List ACode) → noFlagL cs = true → ∀ V σ, GhostKeep (σ ghost) (semL C env ω cs V σ)

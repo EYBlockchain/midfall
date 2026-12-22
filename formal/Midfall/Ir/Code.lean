@@ -13,7 +13,8 @@ order.
 
 ## Main definitions
 * `FnSig`, `Fns`: the helper table (name to parameters, results, printed body).
-* `CallIO`: the static data of a precompile call (address, input and output words).
+* `CallIO`: the static data of a precompile call (address, input and output words), and
+  `CallIO.lenE`, the printed length of the input.
 * `Ctx`: the context of the code (layout, helpers).
 * `ACode`, `ACode.emit`, `emitL`: the code type and its erasure. `selSw`: the arm a `switch`
   selects.
@@ -80,6 +81,12 @@ structure CallIO where
   outI : Nat
   /-- The number of output words. -/
   outW : Nat
+  /-- The printed input length when it is not the literal `32 * inW`: an expression the check must
+      know to be `32 * inW`. Deployed lines 788–795 pass the variable `acc_msm_len`. -/
+  inL : Option AExpr
+
+/-- The input length as an expression: `inL`, or the literal `32 * inW`. -/
+def CallIO.lenE (io : CallIO) : AExpr := io.inL.getD (.lit (32 * io.inW))
 
 /-- The bytes the precompile receives: the input words, big-endian, in order. -/
 def CallIO.input (io : CallIO) (σ : Store) : List UInt8 :=
@@ -145,6 +152,9 @@ inductive ACode
   /-- The key load `extcodecopy(a, dst, 0x01, 32 * w)`: copies the key contract's code from byte 1
       to the read-only region (SPEC §7.1). -/
   | codeCopy (a dst : AExpr) (w : Nat)
+  /-- `pop(e)`: evaluate `e` and drop its value. Deployed line 2741, `pop(y)`, which the generator
+      prints so that no variable is unused. -/
+  | pop (e : AExpr)
 
 /-- **The arm a switch selects** on the value `v`: the first case `j < n` whose key is `v`, else the
     default `n` (as the vendored `selectSwitch`). -/
@@ -157,10 +167,10 @@ abbrev ACode.guard (c : AExpr) : ACode := .ifNZ c [.revert0]
 /-- The Yul statement `revert(0, 0)`. -/
 def revertYul : Stmt EVM.Op := .exprStmt (.builtin .revert [.lit (.number 0), .lit (.number 0)])
 
-/-- The printed `staticcall(gas(), A, in, 32·inW, out, 32·outW)`. -/
+/-- The printed `staticcall(gas(), A, in, 32·inW, out, 32·outW)`; the input length is `lenE`. -/
 def CallIO.scYul (io : CallIO) : Expr EVM.Op :=
   .builtin .staticcall [.builtin .gas [], .lit (.number io.addr), io.inE.toYul,
-    .lit (.number (32 * io.inW)), io.outE.toYul, .lit (.number (32 * io.outW))]
+    io.lenE.toYul, io.outE.toYul, .lit (.number (32 * io.outW))]
 
 /-- The printed `eq(returndatasize(), 32·outW)`. -/
 def CallIO.lenYul (io : CallIO) : Expr EVM.Op :=
@@ -194,6 +204,7 @@ def ACode.emit : ACode → List (Stmt EVM.Op)
   | .codeCopy a dst w =>
       [.exprStmt (.builtin .extcodecopy [a.toYul, dst.toYul, .lit (.number 1),
         .lit (.number (32 * w))])]
+  | .pop e => [.exprStmt (.builtin .pop [e.toYul])]
 /-- **Erasure** of a list. -/
 def emitL : List ACode → List (Stmt EVM.Op)
   | [] => []
@@ -248,7 +259,7 @@ def ACode.sites : ACode → Nat → Option Nat
       | some m => loopSites (fun i n => sitesL (body i) n) (fun i n => sitesL (post i) n) k 0 m
   | .call _ _ _ _ inst, n => sitesL inst n
   | .switch _ k _ arm, n => loopSites (fun j n => sitesL (arm j) n) (fun _ n => some n) (k + 1) 0 n
-  | .codeCopy .., n
+  | .codeCopy .., n | .pop .., n
   | .letE .., n | .assign .., n | .store .., n | .copyCd .., n | .copyM .., n | .revert0, n
   | .leave, n | .ret .., n => some n
 /-- The site pass of a list. -/
@@ -273,7 +284,7 @@ def ACode.noFlag : ACode → Bool
   | .call _ _ _ _ inst => noFlagL inst
   | .switch _ n _ arm => (List.range (n + 1)).all fun j => noFlagL (arm j)
   | .letE .. | .assign .. | .store .. | .copyCd .. | .copyM .. | .revert0 | .leave
-  | .callRevert .. | .ret .. | .codeCopy .. => true
+  | .callRevert .. | .ret .. | .codeCopy .. | .pop .. => true
 /-- `noFlag` of every statement of a list. -/
 def noFlagL : List ACode → Bool
   | [] => true
@@ -293,7 +304,7 @@ def ACode.assigns : ACode → List String
       assignsL init ++ (List.range n).flatMap (fun i => assignsL (body i) ++ assignsL (post i))
   | .switch _ n _ arm => (List.range (n + 1)).flatMap fun j => assignsL (arm j)
   | .store .. | .copyCd .. | .copyM .. | .revert0 | .leave | .callRevert ..
-  | .ret .. | .codeCopy .. => []
+  | .ret .. | .codeCopy .. | .pop .. => []
 /-- `assigns` of a list. -/
 def assignsL : List ACode → List String
   | [] => []

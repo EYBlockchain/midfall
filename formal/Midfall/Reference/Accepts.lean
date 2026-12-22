@@ -105,7 +105,7 @@ def Accepts (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
       on the conversion of a proof verified for another count. Only the forward direction
       survives, as `accepts_imp_acceptsProof`.
     * Used by: nothing in the tree at present; it is the verdict for generated contracts
-      without an accumulator, such as the Nightfall ones. -/
+      without an accumulator. -/
 theorem accepts_none_iff (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
     (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁) (ni : Nat) (cd : Bytes) :
     Accepts E H F params vk ni none cd ↔

@@ -12,5 +12,15 @@
 | `MayFail.lean` | `failure_monotone_of_check` (and `…G`, `…_any`): a run that returns in the may-fail world returns as in the ordinary world |
 | `Block.lean` | The main block: the helper table's definitions and the erasure of the code in one Yul block (`IsBlockOf`); `step_block` (its statements run as the erasure with the helpers in scope), `holds_block` (soundness for the whole block), `holds_block_any` (in the ordinary world at any gas oracle); return and reject in both directions for one block (`BlockTT`, `block_returns_iff`, `block_rejects_iff`, `block_next`); the site pass on concatenations and unrolled blocks (`sitesL_append`, `loopSites_id`, `sitesL_rangeMap`, `sitesL_rangeFlat`) |
 | `Window.lean` | `window_of_check`, `windowUntouched_of_check`: a main block of checked code neither writes a window outside its footprint nor depends on it; `windowUntouched_empty` (an empty window), `windowUntouched_of_check_kill` (from the entry state `DSet.all.kill lo hi`); `MainChecked` and `memorySafe_of` (the statement `MemorySafe` from five facts the generator establishes, one being that the layout has no read-only region) |
+| `Shell/Rules.lean` | When a run of statements returns `true` (`ReturnsTrue`), and the assertion `AccK` ("some run returns `true`, or ends normally where `K` holds") with one rule per kind of statement of solc's shell |
+| `Shell/Decoder.lean` | solc's argument decoder: its nine checks as a decidable predicate on the calldata (`DecoderOk`), equivalent to its passing (`accK_decoder`) |
+| `Shell/Walk.lean` | The walk of the shell, for any answers of external calls and of `gas()`: the contract returns `true` iff no value, the selector, `DecoderOk`, and the two blocks (`accepts_iff_blocks`) |
+| `Shell/Facts.lean` | The records `HeadChecked` and `GenFacts`: everything the lowering theorems use about one output |
+| `Shell/Blocks.lean` | The two blocks run as their meaning (`blocks_sound`, `blocks_complete`) |
+| `Shell/ShapeChecks.lean` | The generated calldata checks imply solc's (`decoder_of_shape`) |
+| `Main.lean` | **The whole contract**: `shell_lowering`, `shell_failure_monotone`, `guard_rejects`, and the statements `Lowering`, `FailureMonotone`, `GuardFailsClosed`, `MemorySafe` for every generator whose outputs satisfy `GenFacts` |
+| `Assemble.lean` | What the last stage of the generator accepts satisfies `GenFacts` (`genFacts_of_assemble`), for any records; the regions of the memory map do not overlap (`mainMap_ok`) |
 
-Reading order: `Inv`, `Stmt`, `Loop`, `Call`, `Precompile`, `Rom`, `Sound`, `MayFail`, `Block`, `Window`.
+Reading order: `Inv`, `Stmt`, `Loop`, `Call`, `Precompile`, `Rom`, `Sound`, `MayFail`, `Block`,
+`Window`, then `Shell/Rules`, `Decoder`, `Walk`, `Facts`, `Blocks`, `ShapeChecks`, then `Main`,
+`Assemble`.

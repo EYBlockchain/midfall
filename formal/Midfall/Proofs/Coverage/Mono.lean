@@ -194,6 +194,28 @@ theorem romOk_mono {L : Layout} {D D' : DSet} (h : DLe L D D') {p : U256} {o : R
   · simp only [Bool.and_eq_true] at hr ⊢
     exact ⟨⟨⟨hr.1.1.1, h _ _ hr.1.1.2⟩, h _ _ hr.1.2⟩, hr.2⟩
 
+/-- **A table read checked under `D` is checked under more meaningful slots.** -/
+theorem tabOk_mono {L : Layout} {D D' : DSet} (h : DLe L D D') {p : U256} {o : RomOp} {w : Nat}
+    (hr : tabOk L D p o w = true) : tabOk L D' p o w = true := by
+  simp only [tabOk, Bool.and_eq_true, List.any_eq_true] at hr ⊢
+  obtain ⟨ho, t, ht, hv, hd⟩ := hr
+  exact ⟨ho, t, ht, hv, h _ _ hd⟩
+
+/-- **The store check is monotone**: with more known values, a store into a word of its region
+    that is ordinary, or the table's own value, stays one. Stated on the negated test, the form
+    in which `ACode.check` uses it. -/
+theorem fits_mono {L : Layout} {K K' : List (String × U256)} (h : KLe K K') {r : RegionName}
+    {i : Nat} {e : AExpr}
+    (hs : ¬ (!(slotOk L r i && (!L.isRom r || e.fits L K r i))) = true) :
+    ¬ (!(slotOk L r i && (!L.isRom r || e.fits L K' r i))) = true := by
+  simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true, Bool.or_eq_true] at hs ⊢
+  refine ⟨hs.1, hs.2.imp id fun hf => ?_⟩
+  simp only [AExpr.fits, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true] at hf ⊢
+  refine ⟨hf.1, fun t ht => (hf.2 t ht).imp id fun hv => ?_⟩
+  split at hv
+  · exact decide_eq_true (AExpr.stat_mono h e _ (of_decide_eq_true hv))
+  · rfl
+
 /-- **The expression check is monotone.** -/
 theorem AExpr.ok_mono {L : Layout} {S S' : SState} (h : SLe L S S') :
     ∀ e : AExpr, e.ok L S = true → e.ok L S' = true := by
@@ -231,7 +253,8 @@ theorem AExpr.ok_mono {L : Layout} {S S' : SState} (h : SLe L S S') :
       split at h2
       · rename_i p hp
         rw [AExpr.stat_mono h.K _ _ hp]
-        exact romOk_mono h.D h2
+        rw [Bool.or_eq_true] at h2 ⊢
+        exact h2.imp (romOk_mono h.D) (tabOk_mono h.D)
       · cases h2
   | ext o a iha => intro hx; exact iha hx
   | cdsize => intro _; rfl
@@ -974,6 +997,17 @@ theorem mono_assign (C : Ctx) (x : String) (e : AExpr) : Mono1 C (.assign x e) :
       FLe.setFlag hS.fl ⟨rfl, rfl⟩ ⟨rfl, rfl⟩⟩, trivial⟩
   · split at h <;> (try split at h) <;> exact absurd h fail_ne
 
+/-- `pop(e)`: the state is unchanged. -/
+theorem mono_pop (C : Ctx) (e : AExpr) : Mono1 C (.pop e) := by
+  intro fs S S' R h hS
+  simp only [ACode.check] at h ⊢
+  split at h
+  · rename_i hc
+    cases h
+    rw [ite_eq_left (AExpr.ok_mono hS e hc)]
+    exact ⟨_, rfl, OLe.of_sle hS, trivial⟩
+  · exact absurd h fail_ne
+
 /-- `mstore`. -/
 theorem mono_store (C : Ctx) (a : AExpr) (r : RegionName) (i : Nat) (e : AExpr) :
     Mono1 C (.store a r i e) := by
@@ -990,7 +1024,7 @@ theorem mono_store (C : Ctx) (a : AExpr) (r : RegionName) (i : Nat) (e : AExpr) 
     cases h
     have hae : a.ok C.L S = true ∧ e.ok C.L S = true := by simpa using h1
     rw [ite_eq_right (by simp [AExpr.ok_mono hS a hae.1, AExpr.ok_mono hS e hae.2]),
-      ite_eq_right h2,
+      ite_eq_right (fits_mono hS.K h2),
       ite_eq_left (AExpr.stat_mono hS.K a _ h3)]
     exact ⟨_, rfl, OLe.of_sle ⟨hS.ns, hS.K, hS.D.write _ _ _, hS.fl⟩, trivial⟩
   · exact absurd h fail_ne
@@ -1289,10 +1323,10 @@ theorem mono_leave (C : Ctx) : Mono1 C .leave := by
 theorem ioOk_mono {L : Layout} {S S' : SState} (h : SLe L S S') (io : CallIO)
     (hio : ioOk L S io = true) : ioOk L S' io = true := by
   simp only [ioOk, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hio ⊢
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩ := hio
-  exact ⟨⟨⟨⟨⟨⟨⟨⟨AExpr.ok_mono h _ h1, AExpr.ok_mono h _ h2⟩, AExpr.stat_mono h.K _ _ h3⟩,
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩, h10⟩, h11⟩ := hio
+  exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨AExpr.ok_mono h _ h1, AExpr.ok_mono h _ h2⟩, AExpr.stat_mono h.K _ _ h3⟩,
     AExpr.stat_mono h.K _ _ h4⟩, h5⟩, h6⟩, fun j hj => h.D _ _ (h7 j hj)⟩,
-    fun j hj => h.D _ _ (h8 j hj)⟩, h9⟩
+    fun j hj => h.D _ _ (h8 j hj)⟩, h9⟩, AExpr.ok_mono h _ h10⟩, AExpr.stat_mono h.K _ _ h11⟩
 
 /-- A precompile call that reverts on failure. -/
 theorem mono_callRevert (C : Ctx) (s : Nat) (io : CallIO) : Mono1 C (.callRevert s io) := by
@@ -1382,9 +1416,8 @@ theorem mono_codeCopy (C : Ctx) (a dst : AExpr) (w : Nat) : Mono1 C (.codeCopy a
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
     rw [ite_eq_left (by
       simp only [Bool.and_eq_true, decide_eq_true_eq]
-      exact ⟨⟨⟨⟨⟨AExpr.ok_mono hS a hc.1.1.1.1.1, AExpr.ok_mono hS dst hc.1.1.1.1.2⟩,
-        hc.1.1.1.2⟩, AExpr.stat_mono hS.K dst _ hc.1.1.2⟩, hc.1.2⟩,
-        hc.2⟩)]
+      exact ⟨⟨⟨⟨⟨⟨AExpr.ok_mono hS a hc.1.1.1.1.1.1, AExpr.ok_mono hS dst hc.1.1.1.1.1.2⟩,
+        hc.1.1.1.1.2⟩, AExpr.stat_mono hS.K dst _ hc.1.1.1.2⟩, hc.1.1.2⟩, hc.1.2⟩, hc.2⟩)]
     exact ⟨_, rfl, OLe.of_sle ⟨hS.ns, hS.K, hS.D.write _ _ _, hS.fl⟩, trivial⟩
   · exact absurd h fail_ne
 
@@ -1459,6 +1492,7 @@ theorem check_mono (C : Ctx) : (x : ACode) → Mono1 C x
   | .ret a r i => mono_ret C a r i
   | .switch e n key arm => mono_switch C e n key arm (fun j => checkL_mono C (arm j))
   | .codeCopy a d w => mono_codeCopy C a d w
+  | .pop e => mono_pop C e
 
 /-- **The check is monotone** (a list). -/
 theorem checkL_mono (C : Ctx) : (cs : List ACode) → MonoL C cs

@@ -5,7 +5,7 @@ stops. Every section points to the place in [SPEC.md](SPEC.md) that gives the de
 code. Decisions and their reasons are in [PLAN.md](PLAN.md) §3 and in [adr/](adr/); the
 vocabulary is in [../GLOSSARY.md](../GLOSSARY.md); a longer account is `design.tex`.
 
-State of the text: 2026-12-22. "Planned" marks what does not exist yet (§9).
+State of the text: 2026-12-22.
 
 ## 1. What is built
 
@@ -38,6 +38,7 @@ All statements are in `Midfall/Statements.lean`, each a `Prop` about a generator
 | `FailureMonotone` | If the call returns `true` when precompile calls may fail, it returns `true` when none fails | `Linked` |
 | `GuardFailsClosed` | In layout `raised`, if solc reserved memory past the layout's base, no call returns `true` | `Linked` |
 | `SoundDespiteFailures` | Returning `true`, whatever the gas, implies that Rust accepts, unless excluded | as `CertifiedGenerator` |
+| `PrintedText` | A small trusted reader finds in the two printed texts the Yul and the key bytes that the other statements speak of | `gen` succeeded |
 | `MemorySafe` | In a linked deployment, the main block neither writes nor depends on memory between `0x80` and the layout's base | `Linked` (PLAN §3, decision 56) |
 
 - **The meaning** is a total function on 256-bit words with no Yul and no addresses in it. It
@@ -59,7 +60,7 @@ All statements are in `Midfall/Statements.lean`, each a `Prop` about a generator
                                                                             .sol text
 
  .sol text
-    │  printed from one syntax tree; parser round trip planned
+    │  printed from one syntax tree; read back by a small trusted reader
  Solidity shell model around the Yul block     (vendored Yul semantics)
     │  LOWERING: the code is accepted by the check, and the check is sound
  meaning on words: Store → next Store | reject | returned word
@@ -83,7 +84,8 @@ direct proof would reason about those addresses in every block. Instead (SPEC §
    in scope, the values known at generation, and the set of slots whose memory holds a
    meaningful word. It accepts if every annotation agrees with the address the code
    computes, every slot read was written before, and no write leaves the layout or touches
-   the read-only region.
+   the read-only region. The layout may also name fixed tables, words the code stores itself with
+   values known at generation (PLAN §3 decision 62).
 3. **Soundness, proved once.** By induction on the code, one case per construct: if the check
    accepts and the invariant holds at the start, then every run of the erased Yul ends as
    the meaning says, a run exists, and memory outside the layout is unchanged
@@ -129,15 +131,14 @@ stored in the key contract (SPEC §7).
 
 ## 7. The algebra theorem
 
-Proved in two steps through one intermediate program (SPEC §10):
+Proved in two steps through one intermediate program (`STAGES.md`):
 
-1. **Words are typed values.** Under the precompile hypotheses, the meaning on words computes
-   what the typed program computes on field and group elements; on malformed input both
-   reject.
-2. **Typed program equals the Reference.** Both parts go through the same eight stages:
-   rejection of malformed input, parsing, transcript, Lagrange and instances, quotient,
-   linearisation, multi-open, accumulator with pairing. Each is compared with the
-   corresponding part of the Reference verifier. The three exclusions enter in this part.
+1. **Words are typed values.** Under the precompile hypotheses, the meaning on words computes what
+   the typed program computes on field and group elements; on malformed input both reject. One
+   theorem for each section of the code, all of one form (`Refines`).
+2. **The typed program accepts when the Reference does.** Stage by stage: transcript, accumulator,
+   Lagrange and public inputs, quotient and linearization, multi-open, pairing. The three
+   exclusions enter in this part.
 
 Field and group are abstract (ADR 0004): any prime-order groups with a pairing, and any hash.
 
@@ -149,7 +150,8 @@ Field and group are abstract (ADR 0004): any prime-order groups with a pairing, 
 | Tested | The Lean generator's text equals the Rust generator's | CI on a corpus, per ADR 0002; never a theorem |
 | Tested | The Reference is the Rust verifier | conformance replays of Rust traces; line-by-line audit (`port-audit.md`) |
 | Tested | In layout `pin`, solc's own memory use does not collide with the verifier's | per compiled contract (`tools/spillcheck`); layout `raised` does not need it |
-| Assumed | The printer writes the verified tree faithfully: every statement is about `A.main` and `A.headGuard`, none about the string `A.verifierSol` | text comparisons; a parser and round-trip theorem are planned (PLAN §3, decision 59) |
+| Proved | Both printed texts say what the verified trees and the key's bytes say, as a small reader reads them (`gen_printedText`) | Lean, as above |
+| Assumed | solc reads a text as that reader does, or refuses it | the reader is `Midfall/Spec/Text.lean`, about 240 lines of code; run on 38 recorded outputs and the deployed pair, with 69 changed texts and trees (`midfall-printed-text`); compared with solc's own syntax tree (`tools/solctokens.py`) |
 | Assumed | The Yul semantics (vendored from powdr) and the model of the Solidity shell around the assembly blocks | read and reviewed (SPEC §4, §12) |
 | Assumed | solc and its optimiser compile the text as the Yul means; the EVM runs it | outside the proof (ADR 0003) |
 | Assumed | The precompiles implement BLS12-381 as EIP-2537 says | the hypotheses `HonestPrecompiles`, `Eip2537.Holds` |
@@ -167,10 +169,13 @@ Field and group are abstract (ADR 0004): any prime-order groups with a pairing, 
 | Code type, check, meaning, soundness in three worlds, failure monotonicity for any accepted code, memory-safety reduction, block theorem, text link | proved, in the tree |
 | Read-only region, `switch`, key load | proved, in the tree (milestone M2) |
 | A vertical slice of the deployed contract, end to end | proved (milestone M1) |
-| Interpreter: acceptance and meaning | proved, in the tree, for the eleven deployed opcodes; the native bodies are parameters, and the pairwise group of `modarith7` is excluded (SPEC §18.12) |
+| Interpreter: acceptance and meaning | proved, in the tree, for the eighteen opcodes of version 1 (the deployed contract uses eleven); the native bodies are parameters of the block theorem and are supplied by the theorems on native gates, permutation, lookups and trash; the pairwise group of `modarith7` is excluded (SPEC §18.12) |
 | Builders with text tests | transcript, key section, the whole interpreter block, helpers: 60 comparisons with the deployed text |
-| Whole deployed contract printed and checked (milestone M3) | next |
-| The compiler, `Plan.build`, `gen`, the typed program, the `Main` theorems | planned |
+| Whole deployed contract printed from one value, byte for byte, and its main block checked (milestone M3) | done (`test/nightfall`, `reviews.md` R1) |
+| Quotient compiler | ported; correct, well formed and total, proved (PLAN §3, decision 86) |
+| The planner, from the key to the plans, and the generator `gen` | ported; the same bytes as Rust on 23 recorded circuits |
+| The nine statements for `gen` | proved; the trusted files are approved (`reviews.md`, R4; PLAN §3, decision 95) |
+| `gen` run on Nightfall's own key | done: both deployed files, byte for byte (PLAN §3, decision 97; `corpus/nightfall-key`) |
 
 ## 10. Where to read
 

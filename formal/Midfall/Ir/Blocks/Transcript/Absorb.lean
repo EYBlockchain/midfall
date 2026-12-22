@@ -13,7 +13,7 @@ block's erasure `instBlockP` (moved here from `Midfall.Examples.ParamInst`, wher
 meaning are proved) is linked to its builder by `rfl`. Layer 2 (`Ir`) of SPEC §5.3.
 
 ## Main definitions
-* `headPC vA`: the banner, `let buf_len := transcript_init()`, the digest absorb (the
+* `headPC vA tm`: the banner, `let buf_len := transcript_init()`, the digest absorb (the
   digest at `VK_DIGEST_MPTR = vA`, slot `vk[0]`).
 * `idAbsorbPC t0`: the identity of the committed instance, 128 zero bytes at `tr[t0 …]`.
 * `instBlockPC n cptr0 t0`: the instance block; erased `instBlockP` (body `instBodyP`, post
@@ -78,9 +78,9 @@ namespace Midfall.Ir
 
 /-- **The section banner, `transcript_init`, and the digest absorb.** `vA` is the value of
     `VK_DIGEST_MPTR` (Rust `memory.vk_mptr + vk_header.vk_digest`, `Constants.sol:55`), the
-    address of `vk[0]`. The banner's first line is shifted right by the include tag's
-    indentation (hazard H11). -/
-def headPC (vA : Nat) : List PCode :=
+    address of `vk[0]`, and `tm` that of `TRANSCRIPT_MPTR`. The banner's first line is shifted right
+    by the include tag's indentation (hazard H11). -/
+def headPC (vA tm : Nat) : List PCode :=
   [.pre [.shifted 4 bar, c' "Transcript: VK digest + instances + proof.", c' "",
          c' "This block is the Solidity mirror of the native Midfall verifier",
          c' "transcript schedule. It does three jobs at once:", c' "",
@@ -94,7 +94,7 @@ def headPC (vA : Nat) : List PCode :=
          c' "helper functions append bytes and return the new cursor; squeeze",
          c' "helpers hash memory[TRANSCRIPT_MPTR..buf_len), reseed the buffer",
          c' "with the digest, and write the sampled Fr challenge to memory.", c' bar]
-     (.call true ["buf_len"] "transcript_init" [] tiI),
+     (.call true ["buf_len"] "transcript_init" [] (tiI tm)),
    .pre [c' "VK_DIGEST_MPTR holds the digest as a BE 32-byte word (the",
          c' "VK contract stores it via `mstore`, which matches the",
          c' "Keccak Fq transcript input).", c' "",

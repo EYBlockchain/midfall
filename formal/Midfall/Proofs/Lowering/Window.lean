@@ -1,3 +1,4 @@
+import Midfall.Ir.Entry
 import Midfall.Proofs.Lowering.Block
 import Midfall.Statements
 
@@ -15,8 +16,9 @@ world of the statements (`Midfall.Spec.Contract.Accepts`: calls answer as `P`, `
 
 ## Main definitions
 * `RomEntry`, `RomLinked`: what the read-only region asks of the entry state and of the chain.
-* `Layout.entryD`: the slots meaningful when the main block starts.
 * `MainChecked I A`: the five facts about the generator's output that `memory_safe` needs.
+
+The slots meaningful when a block starts are `Layout.entryD` (`Midfall.Ir.Entry`).
 
 ## Main statements
 * `post_halted`: two runs that end as the same `Post` says end with the same outcome and the same
@@ -147,11 +149,11 @@ theorem window_of_check (P : Precompiles) (C : Ctx)
       have hd := hD r i hri
       simp only [ivDisjoint, Bool.or_eq_true, decide_eq_true_eq] at hd
       exact hout _ (by omega)
-    refine ⟨h1, h2, h3, ⟨fun r i hri => ?_, fun ro hr i hi hri k hk => ?_⟩, hh.trans h5,
+    refine ⟨h1, h2, h3, ⟨fun r i hri => ?_, fun ro hr i hi hri k hk => ?_, h4.2.2⟩, hh.trans h5,
       he.trans h6, h7, h8⟩
     · rw [← h4.1 r i hri]
       exact Word.loadWord_congr _ _ _ fun k hk => hsame r i hri k hk
-    · rw [hsame _ _ hri k hk]; exact h4.2 ro hr i hi hri k hk
+    · rw [hsame _ _ hri k hk]; exact h4.2.1 ro hr i hi hri k hk
   -- (3)
   obtain ⟨V'', st₂', o'', hr₂, hq₂, -⟩ :=
     (holds_ordinaryAny P C p S R h n hs env funs hF V σ st₂ hI₂).2
@@ -166,9 +168,12 @@ theorem entryVars_names (e : ExecEnv) :
 
 /-- **What the entry of a block asks about the read-only region** (SPEC §7.1), for a check that
     starts from the meaningful slots `D`: the address variable is `vk`, the one the shell binds,
-    and no word of the region counts as loaded. Vacuous for a layout without the region. -/
+    no word of the region counts as loaded, and no word of a fixed table counts as stored. Vacuous
+    for a layout without the region and without tables. -/
 def RomEntry (L : Layout) (D : DSet) : Prop :=
-  ∀ ro, L.rom = some ro → ro.var = "vk" ∧ ∀ i < (L.region ro.name).words, D.has L ro.name i = false
+  (∀ ro, L.rom = some ro → ro.var = "vk" ∧
+    ∀ i < (L.region ro.name).words, D.has L ro.name i = false) ∧
+  ∀ t ∈ L.tabs, ∀ i < t.2.length, D.has L t.1 i = false
 
 /-- **The chain state holds the payload**: the code at the address in the immutable is one byte
     followed by the payload of the read-only region. `Linked` gives it (`memorySafe_of`). Vacuous
@@ -186,10 +191,12 @@ theorem inv_entry (L : Layout) (D : DSet) (hE : RomEntry L D) (st : EvmState)
     Inv L st.env ⟨["vk", "shell_selector"], [], D, true, []⟩ (Store.ofMem L st.memory)
       (Midfall.Spec.Shell.entryVars st.env) st := by
   refine ⟨entryVars_names _, (by decide : ["vk", "shell_selector"].Nodup),
-    fun _ _ h => by simp [look] at h, ⟨fun _ _ _ => rfl, fun ro hr i hi hD => ?_⟩, hh, rfl,
+    fun _ _ h => by simp [look] at h, ⟨fun _ _ _ => rfl, fun ro hr i hi hD => ?_,
+      fun t ht i v hv hD => ?_⟩, hh, rfl,
     ⟨fun _ => rfl, fun _ _ hx => by cases hx⟩, fun ro hr _ => ?_⟩
-  · exact absurd (((hE ro hr).2 i hi).symm.trans hD) (by decide)
-  · exact ⟨st.env.immutable Midfall.Spec.vkImmutableWord, by rw [(hE ro hr).1]; rfl, hL ro hr⟩
+  · exact absurd (((hE.1 ro hr).2 i hi).symm.trans hD) (by decide)
+  · exact absurd ((hE.2 t ht i (List.getElem?_eq_some_iff.mp hv).1).symm.trans hD) (by decide)
+  · exact ⟨st.env.immutable Midfall.Spec.vkImmutableWord, by rw [(hE.1 ro hr).1]; rfl, hL ro hr⟩
 
 /-- **The memory-window statement for a main block.** Reading guide:
     * Statement: `Midfall.WindowUntouched World lo hi b` for every main block `b` of the code `p`
@@ -257,21 +264,32 @@ theorem windowUntouched_empty (World : ExecEnv → Prop) (lo hi : Nat) (hlh : hi
   subst heq
   exact ⟨V', st₁', hr, rfl⟩
 
-/-- **The slots meaningful when the main block starts**: every slot, except those touching the
-    window `[lo, hi)` (solc may keep anything there; PLAN §3 decision 38) and those of the
-    read-only region (memory holds the payload only after the load). -/
-def _root_.Midfall.Ir.Layout.entryD (L : Layout) (lo hi : Nat) : DSet :=
-  match L.rom with
-  | none    => DSet.all.kill lo hi
-  | some ro =>
-      (DSet.all.kill lo hi).kill (L.addr ro.name 0) (L.addr ro.name (L.region ro.name).words)
+/-- A slot meaningful after the tables' words were removed was meaningful before, and is a word of
+    no table. Used by the three facts about `Layout.entryD`. -/
+theorem has_killTabs (L : Layout) (ts : List (RegionName × List Nat)) (D : DSet)
+    (r : RegionName) (i : Nat)
+    (h : (ts.foldl (fun D t => D.kill (L.addr t.1 0) (L.addr t.1 t.2.length)) D).has L r i = true) :
+    D.has L r i = true ∧ ∀ t ∈ ts, r = t.1 → ¬ i < t.2.length := by
+  -- Strategy: induction on the tables; one step is `DSet.has_kill_iff`.
+  induction ts generalizing D with
+  | nil => exact ⟨h, fun t ht => by cases ht⟩
+  | cons t ts ih =>
+      obtain ⟨h1, h2⟩ := ih _ h
+      rw [DSet.has_kill_iff] at h1
+      refine ⟨h1.1, fun u hu hr hi => ?_⟩
+      rcases List.mem_cons.mp hu with e | hu
+      · subst e; subst hr
+        have := h1.2
+        simp only [Layout.addr] at this
+        omega
+      · exact h2 u hu hr hi
 
 /-- A slot meaningful at entry is outside the window, when the window is not empty. -/
 theorem entryD_window (L : Layout) (lo hi : Nat) (hlh : ¬ hi ≤ lo) (r : RegionName) (i : Nat)
     (h : (L.entryD lo hi).has L r i = true) :
     ivDisjoint (L.addr r i, 32) (lo, hi - lo) = true := by
   have h' : (DSet.all.kill lo hi).has L r i = true := by
-    unfold Layout.entryD at h
+    have h := (has_killTabs L _ _ r i h).1
     split at h
     · exact h
     · rw [DSet.has_kill, Bool.and_eq_true] at h; exact h.1
@@ -282,8 +300,15 @@ theorem entryD_rom (L : Layout) (lo hi : Nat) (ro : Rom) (hr : L.rom = some ro) 
     (hi' : i < (L.region ro.name).words) : (L.entryD lo hi).has L ro.name i = false := by
   rw [Bool.eq_false_iff]
   intro h
-  simp only [Layout.entryD, hr, DSet.has_kill_iff, Layout.addr] at h
+  have h := (has_killTabs L _ _ ro.name i h).1
+  simp only [hr, DSet.has_kill_iff, Layout.addr] at h
   omega
+
+/-- No word of a fixed table is meaningful at entry. -/
+theorem entryD_tab (L : Layout) (lo hi : Nat) (t : RegionName × List Nat) (ht : t ∈ L.tabs)
+    (i : Nat) (hi' : i < t.2.length) : (L.entryD lo hi).has L t.1 i = false := by
+  rw [Bool.eq_false_iff]
+  exact fun h => (has_killTabs L _ _ t.1 i h).2 t ht rfl hi'
 
 /-- **The memory-window statement from the entry state `Layout.entryD`.** Reading guide:
     * Statement: `Midfall.WindowUntouched World lo hi b` for every main block `b` of the code `p`
@@ -304,7 +329,7 @@ theorem windowUntouched_of_check_kill (C : Ctx) (World : ExecEnv → Prop)
   by_cases hlh : hi ≤ lo
   · exact windowUntouched_empty World lo hi hlh _
   · exact windowUntouched_of_check C World hW p b hb _
-      (fun ro hr => ⟨hv ro hr, entryD_rom C.L lo hi ro hr⟩) R h n hs lo hi hfp
+      ⟨fun ro hr => ⟨hv ro hr, entryD_rom C.L lo hi ro hr⟩, entryD_tab C.L lo hi⟩ R h n hs lo hi hfp
       (entryD_window C.L lo hi hlh)
 
 /-! ### What the generator must establish -/

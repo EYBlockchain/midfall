@@ -131,7 +131,7 @@ theorem prog_byte (cfg : QCfg) (prog : List QInstr) (j : Nat) (hj : j < prog.len
       byteFrom prog[j].encode t := by
   have hs := encodeProg_split prog j hj
   have hl := encode_length prog[j]
-  rw [QCfg.romBytes, List.append_assoc, List.append_assoc, ← words_length cfg.pre,
+  rw [QCfg.romBytes, List.append_assoc, List.append_assoc, ← Bytes.words_length cfg.pre,
     byteFrom_append_right,
     byteFrom_append_left (by rw [hs]; simp only [List.length_append, absAt_off]; omega),
     hs, absAt_off, byteFrom_append_right, byteFrom_append_left (by omega)]
@@ -154,30 +154,32 @@ theorem pre_word (cfg : QCfg) (prog : List QInstr) (c : Nat) (hc : c < cfg.pre.l
     rw [congrArg (List.flatMap Bytes.wordBytes) e]
     simp only [List.flatMap_append, List.flatMap_cons]
   have hl : ((cfg.pre.take c).flatMap Bytes.wordBytes).length = 32 * c := by
-    rw [words_length, List.length_take]; omega
+    rw [Bytes.words_length, List.length_take]; omega
   rw [← Bytes.wordFrom_wordBytes cfg.pre[c]]
   refine wordFrom_congr (fun k hk => ?_)
   rw [QCfg.romBytes, List.append_assoc, List.append_assoc, hs, List.append_assoc,
     show 32 * c + k = ((cfg.pre.take c).flatMap Bytes.wordBytes).length + k by omega,
     byteFrom_append_right, List.append_assoc,
-    byteFrom_append_left (A := Bytes.wordBytes _) (by rw [wordBytes_length]; omega), Nat.zero_add]
+    byteFrom_append_left (A := Bytes.wordBytes _) (by rw [Bytes.wordBytes_length]; omega),
+    Nat.zero_add]
 
 /-! ### Read-only reads at the bound -/
 
 /-- **A read-only read at the bound is accepted** when its leading bytes lie in the region and the
     annotation is their value: the two words it touches are meaningful (`hasQ_vk`). -/
-theorem romOk_q {cfg : QCfg} {prog : List QInstr} (h : Fit cfg prog) (S0 : SState) (d : Nat)
+theorem romOk_q {L : Layout} {cfg : QCfg} {prog : List QInstr} (h : Fit L cfg prog) (S0 : SState)
+    (d : Nat)
     {p : Nat} {o : RomOp} {w : Nat} (hl : 1 ≤ o.len ∧ o.len ≤ 32) (hp : cfg.base ≤ p)
     (hpe : p + o.len ≤ cfg.base + 32 * cfg.nrom (qlen prog))
     (hv : o.apply (wordFrom (cfg.romBytes prog) (p - cfg.base)) = BitVec.ofNat 256 w) :
-    romOk (qLayout cfg prog) (Dh cfg prog S0 d) (BitVec.ofNat 256 p) o w = true := by
+    romOk L (Dh L cfg prog S0 d) (BitVec.ofNat 256 p) o w = true := by
   obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
-  have hp32 : p < 2 ^ 32 := by simp only [Fit] at h; omega
+  have hp32 : p < 2 ^ 32 := by have := h.small; omega
   have hw : (qRom cfg prog).wordAt (p - cfg.base) = wordFrom (cfg.romBytes prog) (p - cfg.base) :=
     by rw [Rom.wordAt_eq, qRom_bytes]
   unfold romOk
-  rw [qrom]
-  simp only [qRom_name, qreg_vk h, toNat_ofNat_small hp32, hw, Bool.and_eq_true, decide_eq_true_eq]
+  rw [h.rom]
+  simp only [qRom_name, h.vk, toNat_ofNat_small hp32, hw, Bool.and_eq_true, decide_eq_true_eq]
   exact ⟨⟨⟨⟨⟨hl, hp⟩, hpe⟩, hasQ_vk h S0 d _ (by omega)⟩, hasQ_vk h S0 d _ (by omega)⟩, hv⟩
 
 end Midfall.Proofs.Coverage.Qvm

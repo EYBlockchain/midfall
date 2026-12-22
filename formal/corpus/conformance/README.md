@@ -23,6 +23,9 @@ Schema and every key: `formal/docs/conformance-schema.md`.
 
 ## Regenerate
 
+The commands build with `rust-verifier-trace`. Such a build panics when the challenge satisfies
+`x^n = 1`, where the production build goes on (`docs/SPEC.md` §2.3); no recorded run is near that.
+
 F0 - the Filecoin bundle. **This writes into `poseidon/`; only run it deliberately.**
 
     cd <repo>

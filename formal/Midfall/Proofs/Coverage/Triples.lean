@@ -338,14 +338,6 @@ theorem check_guard_unknown {C : Ctx} {fs : Option (List String)} {S : SState} {
   simp only [ACode.check, checkL, atE, bindE, exitBlock, joinO]
   rw [ite_eq_right (by simp [hc]), hs]
 
-/-- `if c { revert(0, 0) }` with `c` statically zero: the guard never fires. -/
-theorem check_guard_zero {C : Ctx} {fs : Option (List String)} {S : SState} {c : AExpr}
-    (hc : c.ok C.L S = true) (hs : c.stat S.K = some 0) :
-    (ACode.guard c).check C fs S = .ok ⟨some (skipS S c), none⟩ := by
-  simp only [ACode.check]
-  rw [ite_eq_right (by simp [hc]), hs]
-  rfl
-
 /-- A statement with a normal exit and no leave exit, followed by a list. -/
 theorem checkL_cons_ok {C : Ctx} {fs : Option (List String)} {S S1 : SState} {k : Nat} {x : ACode}
     {cs : List ACode} (h : x.check C fs S = .ok ⟨some S1, none⟩) :
@@ -650,10 +642,12 @@ theorem Acc1.codeCopy {C : Ctx} {fs : Option (List String)} {S : SState}
     {a dst : AExpr} {ro : Rom} (hro : C.L.rom = some ro) (ha : a.ok C.L S = true)
     (hd : dst.ok C.L S = true) (hsa : a = .var ro.var)
     (hsd : dst.stat S.K = some (BitVec.ofNat 256 (C.L.addr ro.name 0)))
-    (hlen : ro.bytes.length = 32 * (C.L.region ro.name).words) :
+    (hlen : ro.bytes.length = 32 * (C.L.region ro.name).words)
+    (hnt : C.L.isTab ro.name = false) :
     Acc1 C fs S (.codeCopy a dst (C.L.region ro.name).words)
       { S with D := S.D.write C.L ro.name 0 (C.L.region ro.name).words } :=
   Acc1.of_check ⟨⟨some { S with D := S.D.write C.L ro.name 0 (C.L.region ro.name).words },
-    none⟩, by subst hsa; simp [ACode.check, hro, ha, hd, hsd, hlen, Rom.size_eq], rfl, SLe.refl _ _⟩
+    none⟩, by subst hsa; simp [ACode.check, hro, ha, hd, hsd, hlen, hnt, Rom.size_eq], rfl,
+    SLe.refl _ _⟩
 
 end Midfall.Proofs.Coverage

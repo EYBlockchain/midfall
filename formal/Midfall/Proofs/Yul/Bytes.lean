@@ -22,6 +22,7 @@ None (the conversions `Bytes.wordBytes`, `Bytes.wordsBytes`, `Bytes.overlay` are
   word `i` of the region is `wordFrom (overlay d (wordsBytes f n)) (32 i)`.
 * `Bytes.wordFrom_wordBytes`, `Bytes.wordBytes_inj`: a word is read back from its 32 bytes, so its
   bytes determine it; `Bytes.byteAt_eq`: a byte of a word as a base-256 digit;
+  `Bytes.words_length`: the bytes of a list of words are 32 per word;
   `Bytes.overlay_same_len`: an answer of the old length replaces the old bytes.
 
 ## Proof strategy
@@ -319,5 +320,14 @@ theorem overlay_same_len (new old : List UInt8) (h : new.length = old.length) :
   intro i h1 h2
   simp [overlay, show i < new.length by simpa [overlay, h] using h1,
     List.getD_eq_getElem?_getD]
+
+/-- A word has 32 bytes. -/
+theorem wordBytes_length (w : U256) : (wordBytes w).length = 32 := by simp [wordBytes]
+
+/-- The bytes of a list of words are 32 per word. -/
+theorem words_length (ws : List U256) : (ws.flatMap wordBytes).length = 32 * ws.length := by
+  induction ws with
+  | nil => rfl
+  | cons w ws ih => rw [List.flatMap_cons, List.length_append, ih, wordBytes_length]; simp; omega
 
 end Midfall.Proofs.Yul.Bytes

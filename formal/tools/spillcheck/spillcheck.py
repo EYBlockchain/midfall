@@ -13,18 +13,23 @@ Method, for one verifier source, its key contract source and one solc binary:
 2. Read the reservation from the deployed IR: `mstore(64, memoryguard(N))`. N = 0x80
    means solc reserved nothing and there is nothing to check.
 3. Run both IRs on the same random well-formed proofs (yulrun.py: exact MODEXP and
-   Keccak, stub curve precompiles, pairing check answering 1, so the whole accepting
-   path runs).
+   Keccak, stub curve precompiles, pairing check answering 1). Each of these runs must end
+   in `return true`. If one does not, the contract stopped before the code in question and
+   nothing was checked: the verdict is then NOT CHECKED, exit code 2. Contracts whose public
+   inputs must have a special form need `--words` (see README.md).
 4. Split the deployed run's accesses to [0x80, N) into solc's and the verifier's, and
    check the split: the verifier's part must equal, in order, all accesses of the run
    without moved variables.
 5. Report interference (a read by one party of a byte last written by the other) and
    compare what is visible from outside: every hash input, every precompile input, the
    result.
+6. Do the same for one malformed proof, and with each precompile call failing in turn.
 
 It is a test on executed paths, not a proof. It reports the statements not executed.
 
-usage: spillcheck.py SOLC VERIFIER.sol KEY.sol [--runs R] [--seeds a,b,c] [--keep DIR]
+usage: spillcheck.py SOLC VERIFIER.sol KEY.sol [--runs R] [--seeds a,b,c]
+                     [--words i=v,j=w]... [--keep DIR]
+exit code: 0 nothing reserved, or no interference; 1 interference; 2 not checked
 """
 import argparse, json, os, re, subprocess, sys, tempfile
 
@@ -49,16 +54,27 @@ def compile_ir(solc, path, name, runs, stack_alloc):
     return d["contracts"][os.path.basename(path)][name]["irOptimized"]
 
 
-def run(ast, vk_code, cd, reserved, verifier_lines, no_spill):
+def run(ast, vk_code, cd, reserved, verifier_lines, no_spill, fail_at=None):
     m = yulrun.Machine(cd, 0x00c0ffee00000000000000000000000000001234, vk_code, reserved,
                        False, verifier_lines)
     m.no_spill = no_spill
+    m.fail_at = fail_at
     try:
         m.run_block(ast, [])
         m.obs.append(("halt", "end", ""))
     except yulrun.Halt as h:
         m.obs.append(("halt", h.kind, h.data.hex()))
     return m
+
+
+def accepted(m):
+    """The run ended in `return true`."""
+    return m.obs[-1][:2] == ("halt", "return") and int(m.obs[-1][2] or "0", 16) == 1
+
+
+def words(text):
+    """`8=0,14=1`: public input 8 is 0, public input 14 is 1."""
+    return tuple((int(i), int(v, 0)) for i, v in (w.split("=") for w in text.split(",")))
 
 
 def calldata(seed, proof_len, n_inst, overrides=()):
@@ -100,6 +116,7 @@ def main():
     ap.add_argument("solc"); ap.add_argument("verifier"); ap.add_argument("key")
     ap.add_argument("--runs", type=int, default=200)
     ap.add_argument("--seeds", default="0,1,2")
+    ap.add_argument("--words", type=words, action="append", default=None)
     ap.add_argument("--keep", default=None)
     a = ap.parse_args()
     sys.setrecursionlimit(100000)
@@ -136,8 +153,13 @@ def main():
     dep, plain = yulrun.parse_deployed(paths["deployed"]), yulrun.parse_deployed(paths["unmoved"])
     seeds = a.seeds.split(",")
     # --- settle the split on the first seed
-    cd0 = calldata(seeds[0], proof_len, n_inst)
+    forms = a.words or [()]
+    cd0 = calldata(seeds[0], proof_len, n_inst, forms[0])
     p0 = run(plain, vk_code, cd0, reserved, set(), True)
+    if not accepted(p0):
+        print(f"VERDICT: NOT CHECKED: the first run ends in {p0.obs[-1][1]} after {len(p0.calls)} "
+              "precompile calls, not in `return true`. The contract asks for public inputs of a "
+              "special form: give them with --words (README.md)."); return 2
     want = [(op, ad, n) for (_, op, ad, n, _) in p0.wtrace]
     vlines = set()
     for _ in range(50):
@@ -164,25 +186,31 @@ def main():
     print(f"split checked against the unmoved IR ({len(want)} verifier accesses in the "
           f"window); lines spelled like a slot but the verifier's own: {sorted(vlines)}")
 
-    worst = 0
+    worst, stopped = 0, 0
     all_seen = set()
-    cases = [(s, ()) for s in seeds] + [(seeds[0] + "-bad", ((0, yulrun.R_BLS),))]
-    for seed, ov in cases:
+    # (name, seed, words, failing call, must accept)
+    cases = [(f"seed {s}" + (f", words {f}" if f else ""), s, f, None, True)
+             for f in forms for s in seeds]
+    cases += [("malformed", seeds[0] + "-bad", ((0, yulrun.R_BLS),), None, False)]
+    cases += [(f"precompile call {k} fails", seeds[0], forms[0], k, False)
+              for k in range(len(p0.calls))]
+    for case, seed, ov, fail_at, must in cases:
         cd = calldata(seed, proof_len, n_inst, ov)
-        m = run(dep, vk_code, cd, reserved, vlines, False)
-        p = run(plain, vk_code, cd, reserved, set(), True)
+        m = run(dep, vk_code, cd, reserved, vlines, False, fail_at)
+        p = run(plain, vk_code, cd, reserved, set(), True, fail_at)
         all_seen |= m.seen
+        stopped += must and not accepted(p)
         sp = [e for e in m.wtrace if e[4][0] == "S"]
         same = m.obs == p.obs
         worst = max(worst, len(m.events), 0 if same else 1)
-        print(f"seed {seed}: ends in {m.obs[-1][1]}; {len(m.calls)} precompile calls, "
+        print(f"{case}: ends in {m.obs[-1][1]}; {len(m.calls)} precompile calls, "
               f"{len(m.keccaks)} hashes; solc accesses {len(sp)} on "
               f"{len({e[2] for e in sp})} slots; interference {len(m.events)}; "
               f"outside view equal to the unmoved run: {same}")
         for step, line, op, who, b0, b1, wl in m.events[:6]:
             print(f"    line {line}: {who} {op} reads {b0:#06x}.. written by the other "
                   f"party at line(s) {wl}")
-        if seed == seeds[0]:
+        if case == cases[0][0]:
             ph = []
             for (ln, op, ad, n, k) in m.wtrace:
                 who = "solc" if k[0] == "S" else "verifier"
@@ -202,9 +230,11 @@ def main():
         if 0x80 <= v < reserved and v % 32 == 0:
             static[v] = static.get(v, 0) + 1
     print(f"statements never executed (IR lines): {miss}")
-    print("VERDICT:", "no interference on the executed paths." if worst == 0
-          else "INTERFERENCE: the compiled code does not behave as the source.")
-    return 1 if worst else 0
+    if worst:
+        print("VERDICT: INTERFERENCE: the compiled code does not behave as the source."); return 1
+    if stopped:
+        print(f"VERDICT: NOT CHECKED: {stopped} runs do not end in `return true`."); return 2
+    print("VERDICT: no interference on the executed paths."); return 0
 
 
 if __name__ == "__main__":

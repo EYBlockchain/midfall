@@ -36,50 +36,50 @@ open YulSemantics.EVM hiding Layout
 open Midfall.Ir Midfall.Ir.Qvm Midfall.Proofs.Yul Midfall.Proofs.Quotient
 
 section
-variable {cfg : QCfg} {prog : List QInstr} {nb : NK → List PCode} {F : Fns}
+variable {L : Layout} {cfg : QCfg} {prog : List QInstr} {nb : NK → List PCode} {F : Fns}
+  {ops : List Nat}
+  {S0 : SState} {a : QAbs}
 
 /-- **The `fold_selector` iteration is accepted.** -/
-theorem fold_ok (h : Fit cfg prog) (S0 : SState) (hP : QPre cfg prog S0) (a : QAbs)
-    (x g : Nat) (hw : wfStep cfg (qlen prog) a (.foldSelector x g) = true)
-    (hoff : a.off + 4 ≤ qlen prog)
-    (hb : ∀ t, t < 4 → pbyte cfg prog (a.off + t) =
-      byteFrom (QInstr.encode (.foldSelector x g)) t) :
-    Acc1 (qC cfg prog F) none (QBound cfg prog S0 a)
-      (.block (toACodeL (iterPC cfg (qlen prog) (qRom cfg prog) nb a (.foldSelector x g))))
-      (QBound cfg prog S0 (stepAbs a (.foldSelector x g))) := by
+theorem fold_ok {x g : Nat} (A : At L cfg prog ops a (.foldSelector x g)) (hP : QPre L cfg S0) :
+    IterOk L cfg prog nb F ops S0 a (.foldSelector x g) := by
   -- Strategy: the operand read and its two fields, the three slots, then one evaluation.
-  have hf := fetch_ok h S0 a (.foldSelector x g) hoff hb
-  simp only [QInstr.op] at hf
+  refine iter_arm A hP ["q_sel_acc", "q_target_ptr", "q_eval", "q_sel_gap", "q_sel_idx",
+    "q_selector_payload"] ?_
+  have h := A.fit
+  have hoff : a.off + 4 ≤ qlen prog := A.off
+  have hb : ∀ t, t < 4 → pbyte cfg prog (a.off + t) = _ := A.bytes
+  have hw := A.wf
   simp only [wfStep, Bool.and_eq_true, decide_eq_true_eq] at hw
   obtain ⟨⟨⟨⟨⟨ht, -⟩, hx⟩, hx8⟩, hg⟩, hg16⟩ := hw
   have hq := top3_ok h S0 a.depth (a.off + 1) x g (by omega) hx8 hg16 (hb 1 (by decide))
     (hb 2 (by decide)) (hb 3 (by decide))
-  rw [← Nat.add_assoc] at hq
   obtain ⟨h16, h17⟩ := pay_fields x g hx8 hg16
   have hn := hasQ_numer h S0 a.depth
   have hle := dle_rewrite h S0 a.depth "numer" 0 (Or.inr ⟨rfl, rfl⟩)
   have hs := hle _ _ (hasQ_sel h S0 a.depth x hx)
-  have hp := fun h1 => hle _ _ (hasQ_spow h hP a.depth g h1 hg)
+  have hp := fun h1 => hle _ _ (hasQ_spow h hP a.depth g h1 (hg.resolve_left (by omega)))
   have hfin := dle_numer_sel h S0 a.depth x hx
   have fr := hP.fr
+  have hL := A.fit.side
   have hr := hP.hr
-  have rn := qreg_numer h
-  have rs := qreg_sel h
-  have rp := qreg_spow h
+  have rn := h.numer
+  have rs := h.sel
+  have rp := h.spow
   have g0 : (BitVec.ofNat 256 g = 0#256) ↔ g = 0 := bv_eq (b := 0) (Nat.lt_trans hg16 (by decide))
     (by decide)
   have hsh : ∀ c : Nat, BitVec.ofNat 256 c <<< 5 = BitVec.ofNat 256 (32 * c) := fun c => by
     rw [bv_shl, show c * 2 ^ 5 = 32 * c by omega]
-  clear hb
-  refine Acc1.of_check ?_
+  clear hb A
   by_cases hz : g = 0
   · -- (`g` stays symbolic: the kernel would unfold `x * 65536 + 0` as a unary number)
     have hz' := g0.mpr hz
-    clear hz g0 hp
+    clear hz g0 hp hg
     qcheck
     refine qle ?_ hfin
     simp [look_cons, Nat.add_assoc]
   · have hp := hp (by omega)
+    replace hg := hg.resolve_left hz
     qcheck
     refine qle ?_ hfin
     simp [look_cons, Nat.add_assoc]

@@ -126,7 +126,7 @@ def pr (ind : Nat) (cs : List PCode) : String := printL ind (toCstL cs)
 def segmentComparisons : List (String × Nat × Nat × String) :=
   let p := nightfallPlan
   [("6 transcript segment", 899, 1232, pr 12 (transcriptPC p)),
-   ("6a headPC", 899, 924, pr 12 (headPC p.vkDigestMptr)),
+   ("6a headPC", 899, 924, pr 12 (headPC p.vkDigestMptr p.transcriptMptr)),
    ("6b idAbsorbPC", 926, 944, pr 12 [idAbsorbPC 1]),
    ("6c instBlockPC", 946, 967, pr 12 [instBlockPC 19 0x1ee4 5]),
    ("6d proofCursorPC", 969, 991, pr 12 (proofCursorPC p.proofCptr p.commsMptrBase)),
@@ -194,7 +194,7 @@ def calldataOf (p : TranscriptPlan) : List UInt8 :=
 /-- The program of a run: the four helpers the segment calls, `let r := FR_MODULUS`,
     `let success := 1`, then the segment's erasure. -/
 def progOf (p : TranscriptPlan) : List (Stmt EVM.Op) :=
-  toAstL (transcriptInitPF.toCst ++ (commonWordPF 0).toCst ++ (g1PF 0).toCst ++
+  toAstL ((transcriptInitPF 0x80).toCst ++ (commonWordPF 0).toCst ++ (g1PF 0).toCst ++
       (squeezePF p.transcriptMptr 0 "ch" 0).toCst) ++
     [.letDecl ["r"] (some (.lit (.number frMod))),
      .letDecl ["success"] (some (.lit (.number 1)))] ++

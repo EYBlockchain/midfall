@@ -8,8 +8,8 @@ effect.
   `proofs/solidity-verifier/templates/partials/`.
 - **The Rust generator is not changed by this work.** A bug is fixed in the Lean generator, or
   kept as a named exclusion, and recorded here for whoever maintains the Rust side.
-- **Nothing here is confirmed by a test or a proof yet.** Every entry is "read in code" until its
-  status says otherwise.
+- **An entry is "read in code" until its status says otherwise.** *Reproduced* means that a run
+  showed it; *proved* names the theorem.
 
 ## How an entry gets here
 
@@ -21,6 +21,11 @@ effect.
    replayed in revm.
 4. The entry gets a severity and a status, and the status is updated when a proof or test settles
    it.
+5. **Every entry says how it was found** (asked for by the user, 2026-12-22), in a "Found by" bullet:
+   which activity turned it up, what gave it away, and how it was confirmed if it was. An entry
+   without it is incomplete. The bullets of the entries before that date were written afterwards,
+   from the reports and the history of the sessions: the activity is recorded there, the clue that
+   gave a finding away is in some entries the most likely reading.
 
 Severity: **high** = a bad proof could be accepted; **medium** = honest proofs rejected, or a
 check that does not check what it claims; **low** = latent, unreachable with today's keys;
@@ -34,6 +39,7 @@ check that does not check what it claims; **low** = latent, unreachable with tod
 | A2 | Challenge `x` with `x^n = 1` | verdict difference | medium | read in code; exclusion |
 | A3 | Batched accumulator pairing | verdict difference | high | read in code; exclusion |
 | A4 | Point-pair accumulator rejects identity points | verdict difference | info | read in code; by design; Reference decoder rejects them too |
+| A5 | **The Rust verifier panics on honest proofs when a fixed column is opened at two rotations** | native verifier bug | medium | **reproduced** (2026-12-22) |
 | B1 | `x = 0`, `x3` on an opening point, zero in `f_eval` | same verdict | info | read in code |
 | B2 | Point validation is indirect | hardening | medium | read in code |
 | B3 | Accumulator validated before the instance range check | hardening | low | read in code |
@@ -55,7 +61,7 @@ check that does not check what it claims; **low** = latent, unreachable with tod
 | D3 | Native-gate choice made by counting substrings | structure | info | read in code |
 | D4 | The printed text depends on template mechanics | structure | info | reproduced byte for byte |
 | D5 | Lookup sections guarded by two different expressions | structure | info | read in code; equivalent today |
-| F1 | Lagrange table missing from the memory layout | generator bug | medium | read in code; fixed in the Lean layout |
+| F1 | Lagrange table missing from the memory layout | generator bug | medium | read in code; the Lean generator refuses such keys |
 | F2 | `selector_accumulators` has the wrong lifetime | generator bug | low | read in code |
 | F3 | Linearization trace scratch not in the layout | generator bug | low | read in code; trace builds only |
 | F4 | A drift check that compares a value with itself | generator bug | low | read in code |
@@ -77,6 +83,27 @@ check that does not check what it claims; **low** = latent, unreachable with tod
 | F21 | More than 256 simple selectors, or a fold gap above 65,535, panics | hardening | low | read in code |
 | F22 | The configured number of public inputs is not compared with the circuit | hardening | low | read in code; a mismatched contract was rendered without error |
 | F23 | The API documentation of the bytecode hash omits the domain string and length | documentation | info | read in code |
+| F24 | The generator reads and stores more than it uses in the opening section | gas | info | read in code and in the deployed text |
+| F25 | Comments of the opening section that are wrong or stale | documentation | info | read in code |
+| F26 | Quotient lines that compute with constants | gas | info | read in the deployed text |
+| F27 | The constructor probe accepts any contract that returns 128 zero bytes | hardening | low | read in code |
+| F28 | `batch_invert` runs its backward pass after a failed inversion | gas | info | read in the deployed text |
+| F29 | One inversion per point set in the evaluation of `f` | gas | info | read in code |
+| F30 | Constants that nothing in the contract uses | structure | info | measured on the deployed contract |
+| F31 | `hex_padded(2)` can print an odd number of digits | structure | info | read in code |
+| F32 | The bound on the transcript's length counts the cushion twice | structure | info | read in code |
+| F33 | A memory address is cut to 32 bits without a test | generator bug | low | read in code; unreachable |
+| F34 | Evaluations are looked up by column and rotation, not by query | structure | info | read in code; tested in the Lean generator |
+| F35 | A comment counts fixed columns where the code counts queries | hygiene | info | open |
+| F36 | A challenge after the last advice phase is squeezed by the contract only | generator bug | low | refused by the Lean generator |
+| F37 | The generator orders the opening queries differently from the verifier | structure | info | same point sets on 25 outputs |
+| F38 | The transcript buffer can be too small for the first run | generator bug | high for such a key, none for the deployed one | read in code; the Lean generator refuses such keys |
+| H1 | The comparison of the two memory layouts compared nothing | our test | medium | fixed; has a control now |
+| H2 | The lint of written slots did not finish on a real contract | our tool | low | fixed |
+| H3 | The interpreter's well-formedness test refused a valid program | our check | low | fixed |
+| H4 | The printer could write a text that says something else than its tree | our printer | medium | fixed: the generator refuses such a tree |
+| H5 | The Lean generator accepted keys for which its contract and the Rust verifier would differ | our generator | medium | fixed: four more refusals |
+| H6 | The trusted reader could take the statement `leave` for a number | our trusted reader | medium | fixed: the reader refuses such a constant |
 | F14 | The memory layout starts where solc puts spilled stack variables; `memory-safe` is false | compiler hazard | latent: the two share memory in the deployed build but never collide (measured) | shell model; fixed in the Lean generator (decision 33) |
 | E1 | Sepolia demo cannot be regenerated | hygiene | info | |
 | E2 | Nested CI workflow probably never runs | hygiene | low | not confirmed |
@@ -93,6 +120,10 @@ or the Rust verifier removes its exclusion.
 
 ### A1. Lookup with a zero denominator
 
+- **Found by:** comparing the first readings of the contract templates and of the Rust verifier,
+  before the design (2026-12-21). The question was whether "equivalent to the Rust verifier" can
+  hold as an exact statement: Rust inverts `f + beta`, the contract multiplies instead, so they
+  part when it is zero. The quotient compiler inventory met it again.
 - **Rust:** `proofs/src/plonk/logup.rs:458-461` computes `product * f.invert().unwrap()` and panics
   when `f + beta = 0`, so the verifier rejects.
 - **Contract:** the native lookup block builds each partial product as prefix times suffix, with
@@ -104,6 +135,9 @@ or the Rust verifier removes its exclusion.
 
 ### A2. Challenge `x` with `x^n = 1`
 
+- **Found by:** the same comparison as A1: the contract's `batch_invert` fails on a zero, Rust's
+  `BatchInvert` skips it. A later fact-finding pass read both sides again and found that Rust's
+  one inversion of `x^n - 1` is in trace code only.
 - **Contract:** `verifier/Lagrange.yul:19-45` inverts every `x - omega^i` and `x^n - 1` through
   `batch_invert`, which returns failure when any input is zero
   (`verifier/AssemblyHelpers.yul:127-209`); the block then reverts (`Lagrange.yul:89`).
@@ -117,6 +151,9 @@ or the Rust verifier removes its exclusion.
 
 ### A3. Batched accumulator pairing
 
+- **Found by:** the same comparison as A1: Rust makes two pairing checks, the contract one, with a
+  hashed `alpha`. The earlier Lean work on `formal/baseline` already treated the batched check as
+  its reference and named the collision, which pointed at the difference.
 - **Contract:** `verifier/FinalPairing.yul:14-59` derives `alpha` from Keccak over a domain tag and
   four points and makes one pairing call.
 - **Rust:** two separate checks (`proofs/src/poly/kzg/msm.rs:284` and
@@ -128,6 +165,9 @@ or the Rust verifier removes its exclusion.
 
 ### A4. Point-pair accumulator rejects identity points
 
+- **Found by:** comparing the deployed contracts with the generator at the pin (2026-12-21): a
+  commit had changed the point-pair layout to reject identity points. Reading the Rust accumulator
+  check and its tests then showed that Rust accepts them.
 - **Contract:** in the point-pair layout, a point that decodes to `(0, 0)` is rejected
   (`verifier/AccumulatorHelpers.yul:135-160`).
 - **Rust:** `Accumulator::check` accepts a pair of identities
@@ -140,21 +180,77 @@ or the Rust verifier removes its exclusion.
 - **Further evidence (2026-12-21):** Moonlight's native verifier rejects identity points as well
   (`proving.rs:152-164`), and its circuit forces the flag to zero.
 
+### A5. The Rust verifier panics on honest proofs when a fixed column is opened at two rotations
+
+- **Found by:** proving that the contract and the Rust verifier read a proof's values in the same
+  order and number (task S1 of the algebra, 2026-12-22).
+  1. The two reading orders were written out in Lean. They are equal only if every fixed column
+     that is no simple selector is opened once, so the theorem needed that as a hypothesis:
+     `CountsAgree`.
+  2. The hypothesis was evaluated on the 23 recorded keys. 22 satisfy it, `ethereum-signature`
+     does not.
+  3. The Lean port of the verifier, run on that key, stopped at the port of `verifier.rs:410`. It
+     keeps Rust's panics, with their source lines.
+  4. The Rust source showed the cause: the prover counts openings, the verifier counts columns.
+  5. The real Rust was run on an honest proof and panicked at the predicted line; a control
+     circuit verified.
+  6. The recorded contract alone does not show it: contract and prover agree with each other. The
+     upstream report was found only afterwards.
+
+This is a bug of the native verifier (`midnight-proofs`), not of the contract.
+
+- **Prover:** `proofs/src/plonk/prover.rs:861-876` writes one evaluation per fixed **query** whose
+  column is no simple selector.
+- **Verifier:** `proofs/src/plonk/verifier.rs:398-401` reads `num_fixed_columns -
+  num_simple_selectors` evaluations, one per **column**, then inserts a 1 for each query of a simple
+  selector (`:408-412`). The two counts agree only when every such column is queried once.
+- **Contract:** the generator counts queries (`proof_evaluation_counts.json`: 28 for this circuit).
+- **When it matters:** any circuit that queries a fixed column at two rotations. Of the 23 recorded
+  keys, one does: `ethereum-signature` (44 queries of 38 columns, 16 simple selectors; the prover
+  writes 28, the verifier reads 22). Six columns are queried at rotations 0 and 1.
+- **Reproduced:** prove, then verify, with midfall's own code: the verifier panics at
+  `verifier.rs:410` with "insertion index (is 24) should be <= len (is 22)". The control circuit
+  verifies. Program, command and output: `corpus/native-verify/README.md`. The Lean port of the
+  verifier had predicted the panic and its line.
+- **Origin:** the lines come from commit `392d7d07` ("Linearize prover and verifier", #190), which is
+  upstream code.
+- **Upstream: reported and fixed** (looked up 2026-12-22). Issue `midnightntwrk/midnight-zk#355`
+  (2026-04-27) shows the same example and the same panic; PR `midnightntwrk/midnight-zk#356`, merged
+  the same day as `fd368e63`, reads one evaluation per fixed query. The pin `33281c58` does not
+  have the fix.
+- **Effect on the theorem:** for such a key the Reference accepts nothing, while the contract reads
+  the layout the prover writes. The equivalence would be false, so the certified generator has to
+  refuse the key (condition `CountsAgree`). The deployed Nightfall configuration is not concerned: its
+  27 fixed columns are queried once each.
+- **Suggested change:** read one evaluation per fixed query that is no simple selector, as the prover
+  writes them. No proof that verifies today changes.
+
 ## B. Same verdict, but worth making explicit
 
 ### B1. `x = 0`, `x3` equal to an opening point, zero in `f_eval`
 
+- **Found by:** the same comparison as A1. `x = 0` was first listed as a fourth difference,
+  because Rust groups opening points by value and the contract by a fixed plan; reading on showed
+  that both sides reject.
 - Both sides reject: the contract through `scalar_inv` reverting on zero, Rust through
   `DuplicatedQuery` (`proofs/src/poly/kzg/utils.rs:57-59`) or an `unwrap` panic
   (`proofs/src/poly/kzg/mod.rs:479`).
+- At `x = 0` that is true when some polynomial is opened at two rotations, which every key with a
+  permutation or a lookup has. Without one, Rust goes on, and may form fewer point sets than at
+  other challenges. The certified generator refuses such keys (`PointSetsFixed`). Found by the second
+  audit of the port (2026-12-22), reading `construct_intermediate_sets` for this case.
 - In `f_eval` the contract inverts one product per point set and Rust inverts each factor; both
   fail exactly when some factor is zero.
 - **Suggested change:** an explicit early revert on `x = 0`.
-- **Open:** Rust compares `Linear` commitments by value (`proofs/src/poly/query.rs:129`). Whether
-  two can coincide at run time and merge point sets in Rust only is not analysed.
+- Rust compares `Linear` commitments by value (`proofs/src/poly/query.rs:129`). Two cannot coincide:
+  one is made per verification (`plonk/linearization/verifier.rs:96`, the only call of `new_linear`),
+  and a `Linear` never equals a commitment of another kind (second audit, 2026-12-22).
 
 ### B2. Point validation is indirect
 
+- **Found by:** the first reading of the generator, its templates and the Rust verifier, before
+  the design (2026-12-21): the point reader checks the coordinates' range and nothing else, so the
+  reader looked for where the curve and subgroup checks happen.
 - The contract checks coordinate range when it reads a point, not curve or subgroup membership.
   Every caller point later reaches G1MSM (`0x0c`) or the pairing; G1ADD (`0x0b`), which does not
   check the subgroup, only ever receives MSM outputs.
@@ -167,6 +263,9 @@ or the Rust verifier removes its exclusion.
 
 ### B3. Accumulator validated before the instance range check
 
+- **Found by:** the inventory of the generator's blocks for the specification (2026-12-21), by
+  listing the blocks in execution order: the accumulator block comes before the test `< r` of the
+  instances.
 - `validate_public_accumulator` runs (`verifier/VkLoading.yul:116-132`) before instances are
   checked to be below `r` (`verifier/TranscriptProofParser.yul:63`, `68`), so accumulator scalar
   words reach G1MSM unchecked. Every such input still reverts later.
@@ -174,6 +273,9 @@ or the Rust verifier removes its exclusion.
 
 ### B4. Pairing result tested by its low bit
 
+- **Found by:** reading every precompile call site to see what happens when a call fails (the
+  audit in G1, 2026-12-21). The last line of `ec_pairing` masks the result instead of comparing it
+  with 1.
 - `ec_pairing` ends with `ret := and(ret, mload(scratch))` (`verifier/AssemblyHelpers.yul:227-231`).
   With `ret` equal to 1 this keeps bit 0 of the precompile's output word, so any odd word counts
   as "pairing holds", not only the word 1.
@@ -184,6 +286,8 @@ or the Rust verifier removes its exclusion.
 
 ### B5. Identity flag makes the coordinate words free
 
+- **Found by:** the study of how accumulators are encoded in Rust and in the contract, made to
+  write the Reference decoder (`accumulator-study.md`, 2026-12-21).
 - In the point-and-scalar layout, when a side's identity flag is 1 the contract does not look at
   its four coordinate words (`verifier/AccumulatorHelpers.yul:176-187`). The circuit allows the
   same ("the values of `x` and `y` are irrelevant and can be anything",
@@ -199,6 +303,8 @@ or the Rust verifier removes its exclusion.
 
 ### B6. The verifier does not check the key representation or the decider
 
+- **Found by:** the same study as B5, when asking which Rust function the Reference verdict should
+  correspond to.
 - Rust's `verify_final` checks that the instance's key representation is the verifying key's and
   that the application's decider accepts the state (`aggregation/src/ivc/verifier.rs:119-125`).
   The contract checks neither.
@@ -228,12 +334,17 @@ or the Rust verifier removes its exclusion.
 
 ### C1. `staticcall(gas(), ...)` on every precompile call
 
+- **Found by:** the survey of verified Yul compilers at the start of the project (2026-12-21): one
+  of them rejects `gas()`. It then showed that completeness depends on the gas left at each call.
 - Completeness then depends on the gas remaining at each call. A literal gas argument per call
   site would turn "enough gas" into a fixed inequality, and would allow verified Yul compilers
   that reject `gas()`.
 
 ### C2. Memory regions reused across phases
 
+- **Found by:** the first reading of the generator, its templates and the Rust verifier, before
+  the design (2026-12-21), from the memory map: several regions start at the same address, so the
+  usual "all regions are disjoint" invariant is not available.
 - The transcript buffer, the PCS pairing scratch and both return frames start at `0x80`; the
   accumulator batch frame is at `0x100` and the final pairing frame at `0x300`, inside the
   transcript buffer; batch-inversion scratch shares bytes with the selector buckets; the final MSM
@@ -244,6 +355,9 @@ or the Rust verifier removes its exclusion.
 
 ### C3. Two layout fixpoints with iteration caps
 
+- **Found by:** the first reading of the generator, its templates and the Rust verifier, before
+  the design (2026-12-21), by following how `VK_MPTR` is computed: the loops stop at a fixed count
+  and then panic.
 - `src/lowering/vk.rs:363-379` iterates on `VK_MPTR` at most three times, then panics.
 - `src/lowering/vk.rs:182-222` iterates on the quotient payload reservation at most eight times,
   then panics. Bytecode operand widths depend on addresses, which depend on the payload length.
@@ -252,18 +366,26 @@ or the Rust verifier removes its exclusion.
 
 ### C4. Fixed-size windows
 
+- **Found by:** the first reading of the generator, its templates and the Rust verifier, before
+  the design (2026-12-21) and the inventory of the generator's blocks for the specification
+  (2026-12-21), when collecting the limits of the supported class.
 - At most 28 distinct rotations, 65 commitments in a point set, 56 evaluations over all sets
   (`src/lowering/layout/mod.rs:564-568`; checked at `layout/memory.rs:998-1021`). These are bounds
   in the supported class.
 
 ### C5. On-chain quotient certificate hash
 
+- **Found by:** the first reading of the generator, its templates and the Rust verifier, before
+  the design (2026-12-21), when asking what the on-chain hash check protects against.
 - `verifier/VkLoading.yul:82-89` compares a header word with a constant. The verifying key is
   already pinned by code hash, so the check detects drift between generator runs and adds no
   protection against a proof. See also F7.
 
 ### C6. Interpreter stack checked offline only
 
+- **Found by:** the inventory of the quotient and opening code for the specification (2026-12-21):
+  the interpreter has no stack test at run time. The later points of this entry came from
+  modelling the interpreter in Lean and from decoding the deployed program.
 - The quotient interpreter does not check stack underflow at run time
   (`quotient_numerator/QuotientNumeratorBlock.yul:162-1192`). Safety rests on the offline
   `validate_quotient_program` (`src/lowering/quotient_numerator/vm/mod.rs:1955-2207`) and on the
@@ -303,6 +425,8 @@ or the Rust verifier removes its exclusion.
 
 ### C7. The main fold stores the accumulator twice
 
+- **Found by:** writing the interpreter's arms in Lean (2026-12-21): `fold_main` needed two stores
+  where the meaning needs one.
 - `fold_main` does `mstore(N, mulmod(mload(N), y, r))` and then
   `mstore(N, addmod(mload(N), q_eval, r))`
   (`quotient_numerator/QuotientNumeratorBlock.yul:1130-1140`). One store of
@@ -312,6 +436,8 @@ or the Rust verifier removes its exclusion.
 
 ### C8. The transcript tests `success` twice
 
+- **Found by:** writing the builder of the transcript segment (2026-12-21), which had to say where
+  `success` changes: nothing assigns it between the two tests.
 - `TranscriptProofParser.yul:68` reverts when `success` is zero, right after the instance
   loop. Line `:420` tests it again at the end of proof parsing, with a comment saying that it
   carries failures from the instance reads.
@@ -322,6 +448,9 @@ or the Rust verifier removes its exclusion.
 
 ### C9. Seventeen multiplications by one in the deployed quotient program
 
+- **Found by:** decoding the deployed quotient program for the interpreter prototype: 17
+  `mul_const_u8` stand directly before a fold. The quotient compiler inventory explained why, and
+  the constant was then read from the key contract: it is 1.
 - The compiler does not remove a unit factor: a simple selector becomes the constant 1, so a
   gate `q * body` that matches no fused shape ends with a multiplication by 1
   (`quotient_numerator/vm/mod.rs:2378`, `:1679-1710`, `:2679`; compiler inventory, finding 4).
@@ -337,17 +466,25 @@ or the Rust verifier removes its exclusion.
 
 ### D1. Identities are printed as Yul text and parsed back
 
+- **Found by:** the first reading of the generator, its templates and the Rust verifier, before
+  the design (2026-12-21): the path of the permutation, lookup and trash identities goes from an
+  expression to text and back.
 - Permutation, lookup and trash identities are emitted as strings and re-parsed into the quotient
   expression tree (`src/lowering/quotient.rs:911-919`). Building the tree first and printing it
   once would remove a parser from the generator.
 
 ### D2. G1 generator assumed, not checked
 
+- **Found by:** the first reading of the generator, its templates and the Rust verifier, before
+  the design (2026-12-21), when listing what the key contract contains and where each value comes
+  from.
 - `src/lowering/vk.rs:69-72` hard-codes `G1Affine::generator()` and assumes it equals
   `params.g[0]`. A check at generation time would turn the assumption into a failure.
 
 ### D3. Native-gate choice made by counting substrings
 
+- **Found by:** mapping the generator's code emission for the proof design (2026-12-21); extended
+  by the porting inventory, which looked for every decision taken on text.
 - The knapsack that picks natively compiled gates estimates gas by counting occurrences of
   `mload(`, `mulmod(` and similar in a dummy Yul block (`src/lowering/quotient.rs:617-640`).
   Other text-level decisions: a subexpression cache keyed by strings
@@ -363,7 +500,7 @@ or the Rust verifier removes its exclusion.
 
 ### D4. The printed text depends on template mechanics
 
-Found by reproducing pieces of the deployed Nightfall verifier byte for byte from a syntax tree
+**Found by** reproducing pieces of the deployed Nightfall verifier byte for byte from a syntax tree
 (2026-12-21; SPEC.md §9). None changes behaviour. Each is something the Lean generator has to
 carry as data to be byte-identical, and something a formatter pass in the Rust generator would
 remove.
@@ -408,6 +545,8 @@ are now printed from a plan record and compared byte for byte):
 
 ### D5. Lookup sections guarded by two different expressions
 
+- **Found by:** writing the builder of the transcript segment (2026-12-21): the port needed one
+  condition where the template has two.
 - The multiplicity section is printed when `num_lookups != 0`
   (`TranscriptProofParser.yul:142`); the helper and accumulator section when
   `lookup_h_plus_acc != 0` (`:195`), which is the sum of the per-lookup chunk counts plus
@@ -421,6 +560,9 @@ are now printed from a plan record and compared byte for byte):
 
 ### F1. Lagrange denominator table is not in the memory layout
 
+- **Found by:** mapping the generator's memory layout for the proof design (2026-12-21). A proof
+  needs every written word to belong to a region, and this table had none. A second pass was asked
+  to confirm or refute it; it did the arithmetic and found the threshold of 175 words.
 - **What:** `verifier/Lagrange.yul:19-33` writes `num_instances + |rotation_last| + 1` words (one
   more when there are no instances) starting at `X_N_MPTR`, word 26 of the theta window. The
   layout registers only words 0 to 52 of that window (`src/lowering/layout/memory.rs:674-680`) and
@@ -431,11 +573,9 @@ are now printed from a plan record and compared byte for byte):
 - **Effect:** the table overwrites `q_eval_cptr_slot` (word 201), then `g1_identity` (209-212),
   then `decoded_evals`. The contract then rejects honest proofs. No path to accepting a bad proof
   was found.
-- **Decided (2026-12-21):** the Rust generator is not changed. The Lean layout registers the
-  table. While it fits, the Lean output is byte-identical to the Rust output. When it does not,
-  the Lean generator moves the later slots up; its output then differs from the Rust output in
-  those addresses and in what is derived from them (bytecode operand widths, key contract length
-  and code hash).
+- **Decided (2026-12-22, PLAN §3 decision 90):** the Rust generator is not changed. The Lean
+  generator refuses a key whose table does not fit (`PlanError.lagrangeTable`). The first plan, to
+  move the later slots up for such keys, was dropped before it was built.
 - **Consequence:** the Rust generator keeps emitting broken contracts from 168 instances upward.
 - **Further evidence (2026-12-21):** the scratch area for the batch inversion of this same table
   is sized from the table's length (`src/lowering/layout/memory.rs:1041-1059`), so the length was
@@ -443,6 +583,8 @@ are now printed from a plan record and compared byte for byte):
 
 ### F2. `selector_accumulators` has the wrong lifetime label
 
+- **Found by:** the pass that verified F1 (2026-12-21), by comparing each region's lifetime label
+  with where the code reads and writes it.
 - Labelled `Phase(PcsFinalMsm)` (`src/lowering/layout/memory.rs:767-773`) but written in the
   quotient phase and read through to the final MSM. Latent today because nothing else is placed on
   those bytes.
@@ -451,28 +593,37 @@ are now printed from a plan record and compared byte for byte):
 
 ### F3. Linearization trace scratch is not in the layout
 
+- **Found by:** the pass that verified F1, by looking for other writes with no region.
 - `verifier/QuotientAndLinearization.yul:102-121` writes `(nq + nsel) * 0xa0` bytes after the
   selector buckets with no region reserving them. Trace builds only.
 
 ### F4. A drift check that compares a value with itself
 
+- **Found by:** the pass that verified F1, when checking what the layout's own tests would catch.
 - `src/lowering/plan.rs:253-259` compares `kzg::memory_requirements` with the same function called
   again on the same inputs.
 
 ### F5. Lagrange code assumes two negative rotations
 
+- **Found by:** the inventory of the generator's blocks for the specification (2026-12-21), by
+  asking what the Lagrange block needs from the key. Confirmed later in part: a Lean plan with one
+  rotation is accepted by the check, so the check does not protect against it.
 - `verifier/Lagrange.yul:49-69` assumes `num_neg_lagranges >= 2`. With one, the instance loop
   would start at the wrong slot. Midnight's `rotation_last` makes this unreachable today, and no
   generation-time check states it.
 
 ### F6. Pairing-batch domain tag is 29 bytes
 
+- **Found by:** the inventory of the generator's blocks for the specification (2026-12-21): the
+  tag's hex digits were counted, because the Lean meaning uses the exact literal.
 - `PAIRING_BATCH_DOMAIN_TAG_HEX` (`src/lowering/layout/mod.rs:149-150`) has 58 hex digits. The
   stored word is three zero bytes, the tag, then eight zero bytes, which contradicts the
   "right-padded" comment. Harmless, since the tag is local to the verifier.
 
 ### F7. Executed quotient code and certified expression are built separately
 
+- **Found by:** the inventory of the quotient and opening code for the specification (2026-12-21),
+  by following the inline code and the certificate back to their sources: they do not share one.
 - For inline and native gates, the Yul that runs comes from the evaluator's text lines, while the
   expression that enters the certificate hash is built by `quotient_expr_from_expression`
   (`src/lowering/quotient.rs:754-760`).
@@ -484,29 +635,40 @@ are now printed from a plan record and compared byte for byte):
 
 ### F8. Accumulator fixed bases sorted by name string
 
+- **Found by:** the inventory of the quotient and opening code for the specification (2026-12-21),
+  by asking what fixes the order of the fixed bases.
 - `src/lowering/artifacts.rs:187` sorts the fixed bases by their names, so
   `self_vk_fixed_com_10` comes before `self_vk_fixed_com_2`. This is right only if the circuit
   side orders its fixed-base scalars the same way. Not checked against the circuit code.
 
 ### F9. Dead lookup branch that would be wrong if reached
 
+- **Found by:** the inventory of the quotient and opening code for the specification (2026-12-21),
+  by comparing each branch of the lookup block with the Rust verifier.
 - The `k == 0` branch of the native lookup block emits 0 where the Rust verifier would produce
   the helper value (`src/lowering/quotient.rs:1598-1608`). Unreachable, because chunks are never
   empty (`proofs/src/plonk/logup.rs:328-329`).
 
 ### F10. No code-size check at generation
 
+- **Found by:** the inventory of the quotient and opening code for the specification (2026-12-21),
+  when listing every way the generator can refuse an input: a size limit is not among them.
 - Nothing checks the EIP-170 limit on the emitted verifier. Only a test helper lifts the limit
   (`src/evm.rs:521`). A key with a large inline quotient can produce a contract that cannot be
   deployed.
 
 ### F11. Precompile smoke test omits modexp
 
+- **Found by:** the inventory of the generator's blocks for the specification (2026-12-21), by
+  comparing the smoke test with the list of precompiles the contract calls.
 - The constructor's smoke test covers MCOPY, G1ADD, G1MSM and the pairing
   (`verifier/PrecompileSmoke.sol:3-54`), not `0x05`.
 
 ### F12. Challenge truncation is a build switch that the contract does not record
 
+- **Found by:** the first reading of the generator, its templates and the Rust verifier, before
+  the design (2026-12-21): `x3` is truncated under a cargo feature. Writing the generator's input
+  type for the statements then showed that the setting is recorded nowhere in the output.
 - Whether the verifier truncates `x3` and the powers of `x1` and `x4` to 128 bits is decided by
   the cargo feature `truncated-challenges` of the generator crate
   (`src/lowering/artifacts.rs:117`, `275`; `Cargo.toml:60-76`). It is not part of the
@@ -521,6 +683,9 @@ are now printed from a plan record and compared byte for byte):
 
 ### F15. A template path uses a variable that is not declared on that path
 
+- **Found by:** the porting inventory of the Rust generator (`generator-inventory.md`,
+  2026-12-21), by checking that each variable a template branch uses is declared on that branch.
+  The template line was read again by the coordinator.
 - `AccumulatorHelpers.yul:375` reads `rhs_scalar_ptr`. The variable is declared at `:333`, inside
   `{% if expected_acc_has_carried_scalars %}`. Line 375 is the other branch of the same
   condition, printed when there are fixed bases and no carried scalars. The printed Yul would
@@ -533,6 +698,8 @@ are now printed from a plan record and compared byte for byte):
 
 ### F16. Default diagnostics come from build features
 
+- **Found by:** writing the generator's input type for the statements (2026-12-21): every option
+  needed an explicit value, and this default comes from the build.
 - `RenderDiagnostics::default()` takes `trace` and `gas_checkpoints` from the cargo features
   the crate was built with (`src/api.rs:469-478`). A caller that uses the default in a build
   with tracing enabled prints trace code into the contract.
@@ -541,6 +708,8 @@ are now printed from a plan record and compared byte for byte):
 
 ### F17. Two low frames are placed by a size and a literal, and share one word
 
+- **Found by:** the porting inventory of the Rust generator (`generator-inventory.md`,
+  2026-12-21), by asking which addresses move when the layout base moves, the fix chosen for F14.
 - The final pairing frame starts at `FINAL_PAIRING_SCRATCH_START`, defined as the size
   `PAIRING_TWO_PAIR_BYTES` (`src/lowering/layout/mod.rs:92`). The accumulator batch frame
   starts at the literal `0x100` (`:147`). Neither is written from `LOW_MEMORY_SCRATCH_START`.
@@ -555,6 +724,8 @@ are now printed from a plan record and compared byte for byte):
 
 ### F18. `degree - 2` with no guard in the permutation chunk count
 
+- **Found by:** the porting inventory of the Rust generator (`generator-inventory.md`,
+  2026-12-21), by looking for arithmetic that can fail.
 - `permutation_chunk_len = cs_degree - 2`, then `div_ceil(permutation_chunk_len)`
   (`src/lowering/protocol/mod.rs:334-338`). For a degree of 2 this divides by zero; below 2 the
   subtraction underflows.
@@ -624,9 +795,17 @@ Both with via-IR, optimizer on, 200 runs, EVM version cancun. Binaries from
      verifier's 187 accesses in the window equal, in order, all accesses of the unmoved code.
   5. The check has teeth: one planted write over a live slot gives 36 events and a different
      outside view.
+  6. Since 2026-12-22: each precompile call fails in turn (18 runs), no event. And a run must end in
+     `return true`, or the tool says "not checked". Before, it said "no interference" for a contract
+     that had stopped at its first test of the public inputs. That concerned the accumulators with
+     two flag words (`ivc-decider`), not Nightfall's; with the flags set, there is no event either.
+     Found by the second audit: it planted an overlap in two contracts, and in one it was missed.
+     `tools/spillcheck/selftest.py` repeats this, and is one of the gates.
 - **Limits.**
   - It is a test of executed paths, not a proof.
   - It is run on the optimized IR, the last Yul before code generation, not on bytecode.
+  - It compiles the source again, with fixed settings (via-IR, cancun, the standard optimizer
+    steps). A deployment with other settings is not covered.
   - The curve precompiles are stubs and the pairing check answers 1, so the accepting path is
     executed with proofs that are not valid.
   - Not executed: guard reverts; interpreter branches this key's program does not take; the
@@ -708,6 +887,8 @@ model, any word, and the statements say what they need of it:
 
 ### E1. The Sepolia demo cannot be regenerated
 
+- **Found by:** fact-finding on existing deployments (2026-12-21): which commit and inputs made
+  the files could not be established from what is stored.
 - `deployments/sepolia/moonlight-wrap` records no generator commit and no input digest, its circuit
   lives in another repository, and three later commits changed what the generator emits.
 - **Suggested change:** record the generator commit, the input digests and the flags in
@@ -715,18 +896,28 @@ model, any word, and the statements say what they need of it:
 
 ### E2. Nested CI workflow
 
+- **Found by:** the same fact-finding as E1, when looking for a test that checks the deployed
+  bytecode.
 - `proofs/solidity-verifier/.github/workflows/ci.yml` is not in the repository's root workflow
   directory, so it probably never runs. Not confirmed.
 
 ### E3. The Nightfall contracts are renamed after generation, and their inputs are not kept
 
+- **Found by:** comparing the Nightfall contracts with the templates at the pin (2026-12-21): the
+  literal text agrees except the two contract names, and the inputs needed to generate the files
+  again are missing.
 - `nightfall_4_PV` generates `fee_12345/block_size_{8,64}` with this generator at `33281c58`, then
   rewrites the two `contract` names. The verifying key, the SRS and the generation manifest are not
   committed, and no test regenerates the files.
+- **Since then** (2026-12-22): the inputs can be had back. The key was rebuilt from the deployed key
+  contract and the circuit, its digest is the deployed one, and both generators, Rust's and ours,
+  print the two files from it (`corpus/nightfall-key`).
 - **Suggested change:** commit the raw render's hash, the input digests and the rename rule.
 
 ### E4. Text printed that nothing uses
 
+- **Found by:** the porting inventory of the Rust generator (`generator-inventory.md`,
+  2026-12-21), by noting which template text stands outside every condition.
 - The accumulator decode helpers are printed when no accumulator is configured:
   `AccumulatorHelpers.yul` is included unconditionally (`contracts/Halo2Verifier.sol:106`) and
   its lines 1 to 212 are outside the `expected_has_accumulator` condition at `:214`.
@@ -736,6 +927,8 @@ model, any word, and the statements say what they need of it:
 
 ### E5. Two comments in the transcript say the wrong thing
 
+- **Found by:** writing the builder of the transcript segment (2026-12-21): byte equality needed
+  the exact text of each comment, and what these print is not what they mean.
 - **The phase number in the user-challenge comment is the challenge number.** The comment
   "User-phase challenge `j` for phase `loop.index`" (`TranscriptProofParser.yul:124`) is
   inside the inner loop over `j`, and in the template engine `loop` refers to the innermost
@@ -749,6 +942,8 @@ model, any word, and the statements say what they need of it:
 
 ### E6. Tracked contract dumps are older than the generator
 
+- **Found by:** looking for reference outputs to test the Lean printer against; the corpus agent
+  compared the dumps with fresh output of the pin (2026-12-22).
 - `proofs/solidity-verifier/target/*-dump` holds generated contracts under version control. They
   were last changed on 2026-05-22, before the on-chain certificate hash was added
   (`46d28d29`, 2026-11-03). They are not what the pin prints. Do not use them as references;
@@ -756,12 +951,18 @@ model, any word, and the statements say what they need of it:
 
 ### E7. `midnight-aggregation` does not compile with its default features at the pin
 
+- **Found by:** building the Rust generator at the pin and recording its outputs for the test
+  corpus (2026-12-22): the crate was compiled with its default features first.
 - Reported by the corpus agent, not re-run: error E0277 at
   `aggregation/src/light_aggregator/mod.rs:452`, a missing `TranscriptInputBytes` bound. It
   compiles with `truncated-challenges`, which removes that module.
 
 ### F19. A constant slot is checked, then more constants are added, then the slot is assumed to fit
 
+- **Found by:** the inventory of the quotient compiler, made to plan its port and proof
+  (`quotient-compiler-inventory.md`, 2026-12-22): the reader followed the constant table's size
+  between the check and the use, and wrote down an input that breaks it. The corpus agent then
+  built that input and ran the Rust generator, which panicked.
 - In `try_emit_add_product` the fused form is chosen first (`product_add_macro`, which checks
   that the constant's slot fits one byte), then the base expression is emitted, which may add
   constants to the table, then the product is emitted with
@@ -779,6 +980,10 @@ model, any word, and the statements say what they need of it:
 
 ### F20. The 7-limb fusion can remove a name a later line uses
 
+- **Found by:** the inventory of the quotient compiler, made to plan its port and proof
+  (`quotient-compiler-inventory.md`, 2026-12-22): a peephole pass removes names, and the reader
+  asked whether a later line can still use one. The predicted gate was then given to the Rust
+  generator, and solc rejected the output.
 - The native gate emitter fuses seven lines into one `q_limb7` call and drops the
   intermediate names (`quotient.rs:1178-1238`). The reuse cache of the line emitter can still
   hand one of those names to a later line (`quotient_numerator/yul_emit.rs:1113-1122`).
@@ -794,6 +999,9 @@ model, any word, and the statements say what they need of it:
 
 ### F21. More than 256 simple selectors, or a fold gap above 65,535, panics
 
+- **Found by:** the inventory of the quotient compiler, made to plan its port and proof
+  (`quotient-compiler-inventory.md`, 2026-12-22), by listing each conversion to a narrower
+  integer. Not run.
 - `quotient_numerator/vm/mod.rs:1143-1151` narrows the bucket index to one byte and the gap to
   two with `expect`. A circuit with 257 simple selectors and a bytecode gate on the last one
   panics instead of returning a typed error (compiler inventory, finding 5; not run).
@@ -801,6 +1009,9 @@ model, any word, and the statements say what they need of it:
 
 ### F22. The configured number of public inputs is not compared with the circuit
 
+- **Found by:** building the Rust generator at the pin and recording its outputs for the test
+  corpus (2026-12-22): a circuit with 16 public inputs was rendered with a configured 19, and
+  nothing complained.
 - `try_new` validates the instance columns and the accumulator encoding
   (`builder/api.rs:36-78`) and stores `config.num_instances` unchecked. The verifying key does not
   carry the count, so the generator cannot check it alone; it could take it from the circuit
@@ -812,9 +1023,191 @@ model, any word, and the statements say what they need of it:
 
 ### F23. The API documentation of the bytecode hash omits the domain string and length
 
+- **Found by:** building the Rust generator at the pin and recording its outputs for the test
+  corpus (2026-12-22): the documented hash was compared with the code that computes it.
 - `api.rs:289` says "Keccak256 over the quotient VM bytecode bytes". The code hashes a domain
   string, the length as eight bytes, then the bytes (`lowering/diagnostics.rs:174`, `:408-416`);
   the hash of the constants likewise. A port must follow the code.
+
+### F24. The generator reads and stores more than it uses in the opening section
+
+- **Found by:** writing the Lean builder of the opening section and comparing its text with the
+  deployed contract (2026-12-22): to port a store, one has to say who reads it, and nobody does.
+
+Rust `src/lowering/kzg/mod.rs`.
+
+- Row 0 of each source table is stored and never read (`:1063-1073`).
+- `mstore(X1_POWERS_MPTR, 1)`: power 0 of `x1` is stored and never read.
+- `q_eval_base` is unused, and its value is wrong for a later set (`:1034`, `:1155`).
+- Every `lbasis_j` starts at 1, then is multiplied; `x3 - rot_pt_i` is computed again in every set
+  that contains the point (all five for the current row).
+
+### F25. Comments of the opening section that are wrong or stale
+
+- **Found by:** the same work as F24, and trial T2 on the evaluation of `f`: its proof needed the
+  reason why a zero cannot pass, and the comment gives another reason than the code.
+
+Rust `src/lowering/kzg/mod.rs`.
+
+- `:1399-1406` gives the probability that `x3` is an opening point as about 2⁻²⁵⁶. With truncated
+  challenges `x3` has 128 bits, so it is about 2⁻¹²⁸. The conclusion "no zero check needed" holds for
+  another reason: `scalar_inv(0)` reverts (proved: `fEval_reject_iff`).
+- `:1297` says `mload(Q_EVAL_CPTR + …)`; the code uses `calldataload`.
+- `:318-333`, `:1008`, `:31-34` and "Scale z*pi - vG" describe earlier versions of the code.
+- `vk.rs:461-463` is stale as well.
+
+### F26. Quotient lines that compute with constants
+
+- **Found by:** writing the Lean builders of the native quotient code against the deployed text
+  (2026-12-22). The counts on the recorded circuits come from the port of the bytecode compiler.
+
+Deployed contract, native bodies and inline identities.
+
+- Every identity multiplies by `var0 = 0x1` (the simple selector, replaced by 1). The bytecode has the
+  same multiplications (C9): 26 of 38 constant products in `bitcoin-signature`, 17 of 20 in
+  `ivc-decider`.
+- The first fold of a list by a challenge computes `mulmod(0, …)` (lines 1995, 2029, 2049, 2092 and
+  the trash block); the first product of a loop starts from 1 (2003–2005).
+- The inline identities multiply the accumulator by `y` while it is still 0.
+- `q_perm_num_sets` is declared and never used (1870); the test at 1938 can never succeed for 18
+  columns in sets of 3.
+- The comment at 1401 names `FOLD_MAIN`, which this contract does not have. The comment on `q_pow5`
+  says that gates use it; only lookups and trash constraints do.
+
+### F27. The constructor probe accepts any contract that returns 128 zero bytes
+
+- **Found by:** printing the contract shell from Lean (2026-12-22): all the inputs of the probe
+  had to be written out, and they are all zero.
+- `PrecompileSmoke`: the constructor's test of the BLS12-381 precompiles compares results with zero
+  bytes for some inputs, uses hard-coded offsets, and does not test `modexp` (F11). An address that
+  always returns 128 zero bytes passes.
+
+### F28. `batch_invert` runs its backward pass after a failed inversion
+
+- **Found by:** reading `batch_invert` for G1 and G2 (2026-12-21), and again when its Lean builder
+  was written (2026-12-22).
+- The helper computes the backward pass even when the inversion of the product has failed, and then
+  returns 0. The caller rejects either way. Skipping the pass would save gas only on rejected proofs.
+
+### F29. One inversion per point set in the evaluation of `f`
+
+- **Found by:** writing the opening section's builder and trial T2 on the evaluation of `f`
+  (2026-12-22): the list of precompile calls has one inversion per point set.
+- Sub-block 8 calls `scalar_inv` once per point set (five times in the deployed contract). One batch
+  over all sets would need one call. Each call costs a `modexp`.
+
+### F30. Constants that nothing in the contract uses
+
+- **Found by:** printing the contract shell from Lean (2026-12-22): each declared constant was
+  looked up in the code of the deployed contract. Two of the five were already in the porting
+  inventory.
+- The deployed verifier declares `CHALLENGE_MPTR`, `Q_COM_MPTR`, `G1_IDENTITY_MPTR`,
+  `QUOTIENT_RETURN_MPTR` and `TRACE_U256_MPTR` and never uses them (search of the code without its
+  comments, 2026-12-22). They cost nothing at run time; they make a reader look for uses.
+
+### F31. `hex_padded(2)` can print an odd number of digits
+
+- **Found by:** printing the contract shell from Lean for small circuits (2026-12-22): byte
+  equality needed a second number format for two constants.
+- `NUM_INSTANCE_CPTR` and `INSTANCE_CPTR` are printed with `hex_padded(2)`
+  (`templates/partials/verifier/Constants.sol:41-42`), which pads to two digits only
+  (`render/models.rs:919-926`). An address of three digits prints as `0x3a4`, while every other
+  constant has an even number of digits. The value is right; the text is irregular.
+
+### F32. The bound on the transcript's length counts the cushion twice
+
+- **Found by:** porting the size computation of the transcript buffer while printing the contract
+  shell (2026-12-22).
+- `abi/proof.rs:313-333`: the bound adds 32 words of cushion after a squeeze, where one word (the
+  digest) stays in the buffer; the comment in `vk.rs:455` says 32 bytes. One of the terms adds the
+  same 32 words again as absorbed words. The buffer is larger than needed, never too small.
+
+### F33. A memory address is cut to 32 bits without a test
+
+- **Found by:** the inventory of the quotient compiler, made to plan its port and proof
+  (`quotient-compiler-inventory.md`, 2026-12-22), by the same list of narrowing conversions as
+  F21; seen again when the compiler was ported.
+- `quotient_numerator/vm/mod.rs:2442`: `QuotientMem::Literal(offset as u32)` after a test that the
+  offset is not negative. An address above 2^32 would be cut silently and the program would read
+  another word. Unreachable: the layout's addresses are far below 2^17.
+- The Lean generator refuses every address above 0xffff by name (PLAN §3 decision 69).
+
+### F34. Evaluations are looked up by column and rotation, not by query
+
+- **Found by:** trial T1, the first proved gate of the quotient compiler (2026-12-22): its
+  statement compares the generator's lookup with the Reference's, and they use different keys.
+- The lowering finds the word of a query by its column and rotation. The query's index, which the
+  Rust verifier uses, is not compared. The two agree when no column is queried twice at the same
+  rotation, which the constraint system's builder ensures; the Lean generator tests it.
+- The interpreter's negation (`sub(r, x)`) is right only for `x < r`. Every operand is reduced,
+  because the program's constants are printed reduced and the evaluations are range-checked on
+  reading. The Lean proof carries this as a condition on the memory (`EvalWords`).
+
+### F35. A comment counts fixed columns where the code counts queries
+
+- **Found by:** the proof of what the Rust verifier reads from a proof (task S1, 2026-12-22). The
+  number of fixed evaluations had to be stated exactly, and the comment, the generator's code and
+  the native verifier gave two different numbers. Confirmed on the recorded circuits: the counts
+  differ for `ethereum-signature` only (A5).
+- `src/lowering/protocol/mod.rs:445` says "Read (num_fixed_columns - num_simple_selectors) fixed
+  evaluations". The code below it adds one evaluation per fixed *query* that is not a simple
+  selector's. The two are equal unless a fixed column is opened at two rotations. The code is what
+  the prover writes; the comment describes the native verifier's old count, which is the bug of A5.
+- Fix: correct the comment.
+
+### F36. A challenge after the last advice phase is squeezed by the contract only
+
+- **Found by:** porting the planner (task P1, 2026-12-22), by reading the generator's loop over the
+  phases next to the Reference verifier's. The clue: the generator goes up to the largest phase of
+  any column *or challenge*, the verifier up to the largest phase of an advice column. Not run: no
+  recorded circuit has such a challenge.
+- `src/lowering/protocol/mod.rs:374-400` gives every challenge a phase and squeezes it there. The
+  native verifier's phases end with the last advice column's (`proofs/src/plonk/circuit.rs:2435-2441`),
+  so it would never squeeze the challenge. The two transcripts would then differ from that point
+  on, and the contract would reject honest proofs.
+- The circuit's builder normally creates a challenge after a phase that has a column, so the case
+  should not occur. The Lean generator refuses it (`PlanError.challengePhase`).
+- Fix: refuse such a constraint system when the generator starts.
+
+### F37. The generator orders the opening queries differently from the verifier
+
+- **Found by:** porting the planner (task P1, 2026-12-22): the port takes the query list from the
+  Reference verifier, and it did not match the generator's list line by line.
+- The generator keeps the three queries of a permutation product together
+  (`src/lowering/protocol/mod.rs:494-551`). The verifier lists the queries at the last usable row of
+  all products after the others (`proofs/src/plonk/permutation/verifier.rs:154-181`).
+- The order matters only through the point sets and the order of the commitments in them. Both are
+  the same for the two lists on the 25 outputs compared. The Lean generator uses the verifier's
+  order, so nothing about the order is left to prove.
+
+### F38. The transcript buffer can be too small for the first run
+
+- **What:** the contract collects what it hashes in a buffer that it empties at every challenge. The
+  bound for the first run, before any challenge, counts the commitments of the FIRST advice phase
+  only (`lowering/abi/proof.rs:313-324`, `phase_1_advices`). If that phase has no challenge, the
+  commitments of the next phase join the same run. The other bound (`total_run_bytes`) counts all
+  commitments but no public inputs. So a key with two or more advice phases, no challenge after the
+  first, and many public inputs needs more room than it gets.
+- **Effect:** the buffer ends where the key's words begin (`VK_MPTR`), and the key is already
+  loaded. A run that is too long writes public inputs and commitments over the key: first the
+  digest, the count of public inputs and `k`, which are not read again; then `n⁻¹`, `ω` and their
+  relatives; further on the generators used by the pairing. The Rust source describes exactly this
+  damage for an older sizing mistake (`lowering/vk.rs:461-466`). Valid proofs would be rejected.
+  Whether an invalid proof could be accepted was not analysed; data chosen by the prover standing in
+  for key constants must be taken as unsafe.
+- **Who is affected:** a key with more than 67 public inputs, and at least two advice phases, and no
+  challenge of the first phase; all three are needed (`FirstRunFits.of_input` proves that any other
+  key is safe). None of the 25 recorded circuits. **Not the deployed Nightfall contract**, which has
+  19 public inputs.
+- **Found by:** the coverage proof of the transcript section. It needs "everything absorbed before
+  the first challenge fits the buffer"; the clue was that the whole run was needed where the size
+  counts one phase (`userAdvices.headD 0` in the Lean port).
+- **Confirmed:** by a run of the Lean generator on a changed circuit (`shape-3-second-phase-lookup`
+  with 12 more columns in the second phase and 160 public inputs): the first run has 230 words, the
+  buffer 210, and the generator refuses it because the check finds the write outside its region. For
+  Rust by reading: no test there refuses such a key. The Rust generator was not run on one.
+- **Status:** the Lean generator refuses these keys. The Rust generator is left as it is. Fix there:
+  count the commitments of every phase up to the first challenge.
 
 ## G. Checked by reading and found sound
 
@@ -849,3 +1242,98 @@ Two things a proof still has to confirm, because reading does not settle them:
 - Its scratch needs `N - 2` words of prefix products and one modexp frame, and the layout
   reserves exactly that (`src/lowering/layout/memory.rs:1041-1059`).
 
+## H. Faults in this development, found by its own controls
+
+Not bugs of the contract or of the Rust generator. They are here because a test that cannot fail, or
+a check that is too strict, hides the bugs that the rest of this file is about.
+
+### H1. The comparison of the two memory layouts compared nothing
+
+- **What:** `raisedDiff` (`test/corpus/PlanCheck.lean`) tests that every address of the raised layout
+  is that of the `pin` layout plus one fixed distance. It read every numeral as 0, because one
+  function removed the prefix `0x` and the next one required it. Any distance passed.
+- **Effect:** none on a theorem. The claim "the two layouts differ by a shift" was untested for a day.
+- **Found by:** a control added while the planner's functions were joined: the test was run with
+  another distance, which must fail, and it did not. Confirmed by evaluating the function that
+  collects the addresses on one line: it gave `[0, 0, 0]`.
+- **Status:** fixed; the control is part of the test now. The repaired test showed one address that
+  does not move by the distance: `TRACE_U256_MPTR` in `native-gadget` and `rsa-signature`, because
+  its maximum has the fixed floor `0x7000` in it. Only builds with a trace use it.
+
+### H2. The lint of written slots did not finish on a real contract
+
+- **What:** the list of written slots was appended to itself at every `switch` inside a loop, so its
+  length doubled each time (`Midfall/Ir/Lint.lean`).
+- **Effect:** the lint gave no output on the deployed contract; on the small examples it was fast.
+- **Found by:** running it on the deployed contract, to see whether it could be a pass of the
+  generator. What gave it away: no output after 100 seconds. Confirmed by reading the step (the
+  appended list already contained the first one) and by the run after the change, 8 seconds.
+- **Status:** fixed. The lint reports one false alarm on the deployed contract, a read of `y^0` that
+  happens only under a condition (PLAN §3 decision 84).
+
+### H3. The interpreter's well-formedness test refused a valid program
+
+- **What:** `Qvm.wf` asked for a power `y^gap` in the table also for a gap of 0, for which the
+  contract multiplies by nothing (`if q_sel_gap { … }`).
+- **Effect:** a program with a gap of 0 and an empty table would have been refused, although the
+  contract runs it correctly. No recorded circuit is one.
+- **Found by:** the proof that a compiled program is well formed: its last goal asked for a table of
+  at least one power, which the compiler does not promise. Confirmed by reading the template.
+- **Status:** fixed: the condition is `gap = 0 ∨ gap < npow` (PLAN §3 decision 82), and the proof is
+  complete (`compile_wf`).
+
+### H4. The printer could write a text that says something else than its tree
+
+- **What:** the printer (`Midfall/Gen/Print.lean`) writes whatever a tree holds, and some trees give
+  a text that solc reads differently:
+  - a comment inside a block printed on one line hides the statements behind it;
+  - a carriage return or U+2028 in a comment ends the comment for solc;
+  - `@solidity` in a comment is an instruction to solc;
+  - a variable named like a keyword, a built-in or a constant;
+  - `let` with no names; the number 0 in the format `hexPad 0`, printed as `0x`.
+  The test there was, `namesAgree`, looked only at the values behind the names of constants.
+- **Effect:** none on a printed contract: no tree of the 23 recorded circuits or of the deployed
+  contract has one of these. Before, a theorem about the tree would have said nothing about such a
+  text.
+- **Found by:** reading the printer to list what a proof about its text needs; the `0x` case by the
+  proof that a printed number reads back, whose last case could not be closed. Confirmed by 15
+  changed trees, each of which reads back as something else (`midfall-printed-text`).
+- **Status:** fixed: `gen` refuses a tree that fails `textOk`, and `gen_printedText` proves that this
+  is enough (PLAN §3 decision 88).
+
+### H5. The Lean generator accepted keys for which its contract and the Rust verifier would differ
+
+- **What:** four things that a key must satisfy were true for every key Rust makes, and neither
+  stated nor tested:
+  1. the domain's `barycentric_weight` is `1 / 2^k`. The Rust verifier multiplies by the key's value,
+     the contract by an inverse it takes from the key contract;
+  2. every column of the permutation argument is queried in the current row. Without the query the
+     Rust verifier panics (`plonk/circuit.rs:2067-2109`), and the contract reads some other word;
+  3. the table of the Lagrange block fits before the next words in use (F1);
+  4. the key has a commitment. The quotient's program is the last thing before the commitments, and
+     the interpreter reads it in whole words, so without one the last reads end past the key's data.
+- **Effect:** none on a real key of version 1's size. For a key with a wrong value in one of these
+  places `gen` returned a contract, so the theorem `Statements.Algebra gen` was false as stated for
+  all inputs, and no proof of it could have been finished.
+- **Found by:** writing the exact statement of each stage of the algebra proof. Each stage lists what
+  it needs from the key, and each need must come from a check of the planner; these four came from
+  none. The first three were confirmed by an example of an accepted key; the fourth by the proof that
+  the program is well formed, which needs a word after the program (`Qvm.QCfg.ok`).
+- **Status:** fixed: `gen` refuses them (`domainOk`, `permQueried`, `lagrangeWords`, `keyChecks` in
+  `Midfall/Gen/Plan/Protocol.lean`), with a changed key for each in `midfall-corpus --plan`.
+
+### H6. The trusted reader could take the statement `leave` for a number
+
+- **What:** Solidity allows a constant with the name `leave`, which is a word of Yul's only. Inside an
+  assembly block solc still reads `leave` as the statement. The reader (`Midfall/Spec/Text.lean`)
+  replaced it with the constant's value, as it does with every constant.
+- **Effect:** none on a contract of `gen`, which never declares such a constant (`printable` refuses
+  it). But the reader is trusted: for another generator, the printed-text theorem could have held of a
+  text that solc compiles to another program, so its docstring promised too much.
+- **Found by:** an independent audit of the final statements, which looked for texts that solc and the
+  reader read differently, by going through the words that are keywords in only one of the two
+  languages. Confirmed by running both: solc 0.8.35 compiles a recorded contract with the added line
+  `uint256 internal constant leave = 0;` to the same bytecode as without it, and the reader gave
+  another list of tokens (no `leave`, seven more zeros).
+- **Status:** fixed: the reader refuses a constant with a reserved name, and
+  `midfall-printed-text` has this change among its controls. PLAN §3 decision 92.

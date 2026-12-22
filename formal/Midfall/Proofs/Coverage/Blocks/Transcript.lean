@@ -309,7 +309,8 @@ theorem sq_check (L : Layout) (cn : String) (tm w ic cA : Nat) (fs : Option (Lis
   have s0 : slotOk L "tr" 0 = true := by simp [slotOk, h0]
   have s1 : slotOk L "ch" ic = true := by simp [slotOk, hic]
   have hvf : ∀ y, y ≠ "vk" → L.varFree y = true := fun _ => hR.varFree
-  have hro : ∀ q, q ≠ "vk" → L.isRom q = false := fun _ => hR.isRom
+  have ht : L.isRom "tr" = false := hR.isRom (by decide)
+  have hch : L.isRom "ch" = false := hR.isRom (by decide)
   subst hcA
   simp only [sqCallPC, PCode.toACode, ACode.check, sqC, List.map, PExpr.toAExpr]
   rw [show List.lookup "squeeze_to" [sqSig tm] = some (sqSig tm).2 from rfl]
@@ -317,7 +318,7 @@ theorem sq_check (L : Layout) (cn : String) (tm w ic cA : Nat) (fs : Option (Lis
   simp [squeezeI, checkL, ACode.check, AExpr.ok, AExpr.stat, fnStart, known, kset, look_cons,
     bindE, atE, exitBlock, exitTo, joinO, Except.map, Op2.eval, ksetMany, callClean, callFlags,
     sqPost, retFlags, setFlag, isFlagE, noFlagL, ACode.noFlag, paramFlags, hc, hf, hK', a0, a1,
-    s0, s1, hw, eq_true hD, hb, PFn.sig, squeezePF, hvf, hro]
+    s0, s1, hw, eq_true hD, hb, PFn.sig, squeezePF, hvf, ht, hch]
 
 /-- **The squeeze call site is accepted** (a lower-bound triple, smallest table): from every
     state above `S`, the check accepts `buf_len := squeeze_to(buf_len, cn)` and ends above

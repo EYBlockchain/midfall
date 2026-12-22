@@ -10,7 +10,6 @@ semantics (the call relations of `Midfall.Ir.World`) is tied to the oracle the m
 (one answer function per call site), and the two worlds the soundness theorem is instantiated in.
 
 ## Main definitions
-* `MF`: the dialect of the may-fail world.
 * `World`: a call relation, a gas oracle, the oracles admissible in it, and the two facts that link
   them (every permitted response is explained by changing an admissible oracle at one site; an
   admissible oracle's answer is permitted).
@@ -42,9 +41,6 @@ namespace Midfall.Proofs.Yul
 open YulSemantics hiding Res
 open YulSemantics.EVM hiding Layout
 open Midfall.Ir
-
-/-- The Yul dialect of the may-fail world: calls by `mayFail P`, `gas()` any word. -/
-abbrev MF (P : Precompiles) : Dialect := Bridge.Dialect (mayFail P) ExternalGas.any
 
 /-- `ω'` agrees with `ω` at every site outside `[lo, hi)`. -/
 def Keep (lo hi : Nat) (ω ω' : Oracle) : Prop := ∀ s, (s < lo ∨ hi ≤ s) → ω' s = ω s
@@ -134,9 +130,5 @@ def World.mayFail (P : Precompiles) : World where
     · exact Or.inl rfl
     · exact Or.inr rfl
   gasLive _ := ⟨0, trivial⟩
-
-/-- The may-fail world's dialect is round 2's `MF P`. -/
-theorem World.mayFail_dialect (P : Precompiles) :
-    Bridge.Dialect (World.mayFail P).calls (World.mayFail P).gas = MF P := rfl
 
 end Midfall.Proofs.Yul

@@ -35,15 +35,16 @@ open YulSemantics.EVM hiding Layout
 open Midfall.Ir Midfall.Ir.Qvm Midfall.Proofs.Yul Midfall.Proofs.Quotient
 
 section
-variable {cfg : QCfg} {prog : List QInstr} {nb : NK → List PCode} {F : Fns} {S0 : SState} {a : QAbs}
-  {m : MA7}
+variable {L : Layout} {cfg : QCfg} {prog : List QInstr} {nb : NK → List PCode} {F : Fns}
+  {S0 : SState} {a : QAbs}
+  {m : MA7} {ops : List Nat}
 
 /-- **Evaluating a part of `modarith7` by the check**: as `qcheck`, but with `Op2.eval` folded
     except for `add` (the payload facts in context are stated on the folded operators). -/
-macro "m7check" : tactic => `(tactic| simp [ACode.check, checkL, Sq, Kq, SX, KM, nsM, regs,
-  AExpr.ok, AExpr.stat, qC, look_cons, bindE, atE, joinO, Except.map, ev_add, bv_add, setFlag,
+macro "m7check" : tactic => `(tactic| simp [ACode.check, checkL, Sq, Kq, SB, KM, nsM, regs,
+  AExpr.ok, AExpr.stat, look_cons, bindE, atE, joinO, Except.map, ev_add, bv_add, setFlag,
   isFlagE, skipS, bodyS, skipClean, exitBlock, exitTo, kset, slotOk, Layout.isRom, Layout.addr,
-  Layout.varFree, qrom, qRom_name, qRom_var, b2w, ma7PrePC_toACode, ma7PostPC_toACode,
+  Layout.varFree, qRom_name, qRom_var, b2w, ma7PrePC_toACode, ma7PostPC_toACode,
   spillPC_toACode, constReadPX_toAExpr, dIdx, MA7.kCounts, Option.isSome, Nat.add_assoc, *])
 
 /-! ### The header's payload facts -/
@@ -54,7 +55,7 @@ theorem hdr_le (m : MA7) : 1 + m.head.length ≤ (QInstr.modarith7 m).size := by
 
 /-- **The five counts** (template 930–935): byte `t` of the counts word is the count of group
     `t`. -/
-theorem hdr_counts (A : Ma7At cfg prog a m) : m.kCounts a.off < qlen prog ∧ ∀ t, t < 5 →
+theorem hdr_counts (A : Ma7At L cfg prog a m) : m.kCounts a.off < qlen prog ∧ ∀ t, t < 5 →
     Op2.byte.eval (BitVec.ofNat 256 t)
       (BitVec.ofNat 256 (wAt cfg (qRom cfg prog) (m.kCounts a.off))) =
       BitVec.ofNat 256 ([m.lin.length, m.rows.length, m.pairs.length, m.mems.length,
@@ -70,8 +71,8 @@ theorem hdr_counts (A : Ma7At cfg prog a m) : m.kCounts a.off < qlen prog ∧ �
     congr 1; simp only [MA7.kCounts]; omega
 
 /-- **The condition pointer's read** (template 914), when present. -/
-theorem hdr_cond (A : Ma7At cfg prog a m) (S0 : SState) {p : Nat} (hp : m.cond = some p) :
-    romOk (qLayout cfg prog) (Dh cfg prog S0 a.depth)
+theorem hdr_cond (A : Ma7At L cfg prog a m) (S0 : SState) {p : Nat} (hp : m.cond = some p) :
+    romOk L (Dh L cfg prog S0 a.depth)
       (BitVec.ofNat 256 (cfg.progAddr + (a.off + 2))) (.top 2) p = true := by
   have hs := hdr_le m
   have ho := A.off
@@ -84,10 +85,10 @@ theorem hdr_cond (A : Ma7At cfg prog a m) (S0 : SState) {p : Nat} (hp : m.cond =
     ((A.bytes 2 (by omega)).trans (hy p hp).1) ((A.bytes 3 (by omega)).trans (hy p hp).2)
 
 /-- **The seed's reads** (template 922–924), when present: its index, and the constant. -/
-theorem hdr_seed (A : Ma7At cfg prog a m) (S0 : SState) {c : Nat} (hc : m.seed = some c) :
-    romOk (qLayout cfg prog) (Dh cfg prog S0 a.depth) (BitVec.ofNat 256 (cfg.progAddr +
+theorem hdr_seed (A : Ma7At L cfg prog a m) (S0 : SState) {c : Nat} (hc : m.seed = some c) :
+    romOk L (Dh L cfg prog S0 a.depth) (BitVec.ofNat 256 (cfg.progAddr +
         (a.off + (2 + if m.cond.isSome then 2 else 0)))) .byte0 c = true ∧
-    romOk (qLayout cfg prog) (Dh cfg prog S0 a.depth) (BitVec.ofNat 256 (cfg.constAddr + c * 32))
+    romOk L (Dh L cfg prog S0 a.depth) (BitVec.ofNat 256 (cfg.constAddr + c * 32))
         .word (cAt cfg c) = true ∧
     Op2.add.eval (BitVec.ofNat 256 cfg.constAddr) (Op2.shl.eval (BitVec.ofNat 256 5)
         (BitVec.ofNat 256 c)) = BitVec.ofNat 256 (cfg.constAddr + c * 32) := by
@@ -123,10 +124,10 @@ macro "pre_close" : tactic => `(tactic| (
 /-- **The header of `modarith7` is accepted** (template 908–941): from the head of the arm to the
     middle bound with `q_pc` at the `LIN7` group, through the flags, the optional condition
     pointer and seed, the counts word and the spill. -/
-theorem pre_ok (A : Ma7At cfg prog a m) (hP : QPre cfg prog S0) :
-    Acc (qC cfg prog F) none (Sq (cfg := cfg) (prog := prog) S0 a 0x21)
+theorem pre_ok (A : Ma7At L cfg prog a m) (hP : QPre L cfg S0) :
+    Acc (qC L F) none (Sq (L := L) (cfg := cfg) (prog := prog) S0 a 0x21)
       (toACodeL (ma7PrePC cfg (qRom cfg prog) a.off a.depth m))
-      (SM cfg prog S0 a m (m.kLin a.off)) := by
+      (SM L cfg prog S0 a m (m.kLin a.off)) := by
   -- Strategy: the payload facts above, then a split on the two flags and the live top, and in
   -- each case the check evaluates the header.
   have hs := hdr_le m
@@ -146,8 +147,9 @@ theorem pre_ok (A : Ma7At cfg prog a m) (hP : QPre cfg prog S0) :
   simp only [List.getD_cons_zero, List.getD_cons_succ] at hc0 hc1 hc2 hc3 hc4
   obtain ⟨hb1, hb2⟩ := flags_bits m
   have fr := hP.fr
+  have hL := A.fit.side
   have hr := hP.hr
-  have rs := qreg_stack A.fit
+  have rs := A.fit.stack
   have hle := dle_spill A.fit S0 a.depth
   have hC := fun p => hdr_cond A S0 (p := p)
   have hS := fun c => hdr_seed A S0 (c := c)
@@ -172,16 +174,17 @@ theorem pre_ok (A : Ma7At cfg prog a m) (hP : QPre cfg prog S0) :
 
 /-- **The tail of `modarith7` is accepted** (template 1037–1044): the optional condition word, the
     push; the end state knows the registers of the next iteration's head. -/
-theorem post_ok (A : Ma7At cfg prog a m) (hP : QPre cfg prog S0) :
-    Acc (qC cfg prog F) none (SM cfg prog S0 a m (a.off + (QInstr.modarith7 m).size))
+theorem post_ok (A : Ma7At L cfg prog a m) (hP : QPre L cfg S0) :
+    Acc (qC L F) none (SM L cfg prog S0 a m (a.off + (QInstr.modarith7 m).size))
       (toACodeL (ma7PostPC cfg (qlen prog) m))
-      ⟨nsM S0, Kq cfg prog (stepAbs a (.modarith7 m)), Dh cfg prog S0 a.pushD, false, []⟩ := by
+      ⟨nsM S0, Kq cfg prog (stepAbs a (.modarith7 m)), Dh L cfg prog S0 a.pushD, false, []⟩ := by
   -- Strategy: the three statements are evaluated by the check, split on the condition.
   have hcd := (MA7.ok_parts A.ok).1
   obtain ⟨hb1, -⟩ := flags_bits m
   have fr := hP.fr
+  have hL := A.fit.side
   have hr := hP.hr
-  have rd := qreg_data A.fit
+  have rd := A.fit.dat
   refine Acc.of_check ?_
   rcases hcq : m.cond with _ | p
   · simp only [hcq, Option.isSome, ite_false, Bool.false_eq_true] at hb1
@@ -201,11 +204,10 @@ theorem post_ok (A : Ma7At cfg prog a m) (hP : QPre cfg prog S0) :
 
 /-- **The `modarith7` iteration is accepted** for every instruction `Qvm.wf` admits: the header,
     the five groups, the tail, in the iteration's frame (`iter_frame`). -/
-theorem modarith7_ok (A : Ma7At cfg prog a m) (hP : QPre cfg prog S0) :
-    Acc1 (qC cfg prog F) none (QBound cfg prog S0 a)
-      (.block (toACodeL (iterPC cfg (qlen prog) (qRom cfg prog) nb a (.modarith7 m))))
-      (QBound cfg prog S0 (stepAbs a (.modarith7 m))) := by
-  refine iter_frame A.fit S0 hP a (.modarith7 m) A.off A.bytes _ ["q_product_count",
+theorem modarith7_ok (A' : At L cfg prog ops a (.modarith7 m)) (hP : QPre L cfg S0) :
+    IterOk L cfg prog nb F ops S0 a (.modarith7 m) := by
+  have A := Ma7At.of_at A'
+  refine iter_frame A' hP _ ["q_product_count",
     "q_mem_count", "q_pairwise_count", "q_row_count", "q_lin_count", "q_counts_word", "q_acc",
     "q_cond_ptr", "q_flags"] (Acc.append (Acc.append (pre_ok A hP) (groups_ok A hP)) (post_ok A hP))
     (by simp [nsM]) ?_ (DLe.refl _ _)

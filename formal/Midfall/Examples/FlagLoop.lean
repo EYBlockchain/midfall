@@ -130,7 +130,7 @@ theorem fl_io (ns : List String) (K : List (String × U256)) (cl : Bool) (fl : L
   have h6 : ((List.range 6).all fun j => DSet.has flL flD "fr" (0 + j)) = true := by decide +kernel
   have h1 : ((List.range 1).all fun j => DSet.has flL flD "fr" (0 + j)) = true := by decide +kernel
   simp only [ioOk, AExpr.ok, AExpr.stat, Bool.true_and, h6, h1]
-  simp [flL, Layout.addr, Layout.isRom]
+  simp [flL, Layout.addr, Layout.isRom, Layout.isTab, CallIO.lenE, AExpr.ok, AExpr.stat]
 
 /-- **The check of iteration `j`, exactly**, from the rule's head bound: the frame stays
     meaningful, `ptr` advances by 32, `success` is still a flag and the path is not clean. -/

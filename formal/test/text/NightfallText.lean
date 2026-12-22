@@ -219,7 +219,7 @@ def batchInvert : List Cst :=
 /-- Lines 313–426 as one list of trees: `scalar_inv` with the banner, `transcript_init`,
     `common_word`, `common_uncompressed_g1`, a blank line, `squeeze_to`, a blank line. -/
 def helpersRegion : List Cst :=
-  (scalarInvPF 0x2600 0).toCst ++ transcriptInitPF.toCst ++ (commonWordPF 0).toCst ++
+  (scalarInvPF 0x2600 0).toCst ++ (transcriptInitPF 0x80).toCst ++ (commonWordPF 0).toCst ++
     (g1PF 0).toCst ++ [.trivia .blank] ++ (squeezePF 0x80 7 "ch" 0).toCst ++ [.trivia .blank]
 
 /-! ### The comparison -/

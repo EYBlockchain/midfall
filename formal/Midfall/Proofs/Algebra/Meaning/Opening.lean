@@ -20,7 +20,8 @@ to the field inverse needs the specification's modexp and is in
 * `siIO`, `frameStore`, `siIn`: `scalar_inv`'s precompile call, its frame stores and its input.
 
 ## Main statements
-* `x4_sem`: **the `x4` block's meaning**, word level.
+* `x4_sem_at`: **the `x4` block's meaning**, word level, for any slot of `f_eval`; `x4_sem` is the
+  case of the region `fEval`.
 * `vFin_toNat`: **the `x4` block as numbers**: `v = Σ_s e_s · x4^s mod r` (each power truncated
   to 128 bits in the truncated variant).
 * `si_sem`: **the `scalar_inv` call site's meaning**, for any precompile function.
@@ -100,6 +101,93 @@ theorem look_hdV (trunc : Bool) (x : U256) (k : Nat) (V : Vars) {y : String}
     (h1 : ∀ j, pw j ≠ y) (h2 : "x4_pow_full" ≠ y) : look (hdV trunc x k :: V) y = look V y := by
   cases trunc <;> simp [hdV, look_cons, h1 0, h2]
 
+/-- The erasure of the `x4` block, for any slot of `f_eval` (`x4BlockPC_toACode` is this for the
+    region `fEval`). -/
+theorem x4BlockPC_toACode_at (n : Nat) (trunc : Bool) (fA : Nat) (rf : RegionName) (i : Nat) :
+    toACodeL (x4BlockPC n trunc fA rf i) = x4Pows trunc n ++
+      [.letE "v" (.cd (av "Q_EVAL_CPTR"))] ++
+      (List.range (n - 1)).map (fun k => vTerm (qEval (k + 1)) (k + 1)) ++
+      [vTerm (.load (al fA) rf i) n] := by
+  cases trunc <;> simp only [x4BlockPC, x4Pows, toACodeL_append, toACodeL_map, toACodeL_flatMap,
+    toACodeL, Bool.false_eq_true, ite_true, ite_false] <;> rfl
+
+/-- **The block of the powers of `x4` and of `v`, for any slot of `f_eval`.**
+
+    Reading: with `x4`, `r` and `Q_EVAL_CPTR` in variables, the block declares the powers of `x4`
+    (`pV`, after the first binding `hdV`) and `v`, whose value is `vFin`: the evaluations in the
+    calldata and the word `f_eval` at `rf[i]`, each times its power. The store is unchanged.
+
+    The section reads `data` at `F_EVAL_MPTR`; `x4_sem` is this statement for the region `fEval`,
+    word 0, a name of the first examples.
+
+    What it does not say: the value as a number (`vFin_toNat`). -/
+theorem x4_sem_at (C : Ctx) (env : ExecEnv) (ω : Oracle) (V : Vars) (σ : Store) (n fA : Nat)
+    (trunc : Bool) (x q : U256) (rf : Midfall.Ir.RegionName) (i : Nat) (hn : 0 < n)
+    (hx : look V "x4" = some x) (hr : look V "r" = some rW)
+    (hq : look V "Q_EVAL_CPTR" = some q) :
+    semL C env ω (toACodeL (Midfall.Ir.x4BlockPC n trunc fA rf i)) V σ =
+      .next (("v", vFin trunc env.calldata q x (σ (.mem rf i)) n) ::
+        pV trunc x n ++ hdV trunc x n :: V) σ := by
+  -- Strategy: `semL_rangeMap`/`semL_rangeFlat` for the powers and `semL_rangeMap` for the terms;
+  -- each step by `simp only` with the lookup lemmas, then `rfl`; names told apart by the name kit.
+  -- (1) name facts; (2) the powers (`hP`); (3) `let v` (`hv`); (4) the middle terms (`hm`);
+  -- (5) the last term.
+  have ne : ∀ s, idxFree "x4_pow_" s = true → ∀ j, pw j ≠ s := fun s h => idxName_ne h
+  have nx := ne "x4" rfl
+  have nr := ne "r" rfl
+  have nv := ne "v" rfl
+  have nq := ne "Q_EVAL_CPTR" rfl
+  have nf := ne "x4_pow_full" rfl
+  have lk : ∀ t k j y w, (∀ i, pw i ≠ y) → "x4_pow_full" ≠ y → look V y = some w →
+      look (pV t x k ++ hdV t x j :: V) y = some w := fun t k j y w h1 h2 h => by
+    rw [look_pV_ne t x h1, look_hdV t x j V h1 h2, h]
+  have hP : semL C env ω (x4Pows trunc n) V σ =
+      .next (pV trunc x n ++ hdV trunc x n :: V) σ := by
+    cases trunc
+    · have h0 : (ACode.letE (pw 0) (al 1)).sem C env ω V σ =
+          .next (pV false x 0 ++ hdV false x 0 :: V) σ := rfl
+      rw [x4Pows, ite_eq_right (by decide), semL_cons_next _ h0]
+      refine semL_rangeMap _ (fun k => pV false x k ++ hdV false x 0 :: V) (fun _ => σ) n
+        fun k _ => ?_
+      have hk : look (pV false x k ++ hdV false x 0 :: V) (pw k) = some (powW x k) := by
+        cases k with
+        | zero => simp [pV, hdV, look_cons]; rfl
+        | succ k => exact look_pV false x (Nat.succ_pos k) _ (Nat.le_refl _) _
+      simp only [ACode.sem, AExpr.eval, hk, lk false k 0 "x4" x nx (by decide) hx,
+        lk false k 0 "r" rW nr (by decide) hr, Option.getD]
+      rfl
+    · have h0 : (ACode.letE "x4_pow_full" (al 1)).sem C env ω V σ =
+          .next (pV true x 0 ++ hdV true x 0 :: V) σ := rfl
+      rw [x4Pows, ite_eq_left rfl, semL_cons_next _ h0]
+      refine semL_rangeFlat _ (fun k => pV true x k ++ hdV true x k :: V) (fun _ => σ) n
+        fun k _ => ?_
+      have hA : ∀ p ∈ pV true x k, p.1 ≠ "x4_pow_full" := fun p hp => by
+        obtain ⟨j, hj⟩ := fst_pV true x k p hp; rw [hj]; exact nf j
+      have hf : ∀ w, look (pV true x k ++ ("x4_pow_full", w) :: V) "x4_pow_full" = some w :=
+        fun w => by rw [look_pV_ne true x nf, look_cons, ite_eq_left rfl]
+      have hf' : look (pV true x k ++ hdV true x k :: V) "x4_pow_full" = some (powW x k) := hf _
+      simp only [semL, ACode.sem, AExpr.eval, hf', lk true k k "x4" x nx (by decide) hx,
+        lk true k k "r" rW nr (by decide) hr, Option.getD]
+      simp only [hdV, ite_true, vset_append_cons _ _ _ _ _ hA, hf]
+      rfl
+  have hv : semL C env ω (x4Pows trunc n ++ [.letE "v" (.cd (av "Q_EVAL_CPTR"))]) V σ =
+      .next (("v", vAcc trunc env.calldata q x 0) :: pV trunc x n ++ hdV trunc x n ::
+          V) σ := by
+    rw [semL_append_next _ hP, semL_single]
+    simp [ACode.sem, AExpr.eval, lk trunc n n "Q_EVAL_CPTR" q nq (by decide) hq, vAcc]
+  have lQ := lk trunc n n "Q_EVAL_CPTR" q nq (by decide) hq
+  have lR := lk trunc n n "r" rW nr (by decide) hr
+  have hm := semL_rangeMap (C := C) (env := env) (ω := ω)
+    (fun k => vTerm (qEval (k + 1)) (k + 1))
+    (fun k => ("v", vAcc trunc env.calldata q x k) :: pV trunc x n ++ hdV trunc x n :: V)
+    (fun _ => σ) (n - 1) fun k hk => by
+      simp [ACode.sem, vTerm, AExpr.eval, look_cons, vset, lQ, lR, (nv _).symm, vAcc, qW,
+        Op2.eval, look_pV trunc x (Nat.succ_pos k) n (by omega)]
+  rw [x4BlockPC_toACode_at, semL_append_next _ (by rw [semL_append_next _ hv]; exact hm),
+    semL_single]
+  simp [ACode.sem, vTerm, AExpr.eval, look_cons, vset, lR, (nv _).symm, vFin,
+    look_pV trunc x hn n (Nat.le_refl _)]
+
 /-- **The meaning of the `x4` block (word level), both variants, for every `nSets ≥ 1`**: the
     powers are bound in order, `x4_pow_s = powE trunc x s`, and `v` is the accumulated sum
     `vFin`.
@@ -115,66 +203,8 @@ theorem x4_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) (V : Vars) (σ : Store)
     (hr : look V "r" = some rW) (hq : look V "Q_EVAL_CPTR" = some q) :
     semL C env ω (toACodeL (x4BlockPC nSets trunc fA)) V σ =
       .next (("v", vFin trunc env.calldata q x (σ (.mem "fEval" 0)) nSets) ::
-        pV trunc x nSets ++ hdV trunc x nSets :: V) σ := by
-  -- Strategy: `semL_rangeMap`/`semL_rangeFlat` for the powers and `semL_rangeMap` for the terms;
-  -- each step by `simp only` with the lookup lemmas, then `rfl`; names told apart by the name kit.
-  -- (1) name facts; (2) the powers (`hP`); (3) `let v` (`hv`); (4) the middle terms (`hm`);
-  -- (5) the last term.
-  have ne : ∀ s, idxFree "x4_pow_" s = true → ∀ j, pw j ≠ s := fun s h => idxName_ne h
-  have nx := ne "x4" rfl
-  have nr := ne "r" rfl
-  have nv := ne "v" rfl
-  have nq := ne "Q_EVAL_CPTR" rfl
-  have nf := ne "x4_pow_full" rfl
-  have lk : ∀ t k j y w, (∀ i, pw i ≠ y) → "x4_pow_full" ≠ y → look V y = some w →
-      look (pV t x k ++ hdV t x j :: V) y = some w := fun t k j y w h1 h2 h => by
-    rw [look_pV_ne t x h1, look_hdV t x j V h1 h2, h]
-  have hP : semL C env ω (x4Pows trunc nSets) V σ =
-      .next (pV trunc x nSets ++ hdV trunc x nSets :: V) σ := by
-    cases trunc
-    · have h0 : (ACode.letE (pw 0) (al 1)).sem C env ω V σ =
-          .next (pV false x 0 ++ hdV false x 0 :: V) σ := rfl
-      rw [x4Pows, ite_eq_right (by decide), semL_cons_next _ h0]
-      refine semL_rangeMap _ (fun k => pV false x k ++ hdV false x 0 :: V) (fun _ => σ) nSets
-        fun k _ => ?_
-      have hk : look (pV false x k ++ hdV false x 0 :: V) (pw k) = some (powW x k) := by
-        cases k with
-        | zero => simp [pV, hdV, look_cons]; rfl
-        | succ k => exact look_pV false x (Nat.succ_pos k) _ (Nat.le_refl _) _
-      simp only [ACode.sem, AExpr.eval, hk, lk false k 0 "x4" x nx (by decide) hx,
-        lk false k 0 "r" rW nr (by decide) hr, Option.getD]
-      rfl
-    · have h0 : (ACode.letE "x4_pow_full" (al 1)).sem C env ω V σ =
-          .next (pV true x 0 ++ hdV true x 0 :: V) σ := rfl
-      rw [x4Pows, ite_eq_left rfl, semL_cons_next _ h0]
-      refine semL_rangeFlat _ (fun k => pV true x k ++ hdV true x k :: V) (fun _ => σ) nSets
-        fun k _ => ?_
-      have hA : ∀ p ∈ pV true x k, p.1 ≠ "x4_pow_full" := fun p hp => by
-        obtain ⟨j, hj⟩ := fst_pV true x k p hp; rw [hj]; exact nf j
-      have hf : ∀ w, look (pV true x k ++ ("x4_pow_full", w) :: V) "x4_pow_full" = some w :=
-        fun w => by rw [look_pV_ne true x nf, look_cons, ite_eq_left rfl]
-      have hf' : look (pV true x k ++ hdV true x k :: V) "x4_pow_full" = some (powW x k) := hf _
-      simp only [semL, ACode.sem, AExpr.eval, hf', lk true k k "x4" x nx (by decide) hx,
-        lk true k k "r" rW nr (by decide) hr, Option.getD]
-      simp only [hdV, ite_true, vset_append_cons _ _ _ _ _ hA, hf]
-      rfl
-  have hv : semL C env ω (x4Pows trunc nSets ++ [.letE "v" (.cd (av "Q_EVAL_CPTR"))]) V σ =
-      .next (("v", vAcc trunc env.calldata q x 0) :: pV trunc x nSets ++ hdV trunc x nSets ::
-          V) σ := by
-    rw [semL_append_next _ hP, semL_single]
-    simp [ACode.sem, AExpr.eval, lk trunc nSets nSets "Q_EVAL_CPTR" q nq (by decide) hq, vAcc]
-  have lQ := lk trunc nSets nSets "Q_EVAL_CPTR" q nq (by decide) hq
-  have lR := lk trunc nSets nSets "r" rW nr (by decide) hr
-  have hm := semL_rangeMap (C := C) (env := env) (ω := ω)
-    (fun k => vTerm (qEval (k + 1)) (k + 1))
-    (fun k => ("v", vAcc trunc env.calldata q x k) :: pV trunc x nSets ++ hdV trunc x nSets :: V)
-    (fun _ => σ) (nSets - 1) fun k hk => by
-      simp [ACode.sem, vTerm, AExpr.eval, look_cons, vset, lQ, lR, (nv _).symm, vAcc, qW,
-        Op2.eval, look_pV trunc x (Nat.succ_pos k) nSets (by omega)]
-  rw [x4BlockPC_toACode, semL_append_next _ (by rw [semL_append_next _ hv]; exact hm),
-    semL_single]
-  simp [ACode.sem, vTerm, AExpr.eval, look_cons, vset, lR, (nv _).symm, vFin,
-    look_pV trunc x hn nSets (Nat.le_refl _)]
+        pV trunc x nSets ++ hdV trunc x nSets :: V) σ :=
+  x4_sem_at C env ω V σ nSets fA trunc x q "fEval" 0 hn hx hr hq
 
 /-! ### As numbers modulo `r` -/
 
@@ -199,8 +229,9 @@ def evN (cd : List UInt8) (q f : U256) (nSets s : Nat) : Nat :=
     `v = Σ_{s ≤ nSets} e_s · pow_s mod r` with `e_s` the evaluations (`evN`) and `pow_s` as
     `powE_toNat` says (`pow_0 = 1`).
 
-    What it does not say: that the evaluations are those of the specification's multi-open
-    (that is the family's link to the reference, not proved here). -/
+    What it does not say: that this is the value of the Reference's multi-open. For the generated
+    contract, `vFin_wd` (`Stages/Opening/MsmValue.lean`) and `vCalc_ok` (`Stages/OpeningMsm.lean`)
+    say it. -/
 theorem vFin_toNat (trunc : Bool) (cd : List UInt8) (q x f : U256) (nSets : Nat)
     (hn : 0 < nSets) : (vFin trunc cd q x f nSets).toNat =
       polyS (evN cd q f nSets) (fun s => (powE trunc x s).toNat) nSets % frMod := by
@@ -240,10 +271,10 @@ theorem siIn_eq (σ : Store) (x : U256) : siIO.input (frameStore σ x) = siIn x 
     `Midfall.Proofs.Algebra.si_inv_link`).
 
     Used by `si_inv_link` and the slice's meaning (`Midfall.Examples.slP_sem`). -/
-theorem si_sem (C : Ctx) (env : ExecEnv) (P : Precompiles) (y z : String) (s : Nat) (V : Vars)
-    (σ : Store) (x : U256) (hF : C.F.lookup "scalar_inv" = some siSig.2)
+theorem si_sem (C : Ctx) (env : ExecEnv) (P : Precompiles) (y z : String) (s : Nat) {A : Nat}
+    (V : Vars) (σ : Store) (x : U256) (hF : C.F.lookup "scalar_inv" = some (siSig A).2)
     (hx : look V z = some x) :
-    (siCallPC y z s).toACode.sem C env (Oracle.ordinary P) V σ =
+    (siCallPC y z s A).toACode.sem C env (Oracle.ordinary P) V σ =
       if x = 0 then .reject else
       match P (BitVec.ofNat 256 5) (siIn x) with
       | none => .reject

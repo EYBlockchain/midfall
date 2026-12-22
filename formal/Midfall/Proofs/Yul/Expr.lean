@@ -97,7 +97,7 @@ theorem romOk_apply {L : Layout} {D : DSet} {σ : Store} {mem : Nat → UInt8} {
         (p.toNat - (L.region ro.name).base) / 32 ∨ (p.toNat - (L.region ro.name).base + k) / 32 =
         (p.toNat - (L.region ro.name).base + (o.len - 1)) / 32) with e | e <;> rw [e] <;>
       assumption
-  have := hD.2 ro hro _ hi hd ((p.toNat - (L.region ro.name).base + k) % 32) (Nat.mod_lt _ (by
+  have := hD.2.1 ro hro _ hi hd ((p.toNat - (L.region ro.name).base + k) % 32) (Nat.mod_lt _ (by
       omega))
   simp only [Layout.addr] at this
   rw [show (L.region ro.name).base + 32 * ((p.toNat - (L.region ro.name).base + k) / 32) +
@@ -106,6 +106,16 @@ theorem romOk_apply {L : Layout} {D : DSet} {σ : Store} {mem : Nat → UInt8} {
       (p.toNat - (L.region ro.name).base + k) % 32 = p.toNat - (L.region ro.name).base + k by
       omega] at this
   exact this
+
+/-- **A checked table read reads the table**: if `tabOk` holds at address `p` under `DInv`, the
+    word loaded at `p` is `w` (the operator is `mload` alone). -/
+theorem tabOk_apply {L : Layout} {D : DSet} {σ : Store} {mem : Nat → UInt8} {p : U256}
+    {o : RomOp} {w : Nat} (hD : DInv L D σ mem) (h : tabOk L D p o w = true) :
+    o.apply (loadWord mem p.toNat) = BitVec.ofNat 256 w := by
+  simp only [tabOk, Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true] at h
+  obtain ⟨rfl, t, ht, ⟨hp, hv⟩, hd⟩ := h
+  rw [hp, hD.1 _ _ hd]
+  exact hD.2.2 t ht _ _ hv hd
 
 /-- The operator around a read-only load evaluates as its meaning. -/
 theorem RomOp.eok {c : ExternalCalls} {g : ExternalGas} {funs : FunEnv (DG c g)}
@@ -181,9 +191,13 @@ theorem AExpr.eok {c : ExternalCalls} {g : ExternalGas} (L : Layout) (funs : Fun
       obtain ⟨ha, hr⟩ := h
       split at hr
       · rename_i p hs
-        have hro : ∃ ro, L.rom = some ro := by
-          revert hr; unfold romOk; split <;> simp_all
-        obtain ⟨ro, hro⟩ := hro
+        have happ : o.apply (loadWord st0.memory p.toNat) = BitVec.ofNat 256 w := by
+          rcases Bool.or_eq_true _ _ |>.mp hr with hr | hr
+          · have hro : ∃ ro, L.rom = some ro := by
+              revert hr; unfold romOk; split <;> simp_all
+            obtain ⟨ro, hro⟩ := hro
+            exact romOk_apply hD hro hr
+          · exact tabOk_apply hD hr
         have hval := AExpr.stat_sound hK st0.env σ a _ hs
         have ea := iha ha
         rw [hval] at ea
@@ -196,7 +210,7 @@ theorem AExpr.eok {c : ExternalCalls} {g : ExternalGas} (L : Layout) (funs : Fun
               exact ⟨fun h => (Option.some.inj h).symm, fun h => h ▸ rfl⟩,
               hst.trans (same_touch _ _ _)⟩)
         have e2 := RomOp.eok o em
-        rw [romOk_apply hD hro hr] at e2
+        rw [happ] at e2
         exact e2
       · cases hr
   | ext o a iha =>

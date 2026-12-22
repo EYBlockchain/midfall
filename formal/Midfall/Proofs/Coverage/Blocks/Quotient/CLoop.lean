@@ -1,5 +1,6 @@
 import Midfall.Proofs.Coverage.Blocks.Quotient.Arms
 import Midfall.Proofs.Coverage.Cursor
+import Midfall.Proofs.Coverage.Helpers
 
 /-!
 # Midfall.Proofs.Coverage.Blocks.Quotient.CLoop: the rule for counted loops
@@ -13,7 +14,6 @@ the acceptance of such a loop from a family of lower bounds `B j` at the head of
 
 ## Main definitions
 * `cnt i j T`: the bound `T` with the counter `i` declared and known to be `j`.
-* `stmtsBeq_refl` (and its mutual companions): the structural comparators are reflexive.
 
 ## Main statements
 * `Acc1.cloop`: the counted-loop rule.
@@ -35,62 +35,6 @@ namespace Midfall.Proofs.Coverage.Qvm
 open YulSemantics hiding Res
 open YulSemantics.EVM hiding Layout
 open Midfall.Ir Midfall.Ir.Qvm Midfall.Proofs.Yul Midfall.Proofs.Quotient
-
-/-! ### Reflexivity of the structural comparators -/
-
-section Refl
-open YulSemantics.SyntaxEq
-variable {Op : Type} [BEq Op] [LawfulBEq Op]
-
-set_option linter.unusedSectionVars false in
-mutual
-/-- `exprBeq` is reflexive. -/
-theorem exprBeq_refl : ∀ e : Expr Op, exprBeq e e = true
-  | .lit _ => by simp [exprBeq]
-  | .var _ => by simp [exprBeq]
-  | .builtin _ as => by simp [exprBeq, exprsBeq_refl as]
-  | .call _ as => by simp [exprBeq, exprsBeq_refl as]
-/-- `exprsBeq` is reflexive. -/
-theorem exprsBeq_refl : ∀ es : List (Expr Op), exprsBeq es es = true
-  | [] => by simp [exprsBeq]
-  | e :: es => by simp [exprsBeq, exprBeq_refl e, exprsBeq_refl es]
-end
-
-/-- `optionalExprBeq` is reflexive. -/
-theorem optionalExprBeq_refl : ∀ e : Option (Expr Op), optionalExprBeq e e = true
-  | none => rfl
-  | some e => by simp [optionalExprBeq, exprBeq_refl e]
-
-set_option linter.unusedSectionVars false in
-mutual
-/-- `stmtBeq` is reflexive. -/
-theorem stmtBeq_refl : ∀ s : Stmt Op, stmtBeq s s = true
-  | .block b => by simp [stmtBeq, stmtsBeq_refl b]
-  | .funDef _ _ _ b => by simp [stmtBeq, stmtsBeq_refl b]
-  | .letDecl _ e => by simp [stmtBeq, optionalExprBeq_refl e]
-  | .assign _ e => by simp [stmtBeq, exprBeq_refl e]
-  | .cond e b => by simp [stmtBeq, exprBeq_refl e, stmtsBeq_refl b]
-  | .switch e cs d => by simp [stmtBeq, exprBeq_refl e, casesBeq_refl cs, optionalStmtsBeq_refl d]
-  | .forLoop i c p b => by
-      simp [stmtBeq, stmtsBeq_refl i, exprBeq_refl c, stmtsBeq_refl p, stmtsBeq_refl b]
-  | .exprStmt e => by simp [stmtBeq, exprBeq_refl e]
-  | .break => by simp [stmtBeq]
-  | .continue => by simp [stmtBeq]
-  | .leave => by simp [stmtBeq]
-/-- `stmtsBeq` is reflexive. -/
-theorem stmtsBeq_refl : ∀ ss : List (Stmt Op), stmtsBeq ss ss = true
-  | [] => by simp [stmtsBeq]
-  | s :: ss => by simp [stmtsBeq, stmtBeq_refl s, stmtsBeq_refl ss]
-/-- `casesBeq` is reflexive. -/
-theorem casesBeq_refl : ∀ cs : List (Literal × Block Op), casesBeq cs cs = true
-  | [] => by simp [casesBeq]
-  | (l, b) :: cs => by simp [casesBeq, stmtsBeq_refl b, casesBeq_refl cs]
-/-- `optionalStmtsBeq` is reflexive. -/
-theorem optionalStmtsBeq_refl : ∀ d : Option (Block Op), optionalStmtsBeq d d = true
-  | none => by simp [optionalStmtsBeq]
-  | some b => by simp [optionalStmtsBeq, stmtsBeq_refl b]
-end
-end Refl
 
 open YulSemantics.SyntaxEq in
 /-- Bodies that emit the same Yul compare equal (annotations never reach the text). -/

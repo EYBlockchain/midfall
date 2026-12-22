@@ -158,7 +158,7 @@ verifier accepts. It is in the Lean files (`Accepts`, `Carries`, the three event
 `acceptsProof_iff` (proved, for every hash) gives the message form that the algebra stages use:
 `AcceptsProof` holds exactly when the calldata encodes a message list read from some native proof
 and accepted by `verifyMsgs`. It needs one codec law, that decompressing a compressed point
-returns the point. Nothing is assumed of the hash: no lemma of the port's transcript theory
+returns the point (`G1CodecLaws.ofCompressed_toCompressed`, PLAN §3 decision 75). Nothing is assumed of the hash: no lemma of the port's transcript theory
 depended on Keccak, and the general proof is shorter than the Keccak one it replaced.
 
 **An obligation this version brings into the open.** The contract reads the calldata by the
@@ -180,7 +180,8 @@ Three facts from the port that the statement must fix (inventory §8, §11):
 - **A second switch.** The port's verifier also reads `E.dummyQueries`: whether the multi-open
   adds dummy queries, which Rust decides by the `fewer-point-sets` build feature together with
   a run-time switch (`proofs/src/poly/kzg/mod.rs:77-87`, `:331-334`). The statements fix it to
-  `false`.
+  `false`. The field's constants and `F::DELTA` are open in `E` too; the statements fix them to
+  Rust's (`RustConstants`).
 - **One shape.** `verify` handles one proof, one public-input column, and a committed instance
   equal to the identity. That is the supported class (§11).
 
@@ -262,6 +263,7 @@ made precise under which build and with which values the Lean function is the Ru
 | Committed instances | on by default | `F.committedInstances`, required on |
 | Truncated challenges | a cargo feature | `F.truncatedChallenges`; either value |
 | Single quotient commitment | a cargo feature | required off in v1 |
+| Trace | the cargo feature `solidity-verifier-trace`; with it, the verifier also panics when `x^n = 1` | not ported: the build without it, which is the production build |
 | Dummy queries | added when `midnight-proofs` is compiled with `fewer-point-sets` **and** a run-time switch is on; the switch is on by default | one Boolean, required off in v1 |
 | Integer overflow | wraps in a release build, panics in a debug or test build | wraps; both reject in every case compared |
 
@@ -340,7 +342,7 @@ theorem lowering (hgen : gen H I = .ok A) (hlink : Linked A W) :
 
 /-- Where the cryptographic assumptions and the exclusions live. -/
 theorem algebra (hgen : gen H I = .ok A) (hlink : Linked A W)
-    (hdummy : E.dummyQueries = false)
+    (hdummy : E.dummyQueries = false) (hconst : RustConstants E)
     (hvk : Decodes E c₂ I vk params) (hcodec : G1CodecLaws E.g1)
     (hP : HonestPrecompiles P product) (hcurve : Eip2537.Holds E.g1 c₂ product)
     (hx : ¬ Excluded E H F params vk ni acc call.calldata)
@@ -390,13 +392,18 @@ theorem memory_safe (hgen : gen H I = .ok A) :
   the meaning of the main block alone, `lowering` and `algebra` were each false: change the
   selector of an accepted calldata, and the contract and the Reference both reject while the
   main block's meaning accepts. Their composition was true. Now each part is.
-- **`algebra` has four hypotheses the earlier text did not write.**
-  - `Linked`: the meaning reads the key from the chain state and checks its hash with `H`, which
-    is any function.
-  - `G1CodecLaws E.g1`: the codec is a parameter, and its laws are needed.
+- **`algebra` has five hypotheses the earlier text did not write.**
+  - `Linked`: the meaning reads the size and the hash of the key contract's code from the chain
+    state. Without `Linked` it may reject calls that Rust accepts. (The key's bytes come from the
+    layout.)
+  - `G1CodecLaws E.g1`: the codec is a parameter, and its laws are needed. Among them, since
+    2026-12-22, that every point survives the 48-byte form (decision 75): without it the statement
+    is false for a codec that loses a point (`Proofs/Algebra/Schedule/Codec.lean`).
   - `HonestPrecompiles P product`: `P` is a bare function, so "the precompiles of the EIP-2537
     hypothesis" has to be said: `P` is the byte-level model with the pairing oracle `product`.
   - Dummy queries off (decision 22).
+  - `RustConstants E` (PLAN §3 decision 68, 2026-12-22): Rust's `F::DELTA` and field constants.
+    Without it `algebra` is false for another `DELTA`.
 
 Two compositions are proved in the statement file, for any generator: `lowering` and `algebra`
 give `certified_generator`; `failure_monotone`, `certified_generator` and `guard_fails_closed`
@@ -506,8 +513,9 @@ so the calldata's tail is unconstrained in the event. The event does not depend 
   fail. If both hold, the combined one holds. This needs `α ≠ 0`, which the contract ensures by
   replacing 0 with 1, and that the target group is a module over a prime field.
 - A2 implies that Rust accepts (`accepts_of_evalChallengeInDomain`), with no hypothesis.
-- A1 and A3 imply that Rust does not accept, under schedule hypotheses that are stated as named
-  definitions and not yet proved for the port (§17, point 11):
+- A1 and A3 imply that Rust does not accept (`not_accepts_of_A1`, `not_accepts_of_A3`), from three
+  facts on what the port reads, stated as named definitions and proved in
+  `Midfall/Proofs/Algebra/Schedule/`:
   - `ReadKindsDetermined`: two successful reads with the same public inputs have the same
     sequence of message kinds. Needed for A3.
   - `ReadKindsPrefix`: the kinds read before the panic are a prefix of those of any successful
@@ -549,9 +557,10 @@ So a challenge in the domain can never make the contract accept a proof Rust rej
 | --- | --- | --- |
 | `Eip2537.Holds` | algebra | The precompile function agrees with the abstract group and pairing on valid encodings, and rejects invalid ones. Exists in `Assumptions/Eip2537.lean`. |
 | `Decodes` | algebra | The bytes in the input encode the abstract key and SRS points. |
-| `G1CodecLaws` | algebra | The point codec is a parameter. Its laws: decoding an encoding gives the point back; the identity is 128 zero bytes; an encoding has the EIP-2537 frame shape. |
+| `G1CodecLaws` | algebra | The point codec is a parameter. Its laws: decoding an encoding gives the point back, in the 128-byte and in the 48-byte form; an accepted string is the encoding of its point; the identity is 128 zero bytes; an encoding has the EIP-2537 frame shape. |
 | `HonestPrecompiles` | algebra | The precompile function is the byte-level model of G1ADD, G1MSM, the pairing check and MODEXP, with the pairing product as an oracle. Nothing is said of other addresses. |
 | Dummy queries off | algebra | The Reference's runtime switch is `false` (decision 22). |
+| `RustConstants` | algebra | The Reference runs with Rust's field constants and `F::DELTA` (decision 68). |
 | Domain | none: checked by `gen` | The key's `omega` has order `n = 2^k` in the scalar field. It is decidable from the input, so `gen` checks it and refuses otherwise (decision 37). The ZKsync proof took the matching step as an axiom. |
 | `Linked` | lowering | The verifier's immutable names an address whose code is `0xfe ‖ payload`, and that address is not 1 (§12). The code hash is not assumed: it is computed with `H`. |
 | Keccak link | deployment | The Keccak the generator was run with is the EVM's. Not a hypothesis of the theorems, which hold for every `H`. |
@@ -1308,7 +1317,11 @@ What the check needs for this, added to the core once:
 | `switch e cases default` | `switch` | the arm selected by the value of `e` | `e` is known; only the selected arm is checked |
 | key load | `extcodecopy(vk, VK_MPTR, 1, n)` | writes the region's words | the address is the designated variable, which the code never assigns; the destination is the whole region; afterwards its words are defined |
 | `extcodesize`, `extcodehash` (expressions) | themselves | read from the chain state | — |
+| fixed tables, in the layout: a name and its words each (PLAN §3 decision 62) | — | — | a word of a table is only stored with the table's value; no other write is annotated with it. `rom .word a w` also reads a stored table word |
 
+- **The fixed tables** have the matching clause `TabMem`: each meaningful word of a table has the
+  table's value in the store. They serve the opening, which stores the addresses of the
+  evaluations it reads and then loads through them, `mload(mload(p))`.
 - **The invariant** (§5.6) gains one clause: each word of the read-only region that the static
   state calls defined holds the content the layout gives. A write to another region that
   overlaps it removes the words from the defined set, as for every region (§5.2), so the
@@ -1525,12 +1538,18 @@ def gen (H : Hash) (I : GenInput) : Except GenError Artifacts := do
   `case` (the quotient interpreter), the Solidity outside the assembly blocks. For the
   interpreter's several hundred lines a small term notation for `Cst` will pay off; for the
   helpers it does not.
-- **Text to tree.** That the printed text parses to `toAstL` of the tree is solc's parser,
-  which is trusted (§12.1). A parser for the printed fragment (about 200 lines) with a test
-  that `parse (print c) = toAstL c` on every corpus item narrows that; a proof of the round
-  trip for every tree is possible later and no statement needs it. Its condition is decidable
-  and already stated: comments without line breaks, identifiers that are not keywords and do
-  not collide with a constant's name, every constant's name bound to the value written.
+- **Text to tree** (decisions 59, 75 and 88; proved, `gen_printedText`). The statement `PrintedText`
+  (`Midfall/Spec/Text.lean`) ties the string
+  `A.verifierSol` to the verified trees: a small reader takes the two assembly blocks out of the
+  text, turns each into a list of tokens and replaces each constant by its value; the lists are the
+  tokens of `A.headGuard` and `A.main`, written by a structural function `tokensOf`. The text around
+  the blocks is the expected Solidity text, and the key contract carries `A.payload`. There is no
+  parser. The reader and `tokensOf` are then trusted in place of the printer; that solc reads Yul
+  text as they do stays trusted (§12.1), and is tested against solc's own syntax tree
+  (`tools/solctokens.py`).
+  Side conditions, checked by `gen`: comments without line breaks, identifiers that are not keywords
+  and do not collide with a constant's name, every constant's name bound to the value written
+  (`textOk`, `Midfall/Gen/Printable.lean`).
 - **Fixpoints are a search with a checked result.** The two layout iterations run with the Rust
   bounds. `Plan.build` then checks that the layout it returns is self-consistent (recomputing the
   payload from it gives the same lengths and operand widths) and fails otherwise. Correctness
@@ -2161,8 +2180,8 @@ hypothesis that the pipeline returned `Success`.
 
 - Their programs are pure functions on integers. There is no memory, so nothing like our lowering
   theorem exists there.
-- Their printers are trusted. Ours is to get a round-trip theorem; until then it is trusted too
-  (PLAN.md §3, decision 59).
+- Their printers are trusted. Ours is proved against a small trusted reader of tokens
+  (`gen_printedText`; PLAN.md §3, decisions 59, 75 and 88).
 - They have no coverage theorem. Whether a prime is accepted is found by running the pipeline.
 - They choose their output. We reproduce someone else's.
 
@@ -2385,9 +2404,9 @@ removed the compiler proof at the price of `Coverage` for that part (ADR 0008).
 8. **`Reference.Accepts` restated** without a calldata layout (§2.3). Open to your veto.
 9. **The native-to-messages theorem now holds for every hash** (`verify_iff_msgs`,
    `acceptsProof_iff`; done 2026-12-21). Closed.
-11. **The verifier's read schedule equals the generator's proof layout.** Assumed in the port,
-   never proved (§2.3). A proof obligation of the algebra theorem. Its layout-free parts now
-   have fixed targets in `Spec/Exclusions.lean`: `ReadKindsDetermined`, `ReadKindsPrefix`,
+11. **The verifier's read schedule equals the generator's proof layout.** Closed (2026-12-22): proved
+   in `Midfall/Proofs/Algebra/Schedule/`. Its layout-free parts are stated in
+   `Spec/Exclusions.lean`: `ReadKindsDetermined`, `ReadKindsPrefix`,
    `PrefixRunDetermined`. The first two are the port's width walk (`PresWidths`) strengthened
    from "every width is allowed" to "the sequence of widths is fixed"; the third is a new walk
    over the read primitives.

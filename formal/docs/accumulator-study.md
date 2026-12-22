@@ -1,8 +1,7 @@
 # Accumulator study: encoding and checking a public KZG accumulator
 
 Read-only investigation, 2026-12-21. Sources are the worktree at commit `33281c58` (main)
-unless marked. Paths without a prefix are relative to the worktree root
-`/Users/juliencoolen/midfall/.claude/worktrees/lean4-solidity-formal-verify-5151dc`.
+unless marked. Paths without a prefix are relative to the repository root.
 `SV/` abbreviates `proofs/solidity-verifier/`, `T/` abbreviates
 `SV/templates/partials/verifier/`. `ML/` is `~/Moonlight` (commit `a7fc1be`). `NF/` is
 `~/nightfall_4_PV/blockchain_assets/contracts/proof_verification/generated/fee_12345/`.

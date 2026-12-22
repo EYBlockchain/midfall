@@ -21,7 +21,8 @@ domain generator; the conditions here ask for order exactly `2^k`.
 * `orderExactly x n`: `x` has multiplicative order exactly `n`.
 * `FieldConsts.IsWellFormed`: the root has order exactly `2^s`, `zeta` has order 3, `s` is
   below `numBits`.
-* `frRootOfUnity`, `frZeta`, `frFc`: the BLS12-381 scalar field's constants; `frOmega4`,
+* `frRootOfUnity`, `frDelta`, `frZeta`, `frFc`: the BLS12-381 scalar field's constants, with
+  Rust's values; `frOmega4`,
   `frOmega4Inv`, `frInv4`: an order-4 element and two inverses as literals.
 * `fc13`, `fc1009Real`: small fields that carry both conditions.
 * The `…Kats_ok` Booleans: the same facts as computations; `gap_lIRange_closed_form` names a
@@ -372,12 +373,22 @@ theorem no_orderExactly_above_twoAdicity {k : ℕ} (hk : 32 < k) :
 
 /-! ### The exhibit at the real field -/
 
-/-- A primitive `2^32`-th root of unity in `Fr r`: `5^rOddPart`, where 5 is the smallest
-    quadratic non-residue mod `r` (so `5^((r-1)/2) = -1`, hence the `2^32`-th power of
-    this element is 1 and the `2^31`-st is -1). Computed outside Lean; checked here by the
-    kernel. -/
+/-- Rust's `Fq::ROOT_OF_UNITY` (`curves/src/bls12_381/fq.rs:70-77`, stored there in Montgomery
+    form), a primitive `2^32`-th root of unity: `7^rOddPart`, where 7 is Rust's
+    `MULTIPLICATIVE_GENERATOR` (`fq.rs:33`, `:531`). Every domain of a Rust key is made from it
+    (`EvaluationDomain.new`); `midfall-corpus` compares the domains' generators with 23 recorded
+    keys. Checked here by the kernel. -/
 def frRootOfUnity : Fr r :=
-  0x212d79e5b416b6f0fd56dc8d168d6c0c4024ff270b3e0941b788f500b912f1f
+  0x16a2a19edfe81f20d09b681922c813b4b63683508c2280b93829971f439f0d2b
+
+/-- Rust's `Fq::DELTA` (`curves/src/bls12_381/fq.rs:490-499`): `7^(2^32)`, a generator of the
+    subgroup of odd order `rOddPart`. The permutation argument tells the columns apart by its
+    powers, and the generated contract contains it as a constant. -/
+def frDelta : Fr r :=
+  0x08634d0aa021aaf843cab354fabb0062f6502437c6a09c006c083479590189d7
+
+/-- `frDelta` is `7^(2^32)`. -/
+theorem frDelta_eq : frDelta = 7 ^ 2 ^ 32 := by decide
 
 /-- An element of order 3 in `Fr r`: `2^((r-1)/3)`. Exists because 3 divides `r - 1`,
     which is what `ZMod 17` cannot do: `17 - 1 = 16` is not a multiple of 3. -/

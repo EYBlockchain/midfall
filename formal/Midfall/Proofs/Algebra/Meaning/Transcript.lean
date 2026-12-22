@@ -38,8 +38,7 @@ The variables read are bound; `p0 + 128 n < 2^256`; the helper table entries.
 
 ## References
 SPEC §5.6, §18.4; deployed contract lines 391–411 (`common_uncompressed_g1`), 992–1004 (an advice
-loop), 1210 (a squeeze). Moved from the former `Midfall.Examples.ParamAdvMean` and the slice
-(SPEC §18.8).
+loop), 1210 (a squeeze); SPEC §18.8.
 -/
 set_option autoImplicit false
 

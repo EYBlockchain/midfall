@@ -17,7 +17,7 @@ from a syntactic list of the names the code may assign (`ACode.assigns`).
 
 ## Main statements
 * `check_frame`, `checkL_frame`: **the frame lemma**.
-* `look_append_of_some`, `look_frameK`: lookup in a lower bound written as entries `E` followed by
+* `look_frameK`: lookup in a lower bound written as entries `E` followed by
   what a state `S0` knows of names outside `N` (`E ++ keepK N S0`), the shape of
   `Midfall.Proofs.Coverage.cursorQ`.
 
@@ -235,6 +235,14 @@ theorem frame_codeCopy (C : Ctx) (a d : AExpr) (w : Nat) : Frame1 C (.codeCopy a
     | exact absurd h fail_ne
     | (cases h; cases hS'; exact Frame.of_eq rfl rfl)
 
+/-- `pop` changes nothing. -/
+theorem frame_pop (C : Ctx) (e : AExpr) : Frame1 C (.pop e) := by
+  intro fs S R h S' hS'
+  simp only [ACode.check] at h
+  split at h
+  · cases h; cases hS'; exact Frame.of_eq rfl rfl
+  · exact absurd h fail_ne
+
 /-- `bodyS` and `skipS` keep the scope and the known values. -/
 theorem bodyS_K (S : SState) (c : AExpr) : (bodyS S c).K = S.K := by
   unfold bodyS; split <;> rfl
@@ -353,19 +361,6 @@ theorem frame_forN (C : Ctx) (n : Nat) (init : List ACode) (ce : AExpr)
     (fun i hi => hblk (post i) (hpost i) (fun y hy => hsub i hi y (List.mem_append_right _ hy)))
     n 0 Si none RL (by omega) hRL hfi S1 h1
 
-/-- A lookup that misses the front part reads the back part. -/
-theorem look_append_of_none {A B : List (String × U256)} {y : String} (h : look A y = none) :
-    look (A ++ B) y = look B y := by
-  induction A with
-  | nil => rfl
-  | cons p A ih =>
-      obtain ⟨x, v⟩ := p
-      rw [look_cons] at h
-      rw [List.cons_append, look_cons]
-      split at h
-      · cases h
-      · rw [ite_eq_right (by assumption)]; exact ih h
-
 /-- Setting other names leaves a name's known value. -/
 theorem look_ksetMany_not_mem {y : String} :
     ∀ (xs : List String) (os : List (Option U256)) (K : List (String × U256)), y ∉ xs →
@@ -410,7 +405,7 @@ theorem frame_call (C : Ctx) (decl : Bool) (rets : List String) (f : String) (ar
         refine ⟨fun y hy => List.mem_append_right _ hy, fun y hy _ => ?_⟩
         simp only [ACode.assigns] at hy
         show look (known (rets.zip _) ++ S.K.filter fun p => decide (p.1 ∉ rets)) y = _
-        rw [look_append_of_none (look_known_not_mem _ _ hy),
+        rw [Lowering.look_append_none (look_known_not_mem _ _ hy),
           look_filter_pred (q := fun x => decide (x ∉ rets))]
         simp [hy]
       · exact absurd h fail_ne
@@ -486,6 +481,7 @@ theorem check_frame (C : Ctx) : (x : ACode) → Frame1 C x
   | .callFlag s x io => frame_callFlag C s x io
   | .switch e n key arm => frame_switch C e n key arm (fun j => checkL_frame C (arm j))
   | .codeCopy a d w => frame_codeCopy C a d w
+  | .pop e => frame_pop C e
 
 /-- **The frame lemma** (a list, from any index). See `check_frame`. -/
 theorem checkL_frame (C : Ctx) : (cs : List ACode) → FrameL C cs
@@ -495,23 +491,10 @@ end
 
 /-! ### Lookup in frame lower bounds -/
 
-/-- A lookup that hits the front part reads it. -/
-theorem look_append_of_some {A B : List (String × U256)} {y : String} {w : U256}
-    (h : look A y = some w) : look (A ++ B) y = some w := by
-  induction A with
-  | nil => cases h
-  | cons p A ih =>
-      obtain ⟨x, v⟩ := p
-      rw [look_cons] at h
-      rw [List.cons_append, look_cons]
-      split at h
-      · rw [ite_eq_left (by assumption)]; exact h
-      · rw [ite_eq_right (by assumption)]; exact ih h
-
 /-- Lookup in `E ++ keepK N S0` for a name outside `N`, when `E` lists only names of `N`. -/
 theorem look_frameK {E : List (String × U256)} {N : List String} {S0 : SState} {y : String}
     (hE : ∀ p ∈ E, p.1 ∈ N) (hy : y ∉ N) : look (E ++ keepK N S0) y = look (keepK N S0) y := by
-  refine look_append_of_none ?_
+  refine Lowering.look_append_none ?_
   cases h : look E y with
   | none => rfl
   | some v => exact absurd (hE _ (look_mem h)) hy

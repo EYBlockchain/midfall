@@ -206,8 +206,9 @@ shell model and of every statement about the contract's verdict.
 _Avoid_: memoryguard, initial free pointer, heap start
 
 **Spill gate**:
-The test `tools/spillcheck`: for one compiled verifier in the `pin` **Layout mode**, it reports
-every use by the verifier of a byte that solc's moved variables own, and the reverse.
+The test `tools/spillcheck`: for one verifier in the `pin` **Layout mode**, compiled by a given
+solc, it runs accepting and failing calls and reports every read by the verifier of a byte that
+solc's moved variables wrote last, and the reverse.
 _Avoid_: memory audit, fuzzer
 
 **Bug register**:

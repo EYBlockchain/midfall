@@ -1497,9 +1497,11 @@ where
 
     Recorded anyway because two of them decide things the verifier *reads*:
     * `create_gate` panics on an empty constraint list at :2132-2135 ("Gates must
-      contain at least one constraint"), so a `Gate` with `polys = #[]` cannot
-      come from the reference - but solidity-verifier/src/lowering/diagnostics.rs:238
-      still defends against it (`filter(|gate| gate.polynomials().is_empty())`).
+      contain at least one constraint"). The assertion comes before
+      `apply_selector_to_constraints`, so a `Gate` with `polys = #[]` does exist: an
+      additive selector moves all constraints to a trash argument (see that function
+      below). solidity-verifier/src/lowering/diagnostics.rs:238 looks for such gates
+      (`filter(|gate| gate.polynomials().is_empty())`).
     * `advice_column_in` and `challenge_usable_after` are what make
       `adviceColumnPhase` / `challengePhase` non-decreasing and gap-free, which is
       what `phases()` below assumes when it renders `0..=max_phase`.

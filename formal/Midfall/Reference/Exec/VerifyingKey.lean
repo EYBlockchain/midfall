@@ -117,8 +117,10 @@ def VerifyingKey.hashInto (vk : VerifyingKey (Fr p) G₁) : TranscriptM Unit :=
     commitments the verifier reads out of the proof (verifier.rs:288).
   * permutationCommitmentsMatch - the VK carries one sigma commitment per
     permutation column: permutation.rs:123 reads (0..argument.columns.len())
-    and permutation/keygen.rs:247 pushes one per column, so a mismatch is an
-    out-of-bounds read in permutation::VerifyingKey::evaluate.
+    and permutation/keygen.rs:247 pushes one per column. Rust does not notice a
+    mismatch: permutation::VerifyingKey::evaluate reads one evaluation per
+    commitment, and the `zip`s of `expressions` then drop the columns that have
+    none. The port does the same; no verdict assumes this clause.
   * fixedCommitmentsMatch - the verifier indexes vk.fixed_commitments by the
     column indices the CS names.
   * singlePhase - no user challenge occurs (the supported shape). `parseTrace` does

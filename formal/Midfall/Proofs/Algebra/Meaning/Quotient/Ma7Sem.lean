@@ -55,7 +55,7 @@ theorem cloop_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) (n : Nat)
         .next ((i, BitVec.ofNat 256 j) :: FV (j + 1)) (Fσ (j + 1))) :
     (cloopPC n i bound body).toACode.sem C env ω (FV 0) (Fσ 0) = .next (FV n) (Fσ n) := by
   -- Strategy: `forIter_exact` with the counter on top of `FV j`; the post block `i := i + 1`
-  -- moves the counter (`bv_add`); the loop's block drops the counter.
+  -- moves the counter (`Yul.bv_add`); the loop's block drops the counter.
   have hst := forIter_exact
     (iterStep (fun j W τ => blockRes W (semL C env ω (toACodeL (body j)) W τ))
       (fun j W τ => blockRes W (semL C env ω [.assign i (.op2 .add (av i) (al 1))] W τ)))
@@ -63,7 +63,7 @@ theorem cloop_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) (n : Nat)
       simp only [Nat.zero_add] at hj
       rw [iterStep, hb j hj]
       simp only [semL, ACode.sem, AExpr.eval, look_cons, ite_true,
-        Option.getD_some, ev_add, bv_add, vset, blockRes, restoreV, List.length_cons,
+        Option.getD_some, ev_add, Yul.bv_add, vset, blockRes, restoreV, List.length_cons,
         Nat.sub_self, List.drop_zero])
   rw [cloopPC_toACode, ACode.sem, show semL C env ω [.letE i (al 0)] (FV 0) (Fσ 0) =
     .next ((i, BitVec.ofNat 256 0) :: FV 0) (Fσ 0) from rfl]
@@ -172,7 +172,7 @@ variable (C : Ctx) (env : ExecEnv) (ω : Oracle) (cfg : QCfg) (len : Nat)
 /-- **Evaluating a part of `modarith7`'s meaning**: unfold the code and the registers and compute,
     with `Op2.eval` folded except for `add` and the flag bits. -/
 macro "m7sem" : tactic => `(tactic| simp [semL, ACode.sem, AExpr.eval, av, al, look_cons, ev_add,
-  bv_add, vset, blockRes, restoreV, MV, Vq, spillS, MA7.seedVal, toACodeL, toACodeL_append,
+  Yul.bv_add, vset, blockRes, restoreV, MV, Vq, spillS, MA7.seedVal, toACodeL, toACodeL_append,
   constReadPX_toAExpr, accAddPC_toACode, linTermPX_toAExpr, prodTermPX_toAExpr, PExpr.toAExpr,
   term3PC_toACode, rowHeadPC_toACode, prodReadPC_toACode, ma7PrePC_toACode, spillPC_toACode,
   MA7.kLin, MA7.kCounts, QAbs.pushD, Nat.add_assoc, Nat.mul_add, Store.set, *])

@@ -1,3 +1,4 @@
+import Midfall.Proofs.Coverage.Blocks.Quotient.Records
 import Midfall.Proofs.Coverage.Blocks.Quotient.Ma7
 import Midfall.Proofs.Coverage.Blocks.Quotient.Native
 import Midfall.Proofs.Coverage.Blocks.Quotient.Fold
@@ -18,7 +19,8 @@ acceptance of the native bodies (`NatAcc`).
 None: the loop is `qLoopPC` (`Midfall/Ir/Blocks/Quotient/Dispatch.lean`).
 
 ## Main statements
-* `iter_erase`: every iteration erases to the same Yul (annotations do not reach the text).
+* `arm_erase`, `iter_erase`: every arm, every iteration erases to the same Yul (annotations do not
+  reach the text).
 * `step_ok`: one iteration, any instruction, from the bound at `a` to the bound at `stepAbs a i`.
 * `loop_ok`: the loop theorem.
 
@@ -39,64 +41,78 @@ open YulSemantics hiding Res
 open YulSemantics.EVM hiding Layout
 open Midfall.Ir Midfall.Ir.Qvm Midfall.Proofs.Yul Midfall.Proofs.Quotient
 
-/-- **Every iteration erases to the same Yul**: annotations never reach the emitted text (the
-    emission is equal by computation), so the comparison is reflexivity. -/
-theorem iter_erase (cfg : QCfg) (len : Nat) (ro : Rom) (nb : NK → List PCode) (a a' : QAbs)
-    (i i' : QInstr) :
-    SyntaxEq.stmtsBeq (emitL (toACodeL (iterPC cfg len ro nb a i)))
-      (emitL (toACodeL (iterPC cfg len ro nb a' i'))) = true :=
-  erase_same (by
-    simp [iterPC_toACode, qArmsPC, emitL, ACode.emit, AExpr.toYul, toACodeL, toACodeL_append,
-      PCode.toACode, PExpr.toAExpr, pushMemU16PC_toACode, addPC_toACode, mulConstU8PC_toACode,
-      memU16PC_toACode, nativePermPC_toACode, nativeLookupPC_toACode, nativeIdentPC_toACode,
+/-- **An arm erases to the same Yul whatever its annotations**: they never reach the emitted
+    text. -/
+theorem arm_erase (cfg : QCfg) (len : Nat) (ro : Rom) (nb : NK → List PCode) (a a' : QAbs)
+    (i i' : QInstr) (o : Nat) : emitL (toACodeL (qArmPC cfg len ro nb a i o)) =
+      emitL (toACodeL (qArmPC cfg len ro nb a' i' o)) := by
+  unfold qArmPC
+  split <;>
+  simp [emitL, ACode.emit, AExpr.toYul, toACodeL, toACodeL_append,
+      PCode.toACode, PExpr.toAExpr, pushMemU16PC_toACode, pushConstU8PC_toACode, popPC_toACode,
+      constU8PC_toACode, memU16PC_toACode, addConstMemPC_toACode, addProdPC_toACode,
+      runPC_toACode, runItemPC_toACode, lin7PC_toACode,
+      nativeIdentPC_toACode,
       foldSelectorPC_toACode, modarith7PC, ma7PrePC_toACode, ma7PostPC_toACode, ma7GroupsPC,
       linGroupPC, rowGroupPC, pairGroupPC, memGroupPC, prodGroupPC, cloopPC_toACode,
       term3PC_toACode, rowHeadPC_toACode, prodReadPC_toACode, accAddPC_toACode,
-      linTermPX_toAExpr, prodTermPX_toAExpr, constReadPX_toAExpr, spillPC_toACode,
-      List.range_succ])
+      linTermPX_toAExpr, prodTermPX_toAExpr, constReadPX_toAExpr, spillPC_toACode]
 
-variable {cfg : QCfg} {prog : List QInstr} {nb : NK → List PCode} {F : Fns}
+/-- **Every iteration erases to the same Yul**: annotations never reach the emitted text, so the
+    comparison is reflexivity. -/
+theorem iter_erase (cfg : QCfg) (len : Nat) (ro : Rom) (nb : NK → List PCode) (ops : List Nat)
+    (a a' : QAbs) (i i' : QInstr) :
+    SyntaxEq.stmtsBeq (emitL (toACodeL (iterPC cfg len ro nb ops a i)))
+      (emitL (toACodeL (iterPC cfg len ro nb ops a' i'))) = true :=
+  erase_same (by
+    simp only [iterPC_toACode, emitL, ACode.emit, AExpr.toYul, arm_erase cfg len ro nb a a' i i'])
+
+variable {L : Layout} {cfg : QCfg} {prog : List QInstr} {nb : NK → List PCode} {F : Fns}
 
 /-! ### One iteration, any instruction -/
 
-/-- **One iteration is accepted**, whatever the instruction: the per-arm lemma of its opcode. -/
-theorem step_ok (h : Fit cfg prog) (ht : 32 ≤ cfg.tail.size) (S0 : SState)
-    (hP : QPre cfg prog S0) (a : QAbs) (i : QInstr)
-    (hnb : ∀ n, i = .native n → Acc (qC cfg prog F) none (NB cfg prog S0 n (a.off + (n.width + 1)))
-      (toACodeL (nb n)) (NB cfg prog S0 n (a.off + (n.width + 1))))
-    (hd : a.depth ≤ cfg.nstack) (hw : wfStep cfg (qlen prog) a i = true)
-    (hoff : a.off + i.size ≤ qlen prog)
-    (hb : ∀ t, t < i.size → byteFrom (cfg.romBytes prog) (32 * cfg.pre.length + (a.off + t)) =
-      byteFrom i.encode t) :
-    Acc1 (qC cfg prog F) none (QBound cfg prog S0 a)
-      (.block (toACodeL (iterPC cfg (qlen prog) (qRom cfg prog) nb a i)))
-      (QBound cfg prog S0 (stepAbs a i)) := by
+/-- **One iteration is accepted**, whatever the instruction: the per-arm lemma of its opcode. The
+    arms printed are those of `ops`, which has the instruction's opcode (`At.op`). -/
+theorem step_ok {ops : List Nat} {S0 : SState} {a : QAbs} {i : QInstr}
+    (A : At L cfg prog ops a i) (hP : QPre L cfg S0)
+    (hnb : ∀ n, i = .native n → Acc (qC L F) none (NB L cfg prog S0 n (a.off + (n.width + 1)))
+      (toACodeL (nb n)) (NB L cfg prog S0 n (a.off + (n.width + 1)))) :
+    Acc1 (qC L F) none (QBound L cfg prog S0 a)
+      (.block (toACodeL (iterPC cfg (qlen prog) (qRom cfg prog) nb ops a i)))
+      (QBound L cfg prog S0 (stepAbs a i)) := by
   cases i with
-  | pushMem p => exact pushMem_ok h S0 hP a p hw hoff hb
-  | add => exact add_ok h S0 hP a hd hw hoff hb
-  | neg => exact neg_ok h S0 hP a hoff hb
-  | mulConstU8 c => exact mulConstU8_ok h S0 hP a c hw hoff hb
-  | addMemU16 p => exact memU16_ok h S0 hP a _ p (Or.inl rfl) hw hoff hb
-  | mulMemU16 p => exact memU16_ok h S0 hP a _ p (Or.inr rfl) hw hoff hb
-  | modarith7 m => exact modarith7_ok (.mk' h ht hw hoff hb) hP
-  | foldSelector x g => exact fold_ok h S0 hP a x g hw hoff hb
-  | native n => exact native_ok h S0 hP a n hd hw hoff hb (hnb n rfl)
+  | pushMem p => exact pushMem_ok A hP
+  | pushConstU8 c => exact pushConstU8_ok A hP
+  | add => exact pop_ok (Or.inl rfl) A hP
+  | mul => exact pop_ok (Or.inr rfl) A hP
+  | neg => exact neg_ok A hP
+  | addConstU8 c => exact constU8_ok (Or.inl rfl) A hP
+  | mulConstU8 c => exact constU8_ok (Or.inr rfl) A hP
+  | addMemU16 p => exact memU16_ok (Or.inl rfl) A hP
+  | mulMemU16 p => exact memU16_ok (Or.inr rfl) A hP
+  | addConstMem p c => exact addConstMem_ok A hP
+  | addProd p q => exact addProd_ok A hP
+  | runProdConst ts => exact run_ok A hP
+  | lin7 ts => exact lin7_ok A hP
+  | modarith7 m => exact modarith7_ok A hP
+  | foldSelector x g => exact fold_ok A hP
+  | native n => exact native_ok A hP (hnb n rfl)
 
 /-! ### The loop -/
 
 /-- The bound's known values survive leaving a block back to the bound's own scope. -/
 theorem exit_bound (S0 : SState) (a : QAbs) :
-    exitTo (QBound cfg prog S0 a).ns (QBound cfg prog S0 a) = .ok (QBound cfg prog S0 a) := by
+    exitTo (QBound L cfg prog S0 a).ns (QBound L cfg prog S0 a) = .ok (QBound L cfg prog S0 a) := by
   rw [QBound, exitTo_mk]
   simp [scopeK, scopeF, Kq, regs]
 
 /-- The loop condition `lt(q_pc, q_end)` at the bound. -/
-theorem cond_at (h : Fit cfg prog) (S0 : SState) (a : QAbs) (ho : a.off ≤ qlen prog) :
-    (AExpr.op2 .lt (av "q_pc") (av "q_end")).ok (qLayout cfg prog) (QBound cfg prog S0 a) = true ∧
-    (AExpr.op2 .lt (av "q_pc") (av "q_end")).stat (QBound cfg prog S0 a).K =
+theorem cond_at (h : Fit L cfg prog) (S0 : SState) (a : QAbs) (ho : a.off ≤ qlen prog) :
+    (AExpr.op2 .lt (av "q_pc") (av "q_end")).ok L (QBound L cfg prog S0 a) = true ∧
+    (AExpr.op2 .lt (av "q_pc") (av "q_end")).stat (QBound L cfg prog S0 a).K =
       some (if a.off < qlen prog then 1 else 0) := by
   obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
-  have hF : cfg.endAddr (qlen prog) < 2 ^ 32 := h
+  have hF := h.small
   refine ⟨by simp [AExpr.ok, QBound, regs], ?_⟩
   simp [AExpr.stat, QBound, Kq, look_cons, lt_eval_ofNat (cfg.progAddr + a.off)
     (cfg.progAddr + qlen prog) (by omega) (by omega), b2w]
@@ -106,15 +122,16 @@ theorem cond_at (h : Fit cfg prog) (S0 : SState) (a : QAbs) (ho : a.off ≤ qlen
     Proof: the loop rule with `T j = U (j - 1) = QBound (absAt prog j)`; the iteration triple is
     `step_ok` at instruction `j`, whose side facts come from `wf` (`wfFrom_iff`, `depth_le`) and
     from the payload's layout (`off_le`, `prog_byte`). -/
-theorem loop_ok (hwf : Qvm.wf cfg prog = true) (S0 : SState) (hP : QPre cfg prog S0)
-    (hnb : NatAcc cfg prog S0 F nb) :
-    Acc1 (qC cfg prog F) none (QBound cfg prog S0 QAbs.init) (qLoopPC cfg prog nb).toACode
-      (QBound cfg prog S0 (absAt prog prog.length)) := by
+theorem loop_ok (h : Fit L cfg prog) (hwf : Qvm.wf cfg prog = true) (S0 : SState)
+    (hP : QPre L cfg S0)
+    (hnb : NatAcc L cfg prog S0 F nb) :
+    Acc1 (qC L F) none (QBound L cfg prog S0 QAbs.init) (qLoopPC cfg prog nb).toACode
+      (QBound L cfg prog S0 (absAt prog prog.length)) := by
   simp only [Qvm.wf, Bool.and_eq_true, QCfg.ok, decide_eq_true_eq] at hwf
-  obtain ⟨⟨⟨⟨h, -⟩, ht⟩, -⟩, hw⟩ := hwf
+  obtain ⟨⟨⟨-, ht⟩, -⟩, hw⟩ := hwf
   have hw' := ((wfFrom_iff cfg _ prog).mp hw).1
   have hd := depth_le hw'
-  let T : Nat → SState := fun j => QBound cfg prog S0 (absAt prog j)
+  let T : Nat → SState := fun j => QBound L cfg prog S0 (absAt prog j)
   rw [qLoopPC_toACode]
   refine Acc1.forN (n := prog.length) T (fun j => T (j + 1)) ?_ ?_ ?_ ?_ ?_ ?_ ?_
   · intro i
@@ -133,8 +150,8 @@ theorem loop_ok (hwf : Qvm.wf cfg prog = true) (S0 : SState) (hP : QPre cfg prog
   · intro j hj
     have e : prog.getD j .neg = prog[j] := by simp [List.getD_eq_getElem?_getD, hj]
     simp only [T, e, absAt_succ prog j hj]
-    refine step_ok h ht S0 hP _ _ (fun n hn => ?_) (hd j (by omega)) (hw' j hj) (off_le j hj)
-      (fun t ht => prog_byte cfg prog j hj t ht)
+    refine step_ok ⟨h, ht, qOps_lt prog, op_mem (List.getElem_mem hj), hd j (by omega), hw' j hj,
+      off_le j hj, fun t ht => prog_byte cfg prog j hj t ht⟩ hP fun n hn => ?_
     have hoff : (absAt prog (j + 1)).off = (absAt prog j).off + (n.width + 1) := by
       rw [absAt_succ prog j hj, stepAbs_off, hn]; rfl
     exact hoff ▸ hnb j hj n hn

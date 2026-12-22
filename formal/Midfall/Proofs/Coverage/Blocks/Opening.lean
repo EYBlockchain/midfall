@@ -221,15 +221,15 @@ theorem x4_sites (nSets : Nat) (trunc : Bool) (fA m : Nat) :
 /-! ### The `scalar_inv` call site -/
 
 /-- What the `scalar_inv` call site `let y := scalar_inv(x)` needs of its start state. -/
-structure SiPre (L : Layout) (y x : String) (S : SState) : Prop where
+structure SiPre (L : Layout) (y x : String) (S : SState) (A : Nat := 0x2600) : Prop where
   /-- The result is not bound to the key's address variable. -/
   yk : y ≠ "vk"
   /-- The argument is in scope. -/
   x : x ∈ S.ns
   /-- The result name is fresh. -/
   y : y ∉ S.ns
-  /-- The modexp frame `fr` is at `0x2600` (the address printed in `scalar_inv`). -/
-  base : (L.region "fr").base = 0x2600
+  /-- The modexp frame `fr` is at `A`, the address printed in `scalar_inv`. -/
+  base : (L.region "fr").base = A
   /-- The frame has 6 words. -/
   words : 6 ≤ (L.region "fr").words
   /-- The read-only region, if any, and its address variable are called `vk`: the call writes
@@ -245,8 +245,9 @@ def siD (L : Layout) (D : DSet) : DSet :=
     that does not know the argument (if it knew it, the zero test would be decided statically).
     Used by `si_triple`. -/
 theorem si_check (L : Layout) (y x : String) (s : Nat) (fs : Option (List String)) (S : SState)
-    (hc : S.clean = false) (hf : S.flags = []) (hK : look S.K x = none) (hP : SiPre L y x S) :
-    (siCallPC y x s).toACode.check (siC L) fs S = .ok ⟨some ⟨y :: S.ns,
+    {A : Nat} (hc : S.clean = false) (hf : S.flags = []) (hK : look S.K x = none)
+    (hP : SiPre L y x S A) :
+    (siCallPC y x s A).toACode.check (siC L A) fs S = .ok ⟨some ⟨y :: S.ns,
       S.K.filter (fun p => !decide (p.1 = y)), siD L S.D, false, []⟩, none⟩ := by
   -- Strategy: as `sq_check`: the slot facts (`hD6`, `hW0`, by `slots`) and the addresses (`ha`)
   -- as rewrite facts; `simp` evaluates the instance.
@@ -254,8 +255,9 @@ theorem si_check (L : Layout) (y x : String) (s : Nat) (fs : Option (List String
   have hvf : ∀ z, z ≠ "vk" → L.varFree z = true := fun _ => hR.varFree
   have hro : L.isRom "fr" = false := hR.isRom (by decide)
   have hs : ∀ i, i < 6 → slotOk L "fr" i = true := fun i hi => by simp [slotOk]; omega
-  have ha : ∀ i, BitVec.ofNat 256 (L.addr "fr" i) = BitVec.ofNat 256 (0x2600 + 32 * i) := by
-    intro i; simp [Layout.addr, hb]
+  have ha : ∀ i, BitVec.ofNat 256 (L.addr "fr" i) =
+      BitVec.ofNat 256 A + BitVec.ofNat 256 (32 * i) := by
+    intro i; simp [Layout.addr, hb, BitVec.ofNat_add]
   have hD6 : ∀ x < 6, DSet.has L (DSet.write L (DSet.write L (DSet.write L (DSet.write L
       (DSet.write L (DSet.write L S.D "fr" 0 1) "fr" 1 1) "fr" 2 1) "fr" 3 1) "fr" 4 1) "fr" 5 1)
       "fr" x = true := by
@@ -264,15 +266,15 @@ theorem si_check (L : Layout) (y x : String) (s : Nat) (fs : Option (List String
     intro D; simp [DSet.has_write_iff]
   have hw1 : 1 ≤ (L.region "fr").words := by omega
   simp only [siCallPC, PCode.toACode, ACode.check, siC, List.map, PExpr.toAExpr]
-  rw [show List.lookup "scalar_inv" [siSig] = some siSig.2 from rfl]
+  rw [show List.lookup "scalar_inv" [siSig A] = some (siSig A).2 from rfl]
   simp only [si_erase]
-  rw [show siSig.2 = ⟨["x"], ["inv"], siSig.2.body⟩ from rfl]
+  rw [show (siSig A).2 = ⟨["x"], ["inv"], (siSig A).2.body⟩ from rfl]
   simp [hy, hvf, hyk]
   simp (config := {decide := true}) [siI, checkL, ACode.check, AExpr.ok, AExpr.stat, fnStart,
     known, kset, look_cons, bindE, atE, exitBlock, exitTo, joinO, Except.map, Op2.eval, callClean,
     callFlags, retFlags, setFlag, isFlagE, noFlagL, ACode.noFlag, paramFlags, hc, hf, ha, hs, ioOk,
-    CallIO.after, cio, skipS, skipClean, hw, hK, hw1, eq_true hD6, hD6 0 (by decide), hW0, hv, siD,
-    hvf, hro]
+    CallIO.lenE, CallIO.after, cio, skipS, skipClean, hw, hK, hw1, eq_true hD6, hD6 0 (by decide),
+    hW0, hv, siD, hvf, hro]
 
 /-- The lower bound after the `scalar_inv` call site: `y` in scope, every known value but `x`'s
     and `y`'s, and the frame written over the slots of `S`. -/
@@ -289,7 +291,8 @@ def siPost (L : Layout) (y x : String) (S : SState) : SState :=
 
     Used by the slice's composition (`Midfall.Examples.slP_triple`). -/
 theorem si_triple (L : Layout) (y x : String) (s : Nat) (fs : Option (List String)) (S : SState)
-    (hP : SiPre L y x S) : Acc1 (siC L) fs S (siCallPC y x s).toACode (siPost L y x S) := by
+    {A : Nat} (hP : SiPre L y x S A) :
+    Acc1 (siC L A) fs S (siCallPC y x s A).toACode (siPost L y x S) := by
   -- Strategy: `si_check` from `S` with `x`'s value forgotten (below `S`), lifted by
   -- `Acc1.of_check`; the exact result is above `siPost` (values by `look_filter_ne`, slots by
   -- `slots`).
@@ -316,12 +319,13 @@ theorem si_triple (L : Layout) (y x : String) (s : Nat) (fs : Option (List Strin
 
 /-- The `scalar_inv` call site runs no flag call (for `Acc.clean`): its
     failures revert at once (`callRevert`). -/
-theorem si_noFlag (y x : String) (s : Nat) : (siCallPC y x s).toACode.noFlag = true := by
+theorem si_noFlag (y x : String) (s A : Nat) : (siCallPC y x s A).toACode.noFlag = true := by
   simp [siCallPC, PCode.toACode, ACode.noFlag, noFlagL, siI]
 
 /-- The `scalar_inv` call site holds one precompile call site, numbered `s`: the site pass from
     `s` ends at `s + 1`. -/
-theorem si_sites (y x : String) (s : Nat) : (siCallPC y x s).toACode.sites s = some (s + 1) := by
+theorem si_sites (y x : String) (s A : Nat) :
+    (siCallPC y x s A).toACode.sites s = some (s + 1) := by
   simp [siCallPC, PCode.toACode, ACode.sites, sitesL, siI]
 
 end Midfall.Proofs.Coverage

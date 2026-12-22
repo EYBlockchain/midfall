@@ -22,11 +22,10 @@ coverage is proved separately over a condition on the input alone.
 - The Rust generator is not changed by this work. The pin is `33281c58`. Where the Rust output is
   wrong, the certified generator departs from it on purpose, and each departure is listed in
   `docs/contract-improvements.md`, the bug register.
-- One departure today: the certified generator registers the Lagrange denominator table in its
-  memory layout. While the table fits (`num_instances + |rotation_last| <= 174`) its output is
-  byte-identical to the Rust output. Above that, it moves the later slots up, so its output differs
-  from the Rust output in those addresses and in what is derived from them (bytecode operand
-  widths, the key contract's length and code hash), and the Rust output is the broken one.
+- No departure in version 1. The Lagrange denominator table is not in the Rust generator's memory
+  layout, and overwrites other data when public inputs and blinding rows are more than 173 together
+  (finding F1). For such keys the certified generator returns an error. The earlier plan, to move the
+  later slots up, was dropped (PLAN §3 decision 90).
 - Exclusions in v1: a zero lookup denominator, a challenge `x` with `x^n = 1`, and an alpha
   collision in the batched accumulator pairing. Each is tracked in `docs/contract-improvements.md`;
   fixing one in Rust removes it.

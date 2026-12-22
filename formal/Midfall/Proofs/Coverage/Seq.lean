@@ -20,6 +20,8 @@ attribute. Layer: coverage (SPEC §3, §11).
 ## Main statements
 * `Acc.strengthen`: a stronger pre-state (lists).
 * `KLe.kset_fresh`, `kle_scope`: setting a name with no known value only adds knowledge.
+* `kle_front`: setting a name to a known value, as a new entry in front.
+* `ok_var`, `ok_op2`, `ok_op3`, `ok_load`: the expression check, part by part.
 * `Acc1.letE_low`, `Acc1.assign_low`, `Acc1.letE_post`: `let` and `:=` into a lower bound.
 * `Acc1.store_lit`, `Acc1.ret_lit`: `mstore` and `return` at a literal address.
 * `Acc.rangeMap`, `Acc.rangeFlat`: **the rules for unrolled blocks** (one statement, or a group of
@@ -66,6 +68,47 @@ theorem KLe.kset_fresh {K : List (String × U256)} {x : String} (o : Option U256
 theorem kle_scope (S : SState) {x : String} (hx : x ∉ S.ns) (o : Option U256) :
     KLe (scopeK S.ns S.K) (kset (scopeK S.ns S.K) x o) :=
   KLe.kset_fresh o (by rw [look_scopeK, ite_eq_right hx])
+
+/-- A name set to a known word: the new entry in front hides an older one. -/
+theorem kle_front {K : List (String × U256)} {x : String} {o : Option U256} {v : U256}
+    (h : o = some v) : KLe ((x, v) :: K) (kset K x o) := by
+  subst h
+  intro y w hy
+  rw [look_kset]
+  rwa [look_cons] at hy
+
+/-! ### Accepted expressions -/
+
+section
+variable {L : Layout} {S : SState}
+
+/-- A variable in scope. -/
+theorem ok_var {x : String} (h : x ∈ S.ns) : (AExpr.var x).ok L S = true := by
+  simp [AExpr.ok, h]
+
+/-- A binary operator. -/
+theorem ok_op2 {o : Op2} {a b : AExpr} (h1 : a.ok L S = true) (h2 : b.ok L S = true) :
+    (AExpr.op2 o a b).ok L S = true := by simp [AExpr.ok, h1, h2]
+
+/-- A ternary operator. -/
+theorem ok_op3 {o : Op3} {a b n : AExpr} (h1 : a.ok L S = true) (h2 : b.ok L S = true)
+    (h3 : n.ok L S = true) : (AExpr.op3 o a b n).ok L S = true := by simp [AExpr.ok, h1, h2, h3]
+
+/-- **`mload`**: the address is statically that of a word of the region, and it is meaningful. -/
+theorem ok_load {a : AExpr} {r : RegionName} {i : Nat} (h1 : a.ok L S = true)
+    (h2 : a.stat S.K = some (BitVec.ofNat 256 (L.addr r i)))
+    (h4 : i < (L.region r).words) (h5 : S.D.has L r i = true) :
+    (AExpr.load a r i).ok L S = true := by
+  simp [AExpr.ok, h1, h2, slotOk, h4, h5]
+
+end
+
+/-- The sum of two literals is known. -/
+theorem stat_add (a b : Nat) (K : List (String × U256)) :
+    (AExpr.op2 .add (.lit a) (.lit b)).stat K = some (BitVec.ofNat 256 (a + b)) := by
+  simp only [AExpr.stat, Op2.eval, BitVec.ofNat_add]
+
+/-! ### One-line statements -/
 
 /-- **`let x := e` into a lower bound without flag information**: from any state that knows at
     least `T`, the check accepts the `let` and knows at least `x :: T.ns`, the values `K'` (any

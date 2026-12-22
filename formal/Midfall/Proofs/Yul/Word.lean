@@ -16,7 +16,8 @@ The byte-level facts about `loadWord`/`storeWord` that the lowering proofs use, 
 * `Word.loadWord_congr`: a word depends only on its 32 bytes.
 * `Word.loadWord_storeWord_same`, `Word.loadWord_storeWord_disjoint`: read after write.
 * `same_touch`, `toNat_ofNat_small`, `toNat_ofNat_lt`: `mload`'s bookkeeping and address round
-  trips.
+  trips. `ofNat_inj_lt`, `bv_add`, `bv_sub`: words of numbers are compared, added and subtracted
+  as numbers.
 
 ## Proof strategy
 Byte decomposition of a word (`Word.reassemble`); unfolding.
@@ -55,6 +56,22 @@ theorem toNat_ofNat_small {a : Nat} (h : a < 2 ^ 32) : (BitVec.ofNat 256 a).toNa
 /-- A number below `2^256` survives the round trip through a word. -/
 theorem toNat_ofNat_lt {a : Nat} (h : a < 2 ^ 256) : (BitVec.ofNat 256 a).toNat = a := by
   rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt h
+
+/-- Two numbers below `2^256` with the same word are equal. -/
+theorem ofNat_inj_lt {a b : Nat} (ha : a < 2 ^ 256) (hb : b < 2 ^ 256) :
+    BitVec.ofNat 256 a = BitVec.ofNat 256 b ↔ a = b :=
+  ⟨fun h => by rw [← toNat_ofNat_lt ha, h, toNat_ofNat_lt hb], fun h => by rw [h]⟩
+
+/-- Addition of words is addition of numbers. -/
+theorem bv_add (a b : Nat) : BitVec.ofNat 256 a + BitVec.ofNat 256 b = BitVec.ofNat 256 (a + b) :=
+  BitVec.ofNat_add_ofNat a b
+
+/-- Subtraction without wrap. -/
+theorem bv_sub {a b : Nat} (h : b ≤ a) :
+    BitVec.ofNat 256 a - BitVec.ofNat 256 b = BitVec.ofNat 256 (a - b) := by
+  have e : BitVec.ofNat 256 a = BitVec.ofNat 256 (a - b) + BitVec.ofNat 256 b := by
+    rw [BitVec.ofNat_add_ofNat, Nat.sub_add_cancel h]
+  rw [e, BitVec.add_sub_cancel]
 
 /-- The run was rejected: halted by `revert` with empty return data (`revert(0, 0)`). -/
 def Rejected (st : EvmState) : Prop := st.halted = some (.revert, [])
