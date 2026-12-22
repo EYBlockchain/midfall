@@ -1,0 +1,51 @@
+# formal/prototype
+
+A small compiled Lean 4 prototype that tests the proof architecture of `formal/docs/SPEC.md`
+(§2, 4, 5, 9, 13, 18) and the kernel idea of `formal/docs/PLAN.md` §5.6. It is a throw-away
+experiment, not the deliverable. No `sorry`, no `axiom`, no `native_decide`; `Proto/Checks.lean`
+prints the axioms of every headline theorem.
+
+## Build
+
+```
+P=<worktree>/formal/prototype
+cd $P
+export PATH=$P/../.toolchain/lean-4.35.0-darwin_aarch64/bin:$PATH
+lake build
+```
+
+Lean 4.35.0, no mathlib. `vendor/` holds the vendored Yul semantics (`YulSemantics`).
+`linter.missingDocs` is on in `lakefile.toml`.
+
+## Reading order
+
+1. `Proto/Engine/Triple.lean`: the judgement `Triple` (all runs end in `Q`, and one does).
+2. `Proto/Mem/Basic.lean`: layout, slots, `Store`, `Rep`, `BlockSpec`, `Holds`, `rep_after`.
+3. `Proto/Blocks/Check.lean`: a small hand-proved block (read the module header first).
+4. `Proto/Ir/Prog.lean`: sequencing (`Prog.holds`).
+5. `Proto/Gen/Gen.lean`: the toy generator, `lowering`, `coverage`.
+6. `Proto/Kernel/Straight.lean`, `Proto/Kernel/Loop.lean`: the two kernels.
+7. `Proto/Kernel/Instances.lean`: blocks re-derived from the kernels.
+8. `Proto/Checks.lean`: examples and `#print axioms`.
+
+## File map
+
+| File | Layer | What |
+|---|---|---|
+| `Engine/Wp, WpBridge, WpX, WpTac, LoopRule, Word, Bridge` | Yul engine | copied from `Midfall/Yul/*` (verbatim or trimmed; each header says which) |
+| `Engine/Triple` | Yul engine | `Oracles`, `Triple`, composition and loop rules |
+| `Engine/Det` | Yul engine | determinism; `Triple.of_exists` |
+| `Engine/LoopTriple` | Yul engine | `Triple.loop`: loop rule with the body as a `Triple` |
+| `Mem/Basic` | memory | layout, slots, store, representation, block contracts |
+| `Blocks/Value` | blocks | value lemmas (`WpVal`) for expressions |
+| `Blocks/Arith, Check, ReadEvals` | blocks | blocks 1–3, hand-proved |
+| `Blocks/ExecTest` | blocks | execution test with the interpreter |
+| `Ir/Prog, Ir/Examples` | IR | programs of blocks, `Prog.holds`, a good and a bad program |
+| `Gen/Gen` | generator | toy generator, `lowering`, `coverage` |
+| `Gen/Cst` | printer | concrete syntax; block 3 printed as the template prints it |
+| `Kernel/Expr` | kernel | word expressions, static evaluation, `WExpr.wpVal` |
+| `Kernel/Straight` | kernel | straight lines: `Straight.triple` |
+| `Kernel/StraightHolds` | kernel | `Straight.holds`: a line meets its computed contract |
+| `Kernel/Loop` | kernel | counted loops: `Loop.triple` |
+| `Kernel/Instances` | kernel | blocks 1–3 as kernel instances |
+| `Checks` | top | examples, generator runs, `#print axioms` |

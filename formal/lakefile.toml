@@ -1,0 +1,70 @@
+name = "midfall-formal"
+version = "0.1.0"
+defaultTargets = ["Midfall", "midfall-conformance"]
+
+# Options for this package only; they are not applied to dependencies, so they do not
+# invalidate the prebuilt mathlib/ArkLib artifacts.
+[leanOptions]
+pp.unicode.fun = true
+autoImplicit = false
+
+# The revisions below are the ones in lake-manifest.json. The packages are local
+# copy-on-write clones of an earlier build (see README.md); Lake fetches nothing as long
+# as each package directory under .lake/packages is checked out at its manifest rev.
+
+# ArkLib brings VCVio, CompPoly and mathlib. No concrete BLS12-381: the algebra is
+# abstract (docs/adr/0004).
+[[require]]
+name = "ArkLib"
+git = "https://github.com/Verified-zkEVM/ArkLib"
+rev = "d023c5d31d7611ad772588b2da3286a7f3f0628b"
+
+# Pinned fork of powdr-labs/yul-semantics @ c9914c1, bumped to v4.35.0 (docs/adr/0005).
+# See vendor/yul-semantics/lakefile.toml for the diff against upstream.
+[[require]]
+name = "YulSemantics"
+path = "vendor/yul-semantics"
+
+# Last, so that mathlib's own dependency revs (batteries, aesop, ...) win over the ones
+# the other pins resolve to.
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "56a005855ea17e0b0958f73ec801ae140b0a1679"
+
+[[lean_lib]]
+name = "Midfall"
+
+# Conformance runner: replays transcripts exported from Rust (corpus/conformance/)
+# against the Reference verifier. Run with `lake exe midfall-conformance <bundle-dir>`.
+[[lean_lib]]
+name = "Conformance"
+srcDir = "test/conformance"
+roots = ["Conformance.Bundle", "Conformance.Replay", "Conformance.Bls12_381"]
+
+[[lean_exe]]
+name = "midfall-conformance"
+srcDir = "test/conformance"
+root = "ConformanceMain"
+
+# The transcript segment's records and checks, and the comparisons of the key load and the
+# interpreter's dispatch, imported by the text test below.
+[[lean_lib]]
+name = "TextTest"
+srcDir = "test/text"
+roots = ["TranscriptSegment", "KeyAndDispatch"]
+
+# Byte identity of printed pieces with the deployed Nightfall verifier (test/text/README.md).
+# Not a default target: it needs the deployed file, given as the only argument:
+# `lake exe midfall-text-test <path>/Halo2VerifierFee12345B8.sol`.
+[[lean_exe]]
+name = "midfall-text-test"
+srcDir = "test/text"
+root = "NightfallText"
+
+# The cost of a read-only read in the check (test/bench/README.md). Not a default target:
+# `lake exe midfall-rom-bench`.
+[[lean_exe]]
+name = "midfall-rom-bench"
+srcDir = "test/bench"
+root = "RomBench"

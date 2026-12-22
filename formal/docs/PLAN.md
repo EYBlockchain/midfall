@@ -1,0 +1,1377 @@
+# Plan: certified generator for the Solidity verifier
+
+Status: draft for review, 2026-12-21. The design it implements is in [SPEC.md](SPEC.md); the
+decisions it rests on are in [adr/](adr/); vocabulary is in [../GLOSSARY.md](../GLOSSARY.md).
+
+## 1. What is delivered
+
+A Lean 4 generator `gen` and five results about it.
+
+| Result | Kind | Says |
+| --- | --- | --- |
+| Lowering theorem | proved, exact | For every input on which `gen` succeeds, a call to the emitted contract ends exactly as the program's meaning says: return `true` or revert. |
+| Algebra theorem | proved, with exclusions | Outside the three named exclusions, the meaning accepts exactly when the Reference verifier accepts. |
+| Coverage theorem | proved | On every input in the supported class, `gen` succeeds. |
+| Failure monotonicity | proved | If the contract returns `true` in a world where any precompile call may fail, it returns `true` when none fails. So "returns `true` implies the Rust verifier accepts" survives running out of gas. |
+| Byte identity | tested in CI | On the corpus, `gen` prints the same bytes as the Rust generator at the pin. |
+
+| Bug register | maintained throughout | Every defect or hazard found in the contract or the Rust generator, with severity, evidence and status ([contract-improvements.md](contract-improvements.md)). |
+
+The headline theorem is the first two composed. `Statements.lean` states the four proved rows,
+that composition, the corollary "returning `true` despite failures implies that Rust accepts",
+and the proposed `memory_safe` (decision 34). Nothing below the emitted `.sol` text is proved.
+
+Finding bugs is a goal. A phase is not finished until what it found is in the register, and a
+proof that does not close is first treated as a possible bug (SPEC.md §13.3).
+
+## 2. Fixed points
+
+- **Pin:** Rust generator at `33281c58`. The Rust generator is not changed by this work.
+- **Supported profile (v1):** separate verifying-key contract; quotient inside the verifier; accumulator
+  absent, point pair, or point and scalar; truncated challenges on; single-H off; fewer point sets
+  off; no trace or gas-checkpoint output.
+- **One deliberate departure from the Rust output:** the Lagrange table is registered in the Lean
+  layout (see `contract-improvements.md`, F1). Output is identical while the table fits.
+- **Toolchain:** Lean 4.35.0, mathlib `56a00585`, ArkLib `d023c5d3`, vendored powdr `yul-semantics`
+  at `c9914c1`, the set `formal/baseline` already resolves. Lean itself is unpacked in the
+  git-ignored `formal/.toolchain`; no toolchain manager is installed on this machine.
+- **Own design.** `formal/baseline` is not continued. A short list of its audited pieces is reused
+  (SPEC.md §15).
+- **Branch:** one long-lived branch. Every CI rule below applies on it from the first commit.
+- **Answered in the grilling after M2, round 1 (2026-12-21):**
+  - **Interpreter arms in version 1:** the arms the deployed Nightfall contract has, first.
+    They are eleven; the question said ten and left out `fold_selector` (SPEC.md §18.10).
+    The other 20 are added when a supported circuit needs them; until then the Lean generator
+    fails on a program that uses one.
+  - **No run-time guards in the interpreter, in either layout mode.** The proof shows that a
+    program the generator builds never needs them. The guards of the unmerged Rust branches
+    are recorded in the register (C6) and not printed.
+  - **The `raised` layout prints the free-pointer guard**, as the unmerged Rust fix does
+    (confirms decision 33).
+  - **The size targets are guides.** Every block reports its figures; going over one needs a
+    reason written here, and work continues.
+- **Answered in the grilling after M2, round 2 (2026-12-22):**
+  - **The compiler of the per-circuit arithmetic is proved, not checked after the fact.**
+    The Lean port of the Rust quotient compiler (about 6,900 lines of Rust) is proved to
+    emit, for every supported circuit, a well-formed program and native code that compute
+    the reference's sum. `Coverage` and `Algebra` are theorems in advance for this part.
+    The user chose this over a proved check of the compiler's output and over doing the
+    check first and the proof later.
+- **Answered in the grilling on the contrast with other projects (2026-12-22; SPEC.md
+  §16.10):**
+  - **Order: the whole deployed contract is printed and checked first.** The builders print
+    the entire Nightfall verifier byte for byte and the checker accepts all of it, before the
+    per-block theorems. Milestone M3 (§3, decision 53).
+  - **The compiler port is small passes over a normal form, each citing the Rust lines it
+    reproduces**, not a mirror of the Rust code (ADR 0008).
+  - **The Rust toolchain the repository pins (1.90.0) is installed** in the user's
+    `~/.rustup` and `~/.cargo`, for differential tests against the generator at the pin.
+    The workspace's three git dependencies (`blake2b_halo2`, `sha3-circuit`, `midnight-zk`)
+    are allowed as well (2026-12-22, after an agent had fetched them without that
+    permission). No other source beyond crates.io. The pin has no committed `Cargo.lock`:
+    the lock file of each build is kept with the corpus.
+  - **`formal/` is committed locally on this branch**, once the agent writing in the tree
+    has finished and its work is checked. No push.
+
+## 3. Decisions taken without asking
+
+On 2026-12-21 you asked me to proceed on my own judgement, following what the design sessions
+settled. Each decision I take that you did not is listed here, so you can overturn it. The
+phases below depend on them.
+
+1. **Gas.** The Yul semantics has no gas. "Returns `true` implies the Rust verifier accepts" is
+   made independent of gas by the failure-monotonicity theorem; the converse holds for a call
+   given enough gas, and no bound on "enough" is proved.
+2. **Internal checks.** `gen` may run a decidable check on its own intermediate data (for example
+   "no block overwrites a slot a later block reads") and fail if it does not hold. This is allowed
+   only because the coverage theorem proves the check passes on the whole supported class.
+3. **Lagrange departure.** "Fix in Lean only" is read as: same bytes as Rust while the table fits,
+   later slots moved up otherwise. The alternative, always moving them, would break byte identity
+   for every existing contract.
+4. **Exporter.** A small Rust program outside `proofs/solidity-verifier` may be added to export
+   test inputs. It changes nothing in the generator.
+5. **Order of work** as in section 6.
+6. **Printer.** The round trip between the printed text and the syntax tree stays a theorem, as
+   ADR 0003 says, because you asked for a certified generator and this is the link between the
+   proofs and the bytes. It is built last (Phase 7), since nothing else depends on it. The test
+   against solc's own parser is added as well, as a cheap cross-check.
+7. **Identity points in the point-pair accumulator** (register A4). The Reference decoder for
+   that layout rejects a point with both coordinates zero, as the contract does. Reason: the
+   generator's own documentation says the layout has no encoding for the identity, and the Rust
+   test states that rejecting it is intended. The alternative was a fourth exclusion. This
+   choice is written into the docstring of the accumulator statement.
+8. **Scaffold before the prototype is fully reviewed.** Copying the Reference port into the new
+   tree and getting it to build does not depend on the prototype, so it runs in parallel.
+9. **Documentation standard, adjusted.** Every declaration keeps a docstring. The four-part
+   docstring (plain words, hypotheses, what it does not say, where used) is required for the
+   theorems a reviewer audits: headline, kernel, block contract, exported, assumption. An
+   auxiliary lemma gets one or two lines. Reason: the prototype measured the standard at a
+   quarter to a third more text, and the four parts on small lemmas were boilerplate.
+10. **A third prototype round** (SPEC.md §18.3). Round 1 proved the `Straight` and `Loop` kernels,
+   but a count of the deployed Nightfall contract shows they cover too little: 49 of 52 loops have
+   an `init` or `post`, and blocks, multi-line `if`, `mcopy`, `calldatacopy` and helper calls are
+   not covered. Round 3 tests one annotated code type with one check and one theorem, on a real
+   excerpt of the deployed contract. If it holds, the kernels of ADR 0007 become the constructors
+   of that type; ADR 0007 is then updated, and this entry says so.
+11. **`Reference.Accepts` restated** (SPEC.md §2.3). The right-hand side of the headline theorem
+   now reads: the calldata is the conversion of a native proof and public inputs that the Rust
+   verifier accepts. The first version decoded the calldata with a layout computed from the key,
+   which put that layout computation inside the specification. The two agree once the layout is
+   proved to match what the verifier reads, and that proof moves into the algebra theorem. This
+   changes a definition inside a statement you approved, so it is the entry to check first.
+12. **Challenge truncation is an input.** It is a compile-time switch of the Rust generator, on in
+   the deployed Nightfall contract. The certified generator takes it as a field of the render
+   options and supports both settings; byte identity is tested for both.
+13. **Two files of the port removed**: the placeholder definition that held the port's only
+   `sorry`, and an unused helper file. Nothing depended on either.
+14. **The accumulator part of the verdict** (SPEC.md §2.3, from `accumulator-study.md`). Three
+   choices. (a) In the point-and-scalar layout, flag 1 means the identity whatever the coordinate
+   words: the circuit defines it so and the contract agrees, so this is not an exclusion.
+   (b) The point-pair layout has no identity: confirmed by Moonlight's native verifier, which
+   rejects it too; this is decision 7 with evidence. (c) The reference is two separate pairing
+   checks, as the tests and Moonlight do, not the Poseidon-batched check of `verify_final`.
+15. **One annotated code type** replaces the separate kernels (SPEC.md §18.3, ADR 0007 updated).
+   Prototype round 3 proved it and ran it on real contract code. ADR 0007's decision, lowering
+   per construct, is unchanged; the constructs are now constructors of one type with one check
+   and one theorem.
+16. **Precompile calls are two constructs of two statements each** (revert at once; set a flag),
+   so `gas()` and `returndatasize()` are never expressions. A template that used either
+   differently could not be expressed, and the generator would fail on it. Under test in
+   round 4 (SPEC.md §18.4).
+17. **Reads of memory never written are reported by a lint**, a tool with no proof, since the
+   check no longer notices them (SPEC.md §18.3).
+18. **`Supported` requires accumulator limbs of 7 by 56 bits**, the only shape the reading is
+   defined for and the only one the Rust API constructs.
+19. **The port's fixed-base table is not used** by the verdict: it is wrong at `-G` (SPEC.md
+   §2.3). `AccumulatorVerdict.lean` defines its own; the port's is corrected in Phase 2.
+20. **The exclusions are stated on native proofs that the Rust verifier reads**, as
+   `Reference.Accepts` is, and **A2 is narrowed** to "Rust accepts a proof whose challenge lies
+   in the domain" (SPEC.md §2.5). The first form could exclude a call that both sides accept.
+   This makes an approved statement stronger, not weaker: fewer calls are excluded.
+21. **The algebra theorem is proved as two implications**, each with only the exclusions of its
+   direction (SPEC.md §2.5). The approved `certified_generator` follows from them unchanged.
+22. **Dummy queries are one Boolean of the reference, required off in v1**, and it means what
+   Rust's `prepare` does: the proof system's `fewer-point-sets` compiled in and its run-time
+   switch on. The port's flag is named after another crate's feature and its comment is wrong
+   for builds with `in-circuit-fewer-point-sets` (SPEC.md §2.3). So the theorems are about the
+   Rust verifier run with dummy queries off.
+23. **The key's derived fields, `delta`, the SRS points and the codecs stay parameters** of the
+   reference (ADR 0004). SPEC.md §2.3 lists Rust's value for each. Relations between them
+   become named hypotheses only where a proof needs one.
+24. **The check's set of meaningful slots is a map from address intervals to the owning
+   region**, sorted and merged. The two lists of slots used so far could double at a join.
+25. **Coverage is proved with acceptance triples**: the check is monotone, each family builder
+   gets one triple, loops use one rule. The kernel never evaluates the check on a whole
+   contract; the compiled check on the deployed contract's code is a test in CI.
+26. **Facts about the meaning use two loop rules and one lemma per helper**, not unrolling.
+27. **A helper call keeps the caller's failure flags when the helper's instance makes no flag
+   call.** Round 4a dropped them always, which refuses some correct code.
+28. **The prototypes are frozen and Phase 3 starts**: the lowering core is written in
+   `formal/Midfall` from rounds 4a and 4b, to the documentation standard.
+29. **The reference verdict fixes the number of public inputs** (SPEC.md §2.3). This changes an
+   approved statement: `Reference.Accepts` takes the count the contract is generated for and
+   requires the proof's public inputs to have that count. Without it the equivalence is false.
+   The exclusions take the same count, which only narrows them.
+30. **A call carries its value, and the headline says a call with value is rejected**: the
+   contract accepts exactly when the value is 0 and the Reference accepts (SPEC.md §12). The
+   approved statement covered calls without value only; this one covers every call.
+31. **`Linked` loses the code-hash clause and gains "the key contract's address is not 1"**
+   (SPEC.md §12). The hash is computed by the semantics with the same `H`; the address clause
+   is needed because the getter returns the address as one word.
+32. **The shell assumption is stated with its condition**: solc compiles the assembly as its
+   Yul only if the assembly keeps the memory-safe promise (SPEC.md §12.1, register F14). With
+   the pinned layout it does not: solc reserved `[0x80, 0x8e0)` for the Nightfall verifier.
+   Measured 2026-12-21 with solc 0.8.35 and 0.8.30: no collision in that build. The test,
+   `formal/tools/spillcheck`, becomes a deployment gate for the pinned layout.
+33. **The Lean generator fixes F14** (your instruction, 2026-12-21). The Rust generator is not
+   touched. The layout becomes a render option with two values:
+   - `pin`: the low regions start at `0x80`. Output byte-identical with Rust at the pin. Kept to
+     reproduce and prove the text of existing deployments.
+   - `raised`, the default: they start at `0x1000`: transcript buffer and return word,
+     accumulator batch frame, final pairing frame, the constructor's self-test scratch. The
+     main block and the self-test begin with a guard that reverts when the free memory pointer
+     is above the base. Where each frame sits is decision 39, which corrects what this
+     decision first said (the layout of `origin/misc-fixes`).
+
+   Three choices inside this that I made and you may reverse:
+   - **The guard is included.** Moving the base alone leaves the fix dependent on what a later
+     compiler or circuit reserves. The guard makes the annotation true in every build.
+   - **The guard reverts with no data**, like every other failure of the pinned contract. The
+     Rust fix on `origin/misc-fixes` uses a typed error that the pin does not have.
+   - **`raised` is tested against `pin`, not against Rust**: the two outputs differ in
+     addresses, in what the generator derives from addresses (decision 39), and in the guards.
+34. **A sixth statement, `memory_safe`** (SPEC.md §12.1): the generated assembly neither reads nor
+   writes `[0x80, base)`. With the guard this is what solc's promise asks for, so for `raised`
+   the bytecode is covered by the assumption about solc and no per-artifact test. It adds one
+   clause to the invariant of the lowering proof. It adds a statement to the approved list.
+35. **The meaning-level verdict includes the selector and the first assembly block** (SPEC.md
+   §2.4). `Artifacts` gains the first block's code. This corrects the two intermediate
+   statements, `lowering` and `algebra`, which were each false as written; the headline was not
+   affected. Found by writing the statements in Lean and proving that they compose.
+36. **`algebra`, `certified_generator` and `sound_despite_failures` state four more hypotheses**:
+   `Linked` (in `algebra` too), the codec laws, "the precompile function is the byte-level
+   model", and dummy queries off. A call carries "its input is shorter than 2^256 bytes". None
+   is a new assumption about the world: each was implicit in the earlier text.
+37. **The domain condition is checked by `gen`, not assumed.** "The key's `omega` has order
+   `2^k`" is decidable from the input (`k` squarings). A key that fails it is refused. The Rust
+   generator does not check it; no real key fails it. This removes one named assumption. It is
+   a field of `Supported`.
+38. **The check of the main block starts from "every slot meaningful except those that touch
+   `[0x80, base)`"**, not from "every slot". `memory_safe` needs it, and code that never reads
+   the window is accepted either way. For `pin` the window is empty and nothing changes.
+39. **`raised` is the pinned layout moved up uniformly, not the layout of `origin/misc-fixes`**
+   (corrects decision 33; SPEC.md §9.1). The batch frame is at base + `0x80` and the final
+   pairing frame at base + `0x280`, as at the pin relative to `0x80`. Reasons:
+   - the branch is not a pure move: it also changes what the batch hash covers, removes a
+     header word, sets exact call gas and adds typed errors. Following its layout without
+     those would match neither commit;
+   - "the pin, moved" is the smallest change that removes F14, and one sentence states it.
+
+   Two corrections to what decision 33 said: the key contract differs between the modes, since
+   the quotient bytecode holds memory addresses; and so do its code hash and the certificate.
+   When the Rust fix is merged and the pin moves, `pin` follows it and `raised` can go.
+40. **The layout guard is checked code, and the main block is "definitions and code"**
+   (2026-12-21). The statement file describes the main block as the guard, then the erasure
+   of the code, with the guard outside what is checked. Instead the layout gets a one-word
+   region for the free-memory pointer at `0x40`, the guard is the first statement of
+   `Artifacts.code`, and `Artifacts.main` is a block whose definitions are the helper table's
+   and whose other statements are the erasure of the code (`IsBlockOf`), in both layout
+   modes. The quotient helpers are defined in the middle of the block, so the place of the
+   definitions is left free. Why: no theorem then treats the guard specially, the meaning of the
+   generated code covers it, and `memory_safe` and `lowering` share one lemma about the
+   block (SPEC.md §12.1). Typechecked outside the tree: the check accepts the guard from the
+   entry state of decision 38, and its erasure is `Shell.guard .raised`. Nothing changes for
+   `pin`, which has no guard. No region of the pinned layout covers `0x40`: in the Nightfall
+   verifier the lowest named address is `0x80` and no statement reads or writes a literal
+   address below it (searched, not proved; the layout port will show it).
+41. **The Reference follows Rust on three kinds of input it used to treat differently**
+   (2026-12-21; audit F7 and F11, listed as owed in Phase 2). These change what
+   `Reference.Accepts` says only on inputs outside what Rust's own key generation and
+   accumulator reader produce:
+   - a key whose advice or challenge phases leave a slot unfilled: the port faulted, Rust
+     carries on with the identity point or zero (`proofs/src/plonk/verifier.rs:108-128`). The
+     port now does the same;
+   - an accumulator sum that names a fixed base the key does not provide, or has more bases
+     than scalars: the port computed with a fallback value, Rust panics
+     (`circuits/src/verifier/msm.rs:153`, `curves/src/msm.rs:461`). The port now faults, so
+     `accumulatorOk` asks for `KzgAcc.check … = .ok true`. On an accumulator read from the
+     public inputs neither happens, and the two readable forms of the accumulator verdict
+     (`accumulatorOk_pointAndScalar_iff`, `accumulatorOk_pointPair_iff`) are unchanged;
+   - an opening whose point-set index is out of range, and an empty left sum in the guard:
+     panics as in Rust (`proofs/src/poly/kzg/mod.rs:386`, `msm.rs:142`, `:288`).
+
+   Not changed: `DualMSM.check` inside `verify` still returns a Boolean without the `msm.rs`
+   panics, which cannot occur on what the multi-open builds (the agent's argument; not proved).
+42. **Text is printed from one decorated tree, and builders write one decorated value**
+   (2026-12-21; SPEC.md §9, "Text"). Each block is written once, as a value of a decorated
+   mirror of the code type (`PCode`). Dropping the decorations gives the code the proofs are
+   about; dropping the annotations gives the syntax tree that the one printer prints. The
+   alternatives, both tried or costed by the experiment:
+   - decorations inside the code type itself: about 20 more cases in proved code, and comment
+     strings inside every term the kernel evaluates;
+   - a second builder per block with an equation linking the two: 53 lines against 17 on the
+     block tried, with an induction per parametric block.
+
+   The proved core is untouched. Hand-proved blocks and helper bodies the code type cannot
+   express are written as the syntax tree directly, with one equation each. The round trip
+   "the printed text parses to the tree" stays a test, not a theorem.
+43. **The free-memory pointer is a parameter of the shell model, and the statements say what
+   they need of it** (2026-12-21; SPEC.md §2.2, §2.4, §12.1). **This changes approved headline
+   statements; it is open to veto like the others.**
+   - **Before.** The model's first instruction set the free-memory pointer to `0x80`. solc
+     writes `0x80` plus whatever it reserves for variables it moves off the stack. So the model
+     assumed that solc reserves nothing, which is exactly the compiler hazard F14, and no
+     statement showed it. The guard of the `raised` layout never fired in the model, and no
+     theorem tied it to anything.
+   - **Now.** `Contract.Accepts` and `Meaning.Accepts` take the pointer `fmp`, any word.
+     - `lowering` and `failure_monotone` hold for every `fmp`.
+     - `algebra` and `certified_generator` assume, for `raised` only,
+       `fmp.toNat ≤ I.layoutBase`.
+     - New, proposed: `guard_fails_closed`. For `raised` and `fmp` above the base, no call
+       returns `true`.
+     - `sound_despite_failures` assumes nothing about `fmp`, and is now composed from three
+       statements.
+   - **Why `raised` only.** For `raised` the bound reads "solc reserved at most `0xf80`
+     bytes", and when it fails the contract rejects everything instead of misbehaving. For
+     `pin` a bound would read "solc moved no variable to memory", which is false of the
+     deployed Nightfall verifier (`fmp = 0x8e0`), and the pinned code does not read the
+     pointer, so the statements are true of its Yul without it. Asking it would have made the
+     headline say nothing about the deployment the project exists to cover.
+   - **What stays trusted.** That solc compiles a `memory-safe` block as its Yul. solc promises
+     that only when the block leaves `[0x80, fmp)` alone. For `raised`, `memory_safe` with the
+     bound gives the condition. For `pin` with reserved memory the condition fails, and the
+     step from the Yul to the bytecode rests on `tools/spillcheck`, per compiled contract, as
+     before this decision.
+   - **One more fact owed by the generator, for `pin`:** no slot of the pinned layout overlaps
+     the pointer's word at `0x40`, so that the meaning does not depend on `fmp`.
+   - **Cost.** Three statement files; the two compositions re-proved; nothing else in the tree
+     used the changed definitions.
+44. **The acceptance-triple pattern is adjusted after the first slice measurement**
+   (2026-12-21; SPEC.md §18.7). Milestone M1 is not passed yet: two criteria fail narrowly and
+   one for a design reason. Decided:
+   - **Posts are functions of the pre-state**, built from the state operations. Composition
+     is then function composition, and the only obligations are "the next block's
+     precondition holds of the previous post".
+   - **A block's triple is proved in the smallest helper table that has its helpers**, and
+     carried to any larger table by one lemma. Meanings take lookup hypotheses.
+   - **Flags.** Flag-free code keeps the flag state (one frame lemma), and the cursor rule
+     gets a flag state, so that a block can end in `return` and a loop can keep a failure
+     flag as its invariant.
+   - **The proved code is the printed code.** Every block's triple and meaning are about the
+     erasure of the builder whose text is tested against the Rust output, in the deployed
+     variant.
+   - **Per block, only the word-level closed form of the meaning.** Readings as numbers
+     modulo `r` go to a shared section.
+   - **Layout facts stay a structure of hypotheses per family**, discharged once from the
+     plan. No global ordering of regions: the real layout reuses memory across phases.
+   - **Size.** The linear extrapolation from the slice (about 16 proof lines per Yul line,
+     so 55,000 lines) is not the estimate: cost follows block shapes, and the deployed
+     verifier has 52 loops and 16 functions. The budget of §5.9 is revised after the second
+     measurement.
+45. **Three reused files leave the tree: the soundness skeleton and the prover-side stub**
+   (2026-12-21). `Reference/Theory/Relation.lean` (the circuit relation),
+   `Reference/Theory/Degrees.lean` (error-budget degrees) and `Reference/Exec/Poly.lean`
+   (455 lines saying that `poly/mod.rs` is prover-side, plus an unused error type): 1,918
+   lines.
+   - **Why.** No statement depends on them (checked: none is among the 54 modules under
+     `Statements`). The first two belong to a soundness proof of the proof system, which the
+     grilling put out of scope (equivalence only). They were never audited, and one
+     hypothesis of the relation was defined as `True` under a docstring that claims a fact.
+     The rule is that only audited pieces are reused.
+   - **Kept.** `Reference/Theory/Lemmas.lean` (153 lines of plain algebra, among them the
+     reordering of the pairing check that the contract uses) until the algebra stage takes
+     what it needs. What the stub recorded about `poly/mod.rs` is one entry in
+     `port-audit.md`.
+   - **Recoverable.** All three are committed on `formal/baseline`
+     (`formal/Midfall/Halo2/Spec/{Relation,Degrees}.lean`, `Halo2/Exec/Poly.lean`).
+46. **Milestone M1 is passed: the acceptance-triple pattern is the one that is scaled**
+   (2026-12-21; SPEC.md §18.8). Two numeric targets were missed and I judge them not to
+   block: the slice as a whole costs 16.2 proof lines per Yul line against a target of 15
+   (each block is at or under 15), and the `x4` block's meaning is 116 lines with both
+   variants in one proof against a target of 80. The targets were mine; say if you read them
+   as hard limits. What changes:
+   - **The line target is per block.** Composition is budgeted per segment (measured: about
+     50 lines per segment for acceptance, site numbering, meaning and lowering together).
+   - **A variant of a block is counted as a block.**
+   - **The cursor rule gets a flag state in place** (one proof, the flag-free case an
+     instance), so that a loop can keep a failure flag; `Acc.clean` covers code with no flag
+     call.
+   - **Each builder comes with its `noFlag` fact and its erasure lemma**, so a composition
+     does not redo them.
+   - **Erasure facts of helper instances live with the helper table**, not in block proofs.
+   - **The word-to-field bridge is written in files that import Mathlib**, under
+     `Proofs/Algebra/Word`; bounds there are closed by `exact` or `simp only`, never by
+     plain `simp`.
+47. **The quotient interpreter is checked code, not a hand-proved block** (2026-12-21;
+   SPEC.md §7.1; to be measured by milestone M2). This replaces the plan of Phase 5, which
+   was a proof of the interpreter's loop against the Yul semantics.
+   - **What makes it possible.** The check already evaluates a loop's condition and an
+     `if`'s condition from the values it knows (`Ir/Check.lean`, `loopChk` and the `ifNZ`
+     case). The program is known when the contract is generated. So the interpreter's loop
+     is a loop of `prog.length` iterations whose every test and dispatch is static:
+     iteration `k`'s body is built from instruction `k`, with its decoded operands as
+     annotations, and the check verifies them against the program's bytes.
+   - **Why not a hand proof.**
+     - The arms contain code generated per circuit (the native permutation, lookup and gate
+       arms). A fixed hand-proved block cannot hold it; the generic check can.
+     - A hand proof needs a precondition on memory content ("the program region holds the
+       encoded program"). The static state cannot say it, so the soundness theorem would
+       need either a new "stuck" result in the meaning or the knowledge below anyway.
+     - An arm proved against the Yul semantics costs several times an acceptance triple.
+   - **What the core gains, once.**
+     - A read-only region whose words are known at generation: the layout names it and
+       gives its content; the invariant says that each of its words the static state calls
+       defined holds that content; the check rejects every write annotated with it except
+       the load.
+     - The expression `rom a w`: an `mload(a)` whose result is statically the word `w`. Its
+       value is `w`. The check verifies that the address is known and that the 32 bytes
+       there are intact bytes of the region equal to `w`. The address need not be aligned.
+     - `switch` on a statically known value: the check follows the selected arm only.
+     - The key load: `extcodecopy`, and `extcodesize` and `extcodehash` as expressions.
+       Soundness of the load uses a hypothesis on the chain state, which `Linked` gives.
+   - **What is not written.** No decoder and no round-trip theorem; no stepping engine for
+     hand-proved blocks. If nothing else needs it, `opaque` and its three obligations
+     leave the core (69 mentions in 17 files); decided after M2.
+   - **Well-formedness** is a Boolean that `gen` computes and fails on: the stack
+     discipline of Rust's own offline check, plus "every address the program reads is a
+     slot that is defined at that point". The second part is not in Rust; `gen` can fail
+     on it only if the bytecode compiler emits an address nothing wrote, which would be a
+     finding.
+   - **Not changed.** The statements. The meaning of the generated code is still a total
+     function; `Lowering` and `Algebra` already assume `Linked`.
+   - **Compared with published work the same day** (SPEC.md §16.9; full report
+     `comparison-decision47.md`). Nothing found contradicts it. Following an interpreter
+     over a known program is what Serval does with a solver; the proof for every program has
+     the shape of Jitterbug's; the read-only region is CompCert's read-only globals without
+     memory permissions behind it. No verified generator of verifiers was found, and no
+     verified verifier with an embedded interpreter.
+   - **What the comparison adds to M2:** the acceptance theorem stated over an abstract
+     machine state, with one obligation per arm; one preservation lemma per memory-writing
+     construct for the read-only clause; a test of reads near the end of the payload; a
+     test that flips one program byte and expects rejection.
+
+48. **M2 is not judged on round 1; a second round runs first** (2026-12-21; SPEC.md §18.9).
+   - Round 1 meets the four numeric criteria on six arms, and the coordinator's rebuild
+     confirms its claims. Three gaps keep it from being the verdict: it followed the
+     interpreter of the `formal/baseline` checkout, which has run-time guards the pin does
+     not have; it treats the key's address as a number known at generation; and its stress
+     case was neither done nor the right one.
+   - Round 2, same isolated project: the pin's text; the key's address as a variable the
+     block never assigns; the six small arms of the deployed contract and `modarith7` in
+     full; one native arm as a frame around a checked body; the check timed on a program
+     of the deployed size.
+   - **The stress case changes from `affine_sum` to `modarith7`**, because the deployed
+     contract has `modarith7` and not `affine_sum`.
+
+49. **The interpreter is proved for the arms the deployed contract has, first**
+   (2026-12-21; confirmed by the user the same day, see §2).
+   - The deployed Nightfall interpreter has eleven of the template's 31 arms (corrected
+     2026-12-22 from ten: `fold_selector` was missed). Those eleven are the first milestone
+     of Phase 5. Of the five loop groups of `modarith7`, the deployed program uses four;
+     the pairwise group waits like an unused arm. The others follow when a circuit of the supported
+     class needs them; until then the generator fails on a program that uses one.
+   - The supported class (the condition of `Coverage`) names the arms that are proved.
+
+50. **`Coverage` for the interpreter is proved through the bytecode compiler, not assumed**
+   (2026-12-21).
+   - The check runs at generation, so `Lowering` needs no theorem about programs. What
+     `Coverage` needs is that the generator's own compiler only emits programs `Qvm.wf`
+     accepts. That is proved about the Lean port of the compiler; `Qvm.wf` does not become
+     a clause of the supported class.
+   - Why: a supported class that contains "the generator's own check passes" would make
+     `Coverage` say nothing. Consistent with the earlier answer "Keep stronger".
+
+51. **Milestone M2 is passed; the core of decision 47 moves into the tree** (2026-12-22;
+   SPEC.md §18.10).
+   - Verified by the coordinator on a rebuild: the pin's text, the key's address as a
+     variable, six small arms, a native frame, `modarith7` in part, for every well-formed
+     program; standard axioms only.
+   - **Into the tree now** (one writer agent): the read-only region, `rom`, `ext`, `switch`,
+     the key load, the two invariant clauses; their text layer, tested against the deployed
+     key load and the interpreter's dispatch; the payload stored so that a read is constant
+     time.
+   - **`opaque` leaves the core** with that move: nothing uses a hand-proved block.
+   - **The interpreter's own files stay in the prototype** until decision 52 is settled,
+     because it decides which of them are needed.
+
+52. **How `Coverage` and `Algebra` are established for per-circuit arithmetic: answered,
+   option A** (2026-12-22; see §2). Decision 50 stands. The options as they were put:
+   - Per-circuit arithmetic is the quotient program and the generated code of the native
+     arms. The Rust code that produces it is about 6,900 lines (`quotient.rs`,
+     `quotient_numerator/vm/mod.rs`, `quotient_numerator/yul_emit.rs`) and contains the
+     fusions (`modarith7` and others) and the selector buckets.
+   - **Option A, prove the compiler.** Port it and prove that it emits well-formed programs
+     whose run is the reference's sum. `Coverage` and `Algebra` are theorems for every
+     supported circuit. Each fusion needs its own preservation proof.
+   - **Option B, check its output.** Port it without a semantic proof. The generator runs
+     the interpreter's meaning and the native bodies' meaning on symbolic values, obtains
+     polynomials, and compares them with the reference's gate expressions evaluated on the
+     same symbols. The comparison is a verified check: when it passes, the values are equal
+     for every assignment. `Algebra` and `Lowering` then hold for every output, with no
+     theorem about the compiler. `Coverage` for this part says: the generator succeeds when
+     that check passes; for a given circuit this is observed by running it.
+   - What B removes: the compiler proof, the acceptance lemmas of the interpreter's arms,
+     and the same work again for the direct quotient evaluator.
+   - What B costs: for the arithmetic part, no theorem says in advance that the generator
+     succeeds on every supported circuit.
+   - **Consequences of A.**
+     - The acceptance lemmas of the interpreter's arms are needed: the three loop groups of
+       `modarith7` the deployed program uses, `fold_selector` on the pin's text, then the
+       native arms' bodies through their builders.
+     - The compiler is ported with its proof, pass by pass, in the shape of the textbook
+       proof of a compiler to a stack machine: one lemma per emission pattern, one
+       preservation proof per fusion. An inventory of the Rust compiler comes first.
+     - The direct quotient evaluator, when it is merged, needs the same work.
+
+53. **Milestone M3: the checker accepts the whole deployed contract** (2026-12-22; order
+   chosen by the user, see §2).
+   - **What it is.** Builders for every block of the Nightfall verifier, with their
+     annotations, such that the print is the deployed file byte for byte and `checkL` accepts
+     the main block and every helper body.
+   - **What it gives without any per-block proof.** The checker's soundness is proved once
+     (`holds_block_any`, `memorySafe_of`). So for the deployed instance: the printed Yul does
+     what the meaning says, and it writes only the layout's regions. This is the
+     verified-validator reading of a verified compiler (SPEC.md §16.9, Leroy).
+   - **What it does not give.** The match of the meaning with the reference verifier
+     (`Algebra`), and acceptance for every supported key (`Coverage`). Those follow block by
+     block, in the order the packages of Phase 6 list.
+   - **Why first.** It reaches the whole contract soonest, so every irregularity of the text
+     and every annotation the code cannot justify lands in the register early; and it fixes
+     the plan records and the layout for all blocks before proofs depend on them.
+   - **Order inside M3.** Text first for each segment (compared with the deployed lines),
+     then annotations until the checker accepts the segment, then the next segment. The
+     transcript segment has its text; the key load and the interpreter's dispatch are next
+     (in progress).
+   - **Parallel work** starts after the first commit: one worktree per package, each with
+     its own build directory, merged back in turn.
+
+54. **The byte-identity gate gets its oracle** (2026-12-22).
+   - With the Rust toolchain installed, the generator at the pin is built outside the
+     source tree (its build directory under the git-ignored `formal/.toolchain`), and its
+     outputs for the example circuits are kept as a corpus with the command that produced
+     each.
+   - Tests it enables: the Lean generator's text against Rust's on circuits other than
+     Nightfall; Rust's `validate_quotient_program` against `Qvm.wf` on real and mutated
+     programs (idea 18); reference traces for more circuits.
+
+55. **The compiler's port and proof follow the inventory's decomposition** (2026-12-22;
+   `quotient-compiler-inventory.md` §10, read by the coordinator; ADR 0008).
+   - **What reaches the bytecode compiler:** gate identities only. Permutation and lookup are
+     native markers; trash is Yul after the loop.
+   - **The normal form** is a flattened affine list: a constant and ordered (coefficient,
+     term) pairs. Every limb recogniser and `modarith7` works on it, under one invariant:
+     blocks found plus terms left equal the total. It is a device of the proof; the order of
+     emission stays Rust's.
+   - **Compile to a list of instructions in `Except`, then encode.** Each Rust `expect`
+     becomes a named error, so operand bounds follow from success.
+   - **`modarith7` is proved against its closed form**, not by expansion into basic
+     instructions as SPEC.md §7.1 first proposed.
+   - **The native choice is a parameter of the correctness proof** and is ported separately:
+     any choice is correct, only "indices valid, order kept" is proved about it.
+   - **Fifteen files, deployed set first**, in the inventory's order. Its estimate for the
+     deployed set: about 3,400 lines of definitions and 5,700 of proof before documentation,
+     without the acceptance lemmas of the arms and native bodies. Recognisers the deployed
+     program does not use are ported, because they run first and decide the output, and
+     return an error where their fused form is not yet proved.
+   - **Hard parts named by the inventory:** the lookup block, the permutation block, the
+     name-reuse cache with the 7-limb fusion, and proving both separately built forms of a
+     gate against the reference's evaluation.
+   - **Findings:** register C9, F19, F20, F21.
+
+56. **`MemorySafe` is to take `Linked`** (2026-12-22; a change to a proposed headline
+   statement, decision 34; shown to you, not yet applied to `Statements.lean`).
+   - **What was found** when the read-only region entered the tree: `WindowUntouched`
+     quantifies over every chain state. The main block copies the code at the key's
+     address and runs it as the quotient program after comparing its size and hash with
+     constants. The hash is a parameter of every statement, so the comparison does not fix
+     the code, and another program may read addresses in the window.
+   - **So** `MemorySafe` as stated is not provable for a contract with the interpreter, and
+     is false for an adversarial hash. Every supported configuration has a key contract.
+     The theorem in the tree (`memorySafe_of`) therefore carries the hypothesis "no
+     read-only region" and does not yet reach the supported class.
+   - **Decision:** the statement becomes "for every chain state `W` with `Linked A W`, the
+     main block run in `W` neither writes the window nor depends on it". That is the
+     hypothesis of every other statement, and the use of memory safety (solc's promise)
+     only concerns linked deployments.
+   - **Rejected:** assuming the hash collision-free (it would be the project's first
+     cryptographic assumption in a lowering statement); a run-time comparison of the whole
+     code (changes the deployed bytes).
+   - **Work:** `WindowUntouched` gains a predicate on the start state's chain state;
+     `windowUntouched_of_check` gets the `RomVar` clause at entry from `Linked`; `noRom`
+     leaves `MainChecked`. First change in the tree after the commit of 2026-12-22.
+
+57. **The documentation follows the structure as built** (2026-12-22; you asked whether the
+   proof architecture is documented).
+   - `ARCHITECTURE.md`: a short overview, read first, that points into SPEC.md.
+   - The glossary term **Kernel** is replaced by **Construct**, with new entries
+     **Annotated code**, **Check**, **Builder** and **Acceptance triple**. "Kernel" stays
+     in ADR 0007 and in the prototype logs, which are history.
+   - PLAN.md §5.1 and §5.4 to §5.9 and SPEC.md §3, §5.3, §5.6, §5.7, §7.1, §9, §12.1 are
+     brought to the code as built; SPEC.md gains §7.4 on the compiler.
+   - `docs/design.tex`: a paper-style account of the design and proofs, at most ten pages.
+
+58. **`calldatasize()` becomes an expression of the code type** (2026-12-22). The key
+   section's check of the calldata length (deployed lines 872 to 878) is the one statement
+   of the key block that the builders cannot yet express; the text test gives it as a
+   syntax tree. It reads the call, like `calldataload`, so its soundness case is one line.
+   Needed for milestone M3.
+
+## 4. Who does what
+
+| Work | Model |
+| --- | --- |
+| Statement file, engine design, the first lemma of each kind, loop and interpreter invariants, the layout argument in coverage, review of every milestone | Fable 5.2 |
+| Reading Rust, inventories, porting templates and choice functions to Lean, the audit of the Reference verifier, repeating an established lemma pattern, test harnesses | Opus 5.5 |
+| Approving any change to the statement file; exporting Nightfall inputs; decisions | you |
+
+## 5. Structure of the code and the proofs
+
+A sketch, to be corrected by the prototype. It is designed for four properties: a reviewer can
+audit it by reading a few files; nothing is proved twice; every technique is a standard one; the
+whole is small.
+
+Yardsticks, measured on 2026-12-21: the Rust generator is about 19,000 lines without tests and
+its templates 3,700; `formal/baseline` is 544,000 lines of Lean. The budget here is about 34,000
+new lines (§5.9).
+
+### 5.1 Design rules
+
+1. **One of each.** One code type, one check, one soundness theorem, one invariant, one frame
+   clause (`MemKeep`), one layout, one printer. A second definition of any of these is a
+   defect.
+2. **Data before code.** Every piece of the contract is a value of the annotated code type,
+   produced by a builder from a plan record. It gets no emitter of its own and no lowering
+   lemma of its own (§5.6).
+3. **Derived, not written.** What a piece of code reads and writes is computed by the check.
+   Its meaning is computed by one recursive function (`semL`).
+4. **Definitions and proofs live apart.** Everything a person must read is outside `Proofs/`.
+   Nothing under `Proofs/` needs reading: Lean checks it.
+5. **Imports go one way** (§5.3), enforced by a script. The generator imports no proof. The
+   Reference verifier imports no Yul. The algebra proofs import no Yul.
+6. **Statements are definitions.** Each headline statement is a `Prop` defined in
+   `Statements.lean`, and proved elsewhere. The statement file contains no proof and its hash is
+   pinned.
+7. **Size limits**, reported by CI: a file at most 500 lines; a proof at most 100 lines, after
+   which it is split into named lemmas. Going over is a signal to refactor.
+
+### 5.2 File tree
+
+```
+formal/
+  Midfall.lean                    root: imports everything, prints the axioms of the theorems
+  Midfall/
+    Statements.lean               READ   the statements as Props; two compositions proved
+    Spec/                         READ   what the statements mention
+      Input.lean                           GenInput, the layout mode, Decodes
+      Shell.lean                           model of the Solidity outside `assembly` (trusted);
+                                           Artifacts, Call, Linked, Contract.Accepts
+      Verdict.lean                         Meaning.run, Meaning.Accepts
+      Precompiles.lean                     HonestPrecompiles
+      Exclusions.lean                      the three excluded events
+      Supported.lean                       the supported class
+      Assumptions/                         Eip2537.Holds, G1CodecLaws, and their support
+    Reference/                    READ   the audited port of the Rust verifier
+    Ir/                           the IR: no proofs, no field arithmetic
+      Layout.lean                          regions, slots, stores, the meaningful-slot map
+      Expr.lean                            annotated expressions, their value, their Yul
+      Code.lean                            the code type, erasure, call-site numbering
+      Sem.lean                             the meaning, a total function on a store
+      Check.lean                           the static state, the check; Lint.lean (unproved)
+      Names.lean                           indexed names (`x4_pow_3`), injective in the index
+      Deco.lean  Cst.lean                  printing decorations; the decorated Yul tree, `toAst`
+      PCode.lean                           the code type with decorations; `toACode`
+      Blocks/                              one file per family: how it builds its decorated value
+        VkLoad  Accumulator  Transcript  Lagrange  Quotient  Linearization  Opening  Final
+      Helpers.lean                         the Yul helper functions, as code values
+      Qvm/Instr.lean  Qvm/Interp.lean      instruction type, encoding, the interpreter's code
+    Gen/                          the generator: runs, no proofs
+      Input.lean                           GenInput, readers
+      Plan/                                choice functions, ported from Rust line by line
+        Protocol  ProofLayout  Quotient  QvmCompile  Opening  MemLayout  VkPayload
+      ToCst.lean  Print.lean               `PCode.toCst`; the one printer, on `Cst`
+      Main.lean                            gen
+    Proofs/                       CHECKED BY LEAN, not read
+      Yul/                                 the run judgement, expression lemmas, the two worlds,
+                                           byte-level memory and word lemmas
+      Lowering/
+        Inv.lean                           what ties a run to the check's state and the meaning
+        Stmt  Loop  Call  Precompile       soundness, one constructor group per file
+        Sound.lean                         the soundness theorem and its two corollaries
+        Block.lean  Sites.lean             a whole block with its helper definitions; "returns
+                                           `w` iff a run returns `w`", "rejects iff a run reverts"
+        Window.lean                        memory outside the window is untouched
+        MayFail.lean                       the ghost cell; failure monotonicity for checked code
+        Qvm.lean                           the hand-proved blocks (the interpreter's loops)
+        Shell.lean  Main.lean              the dispatcher as checked code; `lowering`
+      Text/Link.lean                       the printed tree erases to the code's Yul
+      Coverage/
+        Mono.lean                          the check is monotone
+        Triples.lean  Frame.lean           acceptance triples, the loop rule, the frame lemma
+        Attr.lean                          the simp attribute `st_simp` for static states
+        Cursor.lean                        the cursor-loop rule, with a flag state
+        Ext.lean                           a larger helper table keeps every acceptance
+        Seq.lean  Flags.lean               sequencing with posts as functions; flag-free code
+                                           keeps a clean state clean
+        Helpers.lean                       each helper's call instance erases to its table entry
+        Blocks/<Family>.lean               per builder: its triple, its erasure, `noFlag`, sites
+        Layout.lean  Main.lean             layout fixpoints; `coverage`
+      Algebra/
+        Rules.lean                         loop rules for the meaning; sequencing; variable lists
+        Word/ModR.lean                     words as numbers modulo `r`
+        Word/Modexp.lean                   the honest precompile's answer as a field inverse
+        Meaning/<Family>.lean              the meaning of each family in closed form
+        Typed.lean                READ   the contract's algorithm on field values (optional)
+        Agree/<Stage>.lean                 the closed forms give the Reference's verdict
+        Garbage.lean  Main.lean            bad encodings reject; `sound`, `complete`
+      Main.lean                            certified_generator, failure_monotone
+  test/                           block execution, replay, footprint, byte identity
+  tools/spillcheck/               Python: the deployment gate for the pinned layout (F14)
+  tools/fixture-export/           Rust, outside proofs/solidity-verifier
+  corpus/                         inputs, expected .sol files, calls, replay tables
+```
+
+What a reviewer reads to trust the result:
+
+| File | Why | Budget |
+| --- | --- | --- |
+| `Statements.lean` | The claims | 150 lines |
+| `Spec/` | Every definition a claim mentions | 800 lines |
+| `Reference/`, definitions only | The Rust verifier as Lean functions | what the port has today |
+| The axiom printout of `Midfall.lean` | Nothing beyond the standard three axioms | 5 lines |
+
+Everything else is either checked by Lean (`Proofs/`), or its errors show up as a failed build,
+a failed byte comparison, or a generator that refuses an input (`Ir/`, `Gen/`).
+
+### 5.3 Import layers
+
+Each layer imports only layers above it.
+
+```
+ 1  vendored Yul semantics                    mathlib, ArkLib interface
+ 2  Ir          (words, layout, blocks)       Reference   (field, group, transcript)
+ 3  Gen         (plan, printer, gen)
+ 4  Spec, Statements                          (import both columns of 1 to 3)
+ 5  Proofs/Yul
+ 6  Proofs/Lowering    (the only Yul)         Proofs/Algebra    (no Yul; imports Ir only)
+ 7  Proofs/Coverage    (imports Lowering)
+ 8  Proofs/Main, Examples                     (where the three meet)
+```
+
+- **As built (2026-12-21):** `Proofs/Coverage` imports `Proofs/Lowering`, because the proof
+  that the check is monotone uses the orders defined with the soundness theorem. An earlier
+  version of this section had the two independent. `Proofs/Algebra` imports `Ir` only, with
+  one exception: `Algebra/Word/Modexp.lean` imports `Spec` for the precompile model, and
+  `Proofs/Yul/Bytes.lean` for three lemmas about the bytes of a word (no execution in them).
+- `Ir` and `Gen` need no field arithmetic and no proof library, so the generator builds in
+  minutes and can run without mathlib.
+- `Proofs/Algebra` imports neither `Proofs/Lowering` nor `Proofs/Coverage`, and neither
+  imports it. They meet only in `Proofs/Main` and in the examples, so the algebra can be
+  worked on apart from the other two.
+
+### 5.4 What the generator calls
+
+Names in the first column are as built where the part exists (`checkL`, `emitL`, `toCstL`,
+the printer) and planned otherwise (`gen`, `Plan.build`).
+
+```
+gen                                     Gen/Main            (planned)
+├─ Plan.build                           Gen/Plan            ported choices; decide text, not truth
+│  ├─ protocol facts                      counts, rotations, query lists
+│  ├─ proof layout                        calldata offsets
+│  ├─ quotient plan                       which gates are native, which bytecode
+│  │  └─ the compiler                     identities to instructions to bytes (SPEC.md §7.4)
+│  ├─ opening schedule                    point sets, final MSM terms
+│  ├─ memory layout                       regions; both fixpoints; the Lagrange table
+│  └─ key payload                         bytes of the verifying-key contract
+├─ the builders                         Ir/Blocks           plan records to decorated code (PCode)
+├─ checkL                               Ir/Check            the check; gen fails if it refuses
+├─ toCstL, Shell.wrap                   Gen/ToCst, Spec     decorated code to syntax tree
+└─ the printer                          Gen/Print           syntax tree to text
+```
+
+Four functions have the same spine, which is what keeps the proofs aligned:
+
+| Function | Is | Shape |
+| --- | --- | --- |
+| `emitL` | the Yul | concatenation of the erasures of the statements |
+| `semL` | the meaning on words | composition of the statements' meanings |
+| `Typed.run` (planned) | the algorithm on field values | composition of 8 stages |
+| `verifyMsgs` | the Rust verifier | `prepare`, then the pairing check |
+
+### 5.5 What proves what
+
+Rewritten on 2026-12-22 to the structure as built. Names are those of the tree; "planned"
+marks what does not exist yet. The short version is in `ARCHITECTURE.md`.
+
+```
+certified_generator                                  Statements.certifiedGenerator_of   [proved]
+├─ lowering                                          Proofs/Lowering (Main: planned)
+│  ├─ gen facts            unfold gen once: the code is the plan's, checkL accepted it,
+│  │                       the text is the print of the shell around its erasure
+│  ├─ entry                the shell model and Linked give the invariant at the first statement
+│  ├─ holds_block_any      accepted code, run as a Yul block from a state that satisfies the
+│  │  │                    invariant, ends as semL says: every run, and one exists     [once]
+│  │  ├─ step_block          a block hoists its helper definitions                      [once]
+│  │  └─ sound, soundL       induction on the code, one case per construct              [once]
+│  │     ├─ expressions        Proofs/Yul/Expr, Bytes, Memory
+│  │     ├─ statements         Proofs/Lowering/Stmt
+│  │     ├─ loops              Proofs/Lowering/Loop
+│  │     ├─ helper and precompile calls   Proofs/Lowering/Call, Precompile
+│  │     └─ read-only region, switch, key load   Proofs/Lowering/Rom
+│  └─ block_returns_iff, block_rejects_iff   the two readings of a block's end
+├─ algebra                                           Proofs/Algebra (Main: planned)
+│  ├─ meaning lemmas       per builder: semL of its code is a named function on words
+│  │  │                    Algebra/Meaning/*, with the rules of Algebra/Rules (forIter, sequencing)
+│  │  └─ interpreter         block_sem: the block computes Qvm.run of the program
+│  ├─ compiler             Qvm.run of the compiled program is the reference's grouped sum of
+│  │                       identities, pass by pass (SPEC.md §7.4)                    [planned]
+│  ├─ words_refine_typed   8 stage lemmas; needs the precompile hypothesis            [planned]
+│  │  └─ garbage rejects
+│  └─ typed_eq_reference   8 stage lemmas; needs the exclusions                       [planned]
+└─ (the hypotheses: gen = ok, Linked, dummy queries off, Decodes, G1CodecLaws,
+   HonestPrecompiles, Eip2537.Holds, not Excluded)
+
+failure_monotone                                     Proofs/Lowering/MayFail
+├─ holds_mayFail           the same soundness theorem in the world where each call may fail
+├─ the ghost cell          a failed flag call sets it; ret needs a clean state         [once]
+└─ failure_monotone_of_check   for any accepted code, no per-block proof
+
+memory_safe                                          Proofs/Lowering/Window
+└─ memorySafe_of           from MainChecked: the check accepted from an entry state that knows
+                           nothing in the window, and no region meets the window
+                           (to be re-stated under Linked: §3, decision 56)
+
+coverage                                             Proofs/Coverage (Main: planned)
+├─ every check in Plan.build passes on a supported input                              [planned]
+├─ both layout fixpoints converge                                                     [planned]
+└─ checkL accepts the plan's code
+   ├─ check_mono           the check is monotone in what the static state knows       [once]
+   ├─ acceptance triples   Acc S code T, one per builder: Coverage/Blocks/*
+   │  ├─ rules               Acc.cons, Acc1.forN, Acc1.forCursor, Acc.ext, Frame      [once]
+   │  └─ interpreter         block_ok, for every program Qvm.wf accepts
+   └─ the compiler emits programs Qvm.wf accepts                                      [planned]
+```
+
+Proofs compose in six ways and no others:
+
+| What composes | The one rule | Where |
+| --- | --- | --- |
+| Statements, one after another, within and across blocks | the list case of soundness (`soundL`); `Acc.cons` for acceptance; `semL_append` for meanings | `Lowering/Sound`, `Coverage/Triples`, `Algebra/Rules` |
+| Iterations of a loop | the `forN` case of soundness; `Acc1.forN` and `Acc1.forCursor` with states indexed by the iteration; `forIter_inv` for meanings | `Lowering/Loop`, `Coverage/Triples`, `Coverage/Cursor`, `Algebra/Rules` |
+| A call to a Yul helper | the helper table `Fns`: the call site carries the body annotated for it | `Lowering/Call`, `Coverage/Helpers` |
+| A precompile call site | the two call constructs, in three worlds | `Lowering/Precompile`, `Lowering/MayFail` |
+| Code and what surrounds it | `MemKeep` in soundness; `Frame` for acceptance | `Lowering/Inv`, `Coverage/Frame` |
+| Layers and stages | transitivity of `↔`, composition of functions | `Statements`, the `Main` files |
+
+### 5.6 Constructs: one soundness case per construct, not one proof per block
+
+The inventory has 32 block kinds. Proving each by hand is how the ZKsync proof reached 41 proof
+lines per line of code. Every block is built from a few constructs, so the constructs are
+proved and the blocks are values. ADR 0007 and the prototype logs call the constructs
+"kernels".
+
+| Construct | Its soundness case proves | Covers |
+| --- | --- | --- |
+| expressions | a pure expression evaluates to its value on words; a load reads a meaningful slot | every expression |
+| `letE`, `assign`, `store`, `copyCd`, `copyM`, `ifNZ`, `block`, `revert0`, `ret`, `leave` | the statement moves the invariant from the check's entry state to its exit state | every straight-line part |
+| `forN` | a loop with a known count, from the check of each iteration | every counted loop |
+| `call` | a helper call, from the helper's body annotated for the call site | squeezes, absorbs, inversions, the curve helpers |
+| `callRevert`, `callFlag` | the `staticcall` pattern with its failure test and length test | all 18 call sites of the deployed contract |
+| `rom`, `ext`, `switch`, `codeCopy` | reads of the read-only region carry their value; a switch on a known value runs one arm; the key load defines the region | the key check and load, the quotient interpreter |
+
+What is left to a family, now for every family including the interpreter:
+
+| Part | What it is | Serves |
+| --- | --- | --- |
+| The builder | plan record to decorated code; printed text compared with the deployed contract | `gen`, byte identity |
+| The acceptance triple | the check accepts the builder's code for every plan | `coverage` |
+| The meaning lemma | `semL` of the builder's code is a named function on words | `algebra` |
+
+No family has a lowering proof. For the deployed instance alone, not even the acceptance
+triple is needed: the check is run on the concrete code (milestone M3).
+
+How the address problem is kept out of the proofs: addresses and loop bounds are known when the
+generator runs, data is not. The generator computes every address, and the check confirms that
+each store lands on the slot its annotation names. Soundness is proved for code that passes
+the check. That the check passes for every supported key is a fact about the layout and the
+builders, proved in coverage.
+
+History. This refines ADR 0001, which says one lemma per block family; you approved it on
+2026-12-21 (ADR 0007). After prototype round 3 the separate theorems `Word`, `Straight`,
+`Loop` and `Helpers` became the constructors of one annotated code type with one check and one
+soundness theorem. `Call` joined in round 4. The interpreter, first planned as a block proved
+by hand and entered through a table, became checked code with milestone M2 (decisions 47 and
+51), and the table was deleted.
+
+### 5.7 Standard techniques, one per need
+
+| Need | Technique | Known from |
+| --- | --- | --- |
+| Reasoning about code | A static check run by the generator and proved sound once | Vale; CompCert's validators; typed assembly |
+| Memory | An abstraction relation, with frames given as footprint sets | data refinement; dynamic frames, as in Dafny |
+| Reused memory | A liveness check over a straight-line program | compiler dataflow analysis |
+| Arithmetic | Proof by reflection over an expression type | fiat-crypto; `ring` |
+| Loops | An invariant indexed by the iteration; the meaning is a fold | Hoare logic; Rupicola |
+| Addresses | Split what is known at generation from what is known at run time | partial evaluation |
+| "If and only if" | A run exists, and the semantics is deterministic | CompCert |
+| Generator | `gen = ok` as hypothesis, checks inside, coverage outside | fiat-crypto; CompCert's validators |
+| Algebra | Refinement through one intermediate program | seL4; the ZKsync proof |
+| Interpreter | Its program is known at generation, so its loop is checked like any loop: partial evaluation of the check | the first Futamura projection |
+| Compiler to the interpreter | Small passes over a normal form, one theorem each | CompCert, CakeML, fiat-crypto |
+| Confidence before proof | Printed text compared with the deployed contract; blocks run in the vendored interpreter; differential tests against the Rust generator | compiler testing |
+
+Deliberately not used: separation logic, a custom proof language, per-key computation in proofs,
+SAT or SMT certificates, generated proof text.
+
+### 5.8 What changing one thing costs
+
+| Change | Files touched |
+| --- | --- |
+| A template's text changes at a re-pin | the family's IR builder; no lowering proof; its `Refine` stage lemma if the order of operations changed |
+| A new straight-line block or counted loop | its IR builder; a line in the typed program; its stage lemmas |
+| A new interpreter instruction | `Ir/Qvm/Instr`, its arm in the builder, one acceptance lemma, one meaning lemma, one case in the compiler |
+| A new exclusion | `Spec/Exclusions`, `Statements` (your approval), one stage of `Agree` |
+| The memory layout moves | `Gen/Plan/MemLayout`; coverage re-checks; no lowering proof |
+
+### 5.9 Size budget
+
+My estimates, to be replaced by measurements after milestone M1.
+
+| Part | Lines | Source |
+| --- | --- | --- |
+| `Statements`, `Spec` | 1,000 | new; shell adapted |
+| `Ir`, with family builders and helpers | 4,100 | new. Measured core: 1,700. Family builders and helpers: 2,500, from the generator inventory |
+| `Gen/Plan` | 9,500 | port of the part of the Rust generator that the v1 profile uses: about 16,700 Rust lines (`generator-inventory.md` §14) |
+| `Gen` syntax tree and printer | 600 | new; five number printers and the include whitespace must be reproduced |
+| Parser and round-trip theorem | 1,500 | new; see the note below |
+| `Proofs/Engine`, `Mem` | 2,500 | reused and trimmed; the prototype's copy is about 2,200 so far |
+| `Proofs/Lowering` and `Proofs/Yul`: soundness, calls, may-fail world, flag check | 5,200 | measured in the main tree: 3,325 and 1,872. The code type and check are in `Ir` (1,634 so far) |
+| The quotient interpreter: builder, acceptance, meaning | 6,000 | my estimate. The prototype has 4,564 lines in its interpreter directories (measured 2026-12-22, with its third round still running); native arm bodies are not in it |
+| The quotient compiler, deployed set | 9,100 | `quotient-compiler-inventory.md` §10: 3,400 definitions and 5,700 proof, before documentation |
+| `Proofs/Algebra` | 8,000 | new |
+| `Proofs/Coverage`: check monotone, triples, loop rule, frame lemma | 2,700 | measured in the main tree: 2,734 |
+| `Proofs/Coverage`: one triple per loop shape, layout fixpoints | 3,000 to 3,500 | Measured with the cursor-loop rule and automated slot sets (SPEC.md §5.8): about 100 lines per loop with its hypotheses, against 206 and 231 before. About 20 distinct loop shapes among about 40 loops (my count from the inventory's block list): one G1 read loop serves advice, lookup, permutation, trash and quotient commitments. Plus 1,000 for the layout |
+| **New in total** | **about 40,500 to 42,000** | |
+| `Reference` | 22,400 | reused; measured 2026-12-21 after the documentation pass and decision 45 (37 files) |
+| `Spec` assumptions and precompile byte model | 4,400 | reused; measured after the copy (6 files) |
+
+**After milestone M1 (2026-12-21).** Measured on the slice: 9 to 15 proof lines per printed Yul
+line for a block, about 50 lines of composition per segment, and 880 lines of shared library
+that the estimates above did not have (flags, helper-table extension, sequencing, block-level
+lowering, words modulo `r`). The total stays at about 42,000 new lines:
+
+- the deployed verifier has 2,304 lines of code in about 30 segments and 16 helpers, but only
+  1,141 distinct line shapes once numbers are abstracted, and a second call of a helper or
+  a longer unrolled block costs nothing more;
+- about 850 of those lines are the quotient interpreter and the key-dependent code around
+  it, which go through the same check (since milestone M2);
+- so the block proofs come to about 650 shapes at 13 lines, 8,500 lines, plus 1,500 of
+  composition, against 11,000 to 11,500 budgeted for the two rows above.
+
+A linear reading of the slice (16 lines per Yul line over 3,500 lines) gives 55,000; it
+counts every repetition as new work and is not the estimate.
+
+For comparison: 544,000 lines in `formal/baseline`; 70,000 lines for one key in the ZKsync proof.
+
+One saving is open. ADR 0003 ties the text to the syntax tree by a round-trip theorem, which needs
+a parser written and proved in Lean. The alternative is a test: print, let solc parse the text,
+and compare solc's tree with ours on every corpus item. It is about a tenth of the code and it
+checks against the real parser, but it is a check per output and not a theorem. The budget keeps
+the theorem; say if you prefer the test.
+
+## 6. Phases
+
+Sizes are my judgement (S, M, L, XL) and are replaced by measurements after milestone M1.
+
+Every phase has three exit checks that are not repeated below:
+
+- **Documented.** Everything added meets the documentation standard of SPEC.md §13.4: module
+  docstrings with the six headings, a docstring on every declaration, a plain-words reading and a
+  hypothesis-by-hypothesis explanation for every theorem, a strategy comment on every proof.
+- **Findings logged.** What the phase found is in the bug register.
+- **No silent weakening.** Any change to a statement went through your approval.
+
+### Phase 0. Prototype (before anything else)
+
+- **Goal:** test the layering in SPEC.md on a toy before committing to it.
+- **Deliverables:** a self-contained Lean package under `formal/prototype` with one arithmetic
+  block, one block that can revert, one constant-bound loop, sequencing with an overwritten slot,
+  a toy `gen` with its lowering and coverage theorems, and a printer; then the `Straight` and
+  `Loop` kernels (round 1, done); a precompile call block with the may-fail rule of SPEC.md §3.3
+  (round 2, `formal/prototype-call`); one annotated code type covering the constructs of the
+  deployed contract, run on a real excerpt of it (round 3, `formal/prototype-code`); precompile
+  calls, hashing and the failure check in that type, on the contract's tail (round 4a,
+  `formal/prototype-merge`); acceptance and meaning for every loop count (round 4b,
+  `formal/prototype-param`).
+- **Exit:** builds with no `sorry` and no extra axioms; documented to the standard of SPEC.md
+  §13.4, which also tests how much the standard costs; reviewed critically (are the statements
+  the intended ones, are they non-vacuous, do the comments match what is proved); a written list
+  of what was awkward; SPEC.md and this plan revised.
+- **Size:** S.
+
+### Phase 1. Scaffold and gates
+
+- **Done 2026-12-21:** the Lake project under `formal/` with the pinned toolchain, building
+  against local copies of the prebuilt libraries; the port copied into `Midfall/Reference` and
+  `Midfall/Spec`; the conformance runner and its two bundles. The rest of this phase is open.
+- **Blocked here, 2026-12-21: the Rust outputs at the pin.** Byte identity needs the two `.sol`
+  files the Rust generator prints at the pin for each corpus item. This machine has no Rust
+  toolchain (the crate asks for 1.90.0). The five dumps tracked under
+  `proofs/solidity-verifier/target/` date from 2026-05-21 and 22; the templates and the
+  generator changed in at least ten commits since, so they are not outputs of the pin. Until
+  the outputs exist, a ported block is compared with the templates by reading, not by a test.
+  Either a toolchain is installed here (a download, so it needs your yes), or the exporter is
+  run elsewhere and its outputs are added to `formal/corpus`.
+- **Deliverables:**
+  - Lake project under `formal/` with the pinned toolchain and the file tree of §5.2, with the
+    import-layer script of §5.3 and the size report of §5.1 in CI.
+  - CI on the long-lived branch: build every file; fail on `sorry` and on any axiom outside the
+    allowed list; fail if the statement file's hash changes without an approval marker; fail on
+    `native_decide` under the generic theorems; report proof lines per emitted line.
+  - Documentation gates: `linter.missingDocs` on with warnings as errors; a script that fails when
+    a file lacks its module docstring or a required heading; the API documentation built as HTML.
+  - Fixture exporter (Rust, outside the generator crate): for one fixture it writes the generator
+    input, the two rendered `.sol` files, accepting calls and mutated rejecting calls, and for
+    each call the precompile and Keccak answers recorded in revm (the replay tables).
+  - Test harnesses of SPEC.md §13.5: block execution in the Yul interpreter, replay, static
+    footprint, mutation.
+  - Corpus v1 without Nightfall: `poseidon`, `rsa_signature`, `sha_preimage`, `hybrid_mt` (no
+    accumulator), one point-and-scalar key and one point-pair key from `src/test.rs`.
+  - Byte-identity harness: compares whole files, and compares one block's text as a substring of
+    the Rust output so blocks can be checked before the whole generator exists.
+- **Exit:** CI green on an empty project; the exporter round-trips one fixture through Lean's
+  reader; the harness fails as expected on a one-byte change.
+- **Depends on:** Phase 0. **Size:** M.
+
+### Phase 2. Reference verifier audit (parallel with Phase 3)
+
+- **Done 2026-12-21:** the port is copied in, with an inventory (`reference-port-inventory.md`);
+  the verdict is stated and compiled: the proof part for every hash
+  (`Midfall/Reference/Verdict.lean`), the accumulator part for both encodings
+  (`Midfall/Reference/AccumulatorVerdict.lean`) and the two together
+  (`Midfall/Reference/Accepts.lean`). The three exclusions are defined and compiled
+  (`Midfall/Spec/Exclusions.lean`), with their directions proved up to the schedule facts.
+- **Found so far in the port** (inventory §11): the fixed-base table is wrong at `-G`; the
+  point-pair layout and the batching scalar follow older templates; the read schedule is assumed
+  where a docstring says proved.
+- **Review table, first pass done 2026-12-21** (`port-audit.md`, 12 findings). Apart from the
+  dummy-query switch (decision 22), the port does what Rust does wherever it was compared,
+  including the order of every read, absorb, squeeze and check. The second pass covered
+  `repack`, the exclusions' definitions and the rest of the constraint-system code, and found
+  that the verdict did not fix the number of public inputs (decision 29).
+- **Corrections to the port, done 2026-12-21** (verified: build from deleted outputs, 3,875
+  jobs, 51 s; headline axioms unchanged; both conformance replays agree; decision 41):
+  - the dummy-query switch is one Boolean, `VerifierEnv.dummyQueries` (audit F1);
+  - `scatterIndexed` keeps the default where Rust does, instead of faulting (F7);
+  - the four silent fallbacks are the panics Rust has (F11);
+  - deleted, about 1,500 lines, none used by the verdict: the older repacker, the `0x240` batch
+    frame, the stale point-pair layout, the contract-side accumulator models and the
+    fixed-base table that was wrong at `-G` (G4, G5). The verdict already used the right
+    table, `selfVkFixedBases`;
+  - stale citations and docstrings (F12, G5). Three stale citations outside the audit's list
+    remained and were removed by the header pass below.
+  - **Documentation pass, done 2026-12-21.** A strategy comment on each of the 203 proofs over
+    8 lines, step markers on every proof over 40, about 350 docstrings; warnings from 200 to
+    22 (17 are import notices, 2 are exponent notices, 3 are unused arguments of ported
+    definitions). No statement changed: the coordinator compiled the originals apart and
+    compared all 3,987 user-facing declarations by kind, type and, for definitions, value;
+    all are identical up to bound-variable names.
+  - **Removed 2026-12-21** (decision 45): `Theory/Relation.lean`, `Theory/Degrees.lean`,
+    `Exec/Poly.lean`.
+  - **Header pass, done 2026-12-21.** All 50 files of `Reference` and `Spec` open with the
+    six-heading module docstring; `Reference/README.md` gives the map and the reading
+    order. No declaration changed (5,182 compared). The 122 known-answer checks now fail
+    the build when false (`#guard`); before, they only printed. What the pass found false
+    is in `port-audit.md`, last entry.
+- **Deliverables:**
+  - The port re-synced to the pin. Since its fork point `proofs/src` changed in comments and
+    imports only; citations into the generator and templates are stale.
+  - The Reference verdict as in SPEC.md §2.3: the Rust entry point on native proof bytes, and the
+    calldata as the conversion of that proof. The message form is a proved corollary for every
+    hash (`acceptsProof_iff`, done 2026-12-21).
+  - The accumulator part of the verdict for both encodings. Rust's `Accumulator::check` is
+    already ported (`KzgAcc.check`); what is missing is reading the accumulator from the public
+    inputs, and the fixed bases. (The port's `batchedCheck` modelled an older contract's
+    batching; deleted 2026-12-21.)
+  - The many-pair MSM lemma from the existing clauses of `Eip2537.Holds`; the two layout
+    hypotheses of `calldata_roundtrip` for the new proof layout.
+  - Documentation to the standard: 436 missing docstrings, 46 files without a module docstring,
+    namespaces renamed to match module paths, stale headers and two wrong Rust citations fixed
+    (inventory §10, §11).
+  - A decision, for your approval, on identity points in the point-pair layout (register A4).
+  - Already present and only re-checked: truncated challenges, rejection of trailing bytes.
+  - Fixtures moved out of definition files; the remaining `sorry` in `Common/Codec` closed or cut.
+  - Conformance runner: accept and reject vectors from the exporter, compared with the Rust result
+    and with exported intermediate values.
+  - A review table: one row per Rust function, with the Lean definition and the reviewer's check
+    (first pass done, see above).
+- **Exit:** conformance passes on the whole corpus; review table complete; `Reference.verify` fixed
+  in the statement file.
+- **Size:** M.
+
+### Phase 3. Foundations
+
+Started 2026-12-21 (decision 28). The design is SPEC.md §5; the sources are prototype rounds 4a
+and 4b, which are two separate trees and are merged here.
+
+**Status, 2026-12-21.** The merge is in the main tree and verified (SPEC.md §18.6): `Ir`,
+`Proofs/Yul`, `Proofs/Lowering`, `Proofs/Coverage` with the frame lemma, `Proofs/Algebra/Rules`,
+and the regression examples. Still open in this phase:
+
+- the helpers' triples and meanings (their code values are in `Ir/Helpers.lean`);
+- the word-to-field bridge, the precompile model, a parser for the printed fragment;
+- strategy comments on about 110 ported proofs.
+
+**Closed 2026-12-21** (verified: build from deleted outputs, 3,878 jobs, 52 s; no warning in
+`Ir`, `Proofs`, `Examples`):
+
+- the cursor-loop rule, the slot-set automation (`slots`) and the helper step
+  (`Proofs/Coverage/Cursor.lean`, `Proofs/Lowering/Block.lean`; SPEC.md §5.8, §12.1). A loop's
+  acceptance triple dropped from about 135 lines to 75 and 82;
+- `memory_safe` reduced to five facts about the generator's output (`MainChecked`,
+  `memorySafe_of`); the guard as checked code (`Examples/Guard.lean`);
+- the syntax tree, the one printer and the proof that the printed tree erases to the code's
+  Yul (decision 42; 3,887 jobs). `midfall-text-test` reproduces nine pieces of the deployed
+  Nightfall verifier byte for byte;
+- the free-memory pointer as a parameter of the statements (decision 43);
+
+- no statement file imports a proof file (`Ir/World.lean` holds the two call relations);
+- soundness and failure monotonicity in the world `Contract.Accepts` uses, where `gas()` may
+  report any word (`holds_ordinaryAny`, `failure_monotone_of_check_any`);
+- soundness also concludes that memory outside the layout's footprint is unchanged, and from
+  it `WindowUntouched` for checked code that calls no helper (SPEC.md §12.1). `memory_safe`
+  for the generator's output still needs the helper step of Phase 7;
+- the 254 deprecated lemma names;
+- the address-interval map of meaningful slots (decision 24), with `kill` for decision 38 and
+  `memory_safe` for an empty window. Benchmark in SPEC.md §5.5: a program sized like the
+  deployed verifier is checked in 6 s interpreted.
+
+**Statement file, 2026-12-21.** `Midfall/Statements.lean` and `Spec/{Input, Shell, Verdict,
+Precompiles, Supported}.lean` are in the tree (1,427 lines), built from deleted outputs
+(3,873 jobs, 54 s). Seven statements as properties of a generator since decision 43 (the
+free-memory pointer as a parameter, `guard_fails_closed`); two compositions proved.
+`Supported` holds only what is certain today and is completed with the generator's port.
+
+- **Deliverables:**
+  - `Ir`: layout and stores, annotated expressions, the code type with its erasure, the meaning,
+    the check with the address-interval map of meaningful slots, the lint.
+  - `Proofs/Yul`: the run judgement (every run ends in `Q`, and a run exists), expression
+    lemmas, the ordinary and the may-fail world, three byte-level memory lemmas.
+  - `Proofs/Lowering`: the invariant; soundness per constructor group; the soundness theorem
+    with its two corollaries; failure monotonicity for any checked program.
+  - `Proofs/Coverage`: the check is monotone, now including the two flag fields; acceptance
+    triples; the loop rule; the frame lemma for names the code does not assign.
+  - `Proofs/Algebra/Rules`: the two loop rules for the meaning; the normal form of variable lists.
+  - The helpers as code values, each with its acceptance triple and its meaning: `common_word`,
+    `common_uncompressed_g1`, `scalar_inv`, `batch_invert`, `ec_pairing`, the squeeze.
+  - The real excerpts of rounds 3 and 4 as regression examples: the instance and advice loops
+    for every count; the contract's tail with `ec_pairing`; `batch_invert`; `scalar_inv` in a loop.
+  - Word-to-field bridge for the algebra side; the precompiles' behaviour under the EIP-2537
+    hypothesis, with a toy model that satisfies it.
+  - Concrete syntax tree with trivia, printer, parser, round-trip theorem.
+- **Not in this phase, and no longer planned:** the stepping engine for hand-proved blocks.
+  Only the quotient interpreter needed it, and decision 47 makes the interpreter checked
+  code.
+- **Exit:** every item closed with no `sorry`; the regression examples accepted by the check and
+  their theorems obtained from the general ones alone.
+- **Depends on:** Phase 1. **Size:** L.
+
+### Phase 4. Milestone M1: vertical slice
+
+- **Blocks:** one calldata read loop, one squeeze, one straight-line arithmetic block, `scalar_inv`.
+- **For each:** its code value built from the plan by a family builder; its acceptance triple;
+  its meaning in closed form; then the four composed and the composed lowering statement
+  obtained from the soundness theorem.
+- **Exit (go or no-go):**
+  - each block's text is a substring of the Rust output on every corpus item;
+  - the composed lowering statement is closed in both directions;
+  - no block has a proof that mentions Yul;
+  - at most 15 proof lines per emitted line outside the shared library (my target; Nethermind's
+    proof of one fixed ZKsync verifier is about 41), and the family files within the limits of
+    §5.1;
+  - an acceptance triple costs at most 80 lines per loop and a meaning at most 80.
+- **If it fails:** revise SPEC.md before starting Phase 5; do not scale a pattern that is too heavy.
+- **Status, 2026-12-21: passed, with two numeric targets missed narrowly** (SPEC.md §18.7,
+  §18.8; decisions 44 and 46). Proved outside the tree, for every number of advice points,
+  every number of point sets and both variants: each block's triple and meaning, the
+  composition ending in `return`, and the composed statement in both directions; and the
+  link from `scalar_inv` to the inverse modulo `r` under honest precompiles.
+- **In the tree since 2026-12-21, verified by the coordinator** (SPEC.md §18.8, "In the
+  tree"): the slice and its library, split over `Ir`, `Proofs/Coverage`, `Proofs/Algebra`
+  and `Examples/Slice.lean`; the cursor rule generalised in place with a flag list
+  (`Acc1.forCursorPostF`; the flag-free rule is its instance), exercised by
+  `Examples/FlagLoop.lean`; the call-site, glue and return lines compared with the deployed
+  contract (13 comparisons, none differs). The composed statements are word for word those
+  of the prototype. `Examples/ParamAdv.lean` and `ParamAdvMean.lean` are deleted: their
+  content is in the family files.
+- **Depends on:** Phases 2 (statement types only) and 3. **Size:** M.
+
+### Phase 5. Milestone M2: quotient interpreter
+
+- **Design (decision 47):** the interpreter is checked code. No proof against the Yul
+  semantics outside the core's new cases.
+- **Deliverables:**
+  - core: the read-only region, `rom`, `switch`, the key load, each with its case in the
+    soundness, monotonicity and frame proofs and in the printer;
+  - instruction type and encoder; the builder `interp prog` (prologue, one iteration per
+    instruction, epilogue) and the Boolean well-formedness;
+  - per arm: its acceptance triple and its meaning; for the loop: acceptance for every
+    well-formed program and the meaning as the word-level machine `Qvm.run prog`;
+  - the compiler from quotient expressions to bytecode, proved against expression
+    evaluation (algebra side, no Yul).
+- **M2 (prototype, running 2026-12-21 in `formal/prototype-qvm`):** the core additions and
+  a kernel of the interpreter (two pushes, `add`, `mul`, `neg`, the two folds, the affine
+  sum with its inner loops) for every well-formed program over those instructions.
+  - **Pass:** the loop's theorem holds for a symbolic program; no Yul-level proof outside
+    the core; an arm costs at most 15 proof lines per Yul line; the core grows by at most
+    about 1,500 lines.
+  - **If it fails:** fall back to a hand-proved block with a "stuck" result in the meaning
+    (the alternative weighed in decision 47), and say why.
+- **Status, 2026-12-22: M2 passed** (SPEC.md §18.9, §18.10; decisions 51 to 55).
+  - The fallback is void, and the table for hand-proved blocks is deleted from the core.
+  - **In the tree, checked by the coordinator:** the read-only region, `rom`, `ext`,
+    `switch` and the key load, with their cases in soundness, monotonicity, frame and
+    printer; `Examples/Rom.lean`; builders with text tests for the key check and load and
+    for the interpreter's loop head with six arms. Built from deleted outputs: 3,887 jobs,
+    no error, no warning in `Ir`, `Gen`, `Proofs`, `Examples`; 38 text comparisons, none
+    differs; both conformance replays agree; 157 axiom reports, all within `propext`,
+    `Classical.choice`, `Quot.sound`. Reads of the read-only region are constant time:
+    1,500, 3,000 and 6,000 reads of a 17,056-byte payload check in 27, 54 and 163 ms (one
+    run each).
+  - **Still in the prototype:** the interpreter's builder, its acceptance and meaning
+    proofs, and round 3 (`fold_selector`, three more loop groups of `modarith7`, the run
+    on the deployed program).
+  - **The compiler** is its own body of work now: decision 55 and SPEC.md §7.4.
+- **Exit:** closed for all bytecode; the Nightfall and fixture programs evaluate to the
+  values the Rust trace reports.
+- **Depends on:** M1. **Size:** L.
+
+### Phase 6. Remaining block families
+
+Work packages, each ending with "text matches on the corpus", "contract obtained" and
+"findings in the register". They are independent after M1 and can run in parallel. The inventory
+is SPEC.md §6: 32 block kinds on the `verifyProof` path. With the constructs of §5.6 a
+package is builders, their acceptance triples and their meaning lemmas; none has a lowering
+proof.
+
+**Milestone M3 comes first inside this phase** (decision 53): the whole deployed Nightfall
+verifier printed and checked.
+
+- **Step 1 of each package, for M3:** builders whose printed text equals the deployed lines,
+  with annotations that the check accepts on the Nightfall plan record.
+- **M3 is reached when** the builders' output prints the deployed verifier byte for byte and
+  `checkL` accepts its code from the shell's entry state. The check is run, not proved to
+  accept: that is a computation on one concrete contract.
+- **What M3 gives without any per-block proof:** for the deployed instance, the
+  Yul-to-meaning theorem (`holds_block_any`), failure monotonicity
+  (`failure_monotone_of_check`) and memory safety (`memorySafe_of`, after decision 56).
+- **What it does not give:** that the meaning is the Rust verifier's verdict (`algebra`),
+  and anything for other keys (`coverage`). Step 2 of each package: the acceptance triple
+  and the meaning lemma of each builder, for every plan.
+- **State on 2026-12-22**, of the deployed file's 3,494 lines: printed and compared, lines
+  810 to 897 (key section; one statement still given as a syntax tree, decision 58), 899 to
+  1232 (transcript), 1608 to 1666 and 2476 to 2480 (interpreter loop head, six arms, end),
+  and the helper functions of the text test. Accepted by the check so far: the slice (lines
+  917 to 1009 with three helpers) and the tail (3426 to 3492).
+- **Order:** text first for each segment, then annotations; after the first commit, one
+  worktree per package, merged back in turn.
+
+| Package | Content | Size |
+| --- | --- | --- |
+| A | Solidity shell, entry checks, verifying-key loading and code-hash check, return | M |
+| B | Transcript and proof parsing: commitments, challenges per phase, evaluations, instances | L |
+| C | Lagrange and instance evaluation, with the table registered in the layout; batch inversion proved fresh | L |
+| D | Quotient blocks outside the interpreter: inline identities, permutation, lookup, trash, native gates, the `y` fold | L |
+| E | Quotient check and linearization | M |
+| F | Multi-open: explicit opening schedule, rotation points, powers, evaluation sets, final MSM | XL |
+| G | Accumulator decode for both encodings, plain and batched final pairing | L |
+| H | Verifying-key contract: payload, constructor, linked deployments | S |
+
+- **Started 2026-12-21, package B, text only:** the transcript and proof-parsing segment
+  (lines 899 to 1232 of the deployed Nightfall verifier) printed from a plan record and
+  compared with the deployed text, whole range and per builder. No proofs in this step: it
+  serves byte identity and the bug register whatever the grilling after M2 decides about
+  the proof pattern.
+- **Done the same day, verified by the coordinator:** `transcriptPC` over the record
+  `TranscriptPlan` (`Ir/Blocks/Transcript/`) prints lines 899 to 1232 byte for byte
+  (17,884 characters); the text test has 33 comparisons, none differs; ten addresses
+  derived from the record equal the deployed constants; the erasure runs in the vendored
+  interpreter for the Nightfall record and for a small made-up one. One G1-loop builder
+  serves six loops and one scalar-loop builder two. Built from deleted outputs: 3,883 jobs,
+  no error, no warning in the new code; the composed statements of the slice are unchanged.
+  - **Open in package B:** acceptance and meaning are proved only for the G1 loop at the
+    advice names and for the squeeze at a constant name, not for the generalised builders;
+    the region names in the annotations are not yet tied to a layout; the `trace` and
+    `gas_checkpoints` switches are not in the record (both are off in Nightfall).
+  - **Findings:** `contract-improvements.md` C8, D4 (additions), D5, E5.
+
+### Phase 7. Generator assembly and the lowering theorem
+
+- **Deliverables:** choice functions and layout planner ported literally; `gen`; the generic
+  composition theorem over a well-formed program; the shell model joined to the Yul body.
+- **The join, designed 2026-12-21.** The main block holds the printed definitions of the
+  helper table and the erasure of the code, guard included (decision 40). One lemma, used by
+  `lowering` and `memory_safe`: a block's own definitions are in scope for its statements (Yul
+  hoists them), so the function environment the soundness theorem asks for (`FunsOk`) holds
+  inside the block, and a definition is a no-op as a statement. Soundness for the code then
+  gives the run of the whole block (`holds_block`, SPEC.md §12.1).
+- **Exit:** whole-file byte identity on the corpus; lowering theorem closed for every input on
+  which `gen` succeeds.
+- **Depends on:** Phases 5 and 6. **Size:** L.
+
+### Phase 8. Algebra theorem
+
+- **Deliverables:** exclusion predicates in the statement file; the typed program (the contract's
+  algorithm on field and group values); part 1, words refine the typed program; part 2, the typed
+  program gives the Reference verifier's verdict; both stage by stage (transcript, parsing,
+  Lagrange, quotient, linearization, multi-open, accumulator and pairing); failure monotonicity.
+  - The schedule lemma: the kinds and the number of the messages the Rust verifier reads depend
+    only on the key and the features, and are the generator's proof layout. Its layout-free
+    targets are fixed: `ReadKindsDetermined`, `ReadKindsPrefix`, `PrefixRunDetermined`
+    (`Spec/Exclusions.lean`). The port assumed
+    this and never proved it. It is a fifth walk over the verifier, in the style of the port's
+    four (about 600 to 1,000 lines, my estimate).
+- **Exit:** headline theorem closed; every further disagreement found is either a new named
+  exclusion you approved or a note in `contract-improvements.md`.
+- **Can start** as soon as a block's meaning is fixed, so it overlaps Phase 6. **Size:** XL.
+
+### Phase 9. Coverage theorem
+
+- **Deliverables:** the supported class as a predicate on the input alone; proof that every check
+  in `gen` passes on it, including that the layout never lets a block overwrite a live slot and
+  that the layout fixpoint converges.
+- **Exit:** theorem closed; each corpus input shown to be in the class by a test.
+- **Depends on:** Phase 7. **Size:** L.
+
+### Phase 10. Nightfall and release
+
+- **Deliverables:** fixture bundle exported from `nightfall_4_PV` (verifying key, the SRS points
+  the generator reads, configuration, the rename rule); byte identity against the committed
+  Nightfall files; a document listing every trusted assumption; axiom audit of the headline.
+- **Deployment gate** (decisions 32 and 33), per verifier, with the compiler and settings the
+  deployment uses:
+  - `raised` layout: nothing to run; the guard and `memory_safe` cover it.
+  - `pin` layout: `formal/tools/spillcheck` reports no interference. Run on the Nightfall
+    verifier on 2026-12-21 with solc 0.8.35 and 0.8.30: none (register F14).
+- **Exit:** Nightfall files reproduced byte for byte after the rename; the deployment gate
+  passed on the deployed bytecode; trusted-base document reviewed by you.
+- **The export needs you:** the inputs are not committed in either repository.
+
+### After v1
+
+- Direct quotient lowering, once `origin/quotient-hybrid` is merged, then re-pin.
+- Aeneas extraction of the Rust verifier, time-boxed, as a cross-check of the port.
+- A real BLS12-381 instance to discharge the precompile hypothesis.
+- Embedded verifying key, external quotient evaluator, single-H, fewer point sets.
+
+## 7. Order and parallelism
+
+```
+0 prototype -> 1 scaffold -> 3 foundations -> 4 M1 -> 5 M2 ----+
+                    |                           |              +-> 7 assembly -> 9 coverage -> 10 release
+                    +-> 2 audit ----------------+-> 6 A..H ----+
+                                                +-> 8 algebra (overlaps 6 and 7)
+```
+
+From 2026-12-22 (M1 and M2 passed; decisions 53 to 55), inside phases 5 to 9:
+
+```
+commit -> M3: whole deployed contract printed and checked        (phase 6, step 1 of each package)
+            |-> interpreter moved from the prototype into the tree          (phase 5)
+            |-> compiler passes, deployed set; first measurement: files 1, 2, 5 and 7
+            |   of the inventory, then emission without modarith7           (decision 55)
+            +-> Rust generator built at the pin: corpus, differential tests  (decision 54)
+        then, per package and in parallel worktrees:
+            acceptance triples (coverage) and meaning lemmas (algebra)      (phase 6, step 2)
+        then gen, the Main files and the headline theorems                  (phases 7 to 9)
+```
+
+## 8. Risks
+
+| Risk | Sign | Response |
+| --- | --- | --- |
+| Proof cost per block too high | M1 misses its targets | Stop and revise the layering before Phase 6 |
+| A fourth disagreement between contract and Rust verifier | A stage of Phase 8 does not close | New exclusion if you approve it; never a silent change of statement |
+| A point reaches acceptance without a subgroup check | Analysis of precompile use in package B or G | Same as above |
+| Identity points in the point-pair layout (register A4) | Writing the Reference accumulator check | Reference decoder rejects them, or a fourth exclusion, your choice |
+| A layout fixpoint does not converge for some supported key | Phase 9 | Narrow the supported class by an explicit size bound |
+| (Closed by M1 and M2.) A construct cannot be proved in the general form of §5.6 | Prototype, then Phase 3 | Fall back to one lemma per family for the blocks concerned, as ADR 0001 has it; the rest of the structure is unchanged |
+| Layout safety hard to prove for all keys | Phase 9 stalls | The check stays in `gen`, so correctness is unaffected; coverage is narrowed by a size bound until proved |
+| Byte identity blocked by a text-level heuristic | Corpus mismatch in Phase 7 | Port the heuristic literally as a choice function; its result stays data |
+| Rust `main` moves | Pin differs from `main` | Re-pin deliberately, one merge at a time; CI shows which blocks changed |
+| Reference verifier port differs from Rust | Conformance failure | Fix the port; the link stays a trusted assumption |
+| Toolchain or ArkLib churn | Upstream break | Stay on the pinned set until v1 |
+| The compiler proof costs more than the inventory's estimate | The first four files (expression lowering, affine form, constant table, folding) take more than twice their estimate | Narrow v1 to the fused forms the deployed program uses; the others return an error |
+| The check is too slow or too large to run on the whole contract | M3: `checkL` on the deployed code does not finish in minutes | Check per segment with the exit state of one as the entry state of the next; the composition lemma exists (`Acc.cons`) |
+
+## 9. What stays trusted at the end
+
+- The Lean port is the Rust verifier (tests and review).
+- The emitted text equals the Rust output (CI on a corpus, not a theorem).
+- The Solidity shell model, the Yul semantics, solc and its optimizer, the EVM.
+- For a contract in the pinned layout: that solc's memory variables and the verifier's memory do
+  not collide. This is tested per artifact, not proved (register F14). The raised layout does
+  not need it.
+- The precompiles satisfy the EIP-2537 hypothesis on the real curve.
+- The Keccak the generator runs with is the EVM's.
+- The exported input describes the verifying key you mean.

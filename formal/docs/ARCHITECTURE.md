@@ -1,0 +1,189 @@
+# Architecture of the certified generator
+
+Read this first. It says what is claimed, how the proof is organised, and where the proof
+stops. Every section points to the place in [SPEC.md](SPEC.md) that gives the definitions and
+code. Decisions and their reasons are in [PLAN.md](PLAN.md) §3 and in [adr/](adr/); the
+vocabulary is in [../GLOSSARY.md](../GLOSSARY.md); a longer account is `design.tex`.
+
+State of the text: 2026-12-22. "Planned" marks what does not exist yet (§9).
+
+## 1. What is built
+
+A Lean 4 function
+
+```lean
+gen : Hash → GenInput → Except GenError Artifacts
+```
+
+that produces the same two Solidity files as the Rust generator `proofs/solidity-verifier` at
+the pinned commit: the verifier contract and the verifying-key contract. Theorems about `gen`
+say that the verifier it prints accepts a call exactly when the Rust verifier in `proofs/src`
+accepts the proof the call carries.
+
+- It is a **verified** generator: the theorems are about the function, for every input. It may
+  run checks on its own output and fail; it never returns an unchecked result.
+- The Rust generator is not changed. Where it has a defect, the Lean generator reproduces the
+  bytes in layout mode `pin` and repairs it in layout mode `raised`.
+
+## 2. What is claimed
+
+All statements are in `Midfall/Statements.lean`, each a `Prop` about a generator (SPEC §2).
+
+| Statement | In words | Assumes |
+| --- | --- | --- |
+| `Lowering` | A call returns `true` exactly when it carries no value and the meaning of the generated code accepts | `gen` succeeded; `Linked` |
+| `Algebra` | The meaning accepts exactly when the Rust verifier accepts, unless the call is excluded | also: honest precompiles, the EIP-2537 model, the input encodes the key |
+| `CertifiedGenerator` | The two composed: returns `true` iff no value and Rust accepts, unless excluded | both lists |
+| `Coverage` | `gen` succeeds on every supported input | the input is in the supported class |
+| `FailureMonotone` | If the call returns `true` when precompile calls may fail, it returns `true` when none fails | `Linked` |
+| `GuardFailsClosed` | In layout `raised`, if solc reserved memory past the layout's base, no call returns `true` | `Linked` |
+| `SoundDespiteFailures` | Returning `true`, whatever the gas, implies that Rust accepts, unless excluded | as `CertifiedGenerator` |
+| `MemorySafe` | The main block neither writes nor depends on memory between `0x80` and the layout's base | to gain `Linked` (PLAN §3, decision 56) |
+
+- **The meaning** is a total function on 256-bit words with no Yul and no addresses in it. It
+  is the interface between the two halves: `Lowering` is about code and holds for every
+  behaviour of the precompiles and every hash; `Algebra` is about mathematics and never
+  mentions Yul.
+- **The exclusions** are three named events on which contract and Rust verifier are known to
+  differ (SPEC §2.5): a zero lookup denominator on which Rust panics, an evaluation challenge
+  in the domain on a proof Rust accepts, and an accumulator whose two pairing equations both
+  fail while their random combination holds.
+
+## 3. The pipeline and the layers
+
+```
+ GenInput ──Plan.build──► plan records ──builders──► annotated code ──check──► accepted
+ (key, SRS points,          (counts, offsets,          (Yul + slot and           │
+  options)                   layout, quotient           count annotations)       │ erase, wrap in
+                             program, schedule)                                  ▼ the shell, print
+                                                                            .sol text
+
+ .sol text
+    │  printed from one syntax tree; parser round trip planned
+ Solidity shell model around the Yul block     (vendored Yul semantics)
+    │  LOWERING: the code is accepted by the check, and the check is sound
+ meaning on words: Store → next Store | reject | returned word
+    │  ALGEBRA 1: the words are field and group values
+ typed program: the contract's algorithm on field and group values
+    │  ALGEBRA 2: same verdict as the Rust verifier, outside the exclusions
+ Reference verifier (audited Lean port of proofs/src)
+```
+
+SPEC §3 has the table of layers and the step-by-step assembly of the headline theorem.
+
+## 4. The central technique: annotated code and a proved check
+
+The generated contract writes to memory at addresses computed when the generator runs. A
+direct proof would reason about those addresses in every block. Instead (SPEC §5; ADR 0007):
+
+1. **Annotated code.** The generator's intermediate form is Yul in which every memory access
+   names the slot it touches (a region and an index) and every loop carries its count.
+   Erasing the annotations gives the Yul that is printed.
+2. **The check.** A Boolean procedure walks the code once with a static state: the variables
+   in scope, the values known at generation, and the set of slots whose memory holds a
+   meaningful word. It accepts if every annotation agrees with the address the code
+   computes, every slot read was written before, and no write leaves the layout or touches
+   the read-only region.
+3. **Soundness, proved once.** By induction on the code, one case per construct: if the check
+   accepts and the invariant holds at the start, then every run of the erased Yul ends as
+   the meaning says, a run exists, and memory outside the layout is unchanged
+   (`sound`, `soundL`, `holds_block_any`).
+4. **The generator runs the check** on its output and fails if it refuses. So `Lowering`
+   needs no proof per block: `gen` succeeded, hence the check accepted, hence soundness.
+
+The invariant (`Inv`) relates a static state, a store and an EVM state: the scope is as the
+check says, known variables have their values, meaningful slots hold the store's words, the
+call frame has not halted, the failure flags are consistent, and the key's variable holds an
+address whose code is the generated payload.
+
+## 5. What each block family owes
+
+A family is a **builder**: a function from a plan record to annotated code with printing
+decorations. It owes three things, each serving one statement.
+
+| Part | Statement about the builder | Serves | Technique |
+| --- | --- | --- | --- |
+| Printed text | equals the Rust output | byte identity | tests against the deployed contract and the Rust generator |
+| Acceptance triple | the check accepts its code for every plan | `Coverage` | the check is monotone; triples compose; loop rules with states indexed by the iteration (SPEC §5.8) |
+| Meaning lemma | the meaning of its code is a named function on words | `Algebra` | rewriting with the rules for sequences and loops (SPEC §5.9) |
+
+For one concrete contract the acceptance triple is not needed: the check is simply run
+(milestone M3, for the deployed Nightfall verifier).
+
+## 6. The quotient interpreter and its compiler
+
+The contract evaluates the quotient identities with a bytecode interpreter whose program is
+stored in the key contract (SPEC §7).
+
+- **The interpreter is checked code.** The generator knows the program, so the check knows
+  the opcode at each iteration: a read of the read-only region carries its value, and a
+  `switch` on a known value checks one arm. No proof steps through the interpreter's Yul.
+  Proved: the check accepts the loop for every well-formed program, and its meaning is the
+  reference interpreter `Qvm.run`.
+- **The compiler** from identities to the program is ported as small passes over an affine
+  normal form, each proved against the reference's evaluation of expressions (SPEC §7.4;
+  ADR 0008). Its choices (which gates are compiled natively, which shapes are fused) are data
+  that cannot change the meaning.
+- **The chain state.** The key's address is known only at deployment. The invariant says its
+  code is the payload; `Linked` provides that.
+
+## 7. The algebra theorem
+
+Proved in two steps through one intermediate program (SPEC §10):
+
+1. **Words are typed values.** Under the precompile hypotheses, the meaning on words computes
+   what the typed program computes on field and group elements; on malformed input both
+   reject.
+2. **Typed program equals the Reference.** Eight stages (transcript, Lagrange and instances,
+   quotient, linearisation, multi-open, accumulator, pairing), each compared with the
+   corresponding part of the Reference verifier. The three exclusions enter here.
+
+Field and group are abstract (ADR 0004): any prime-order groups with a pairing, and any hash.
+
+## 8. What is proved, tested, assumed
+
+| | What | How it is covered |
+| --- | --- | --- |
+| Proved | The statements of §2, for the Lean generator | Lean, with the axioms `propext`, `Classical.choice`, `Quot.sound` only; no `sorry`, no `native_decide` |
+| Tested | The Lean generator's text equals the Rust generator's | CI on a corpus, per ADR 0002; never a theorem |
+| Tested | The Reference is the Rust verifier | conformance replays of Rust traces; line-by-line audit (`port-audit.md`) |
+| Tested | In layout `pin`, solc's own memory use does not collide with the verifier's | per compiled contract (`tools/spillcheck`); layout `raised` does not need it |
+| Assumed | The Yul semantics (vendored from powdr) and the model of the Solidity shell around the assembly blocks | read and reviewed (SPEC §4, §12) |
+| Assumed | solc and its optimiser compile the text as the Yul means; the EVM runs it | outside the proof (ADR 0003) |
+| Assumed | The precompiles implement BLS12-381 as EIP-2537 says | the hypotheses `HonestPrecompiles`, `Eip2537.Holds` |
+| Assumed | The deployment is linked: the verifier's immutable is the address of the generated key contract | the hypothesis `Linked` |
+| Assumed | The input's bytes encode the intended key | the hypothesis `Decodes` |
+| Not claimed | That the proof system is sound; that the hash is Keccak-256 or a random oracle; gas; the constructors | the claim is equivalence with the Rust verifier |
+
+## 9. Where things stand
+
+| Part | State |
+| --- | --- |
+| Statements, exclusions, shell model, supported class | written; two composition theorems proved |
+| Reference verifier | ported, audited, replays two Rust traces |
+| Code type, check, meaning, soundness in three worlds, failure monotonicity for any accepted code, memory-safety reduction, block theorem, text link | proved, in the tree |
+| Read-only region, `switch`, key load | proved, in the tree (milestone M2) |
+| A vertical slice of the deployed contract, end to end | proved (milestone M1) |
+| Interpreter: acceptance and meaning | proved in the prototype for six arms and part of `modarith7`; the rest in progress |
+| Builders with text tests | transcript, key section, interpreter loop head, helpers: 38 comparisons with the deployed text |
+| Whole deployed contract printed and checked (milestone M3) | next |
+| The compiler, `Plan.build`, `gen`, the typed program, the `Main` theorems | planned |
+
+## 10. Where to read
+
+| Topic | Spec | Code |
+| --- | --- | --- |
+| Statements and assumptions | §2 | `Midfall/Statements.lean`, `Midfall/Spec/` |
+| Yul semantics and worlds | §4 | `Midfall/Ir/World.lean`, `Midfall/Proofs/Yul/` |
+| Code type, check, meaning | §5.1 to §5.5 | `Midfall/Ir/{Code,Expr,Check,Sem,Layout}.lean` |
+| Soundness | §5.6 | `Midfall/Proofs/Lowering/` |
+| Acceptance | §5.8 | `Midfall/Proofs/Coverage/` |
+| Meanings | §5.9, §10 | `Midfall/Proofs/Algebra/` |
+| Interpreter and compiler | §7 | `Midfall/Ir/Blocks/Quotient/`, `prototype-qvm/` |
+| Printing | §9 | `Midfall/Gen/`, `Midfall/Proofs/Text/` |
+| Shell, deployment, memory safety | §12 | `Midfall/Spec/Shell.lean`, `Midfall/Proofs/Lowering/Window.lean` |
+| Proof discipline and documentation standard | §13 | |
+| Other projects | §16 | `comparison-decision47.md` |
+| Prototype measurements | §18 | |
+| File tree and proof tree | PLAN §5 | |
+| Findings in the contract and generator | | `contract-improvements.md` |

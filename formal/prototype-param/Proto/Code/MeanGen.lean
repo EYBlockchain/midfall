@@ -1,0 +1,176 @@
+import Proto.Code.LoopGen
+
+/-!
+# Proto.Code.MeanGen: generic tools for facts about the meaning, for every loop count
+
+## Purpose
+The meaning `sem`/`semL` of `Proto.Code.Code` is a total function; facts about a loop's meaning
+for every iteration count need an induction over `forIter`, and a way to evaluate one iteration
+on symbolic values. This file gives both, once.
+
+## Main definitions
+None.
+
+## Main statements
+* `forIter_inv`: the invariant rule for `forIter` (no rejection inside the loop).
+* `forIter_exact`: the exact rule: if iteration `j` takes the state `F j` to `F (j + 1)` when
+  `P j`, and rejects otherwise, then `k` iterations from `F i` end in `F (i + k)` when `P` holds on
+  all of them, and reject otherwise.
+* Variable-list lemmas in normal form: `vset_vset_same`, `vset_vset_vset`, `vset_vset4`,
+  `vset_length`, `vset_self`, `look_vset`.
+* `restoreV_cons`, `restoreV_same`, `blockRes_next`: scope exits of the meaning.
+
+## Proof strategy
+Induction on the number of remaining iterations; list inductions for the variable lemmas.
+
+## Assumptions
+None.
+
+## References
+Round 3's `Proto.Code.Meaning` (unrolling; replaced by these rules).
+-/
+set_option autoImplicit false
+
+namespace Proto.AC
+open YulSemantics YulSemantics.EVM Proto
+
+/-! ### Loops -/
+
+/-- **Invariant rule for `forIter`** (a loop whose iterations do not reject or leave). If every
+    iteration `j` in `[i, i + k)` takes a state satisfying `I j` to a normal end satisfying
+    `I (j + 1)`, then `k` iterations from a state satisfying `I i` end normally in one satisfying
+    `I (i + k)`. -/
+theorem forIter_inv (step : Nat → Vars → Store → Res) (I : Nat → Vars → Store → Prop) :
+    ∀ (k i : Nat), (∀ j, i ≤ j → j < i + k → ∀ V σ, I j V σ →
+      ∃ V' σ', step j V σ = .next V' σ' ∧ I (j + 1) V' σ') →
+    ∀ V σ, I i V σ → ∃ V' σ', forIter step k i V σ = .next V' σ' ∧ I (i + k) V' σ' := by
+  intro k
+  induction k with
+  | zero => intro i _ V σ h; exact ⟨V, σ, rfl, h⟩
+  | succ k ih =>
+      intro i hs V σ h
+      obtain ⟨V1, σ1, h1, hI1⟩ := hs i (Nat.le_refl _) (by omega) V σ h
+      obtain ⟨V2, σ2, h2, hI2⟩ := ih (i + 1) (fun j hj1 hj2 => hs j (by omega) (by omega)) V1 σ1 hI1
+      refine ⟨V2, σ2, ?_, by rw [show i + (k + 1) = i + 1 + k by omega]; exact hI2⟩
+      simp only [forIter, h1]
+      exact h2
+
+open Classical in
+/-- **Exact rule for `forIter`, with rejection.** If, for every `j` in `[i, i + k)`, iteration
+    `j` from the state `(FV j, Fσ j)` ends normally at `(FV (j+1), Fσ (j+1))` when `P j` holds and
+    rejects when it does not, then the `k` iterations from `(FV i, Fσ i)` end at
+    `(FV (i+k), Fσ (i+k))` when `P` holds at every `j` in `[i, i + k)`, and reject otherwise. -/
+theorem forIter_exact (step : Nat → Vars → Store → Res) (FV : Nat → Vars) (Fσ : Nat → Store)
+    (P : Nat → Prop) [DecidablePred P] :
+    ∀ (k i : Nat), (∀ j, i ≤ j → j < i + k →
+      step j (FV j) (Fσ j) = if P j then Res.next (FV (j + 1)) (Fσ (j + 1)) else Res.reject) →
+    forIter step k i (FV i) (Fσ i) =
+      if (∀ j, i ≤ j → j < i + k → P j) then Res.next (FV (i + k)) (Fσ (i + k)) else Res.reject := by
+  intro k
+  induction k with
+  | zero =>
+      intro i _
+      rw [if_pos (fun j h1 h2 => absurd h2 (by omega))]
+      rfl
+  | succ k ih =>
+      intro i hs
+      have h1 := hs i (Nat.le_refl _) (by omega)
+      simp only [forIter, h1]
+      by_cases hp : P i
+      · rw [if_pos hp]
+        dsimp only
+        rw [ih (i + 1) (fun j hj1 hj2 => hs j (by omega) (by omega))]
+        by_cases hall : ∀ j, i + 1 ≤ j → j < i + 1 + k → P j
+        · rw [if_pos hall, if_pos, show i + 1 + k = i + (k + 1) by omega]
+          intro j hj1 hj2
+          by_cases hji : j = i
+          · subst hji; exact hp
+          · exact hall j (by omega) (by omega)
+        · rw [if_neg hall, if_neg]
+          intro h
+          exact hall (fun j hj1 hj2 => h j (by omega) (by omega))
+      · rw [if_neg hp, if_neg]
+        intro h
+        exact hp (h i (Nat.le_refl _) (by omega))
+
+/-! ### Variable lists in normal form -/
+
+/-- Setting the same variable twice keeps the last value. -/
+theorem vset_vset_same (V : Vars) (x : String) (a b : U256) : vset (vset V x a) x b = vset V x b := by
+  induction V with
+  | nil => rfl
+  | cons p V ih =>
+      obtain ⟨y, w⟩ := p
+      by_cases h : y = x
+      · subst h; simp [vset]
+      · simp [vset, h, ih]
+
+/-- Setting two different variables commutes. -/
+theorem vset_comm (V : Vars) (x y : String) (a b : U256) (h : x ≠ y) :
+    vset (vset V x a) y b = vset (vset V y b) x a := by
+  induction V with
+  | nil => rfl
+  | cons p V ih =>
+      obtain ⟨z, w⟩ := p
+      by_cases hx : z = x
+      · subst hx; simp [vset, h]
+      · by_cases hy : z = y
+        · subst hy; simp [vset, Ne.symm h]
+        · simp [vset, hx, hy, ih]
+
+/-- **Normal form, two variables**: re-setting the inner one moves it back inside. -/
+theorem vset_vset_vset (V : Vars) (x y : String) (a b c : U256) (h : x ≠ y) :
+    vset (vset (vset V x a) y b) x c = vset (vset V x c) y b := by
+  rw [vset_comm _ _ _ _ _ (Ne.symm h), vset_vset_same]
+
+/-- **Normal form, three variables**: re-setting the innermost one moves it back inside. -/
+theorem vset_vset4 (V : Vars) (x y z : String) (a b d c : U256) (hy : x ≠ y) (hz : x ≠ z) :
+    vset (vset (vset (vset V x a) y b) z d) x c = vset (vset (vset V x c) y b) z d := by
+  rw [vset_comm _ _ _ _ _ (Ne.symm hz), vset_vset_vset _ _ _ _ _ _ hy]
+
+/-- `vset` keeps the length. -/
+theorem vset_length (V : Vars) (x : String) (v : U256) : (vset V x v).length = V.length := by
+  have := congrArg List.length (vset_names V x v)
+  simpa using this
+
+/-- Setting a variable to the value it has changes nothing. -/
+theorem vset_self (V : Vars) (x : String) (v : U256) (h : look V x = some v) : vset V x v = V := by
+  induction V with
+  | nil => rfl
+  | cons p V ih =>
+      obtain ⟨y, w⟩ := p
+      rw [look_cons] at h
+      by_cases hy : y = x
+      · subst hy; simp at h; subst h; simp [vset]
+      · simp only [hy, ite_false] at h; simp [vset, hy, ih h]
+
+/-- Lookup after `vset`, for a bound variable. -/
+theorem look_vset (V : Vars) (x y : String) (v : U256) (hx : x ∈ V.map Prod.fst) :
+    look (vset V x v) y = if x = y then some v else look V y := by
+  by_cases h : x = y
+  · subst h; rw [if_pos rfl]; exact look_vset_same V x v hx
+  · rw [if_neg h]; exact look_vset_ne V x y v h
+
+/-- A bound variable's name is in the list. -/
+theorem mem_of_look {V : Vars} {x : String} {v : U256} (h : look V x = some v) : x ∈ V.map Prod.fst :=
+  List.mem_map.mpr ⟨_, look_mem h, rfl⟩
+
+/-! ### Scope exits of the meaning -/
+
+/-- Leaving a scope opened at `V` from `p :: W` with `W` as long as `V` drops `p`. -/
+theorem restoreV_cons (V W : Vars) (p : String × U256) (h : W.length = V.length) :
+    restoreV V (p :: W) = W := by
+  simp [restoreV, h]
+
+/-- `blockRes` on a normal end. -/
+@[simp] theorem blockRes_next (V V' : Vars) (σ : Store) :
+    blockRes V (.next V' σ) = .next (restoreV V V') σ := rfl
+
+/-- `blockRes` on a rejection. -/
+@[simp] theorem blockRes_reject (V : Vars) : blockRes V .reject = .reject := rfl
+
+/-- Leaving a scope that added nothing. -/
+theorem restoreV_same (V W : Vars) (h : W.length = V.length) : restoreV V W = W := by
+  simp [restoreV, h]
+
+end Proto.AC
