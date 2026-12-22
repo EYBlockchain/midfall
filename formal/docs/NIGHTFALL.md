@@ -96,9 +96,9 @@ For a contract that `Midfall.gen` returns, these are proved (`Midfall/Statements
   deployment with another id has contracts of its own. They have to go through the same steps.
 * **solc.** That it compiles the text correctly is trusted.
 * **solc's memory (finding F14).** The deployed layout starts at `0x80`, where solc may put variables of
-  its own. For block size 8 it was measured that the two never collide (`docs/contract-improvements.md`).
-  It was not measured for block size 64. Another version or other settings of solc need a new
-  measurement. The Lean generator also has a layout that starts higher and tests for it (`raised`).
+  its own. For block sizes 8 and 64 it was tested that the two never collide (`docs/contract-improvements.md`,
+  F14). This is a test of the paths that ran, not a proof. Another version or other settings of solc need a
+  new test. The Lean generator also has a layout that starts higher and tests for it (`raised`).
 * **Where the key comes from.** The commitments and the setup's points were read from the key contract, so
   their equality in the key contract says nothing new. What binds them is the digest, a BLAKE2b hash of
   the whole key and the circuit's constraint system, which was computed again. Everything else in the

@@ -40,8 +40,8 @@ in what the two accept would contradict the theorem. Four kinds of error lie out
 \begin{enumerate}
 \item \textbf{From Rust to the Lean port.} This is the main gap. The port was audited and tested, on whole calls and function by function against the real Rust code, but not proved. A mistake in it could hide a real difference between Rust and the contract.
 \item \textbf{Errors that both verifiers share.} We prove that they agree, not that the proof system is sound.
-\item \textbf{Below the source text.} The compiler, the EVM and the precompiles are trusted. The shared memory of layout \code{pin} was measured for
-  Nightfall's block size 8 only, not for block size 64.
+\item \textbf{Below the source text.} The compiler, the EVM and the precompiles are trusted. In layout \code{pin} the contract and \code{solc} share memory. That they do not collide was tested for
+  Nightfall's block sizes 8 and 64, on the paths that ran. It is not proved.
 \item \textbf{The deployment.} The bytecode on the chain was not compared with the files, nor the key with the intended circuit.
 \end{enumerate}
 The best next step for the first gap is to run Rust and the port on proofs for many more circuits, above all changed ones. The other way would be to translate the Rust code to Lean by a tool and

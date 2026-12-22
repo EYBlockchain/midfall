@@ -20,7 +20,7 @@ links between ``Lean says so'' and ``the chain is safe'', and what an error in e
  & For one contract: compiled Lean ran $\gen$ correctly & Lean's compiler, for that run & That text may not be an output of the proved function. \\
 \midrule
 \textbf{Tested} & Lean text $=$ Rust text & 23 circuits and Nightfall's two keys & The theorems hold for the Lean text only. \\
- & No memory collision in layout \code{pin} & a run for each contract; done for Nightfall's block size 8, not for 64 & Variables are overwritten, and the verdict can be wrong. \\
+ & No memory collision in layout \code{pin} & a run for each contract; done for Nightfall's block sizes 8 and 64 & Variables are overwritten, and the verdict can be wrong. \\
 \midrule
 \textbf{Assumed} & The precompiles follow their specification on the real curve (a chain with the Osaka rules) & hypothesis; known answers and sampled group laws & The theorem says nothing on that chain. \\
  & The verifier points to the generated key contract & hypothesis $\Linked$ & The contract may run foreign code. \\

@@ -56,14 +56,18 @@ python3 -I selftest.py SOLC ../../corpus/pin-outputs [KEY.sol VERIFIER.sol]
 | `selftest.py` | the tool on contracts with a known answer; a gate |
 | `yulrun.py` | Yul interpreter for solc's optimized IR, with memory ownership tracking |
 
-## Result on the Nightfall verifier (2026-12-21)
+## Result on the Nightfall verifiers (block size 8: 2026-12-21; block size 64: 2026-12-22)
 
-solc 0.8.35 and 0.8.30, via-IR, 200 runs: `[0x80, 0x8e0)` reserved, 66 of 67 slots used, no
-interference, outside view equal to the unmoved code on every run.
+solc 0.8.35 and 0.8.30, via-IR, optimizer setting `runs = 200`: `[0x80, 0x8e0)` reserved, 66 of 67 slots
+used, no interference, outside view equal to the unmoved code on every run. The inputs are the default ones:
+three random proofs, one malformed proof, and each of the 18 precompile calls failing in turn. For block size 64
+also 200 more random proofs, and 15 with an accumulator coordinate 0 (register entry F14).
+
+`--runs` is the optimizer's setting. The number of proofs is the number of `--seeds`.
 
 ## Result on the Sepolia deployment in the repository (2026-12-21)
 
-`proofs/solidity-verifier/deployments/sepolia/moonlight-wrap`, solc 0.8.30, via-IR, 200 runs, no
-metadata: the compiled runtime equals the recorded on-chain bytes outside the immutable.
+`proofs/solidity-verifier/deployments/sepolia/moonlight-wrap`, solc 0.8.30, via-IR, optimizer
+setting `runs = 200`, no metadata: the compiled runtime equals the recorded on-chain bytes outside the immutable.
 `[0x80, 0x8e0)` reserved, 66 of 67 slots used, no interference, outside view equal to the
 unmoved code on every run.

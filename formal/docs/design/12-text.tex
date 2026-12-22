@@ -33,8 +33,8 @@ the four files (Section~\ref{sec:status}).
 
 Solidity's compiler may keep variables in memory from \code{0x80} on, provided that
 assembly blocks marked \code{memory-safe} stay out of that range. The contract printed by Rust carries the mark, yet
-its own data starts at \code{0x80}. We compiled the deployed contract with two compiler versions and executed the last intermediate code on 200 random inputs, one rejected input, and with each precompile call failing in turn, with the curve
-operations replaced by stubs: the two uses share memory and never collided. The Lean generator offers two layouts.
+its own data starts at \code{0x80}. We compiled the deployed contracts, for block sizes 8 and 64, with two compiler versions and executed the last intermediate code with the curve
+operations replaced by stubs: on three random proofs and one rejected input, and with each precompile call failing in turn. For block size 64 we ran 200 more random proofs. The two uses share memory and never collided. The Lean generator offers two layouts.
 
 \begin{itemize}
 \item \code{pin} reproduces the existing bytes and relies on that test for each contract. For it, \code{MemorySafe} says nothing.

@@ -761,7 +761,8 @@ are now printed from a plan record and compared byte for byte):
 ### F14. The memory layout starts where solc puts spilled stack variables
 
 **It concerns the compiled bytecode, which the theorems do not reach. Measured 2026-12-21: the
-deployed Nightfall verifier shares memory with solc's variables, and the two never collide.**
+deployed Nightfall verifier shares memory with solc's variables, and the two never collide. Block size 64
+was tested on 2026-12-22, with the same result.**
 
 **The hazard**
 
@@ -792,7 +793,8 @@ deployed Nightfall verifier shares memory with solc's variables, and the two nev
 | Slots used on a run | 66, in 479 accesses | the same |
 | Collisions | none | none |
 
-Both with via-IR, optimizer on, 200 runs, EVM version cancun. Binaries from
+Both with via-IR, the optimizer on with its setting `runs = 200` (this is not a number of tests), EVM
+version cancun. Binaries from
 `binaries.soliditylang.org`, SHA-256 checked against its list, kept in `formal/.toolchain/solc`.
 
 - **The verifier's own use of the reserved window:** the transcript buffer, `[0x80, 0xd60)` at
@@ -826,6 +828,17 @@ Both with via-IR, optimizer on, 200 runs, EVM version cancun. Binaries from
      two flag words (`ivc-decider`), not Nightfall's; with the flags set, there is no event either.
      Found by the second audit: it planted an overlap in two contracts, and in one it was missed.
      `tools/spillcheck/selftest.py` repeats this, and is one of the gates.
+- **Block size 64** (`Halo2VerifierFee12345B64.sol`, read-only copy, 2026-12-22)
+  - Its source differs from that of block size 8 in two lines, the name and the key's code hash. So does the
+    optimized IR: the hash, twice, and the metadata. The keys are different.
+  - The same test, with solc 0.8.35 and 0.8.30: the same numbers as in the table, 0 events.
+  - With solc 0.8.35 also 200 more random proofs, and 15 whose accumulator has a coordinate that decodes to 0
+    (a branch that random inputs do not reach): 0 events, and the outside view is equal.
+  - For 102 random proofs the list of accesses to the window was compared: it is the same for all, address by
+    address. This suggests that the accesses do not depend on the data. It does not prove it.
+  - What never ran: statements that reject; the branch for a batch inversion of 0, which needs a particular hash
+    value and ends in a rejection; arms of the interpreter that this key's program does not use; and
+    the getter `AUTHORIZED_VK()`.
 - **Limits.**
   - It is a test of executed paths, not a proof.
   - It is run on the optimized IR, the last Yul before code generation, not on bytecode.
