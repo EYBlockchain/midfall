@@ -32,7 +32,7 @@ None beyond the invariant `Inv`, whose clause `RomVar` says that the code at the
 variable holds is one byte followed by the payload.
 
 ## References
-SPEC §7.1. Transcribed from the prototype `formal/prototype-qvm`.
+SPEC §7.1; PLAN §3 decision 47.
 -/
 set_option autoImplicit false
 

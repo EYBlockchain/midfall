@@ -2,13 +2,15 @@
 
 A Lean 4 development that will prove that the Solidity verifier emitted by
 `proofs/solidity-verifier` accepts exactly the proofs the Rust halo2 verifier accepts.
-The design is in `docs/`: start with `docs/PLAN.md` (structure, phases) and
-`docs/SPEC.md` (statements and proof architecture); decisions are in `docs/adr/`, terms
-in `GLOSSARY.md`.
+The design is in `docs/`: start with `docs/ARCHITECTURE.md` (what is claimed, what is trusted,
+what is done), then `docs/PLAN.md` (phases, decisions) and `docs/SPEC.md` (statements and proof
+architecture). `docs/design.pdf` is an eight-page introduction. Decisions are in `docs/adr/`,
+terms in `GLOSSARY.md`, findings on the contract and the Rust generator in
+`docs/contract-improvements.md`.
 
-What is here today is the first step: the Lean port of the Rust verifier (the Reference
-verifier, ADR 0006), copied from the earlier project and building on its own. What was
-copied, from where, and what it contains is in `docs/reference-port-inventory.md`.
+The Lean port of the Rust verifier (the Reference verifier, ADR 0006) was copied from the earlier
+project. What was copied, from where, and what it contains is in
+`docs/reference-port-inventory.md`.
 
 ## Build
 
@@ -46,15 +48,19 @@ Midfall/
     Theory/                    relation, degree bounds
     Common/                    bytes, codecs, Keccak, the abstract pairing interface
     Calldata/                  the contract's calldata codec and its layout types
-  Spec/
+  Statements.lean            the statements, each about a generator
+  Ir/  Gen/                  the code type, its check and builders; the printer
+  Proofs/  Examples/         the proofs; worked examples
+  Spec/                      Solidity shell, artifacts, exclusions, supported class
     Assumptions/             named hypotheses: Eip2537.Holds, codec laws, field facts
     Externals.lean           byte model of the EIP-2537 and EIP-198 precompiles
 test/conformance/            runner that replays Rust transcripts against the port
 corpus/conformance/          exported Rust bundles it reads
-vendor/yul-semantics/        pinned fork of powdr-labs/yul-semantics (ADR 0005), not used yet
-docs/                        design: PLAN, SPEC, ADRs, inventory
-prototype/  prototype-call/  Phase 0 prototypes (separate Lake packages)
+vendor/yul-semantics/        pinned fork of powdr-labs/yul-semantics (ADR 0005)
+corpus/pin-outputs/          34 outputs of the Rust generator at the pin (MANIFEST.md)
+test/text/  test/qvm/        comparisons with the deployed contract, which is read in place
+docs/                        design: ARCHITECTURE first, then PLAN, SPEC, ADRs, inventories
+prototype*/                  prototypes, kept as a record (separate Lake packages)
 ```
 
-The rest of the tree of `docs/PLAN.md` §5.2 (`Statements.lean`, `Ir/`, `Gen/`,
-`Proofs/`) does not exist yet.
+`docs/ARCHITECTURE.md` §9 says which parts of the tree are proved, tested or still planned.

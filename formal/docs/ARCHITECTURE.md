@@ -38,7 +38,7 @@ All statements are in `Midfall/Statements.lean`, each a `Prop` about a generator
 | `FailureMonotone` | If the call returns `true` when precompile calls may fail, it returns `true` when none fails | `Linked` |
 | `GuardFailsClosed` | In layout `raised`, if solc reserved memory past the layout's base, no call returns `true` | `Linked` |
 | `SoundDespiteFailures` | Returning `true`, whatever the gas, implies that Rust accepts, unless excluded | as `CertifiedGenerator` |
-| `MemorySafe` | The main block neither writes nor depends on memory between `0x80` and the layout's base | to gain `Linked` (PLAN §3, decision 56) |
+| `MemorySafe` | In a linked deployment, the main block neither writes nor depends on memory between `0x80` and the layout's base | `Linked` (PLAN §3, decision 56) |
 
 - **The meaning** is a total function on 256-bit words with no Yul and no addresses in it. It
   is the interface between the two halves: `Lowering` is about code and holds for every
@@ -134,9 +134,10 @@ Proved in two steps through one intermediate program (SPEC §10):
 1. **Words are typed values.** Under the precompile hypotheses, the meaning on words computes
    what the typed program computes on field and group elements; on malformed input both
    reject.
-2. **Typed program equals the Reference.** Eight stages (transcript, Lagrange and instances,
-   quotient, linearisation, multi-open, accumulator, pairing), each compared with the
-   corresponding part of the Reference verifier. The three exclusions enter here.
+2. **Typed program equals the Reference.** Both parts go through the same eight stages:
+   rejection of malformed input, parsing, transcript, Lagrange and instances, quotient,
+   linearisation, multi-open, accumulator with pairing. Each is compared with the
+   corresponding part of the Reference verifier. The three exclusions enter in this part.
 
 Field and group are abstract (ADR 0004): any prime-order groups with a pairing, and any hash.
 
@@ -148,11 +149,13 @@ Field and group are abstract (ADR 0004): any prime-order groups with a pairing, 
 | Tested | The Lean generator's text equals the Rust generator's | CI on a corpus, per ADR 0002; never a theorem |
 | Tested | The Reference is the Rust verifier | conformance replays of Rust traces; line-by-line audit (`port-audit.md`) |
 | Tested | In layout `pin`, solc's own memory use does not collide with the verifier's | per compiled contract (`tools/spillcheck`); layout `raised` does not need it |
+| Assumed | The printer writes the verified tree faithfully: every statement is about `A.main` and `A.headGuard`, none about the string `A.verifierSol` | text comparisons; a parser and round-trip theorem are planned (PLAN §3, decision 59) |
 | Assumed | The Yul semantics (vendored from powdr) and the model of the Solidity shell around the assembly blocks | read and reviewed (SPEC §4, §12) |
 | Assumed | solc and its optimiser compile the text as the Yul means; the EVM runs it | outside the proof (ADR 0003) |
 | Assumed | The precompiles implement BLS12-381 as EIP-2537 says | the hypotheses `HonestPrecompiles`, `Eip2537.Holds` |
 | Assumed | The deployment is linked: the verifier's immutable is the address of the generated key contract | the hypothesis `Linked` |
 | Assumed | The input's bytes encode the intended key | the hypothesis `Decodes` |
+| Assumed | For a concrete key: compiled Lean computed `gen H I = .ok A` correctly | Lean's compiler and runtime are trusted for that run; the kernel does not re-check it (SPEC §5.10) |
 | Not claimed | That the proof system is sound; that the hash is Keccak-256 or a random oracle; gas; the constructors | the claim is equivalence with the Rust verifier |
 
 ## 9. Where things stand
@@ -164,8 +167,8 @@ Field and group are abstract (ADR 0004): any prime-order groups with a pairing, 
 | Code type, check, meaning, soundness in three worlds, failure monotonicity for any accepted code, memory-safety reduction, block theorem, text link | proved, in the tree |
 | Read-only region, `switch`, key load | proved, in the tree (milestone M2) |
 | A vertical slice of the deployed contract, end to end | proved (milestone M1) |
-| Interpreter: acceptance and meaning | proved in the prototype for six arms and part of `modarith7`; the rest in progress |
-| Builders with text tests | transcript, key section, interpreter loop head, helpers: 38 comparisons with the deployed text |
+| Interpreter: acceptance and meaning | proved, in the tree, for the eleven deployed opcodes; the native bodies are parameters, and the pairwise group of `modarith7` is excluded (SPEC §18.12) |
+| Builders with text tests | transcript, key section, the whole interpreter block, helpers: 60 comparisons with the deployed text |
 | Whole deployed contract printed and checked (milestone M3) | next |
 | The compiler, `Plan.build`, `gen`, the typed program, the `Main` theorems | planned |
 
@@ -179,7 +182,7 @@ Field and group are abstract (ADR 0004): any prime-order groups with a pairing, 
 | Soundness | §5.6 | `Midfall/Proofs/Lowering/` |
 | Acceptance | §5.8 | `Midfall/Proofs/Coverage/` |
 | Meanings | §5.9, §10 | `Midfall/Proofs/Algebra/` |
-| Interpreter and compiler | §7 | `Midfall/Ir/Blocks/Quotient/`, `prototype-qvm/` |
+| Interpreter and compiler | §7 | `Midfall/Ir/Qvm/`, `Midfall/Ir/Blocks/Quotient/`, `Midfall/Examples/Qvm.lean`, `test/qvm/` |
 | Printing | §9 | `Midfall/Gen/`, `Midfall/Proofs/Text/` |
 | Shell, deployment, memory safety | §12 | `Midfall/Spec/Shell.lean`, `Midfall/Proofs/Lowering/Window.lean` |
 | Proof discipline and documentation standard | §13 | |

@@ -14,6 +14,8 @@ neither the outcome nor the way the run halts. Layer: the lowering proofs (SPEC 
 world of the statements (`Midfall.Spec.Contract.Accepts`: calls answer as `P`, `gas()` any word).
 
 ## Main definitions
+* `RomEntry`, `RomLinked`: what the read-only region asks of the entry state and of the chain.
+* `Layout.entryD`: the slots meaningful when the main block starts.
 * `MainChecked I A`: the five facts about the generator's output that `memory_safe` needs.
 
 ## Main statements
@@ -22,14 +24,18 @@ world of the statements (`Midfall.Spec.Contract.Accepts`: calls answer as `P`, `
 * `window_of_check`: for checked code whose footprint and meaningful start slots miss the window,
   (i) every run keeps the window's bytes, (ii) a start state that differs only in the window has a
   run with the same outcome and the same `halted` field.
-* `windowUntouched_of_check`: the statement `Midfall.WindowUntouched lo hi b` for every main block
+* `inv_entry`: the invariant holds when the shell hands over to the main block.
+* `windowUntouched_of_check`: the statement `Midfall.WindowUntouched World lo hi b` for every
+  main block
   `b` (the helper table's definitions and the erasure of code checked from the shell's entry
   scope `vk`, `shell_selector`).
 * `windowUntouched_empty`: an empty window (`hi ≤ lo`) is left alone by every block.
-* `windowUntouched_of_check_kill`: the statement for code checked from the entry state that kills
-  the window, `DSet.all.kill lo hi`.
+* `windowUntouched_of_check_kill`: the statement for code checked from the entry state
+  `Layout.entryD lo hi`, which kills the window and the read-only region.
 * `memorySafe_of`: a generator whose every output satisfies `MainChecked` satisfies the proposed
   statement `Midfall.Statements.MemorySafe`.
+* `footprint_ofRegions`: the footprint fact of `MainChecked`, by a test on the table of regions.
+* `linked_callState`: a call to a linked verifier starts in a chain state the statement covers.
 
 ## Proof strategy
 (i) is the frame of the soundness theorem (`MemKeep`, carried by `Sound1`), read on the window.
@@ -40,17 +46,21 @@ so every run from the first and some run from the second both end as the one mea
 Yul block (`Step.block`), moves the run of the block's statements to a run of the erasure with the
 table's scope innermost (`step_block`, where the helpers resolve by `FunsOk.of_scope`), and starts
 the check from the store read off memory (`Store.ofMem`), which satisfies the invariant for any
-start memory. The killing entry state meets the slot hypothesis by `DSet.has_kill`, except for an
-empty window, which `windowUntouched_empty` covers: two states that agree outside no byte are
-equal. `memorySafe_of` is `windowUntouched_of_check_kill` at `[0x80, I.layoutBase)`.
+start memory (`inv_entry`). With a read-only region the invariant has two more clauses: "the words
+counted as loaded hold the payload" is vacuous, because the entry state counts none; "the variable
+`vk` holds the address of the payload" comes from the chain state (`RomLinked`, from `Linked`). The
+entry state `Layout.entryD` meets the slot hypotheses by `DSet.has_kill`, except for an empty
+window,
+which `windowUntouched_empty` covers: two states that agree outside no byte are equal.
+`memorySafe_of` is `windowUntouched_of_check_kill` at `[0x80, I.layoutBase)`, in the linked worlds.
 
 ## Assumptions
-For the statement form: the block has the shape `IsBlockOf` (decision 40), and the layout has no
-read-only region (see `windowUntouched_of_check`).
+For the statement form: the block has the shape `IsBlockOf` (decision 40), and the chain state holds
+the read-only region's payload, if the layout has such a region.
 
 ## References
 SPEC §5.6 (the invariant gains "memory outside the layout's slots is unchanged"), §12.1 (the
-memory-safe promise, `memory_safe`, `WindowUntouched`); PLAN §3 decisions 33, 34, 38, 40.
+memory-safe promise, `memory_safe`, `WindowUntouched`); PLAN §3 decisions 33, 34, 38, 40, 56.
 `Midfall.Statements` (`AgreeOutside`, `WindowUntouched`).
 -/
 set_option autoImplicit false
@@ -154,99 +164,176 @@ theorem window_of_check (P : Precompiles) (C : Ctx)
 theorem entryVars_names (e : ExecEnv) :
     (Midfall.Spec.Shell.entryVars e).map Prod.fst = ["vk", "shell_selector"] := rfl
 
+/-- **What the entry of a block asks about the read-only region** (SPEC §7.1), for a check that
+    starts from the meaningful slots `D`: the address variable is `vk`, the one the shell binds,
+    and no word of the region counts as loaded. Vacuous for a layout without the region. -/
+def RomEntry (L : Layout) (D : DSet) : Prop :=
+  ∀ ro, L.rom = some ro → ro.var = "vk" ∧ ∀ i < (L.region ro.name).words, D.has L ro.name i = false
+
+/-- **The chain state holds the payload**: the code at the address in the immutable is one byte
+    followed by the payload of the read-only region. `Linked` gives it (`memorySafe_of`). Vacuous
+    for a layout without the region. -/
+def RomLinked (L : Layout) (W : ExecEnv) : Prop :=
+  ∀ ro, L.rom = some ro →
+    (W.extCodeOf (W.immutable Midfall.Spec.vkImmutableWord)).drop 1 = ro.bytes
+
+/-- **The invariant holds when the shell hands over to the main block**, for the store read off
+    memory, whatever memory holds. The read-only clause is vacuous because no word of the region
+    counts as loaded (`RomEntry`); the address clause is `RomLinked`. Used by
+    `windowUntouched_of_check`. -/
+theorem inv_entry (L : Layout) (D : DSet) (hE : RomEntry L D) (st : EvmState)
+    (hh : st.halted = none) (hL : RomLinked L st.env) :
+    Inv L st.env ⟨["vk", "shell_selector"], [], D, true, []⟩ (Store.ofMem L st.memory)
+      (Midfall.Spec.Shell.entryVars st.env) st := by
+  refine ⟨entryVars_names _, (by decide : ["vk", "shell_selector"].Nodup),
+    fun _ _ h => by simp [look] at h, ⟨fun _ _ _ => rfl, fun ro hr i hi hD => ?_⟩, hh, rfl,
+    ⟨fun _ => rfl, fun _ _ hx => by cases hx⟩, fun ro hr _ => ?_⟩
+  · exact absurd (((hE ro hr).2 i hi).symm.trans hD) (by decide)
+  · exact ⟨st.env.immutable Midfall.Spec.vkImmutableWord, by rw [(hE ro hr).1]; rfl, hL ro hr⟩
+
 /-- **The memory-window statement for a main block.** Reading guide:
-    * Statement: `Midfall.WindowUntouched lo hi b` for every main block `b` of the code `p`
+    * Statement: `Midfall.WindowUntouched World lo hi b` for every main block `b` of the code `p`
       (`IsBlockOf C.F p b`: the helper table's definitions and the erasure of `p`,
       interleaved in any way): the Yul block `b`, run with no function in scope from the shell's
-      entry variables, never changes a byte of `[lo, hi)`, and how it ends does not depend on
-      those bytes (in the world of `Midfall.Spec.Contract.Accepts`, for every precompile
-      function). This is the shape of the generated main block, `Artifacts.main`.
+      entry variables in a chain state satisfying `World`, never changes a byte of `[lo, hi)`,
+      and how it ends does not depend on those bytes (in the world of
+      `Midfall.Spec.Contract.Accepts`, for every precompile function). This is the shape of the
+      generated main block, `Artifacts.main`.
     * Hypotheses: `hb`, that `b` is a main block for the table and the code; the check accepts `p`
       from the entry scope `vk`, `shell_selector`, with no known values, clean, no flags, and any
-      set `D` of meaningful slots whose bytes miss the window (`hD`; for example `DSet.all.kill lo
-      hi`, which kills every slot touching the window, see `windowUntouched_of_check_kill`); the
-      layout has no read-only region (`hRom`: with one, the invariant at the start needs the code at
-      the key's address to be the generated payload, and `WindowUntouched` quantifies over every
-      chain state; `window_of_check`, which takes the invariant as a hypothesis, has no such
-      restriction); the sites are `0 … n-1`; the footprint misses the window (`hfp`). The helpers
+      set `D` of meaningful slots whose bytes miss the window (`hD`) and in which no word of the
+      read-only region counts as loaded (`hE`; `Layout.entryD` meets both, see
+      `windowUntouched_of_check_kill`); every chain state in `World` holds the region's payload
+      (`hW`); the sites are `0 … n-1`; the footprint misses the window (`hfp`). For a layout without
+      a read-only region `hE` and `hW` are vacuous, and `World` may be `fun _ => True`. The helpers
       need no hypothesis: the block defines them, and in the scope it hoists each one resolves to
-      its printed declaration (`FunsOk.of_scope`). The earlier form, for the bare erasure with an
-      empty table, is the case `b = emitL p`, `C.F = []`.
+      its printed declaration (`FunsOk.of_scope`).
     * It does not say: anything about the first assembly block, or about a block that is not of
       the shape `IsBlockOf`.
     * Used by `windowUntouched_of_check_kill`. -/
-theorem windowUntouched_of_check (C : Ctx) (hRom : C.L.rom = none)
+theorem windowUntouched_of_check (C : Ctx) (World : ExecEnv → Prop)
+    (hW : ∀ W, World W → RomLinked C.L W)
     (p : List ACode) (b : List (Stmt EVM.Op)) (hb : IsBlockOf C.F p b) (D : DSet)
+    (hE : RomEntry C.L D)
     (R : CRes) (h : checkL C none ⟨["vk", "shell_selector"], [], D, true, []⟩ 0 p = .ok R)
     (n : Nat) (hs : sitesL p 0 = some n) (lo hi : Nat)
     (hfp : ∀ a, lo ≤ a → a < hi → ¬ C.L.InFootprint a)
     (hD : ∀ r i, D.has C.L r i = true → ivDisjoint (C.L.addr r i, 32) (lo, hi - lo) = true) :
-    WindowUntouched lo hi b := by
-  -- Strategy: (1) the invariant at any start state, with the store read off its memory; (2) unwrap
-  -- the block, move its run to the erasure in the table's scope (`step_block`) and apply
-  -- `window_of_check` there, the helpers being in scope by `FunsOk.of_scope`; (3) move the run
-  -- from the second state back to the block and wrap it.
-  -- (1)
-  have hI : ∀ st : EvmState, st.halted = none →
-      Inv C.L st.env ⟨["vk", "shell_selector"], [], D, true, []⟩
-        (Store.ofMem C.L st.memory) (Midfall.Spec.Shell.entryVars st.env) st :=
-    fun st hh => ⟨entryVars_names _, (by decide : ["vk", "shell_selector"].Nodup),
-      fun _ _ h => by simp [look] at h, ⟨fun _ _ _ => rfl, RomMem.none hRom _ _⟩, hh, rfl,
-      ⟨fun _ => rfl, fun _ _ hx => by cases hx⟩, fun _ hr => by rw [hRom] at hr; cases hr⟩
-  refine ⟨fun P st V' st' o hh hr => ?_, fun P st₁ st₂ hh hag V' st₁' o hr => ?_⟩
-  -- (2)
+    WindowUntouched World lo hi b := by
+  -- Strategy: (1) the invariant at the start state (`inv_entry`); (2) unwrap the block, move its
+  -- run to the erasure in the table's scope (`step_block`) and apply `window_of_check` there, the
+  -- helpers being in scope by `FunsOk.of_scope`; (3) move the run from the second state back to
+  -- the block and wrap it.
+  refine ⟨fun P st V' st' o hh hw hr => ?_, fun P st₁ st₂ hh hw hag V' st₁' o hr => ?_⟩
+  -- (1), (2)
   · cases hr with
     | block hr =>
         exact (window_of_check P C p _ R h n hs lo hi hfp hD st.env [scopeOf C.F]
-          (FunsOk.of_scope C.F []) _ _ st (hI st hh)).1 _ _ _
+          (FunsOk.of_scope C.F []) _ _ st (inv_entry C.L D hE st hh (hW _ hw))).1 _ _ _
           ((step_block hb [] _ _ _ _ _).mp hr)
   · cases hr with
     | block hr =>
         obtain ⟨V'', st₂', hr₂, hh₂⟩ := (window_of_check P C p _ R h n hs lo hi hfp hD
-          st₁.env [scopeOf C.F] (FunsOk.of_scope C.F []) _ _ st₁ (hI st₁ hh)).2 st₂ hag _ _ _
+          st₁.env [scopeOf C.F] (FunsOk.of_scope C.F []) _ _ st₁
+          (inv_entry C.L D hE st₁ hh (hW _ hw))).2 st₂ hag _ _ _
           ((step_block hb [] _ _ _ _ _).mp hr)
         -- (3)
         exact ⟨_, st₂', Step.block ((step_block hb [] _ _ _ _ _).mpr hr₂), hh₂⟩
 
 /-- **An empty window is left alone by every block.** Reading guide:
-    * Statement: if `hi ≤ lo`, then `Midfall.WindowUntouched lo hi b` holds for every Yul block `b`.
+    * Statement: if `hi ≤ lo`, then `Midfall.WindowUntouched World lo hi b` holds for every Yul
+      block `b` and every `World`.
     * Why: the window has no byte, so (a) says nothing, and two start states that agree outside it
       agree everywhere, hence are equal, and the given run is a run from the second state.
     * It does not say: anything about `b`.
     * Used by `windowUntouched_of_check_kill` (the `pin` layout's window, `[0x80, 0x80)`, is
       empty). -/
-theorem windowUntouched_empty (lo hi : Nat) (hlh : hi ≤ lo) (b : Block EVM.Op) :
-    WindowUntouched lo hi b := by
-  refine ⟨fun _ _ _ _ _ _ _ a h1 h2 => absurd (Nat.lt_of_le_of_lt h1 h2) (by omega), ?_⟩
-  rintro P st₁ st₂ _ ⟨heq, hout⟩ V' st₁' o hr
+theorem windowUntouched_empty (World : ExecEnv → Prop) (lo hi : Nat) (hlh : hi ≤ lo)
+    (b : Block EVM.Op) : WindowUntouched World lo hi b := by
+  refine ⟨fun _ _ _ _ _ _ _ _ a h1 h2 => absurd (Nat.lt_of_le_of_lt h1 h2) (by omega), ?_⟩
+  rintro P st₁ st₂ _ _ ⟨heq, hout⟩ V' st₁' o hr
   have hm : st₂.memory = st₁.memory := funext fun a => hout a (by omega)
   rw [hm] at heq
   subst heq
   exact ⟨V', st₁', hr, rfl⟩
 
-/-- **The memory-window statement from the killing entry state.** Reading guide:
-    * Statement: `Midfall.WindowUntouched lo hi b` for every main block `b` of the code `p`
+/-- **The slots meaningful when the main block starts**: every slot, except those touching the
+    window `[lo, hi)` (solc may keep anything there; PLAN §3 decision 38) and those of the
+    read-only region (memory holds the payload only after the load). -/
+def _root_.Midfall.Ir.Layout.entryD (L : Layout) (lo hi : Nat) : DSet :=
+  match L.rom with
+  | none    => DSet.all.kill lo hi
+  | some ro =>
+      (DSet.all.kill lo hi).kill (L.addr ro.name 0) (L.addr ro.name (L.region ro.name).words)
+
+/-- A slot meaningful at entry is outside the window, when the window is not empty. -/
+theorem entryD_window (L : Layout) (lo hi : Nat) (hlh : ¬ hi ≤ lo) (r : RegionName) (i : Nat)
+    (h : (L.entryD lo hi).has L r i = true) :
+    ivDisjoint (L.addr r i, 32) (lo, hi - lo) = true := by
+  have h' : (DSet.all.kill lo hi).has L r i = true := by
+    unfold Layout.entryD at h
+    split at h
+    · exact h
+    · rw [DSet.has_kill, Bool.and_eq_true] at h; exact h.1
+  rwa [DSet.has_kill, DSet.has_all, Bool.true_and, decide_eq_false hlh, Bool.false_or] at h'
+
+/-- No word of the read-only region is meaningful at entry. -/
+theorem entryD_rom (L : Layout) (lo hi : Nat) (ro : Rom) (hr : L.rom = some ro) (i : Nat)
+    (hi' : i < (L.region ro.name).words) : (L.entryD lo hi).has L ro.name i = false := by
+  rw [Bool.eq_false_iff]
+  intro h
+  simp only [Layout.entryD, hr, DSet.has_kill_iff, Layout.addr] at h
+  omega
+
+/-- **The memory-window statement from the entry state `Layout.entryD`.** Reading guide:
+    * Statement: `Midfall.WindowUntouched World lo hi b` for every main block `b` of the code `p`
       (`IsBlockOf C.F p b`) when the check accepts `p` from the entry scope `vk`,
       `shell_selector`, with no known values, clean, no flags, and the meaningful slots
-      `DSet.all.kill lo hi` (every slot except those touching the window; PLAN §3 decision 38).
-    * Hypotheses: as `windowUntouched_of_check` (`hRom`, `hb`, `hs`, `hfp`), whose slot hypothesis
-      `hD` this entry state meets (`DSet.has_kill`) when the window is not empty. An empty window
-      is covered by `windowUntouched_empty`.
+      `C.L.entryD lo hi`.
+    * Hypotheses: as `windowUntouched_of_check`, whose two hypotheses on the slots this entry state
+      meets (`entryD_window` when the window is not empty, `entryD_rom`); `hv`, that the read-only
+      region's address variable is `vk`. An empty window is covered by `windowUntouched_empty`.
     * It does not say: anything beyond `windowUntouched_of_check`.
     * Used by `memorySafe_of`, with `lo = 0x80` and `hi` the layout's base. -/
-theorem windowUntouched_of_check_kill (C : Ctx)
-    (hRom : C.L.rom = none) (p : List ACode)
-    (b : List (Stmt EVM.Op)) (hb : IsBlockOf C.F p b) (lo hi : Nat) (R : CRes)
-    (h : checkL C none ⟨["vk", "shell_selector"], [], DSet.all.kill lo hi, true, []⟩ 0 p = .ok R)
+theorem windowUntouched_of_check_kill (C : Ctx) (World : ExecEnv → Prop)
+    (hW : ∀ W, World W → RomLinked C.L W) (hv : ∀ ro, C.L.rom = some ro → ro.var = "vk")
+    (p : List ACode) (b : List (Stmt EVM.Op)) (hb : IsBlockOf C.F p b) (lo hi : Nat) (R : CRes)
+    (h : checkL C none ⟨["vk", "shell_selector"], [], C.L.entryD lo hi, true, []⟩ 0 p = .ok R)
     (n : Nat) (hs : sitesL p 0 = some n) (hfp : ∀ a, lo ≤ a → a < hi → ¬ C.L.InFootprint a) :
-    WindowUntouched lo hi b := by
+    WindowUntouched World lo hi b := by
   by_cases hlh : hi ≤ lo
-  · exact windowUntouched_empty lo hi hlh _
-  · refine windowUntouched_of_check C hRom p b hb _ R h n hs lo hi hfp fun r i hri => ?_
-    rw [DSet.has_kill, DSet.has_all, Bool.true_and, decide_eq_false hlh, Bool.false_or] at hri
-    exact hri
+  · exact windowUntouched_empty World lo hi hlh _
+  · exact windowUntouched_of_check C World hW p b hb _
+      (fun ro hr => ⟨hv ro hr, entryD_rom C.L lo hi ro hr⟩) R h n hs lo hi hfp
+      (entryD_window C.L lo hi hlh)
 
 /-! ### What the generator must establish -/
+
+/-- **The footprint of a layout made from a table misses a window that every entry misses**: the
+    test runs over the table, so the generator can compute it. Gives the field
+    `MainChecked.footprint`. -/
+theorem footprint_ofRegions (rs : List (RegionName × Region)) (rom : Option Rom)
+    (h : rs.all (fun p => decide (p.2.base + 32 * p.2.words < 2 ^ 32)) = true) (lo hi : Nat)
+    (hm : rs.all (fun p => decide (hi ≤ p.2.base ∨ p.2.base + 32 * p.2.words ≤ lo)) = true)
+    (a : Nat) (h1 : lo ≤ a) (h2 : a < hi) : ¬ (Layout.ofRegions rs rom h).InFootprint a := by
+  -- Strategy: a name either is in the table, where `hm` speaks of its entry, or has no word.
+  rintro ⟨r, hb, he⟩
+  simp only [Layout.ofRegions] at hb he
+  cases hl : rs.lookup r with
+  | none => simp [hl] at hb he
+  | some g =>
+      have hg : (r, g) ∈ rs := by
+        clear h hm hb he
+        induction rs with
+        | nil => simp at hl
+        | cons p rs ih =>
+            by_cases hp : r == p.1
+            · simp only [List.lookup, hp, Option.some.injEq] at hl
+              rw [beq_iff_eq] at hp; subst hl; subst hp; exact List.mem_cons_self
+            · simp only [List.lookup, hp] at hl; exact List.mem_cons_of_mem _ (ih hl)
+      have := of_decide_eq_true (List.all_eq_true.mp hm _ hg)
+      simp only [hl, Option.getD_some] at hb he this
+      omega
 
 /-- **What the generator must establish about its output for `memory_safe`** (SPEC §12.1; five
     facts). Each is established by a check the generator runs on its own output, or by how
@@ -255,24 +342,27 @@ structure MainChecked (I : Midfall.Spec.GenInput) (A : Midfall.Spec.Artifacts) :
   /-- The main block is the helper table's definitions and the erasure of the code
       (PLAN §3 decision 40). -/
   block     : IsBlockOf A.ctx.F A.code A.main
-  /-- The check accepts the code from the shell's entry scope and the entry state that kills the
-      window `[0x80, I.layoutBase)` (PLAN §3 decision 38). -/
+  /-- The check accepts the code from the shell's entry scope and the entry state in which neither
+      the window `[0x80, I.layoutBase)` nor the read-only region is meaningful (`Layout.entryD`;
+      PLAN §3 decision 38). -/
   checked   : ∃ R, checkL A.ctx none
-    ⟨["vk", "shell_selector"], [], DSet.all.kill 0x80 I.layoutBase, true, []⟩ 0 A.code = .ok R
+    ⟨["vk", "shell_selector"], [], A.ctx.L.entryD 0x80 I.layoutBase, true, []⟩ 0 A.code = .ok R
   /-- The precompile call sites of the code are numbered `0, 1, …` in program order. -/
   sites     : ∃ n, sitesL A.code 0 = some n
   /-- No region of the layout meets the window. -/
   footprint : ∀ a, 0x80 ≤ a → a < I.layoutBase → ¬ A.ctx.L.InFootprint a
-  /-- The layout has no read-only region. With one, the block's behaviour depends on the code at
-      the key's address, on which `Midfall.WindowUntouched` assumes nothing (see
-      `windowUntouched_of_check`). -/
-  noRom     : A.ctx.L.rom = none
+  /-- The read-only region, if there is one, is the key: its address variable is `vk` and its
+      payload is the one printed in the key contract. With `Linked` this gives the content of the
+      region after the load. -/
+  rom       : ∀ ro, A.ctx.L.rom = some ro → ro.var = "vk" ∧ ro.bytes = A.payload
 
 /-- **`memory_safe` from what the generator establishes.** Reading guide:
     * Statement: if every output of `gen` satisfies `MainChecked`, then `gen` satisfies the
-      proposed statement `Midfall.Statements.MemorySafe`: on every input it accepts, the main
-      assembly block neither changes nor depends on the bytes of `[0x80, I.layoutBase)`.
-    * Hypotheses: `h`, the five facts of `MainChecked` for each output; none on the world.
+      proposed statement `Midfall.Statements.MemorySafe`: on every input it accepts, in every
+      chain state where the verifier is linked to its key contract, the main assembly block
+      neither changes nor depends on the bytes of `[0x80, I.layoutBase)`.
+    * Hypotheses: `h`, the five facts of `MainChecked` for each output. `Linked` is part of the
+      statement proved; only its clause on the code is used.
     * It does not say: that a given generator establishes them (that is the generator's proof);
       anything about the first assembly block or about solc.
     * Proof: `windowUntouched_of_check_kill` at `lo = 0x80`, `hi = I.layoutBase`.
@@ -280,7 +370,17 @@ structure MainChecked (I : Midfall.Spec.GenInput) (A : Midfall.Spec.Artifacts) :
 theorem memorySafe_of (gen : Midfall.Generator)
     (h : ∀ H I A, gen H I = .ok A → MainChecked I A) : Midfall.Statements.MemorySafe gen := by
   intro H I A hA
-  obtain ⟨hb, ⟨R, hc⟩, ⟨n, hs⟩, hfp, hRom⟩ := h H I A hA
-  exact windowUntouched_of_check_kill A.ctx hRom A.code A.main hb 0x80 I.layoutBase R hc n hs hfp
+  obtain ⟨hb, ⟨R, hc⟩, ⟨n, hs⟩, hfp, hrom⟩ := h H I A hA
+  refine windowUntouched_of_check_kill A.ctx (Midfall.Spec.Linked A) (fun W hL ro hr => ?_)
+    (fun ro hr => (hrom ro hr).1) A.code A.main hb 0x80 I.layoutBase R hc n hs hfp
+  rw [hL.code, (hrom ro hr).2]; rfl
+
+/-- **A call to a linked verifier starts in a linked chain state.** `Shell.callState` changes the
+    calldata, the value sent and the hash of the chain state `W`, none of which `Linked` reads. So
+    `MemorySafe` applies to every call `Lowering` speaks about. -/
+theorem linked_callState {A : Midfall.Spec.Artifacts} {W : ExecEnv}
+    (h : Midfall.Spec.Linked A W) (H : Midfall.Halo2.Hash) (call : Midfall.Spec.Call) :
+    Midfall.Spec.Linked A (Midfall.Spec.Shell.callState W H call).env :=
+  ⟨h.code, h.notOne⟩
 
 end Midfall.Proofs.Lowering

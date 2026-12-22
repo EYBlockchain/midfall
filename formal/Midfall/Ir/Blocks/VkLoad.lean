@@ -15,10 +15,8 @@ proved about (SPEC §9, "Text"), and compared with the deployed contract by the 
 * `VkLoadPlan`: the values the block is generated from.
 * `vkKeyPC`: the key check and the key load.
 * `vkHeaderPC`: the seven header checks and `if iszero(success) { revert(0, 0) }`.
-* `vkAbiPC`: the two length checks of the calldata.
-* `vkHeadPC`: the banner and the block `{ … }` of the three pieces above. It stops before the
-  statement that reads `calldatasize()`, which the code type has no expression for; `vkEndPC` is
-  the statement after it, the block's last.
+* `vkAbiPC`: the three length checks of the calldata, and the guard on `success`.
+* `vkLoadPC`: the banner and the block `{ … }` of the three pieces above.
 * `accPrecheckPC`: the call of `validate_public_accumulator` and its guard, after the block.
 
 `vkKeyPC` prints (each line indented by 16)
@@ -41,8 +39,8 @@ plan is found at generation.
 | `vk[1]`, `vk[2]`, `vk[7 … 11]` | read by `vkHeaderPC` | the header words it checks |
 
 ## Main statements
-* `vkKeyPC_toACode`, `vkHeaderPC_toACode`, `vkAbiPC_toACode`, `vkHeadPC_toACode`,
-  `vkEndPC_toACode`, `accPrecheckPC_toACode`: the pieces, decorations dropped (`rfl`).
+* `vkKeyPC_toACode`, `vkHeaderPC_toACode`, `vkAbiPC_toACode`, `vkLoadPC_toACode`,
+  `accPrecheckPC_toACode`: the pieces, decorations dropped (`rfl`).
 
 ## Proof strategy
 `rfl`.
@@ -53,9 +51,9 @@ None.
 ## References
 SPEC §7.1 (the read-only region), §9 ("Text"); template
 `proofs/solidity-verifier/templates/partials/verifier/VkLoading.yul` lines 5–22 (banner), 56–74
-(`vkKeyPC`), 77–89 (`vkHeaderPC`), 90–103 (`vkAbiPC`), 111–113 (`vkEndPC`), 117–131
-(`accPrecheckPC`); deployed contract lines 810–897. The template's embedded-key branch
-(lines 24–54) is not written: the deployed contract links its key.
+(`vkKeyPC`), 77–89 (`vkHeaderPC`), 90–113 (`vkAbiPC`), 117–131 (`accPrecheckPC`); deployed
+contract lines 810–897. The template's embedded-key branch (lines 24–54) is not written: the
+deployed contract links its key.
 -/
 set_option autoImplicit false
 
@@ -91,6 +89,8 @@ structure VkLoadPlan where
   proofLenC : Nat
   /-- `NUM_INSTANCE_CPTR`: the calldata position of the number of public inputs. -/
   numInstanceC : Nat
+  /-- `INSTANCE_CPTR`: the calldata position of the first public input. -/
+  instanceC : Nat
 
 /-- `success := and(success, e)`. -/
 def foldSuccess (e : PExpr) : PCode := .assign "success" (.op2 .and (pv "success") e)
@@ -104,8 +104,10 @@ def headerEq (P : VkLoadPlan) (name : String) (i w : Nat) (e : PExpr) : PCode :=
   foldSuccess (.op2 .eq (.rom .word (pn name (P.vkA + 32 * i)) w) e)
 
 /-- **The key check and the key load**: revert unless the code at the address `vk` has the expected
-    length (the payload and one byte in front) and hash, then copy it from byte 1 to `vk[0 …]`. -/
-def vkKeyPC (P : VkLoadPlan) : List PCode :=
+    length (the payload of `words` words and one byte in front) and the hash `codehash`, then copy
+    it from byte 1 to `vk[0 …]`, at address `vkA`. The interpreter's block starts with it too
+    (`Midfall.Ir.Qvm.qBlockPC`). -/
+def vkKeyPC (vkA words codehash : Nat) : List PCode :=
   [.pre [c' "Re-check the pinned VK dependency on every proof. The",
          c' "constructor check catches normal deployment mistakes, while",
          c' "this fresh check hardens forks or same-transaction edge",
@@ -115,13 +117,13 @@ def vkKeyPC (P : VkLoadPlan) : List PCode :=
          c' "Halo2VerifyingKey runtime. EXPECTED_VK_CODEHASH_WORD is the",
          c' "full runtime hash, not only the payload hash."]
      (.ifNZ (.op1 .iszero (.brk (.op2 .and
-        (.op2 .eq (.ext .size (pv "vk")) (pn "EXPECTED_VK_LENGTH" (32 * P.words + 1)))
-        (.op2 .eq (.ext .hash (pv "vk")) (pn "EXPECTED_VK_CODEHASH_WORD" P.codehash)))))
+        (.op2 .eq (.ext .size (pv "vk")) (pn "EXPECTED_VK_LENGTH" (32 * words + 1)))
+        (.op2 .eq (.ext .hash (pv "vk")) (pn "EXPECTED_VK_CODEHASH_WORD" codehash)))))
        [.revert0] true),
    .pre [c' "Runtime byte 0 is INVALID so direct calls cannot execute the",
          c' "payload. Copy from byte 1 into VK_MPTR to reconstruct the",
          c' "exact payload layout used by the embedded branch."]
-     (.codeCopy (pv "vk") (pn "VK_MPTR" P.vkA) P.words (.name "EXPECTED_VK_PAYLOAD_LENGTH"))]
+     (.codeCopy (pv "vk") (pn "VK_MPTR" vkA) words (.name "EXPECTED_VK_PAYLOAD_LENGTH"))]
 
 /-- **The header checks**: seven words of the loaded key against the plan, folded into `success`,
     then the guard. The expected values are printed in decimal; the certificate hash is a named
@@ -142,8 +144,9 @@ def vkHeaderPC (P : VkLoadPlan) : List PCode :=
      (pn "EXPECTED_QUOTIENT_CERTIFICATE_HASH_WORD" P.certHash),
    requireSuccess]
 
-/-- **The calldata's two length words**: the proof's length (in the `hex` format) and the number of
-    public inputs (in decimal), each folded into `success`. -/
+/-- **The calldata's shape**: the proof's length (in the `hex` format), the number of public inputs
+    (in decimal) and the calldata's size (it ends with the last public input), each folded into
+    `success`, then the guard. -/
 def vkAbiPC (P : VkLoadPlan) : List PCode :=
   [.pre [c' "", c' "The checks below validate the dynamic ABI envelope before the",
          c' "transcript parser starts walking raw calldata:",
@@ -156,7 +159,14 @@ def vkAbiPC (P : VkLoadPlan) : List PCode :=
          c' "A failure here means the verifier is not looking at the proof",
          c' "shape it was generated to parse."]
      (foldSuccess (.op2 .eq (ph P.proofLen) (.cd (pn "PROOF_LEN_CPTR" P.proofLenC)))),
-   foldSuccess (.op2 .eq (pd P.numInstances) (.cd (pn "NUM_INSTANCE_CPTR" P.numInstanceC)))]
+   foldSuccess (.op2 .eq (pd P.numInstances) (.cd (pn "NUM_INSTANCE_CPTR" P.numInstanceC))),
+   .pre [c' "Calldata must contain exactly the ABI selector, proof bytes,",
+         c' "instance-array length, and generated number of instance",
+         c' "words. Any trailing bytes fail closed."]
+     (.assign "success" (.brk (.op2 .and (pv "success") (.op2 .eq .cdsize
+       (padd (pn "INSTANCE_CPTR" P.instanceC) (ph (32 * P.numInstances))))))),
+   .pre [c' "Stop before any transcript absorption if the ABI/proof shape",
+         c' "is not exactly the generated one."] requireSuccess]
 
 /-- The section's banner. -/
 def vkBanner : List Trivia :=
@@ -173,15 +183,9 @@ def vkBanner : List Trivia :=
    c' "  - compact quotient VM constants/program bytes, when enabled;",
    c' "  - fixed and permutation commitments in 4-word G1 slots.", c' bar]
 
-/-- **The block's statements before the one that reads `calldatasize()`**, in the block, with the
-    section's banner. -/
-def vkHeadPC (P : VkLoadPlan) : PCode :=
-  .pre vkBanner (.block (vkKeyPC P ++ vkHeaderPC P ++ vkAbiPC P))
-
-/-- The block's last statement, after the check of `calldatasize()`. -/
-def vkEndPC : PCode :=
-  .pre [c' "Stop before any transcript absorption if the ABI/proof shape",
-        c' "is not exactly the generated one."] requireSuccess
+/-- **The key section's block**, with its banner. -/
+def vkLoadPC (P : VkLoadPlan) : PCode :=
+  .pre vkBanner (.block (vkKeyPC P.vkA P.words P.codehash ++ vkHeaderPC P ++ vkAbiPC P))
 
 /-- **The accumulator's early check**: `success := validate_public_accumulator(success, r)` and its
     guard. `inst` is the helper's body annotated for this call; the helper is not written yet. -/
@@ -212,11 +216,11 @@ def headerEqP (P : VkLoadPlan) (i w : Nat) : ACode :=
 def requireSuccessP : ACode := .ifNZ (.op1 .iszero (av "success")) [.revert0]
 
 /-- **The key check and load, decorations dropped.** -/
-theorem vkKeyPC_toACode (P : VkLoadPlan) : toACodeL (vkKeyPC P) =
+theorem vkKeyPC_toACode (vkA words codehash : Nat) : toACodeL (vkKeyPC vkA words codehash) =
     [.ifNZ (.op1 .iszero (.op2 .and
-        (.op2 .eq (.ext .size (av "vk")) (al (32 * P.words + 1)))
-        (.op2 .eq (.ext .hash (av "vk")) (al P.codehash)))) [.revert0],
-     .codeCopy (av "vk") (al P.vkA) P.words] := rfl
+        (.op2 .eq (.ext .size (av "vk")) (al (32 * words + 1)))
+        (.op2 .eq (.ext .hash (av "vk")) (al codehash)))) [.revert0],
+     .codeCopy (av "vk") (al vkA) words] := rfl
 
 /-- **The header checks, decorations dropped.** -/
 theorem vkHeaderPC_toACode (P : VkLoadPlan) : toACodeL (vkHeaderPC P) =
@@ -224,18 +228,19 @@ theorem vkHeaderPC_toACode (P : VkLoadPlan) : toACodeL (vkHeaderPC P) =
      headerEqP P 8 P.accOffset, headerEqP P 9 P.accLimbs, headerEqP P 10 P.accBits,
      headerEqP P 11 P.certHash, requireSuccessP] := rfl
 
-/-- **The calldata's two length checks, decorations dropped.** -/
+/-- **The calldata's length checks, decorations dropped.** -/
 theorem vkAbiPC_toACode (P : VkLoadPlan) : toACodeL (vkAbiPC P) =
     [.assign "success" (.op2 .and (av "success") (.op2 .eq (al P.proofLen) (.cd (al P.proofLenC)))),
      .assign "success" (.op2 .and (av "success")
-       (.op2 .eq (al P.numInstances) (.cd (al P.numInstanceC))))] := rfl
+       (.op2 .eq (al P.numInstances) (.cd (al P.numInstanceC)))),
+     .assign "success" (.op2 .and (av "success")
+       (.op2 .eq .cdsize (aadd (al P.instanceC) (al (32 * P.numInstances))))),
+     requireSuccessP] := rfl
 
-/-- **The block before `calldatasize()`, decorations dropped**: one block of the three pieces. -/
-theorem vkHeadPC_toACode (P : VkLoadPlan) : (vkHeadPC P).toACode =
-    .block (toACodeL (vkKeyPC P) ++ toACodeL (vkHeaderPC P) ++ toACodeL (vkAbiPC P)) := rfl
-
-/-- The block's last statement, decorations dropped. -/
-theorem vkEndPC_toACode : vkEndPC.toACode = requireSuccessP := rfl
+/-- **The key section's block, decorations dropped**: one block of the three pieces. -/
+theorem vkLoadPC_toACode (P : VkLoadPlan) : (vkLoadPC P).toACode =
+    .block (toACodeL (vkKeyPC P.vkA P.words P.codehash) ++ toACodeL (vkHeaderPC P) ++
+      toACodeL (vkAbiPC P)) := rfl
 
 /-- **The accumulator's early check, decorations dropped.** -/
 theorem accPrecheckPC_toACode (inst : List ACode) : toACodeL (accPrecheckPC inst) =

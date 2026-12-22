@@ -78,7 +78,7 @@ def romOk (L : Layout) (D : DSet) (p : U256) (o : RomOp) (w : Nat) : Bool :=
 /-- **The expression check**: every variable read is in scope; every `load` has its address
     statically equal to its annotated slot's address, the slot valid and meaningful. -/
 def AExpr.ok (L : Layout) (S : SState) : AExpr → Bool
-  | .lit _ => true
+  | .lit _ | .cdsize => true
   | .var x => decide (x ∈ S.ns)
   | .load a r i => a.ok L S && decide (a.stat S.K = some (BitVec.ofNat 256 (L.addr r i)))
       && slotOk L r i && S.D.has L r i
@@ -120,7 +120,7 @@ def AExpr.why (L : Layout) (S : SState) : AExpr → String
       else if !decide (i + w ≤ (L.region r).words) then
           s!"keccak256: {r}[{i}..+{w}] outside its region"
       else s!"keccak256: a word of {r}[{i}..+{w}] not meaningful"
-  | .lit _ => "?"
+  | .lit _ | .cdsize => "?"
 
 /-! ### The check -/
 

@@ -190,6 +190,9 @@ inductive AExpr
   | rom (o : RomOp) (a : AExpr) (w : Nat)
   /-- `extcodesize(a)` or `extcodehash(a)`: a read of the chain state. -/
   | ext (o : ExtOp) (a : AExpr)
+  /-- `calldatasize()`: the length of the calldata in bytes. A read of the call, like `cd`: it is
+      not known when the code is checked. -/
+  | cdsize
   deriving DecidableEq, Repr
 
 /-- **Erasure** to Yul: drop the annotations. -/
@@ -204,6 +207,7 @@ def AExpr.toYul : AExpr → Expr EVM.Op
   | .keccak a n _ _ _ => .builtin .keccak256 [a.toYul, n.toYul]
   | .rom o a _ => o.wrap (.builtin .mload [a.toYul])
   | .ext o a => .builtin o.yul [a.toYul]
+  | .cdsize => .builtin .calldatasize []
 
 /-- **Meaning** on the call environment, variables and store. A `load` reads the slot its annotation
     names; the address expression is not looked at. An unbound variable reads 0 (`ok` excludes it).
@@ -221,6 +225,7 @@ def AExpr.eval (env : ExecEnv) (V : List (String × U256)) (σ : Store) : AExpr 
   | .keccak _ _ r i w => env.keccakOf (Bytes.wordsBytes (fun j => σ (.mem r (i + j))) w)
   | .rom _ _ w => BitVec.ofNat 256 w
   | .ext o a => o.eval env (a.eval env V σ)
+  | .cdsize => BitVec.ofNat 256 env.calldata.length
 
 /-- **Static value** under the known variable values `K` (constant folding). -/
 def AExpr.stat (K : List (String × U256)) : AExpr → Option U256
@@ -249,6 +254,7 @@ theorem AExpr.stat_sound {K V : List (String × U256)} (hK : KOk K V) (env : Exe
   | cd => intro v h; cases h
   | keccak => intro v h; cases h
   | ext => intro v h; cases h
+  | cdsize => intro v h; cases h
   | rom o a w => intro v h; cases h; rfl
   | op1 o a iha =>
       intro v h

@@ -68,7 +68,7 @@ theorem toAstL_postLast (g : Nat) (s : String) (l : List Cst) :
 /-- An expression's tree erases to its code's Yul. Used by every case of `toAst_toCst`. -/
 theorem toExpr_toCExpr (e : PExpr) : e.toCExpr.toExpr = e.toAExpr.toYul := by
   induction e with
-  | lit | var => rfl
+  | lit | var | cdsize => rfl
   | brk e ih => simpa only [PExpr.toCExpr, PExpr.toAExpr, CExpr.toExpr] using ih
   | rom o a _ ih =>
       cases o <;> simp [PExpr.toCExpr, PExpr.toAExpr, RomOp.wrapC, RomOp.wrap, CExpr.toExpr,

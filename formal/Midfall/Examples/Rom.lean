@@ -1,5 +1,5 @@
 import Midfall.Ir.Helpers
-import Midfall.Proofs.Lowering.Block
+import Midfall.Proofs.Lowering.Window
 
 /-!
 # Midfall.Examples.Rom: the read-only region, the key load and `switch`
@@ -23,6 +23,8 @@ examples (SPEC §3).
 * `romCode_holds`: **from any state whose variable `vk` holds an address with one byte and then the
   payload as code, every run of the printed block returns 22**, the value the arm of the payload's
   first byte stores, and such a run exists.
+* `romCode_window`: the same block leaves the memory `[0x80, 0x100)` alone, in every chain state
+  where the key's address holds the payload (PLAN §3 decision 56).
 * `#guard`s, in the section "Tests".
 
 ## Proof strategy
@@ -31,10 +33,10 @@ hypotheses, and `holds_block_any` gives the block's runs; its meaning is evaluat
 `block_returns_iff` reads the returned word.
 
 ## Assumptions
-None beyond the hypotheses of `romCode_holds`.
+None beyond the hypotheses of `romCode_holds` and `romCode_window`.
 
 ## References
-SPEC §7.1 (the read-only region, `switch`), §5.5 (the check); PLAN §3 decision 47.
+SPEC §7.1 (the read-only region, `switch`), §5.5 (the check); PLAN §3 decisions 47, 56.
 -/
 set_option autoImplicit false
 
@@ -202,5 +204,37 @@ theorem romCode_holds (P : Precompiles) (funs : FunEnv (DG (ordinaryCalls P) Ext
       (Store.ofMem romLayout st.memory) = .returned 22 σ' := ⟨_, rfl⟩
   have h := block_returns_iff T 22
   exact ⟨h.1.mp hm, h.2 hm⟩
+
+/-! ### Memory safety with a read-only region -/
+
+/-- **A block that loads the key and switches on it leaves a window alone.** Reading guide:
+    * Statement: take any chain state in which the address in the verifier's immutable holds one
+      byte and then the payload. Started there from the shell's variables, with anything in memory,
+      the block never changes a byte of `[0x80, 0x100)`, and how it ends does not depend on those
+      bytes.
+    * Why it is here: it is the smallest case of `Statements.MemorySafe` for a contract with the
+      embedded quotient program. The assumption on the chain state is needed: the check looked only
+      at the arm that the payload selects, so nothing is known of a run on another payload.
+    * Proof: `windowUntouched_of_check_kill`; the check is run from `Layout.entryD`. -/
+theorem romCode_window :
+    WindowUntouched
+      (fun W => (W.extCodeOf (W.immutable Midfall.Spec.vkImmutableWord)).drop 1 = romBytes.toList)
+      0x80 0x100 (emitL romCode) := by
+  have hc : (checkL romC none
+      ⟨["vk", "shell_selector"], [], romLayout.entryD 0x80 0x100, true, []⟩ 0
+      romCode).toOption.isSome = true := by decide +kernel
+  obtain ⟨R, hR⟩ := Option.isSome_iff_exists.mp hc
+  have hR : checkL romC none ⟨["vk", "shell_selector"], [], romLayout.entryD 0x80 0x100, true, []⟩ 0
+      romCode = .ok R := by
+    revert hR
+    cases checkL romC none ⟨["vk", "shell_selector"], [], romLayout.entryD 0x80 0x100, true, []⟩ 0
+      romCode with
+    | ok R' => intro h; cases h; rfl
+    | error e => intro h; cases h
+  refine windowUntouched_of_check_kill romC _ (fun W hW ro hr => ?_) (fun ro hr => ?_) romCode _
+    (isBlockOf_append romC.F romCode) 0x80 0x100 R hR 0 rfl
+    (footprint_ofRegions _ _ rfl 0x80 0x100 (by decide))
+  · cases hr; exact hW
+  · cases hr; rfl
 
 end Midfall.Examples

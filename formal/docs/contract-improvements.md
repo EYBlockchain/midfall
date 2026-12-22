@@ -72,15 +72,19 @@ check that does not check what it claims; **low** = latent, unreachable with tod
 | F16 | Default diagnostics come from build features | hazard | low | read in code |
 | F17 | Two low frames are placed by a size and a literal, and share one word | generator hazard | low | read in code; matters when the base moves |
 | F18 | `degree - 2` with no guard in the permutation chunk count | hardening | low | read in code; probably unreachable |
-| F19 | A constant slot is checked, then more constants are added, then the slot is assumed to fit | generator bug | low | read in code; reproduction requested |
-| F20 | The 7-limb fusion in native gate code can remove a name a later line uses | generator bug | low | read in code; reproduction requested |
+| F19 | A constant slot is checked, then more constants are added, then the slot is assumed to fit | generator bug | low | **reproduced** (2026-12-22): the generator panics |
+| F20 | The 7-limb fusion can remove a name a later line uses | generator bug | low | **reproduced** (2026-12-22): solc rejects the output |
 | F21 | More than 256 simple selectors, or a fold gap above 65,535, panics | hardening | low | read in code |
+| F22 | The configured number of public inputs is not compared with the circuit | hardening | low | read in code; a mismatched contract was rendered without error |
+| F23 | The API documentation of the bytecode hash omits the domain string and length | documentation | info | read in code |
 | F14 | The memory layout starts where solc puts spilled stack variables; `memory-safe` is false | compiler hazard | latent: the two share memory in the deployed build but never collide (measured) | shell model; fixed in the Lean generator (decision 33) |
 | E1 | Sepolia demo cannot be regenerated | hygiene | info | |
 | E2 | Nested CI workflow probably never runs | hygiene | low | not confirmed |
 | E3 | Nightfall contracts renamed, inputs not kept | hygiene | info | |
 | E4 | Text printed that nothing uses | hygiene | info | read in code |
 | E5 | Two comments in the transcript say the wrong thing | hygiene | info | read in code |
+| E6 | Tracked contract dumps are older than the generator | hygiene | info | dates checked; difference reported by the corpus agent |
+| E7 | `midnight-aggregation` does not compile with its default features at the pin | hygiene | info | reported by the corpus agent; not re-run |
 
 ## A. Places where the contract and the Rust verifier give different verdicts
 
@@ -743,6 +747,19 @@ model, any word, and the statements say what they need of it:
   `q_eval` words "one Fq per point set" (deployed lines 920, 948, 963, 1188); the values are
   checked against `r = FR_MODULUS` (lines 961, 1202).
 
+### E6. Tracked contract dumps are older than the generator
+
+- `proofs/solidity-verifier/target/*-dump` holds generated contracts under version control. They
+  were last changed on 2026-05-22, before the on-chain certificate hash was added
+  (`46d28d29`, 2026-11-03). They are not what the pin prints. Do not use them as references;
+  `corpus/pin-outputs` replaces them for this project.
+
+### E7. `midnight-aggregation` does not compile with its default features at the pin
+
+- Reported by the corpus agent, not re-run: error E0277 at
+  `aggregation/src/light_aggregator/mod.rs:452`, a missing `TranscriptInputBytes` bound. It
+  compiles with `truncated-challenges`, which removes that module.
+
 ### F19. A constant slot is checked, then more constants are added, then the slot is assumed to fit
 
 - In `try_emit_add_product` the fused form is chosen first (`product_add_macro`, which checks
@@ -750,21 +767,28 @@ model, any word, and the statements say what they need of it:
   constants to the table, then the product is emitted with
   `u8::try_from(slot).expect("const slot checked")`
   (`quotient_numerator/vm/mod.rs:1590-1602`, `:1648-1664`; the same pattern at `:1359-1373`).
-- **Input that would show it** (compiler inventory, finding 1; not run): a table that already
-  holds 255 constants and an expression `m[a]*c1 + m[b]*c2` with both constants new. The
-  generator panics on a valid circuit. It fails closed: no contract is produced.
+- **Reproduced at the pin** (2026-12-22, from outside the crate): with 255 constants in the
+  table, a gate `b*c1 + c*c2` with both constants new panics at
+  `quotient_numerator/vm/mod.rs:1660` with `const slot checked: TryFromIntError(())`. In a
+  sweep of 245 to 261 filler constants only the count that gives 255 entries panics, and
+  the control without the two-constant gate never does. The coordinator read the recorded
+  panic; the sweep is the corpus agent's.
+- It fails closed: a valid circuit gets no contract.
 - **In the Lean port:** an error value in place of the panic. The deployed program does not
   use this fused form.
 
-### F20. The 7-limb fusion in native gate code can remove a name a later line uses
+### F20. The 7-limb fusion can remove a name a later line uses
 
 - The native gate emitter fuses seven lines into one `q_limb7` call and drops the
   intermediate names (`quotient.rs:1178-1238`). The reuse cache of the line emitter can still
   hand one of those names to a later line (`quotient_numerator/yul_emit.rs:1113-1122`).
-- **Input that would show it** (compiler inventory, finding 2; not run): a gate
-  `(x0 + B*x1 + … + B^6*x6) * (x0 + B*x1)` with the coefficients of `LIMB7_YUL_COEFFS`,
-  emitted as native Yul. The second factor reuses a name the fusion removed, so the Yul
-  refers to an undeclared variable and solc rejects the contract. It fails closed.
+- **Reproduced at the pin** (2026-12-22). A gate `(x0 + B*x1 + …) * (x0 + B*x1)` with the
+  coefficients of `LIMB7_YUL_COEFFS` (`2^56, 2^112, 2^34, 2^90, 2^12, 2^68`) gives Solidity
+  that solc 0.8.30 rejects: `Identifier "var3" not found`. The coordinator compiled the four
+  files of `corpus/pin-outputs/defects/`: both shared-prefix outputs fail, at line 1308
+  (inline path) and line 1502 (native path); both controls compile.
+- The generator reports nothing; only solc catches it. It fails closed. The deployed contract
+  compiles, so it is not affected.
 - **In the Lean port:** the fusion checks that the removed names are unused, or returns an
   error.
 
@@ -774,6 +798,23 @@ model, any word, and the statements say what they need of it:
   two with `expect`. A circuit with 257 simple selectors and a bytecode gate on the last one
   panics instead of returning a typed error (compiler inventory, finding 5; not run).
 - **In the Lean port:** an error value.
+
+### F22. The configured number of public inputs is not compared with the circuit
+
+- `try_new` validates the instance columns and the accumulator encoding
+  (`builder/api.rs:36-78`) and stores `config.num_instances` unchecked. The verifying key does not
+  carry the count, so the generator cannot check it alone; it could take it from the circuit
+  or say so in its documentation.
+- Seen: a circuit with 16 public inputs was rendered with 19 without an error
+  (`corpus/pin-outputs/ivc-decider--acc-point-pair`). That output is a sample of text only.
+- **Effect:** an honest proof is rejected. In the theorems the count is part of the input `I`,
+  and `Reference.Accepts` uses the same count, so they speak about the configured number.
+
+### F23. The API documentation of the bytecode hash omits the domain string and length
+
+- `api.rs:289` says "Keccak256 over the quotient VM bytecode bytes". The code hashes a domain
+  string, the length as eight bytes, then the bytes (`lowering/diagnostics.rs:174`, `:408-416`);
+  the hash of the constants likewise. A port must follow the code.
 
 ## G. Checked by reading and found sound
 

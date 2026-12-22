@@ -538,8 +538,8 @@ phases below depend on them.
      gate against the reference's evaluation.
    - **Findings:** register C9, F19, F20, F21.
 
-56. **`MemorySafe` is to take `Linked`** (2026-12-22; a change to a proposed headline
-   statement, decision 34; shown to you, not yet applied to `Statements.lean`).
+56. **`MemorySafe` takes `Linked`** (2026-12-22; a change to a proposed headline statement,
+   decision 34; **you approved it: "Add it"**).
    - **What was found** when the read-only region entered the tree: `WindowUntouched`
      quantifies over every chain state. The main block copies the code at the key's
      address and runs it as the quotient program after comparing its size and hash with
@@ -547,8 +547,8 @@ phases below depend on them.
      the code, and another program may read addresses in the window.
    - **So** `MemorySafe` as stated is not provable for a contract with the interpreter, and
      is false for an adversarial hash. Every supported configuration has a key contract.
-     The theorem in the tree (`memorySafe_of`) therefore carries the hypothesis "no
-     read-only region" and does not yet reach the supported class.
+     The first form of the theorem (`memorySafe_of`) therefore assumed "no read-only region"
+     and did not reach the supported class.
    - **Decision:** the statement becomes "for every chain state `W` with `Linked A W`, the
      main block run in `W` neither writes the window nor depends on it". That is the
      hypothesis of every other statement, and the use of memory safety (solc's promise)
@@ -556,9 +556,14 @@ phases below depend on them.
    - **Rejected:** assuming the hash collision-free (it would be the project's first
      cryptographic assumption in a lowering statement); a run-time comparison of the whole
      code (changes the deployed bytes).
-   - **Work:** `WindowUntouched` gains a predicate on the start state's chain state;
-     `windowUntouched_of_check` gets the `RomVar` clause at entry from `Linked`; `noRom`
-     leaves `MainChecked`. First change in the tree after the commit of 2026-12-22.
+   - **Done, in the tree:** `WindowUntouched` takes a predicate on the start state's chain
+     state, and `MemorySafe` uses `Linked A`. `inv_entry` proves the invariant at the hand-over from the
+     shell. `MainChecked` loses `noRom`; its new fact `rom` says that the read-only region is
+     the key (variable `vk`, the printed payload). The check starts from `Layout.entryD`, in
+     which neither the window nor the key's region counts as meaningful.
+   - **Also proved:** `linked_callState`, a call to a linked verifier starts in a chain state
+     the statement covers; `footprint_ofRegions`, the footprint fact by a test on the table of
+     regions; `romCode_window`, the property for a block that loads a key and switches on it.
 
 57. **The documentation follows the structure as built** (2026-12-22; you asked whether the
    proof architecture is documented).
@@ -574,7 +579,53 @@ phases below depend on them.
    section's check of the calldata length (deployed lines 872 to 878) is the one statement
    of the key block that the builders cannot yet express; the text test gives it as a
    syntax tree. It reads the call, like `calldataload`, so its soundness case is one line.
-   Needed for milestone M3.
+   Needed for milestone M3. **Done** (`AExpr.cdsize`); the hand-written tree is gone.
+
+59. **The printed text gets its own statement** (2026-12-22; found while writing
+   `design.tex`; proposed, not yet in `Statements.lean`).
+   - **Gap:** every statement is about the trees `A.main` and `A.headGuard`. None mentions
+     the string `A.verifierSol`. ADR 0003 says a round-trip theorem ties text to tree, but no
+     statement asks for it, so a generator that prints something else would satisfy all of
+     them.
+   - **Proposal:** a statement `PrintedText`: parsing `A.verifierSol` gives the shell around
+     `A.headGuard` and `A.main`. It needs the parser of phase 3, budgeted in §5.9.
+   - Until then the printer (`Gen/Print`, `Ir/Cst`: about 320 lines) is on the trusted list.
+
+60. **The interpreter moves into the tree now** (2026-12-22; SPEC.md §18.11). All eleven
+   deployed opcodes are proved in the prototype. The move brings its builder, acceptance and
+   meaning, completes the text comparison for the remaining arms, and tests the native
+   bodies' hypotheses first, because the deployed bodies use the stack's memory.
+   - **Done; checked by the coordinator** (SPEC.md §18.12): one builder for the printed text
+     and the proved code, all eleven arms compared with the deployed text, and the check
+     accepts the deployed program with the deployed native bodies.
+   - **The hypothesis on the native bodies held as stated,** so the bound did not change. It is
+     now asked only at the program's native instructions (`NatAcc`), which makes the theorems
+     stronger.
+   - `formal/prototype-qvm` is kept as a record and is no longer built upon.
+
+61. **The Rust oracle exists: decision 54 is done** (2026-12-22; `corpus/pin-outputs/`).
+   - **Contents:** 34 outputs of the generator at the pin, each with its command, features and
+     hashes in `MANIFEST.md`: 18 circuits in the supported profile, and 16 outputs that vary a
+     switch (trace, gas checkpoints, embedded key, external quotient, challenges, accumulator).
+     The coordinator checked all 362 file hashes; that two runs give the same bytes, and that
+     the crate's own tests write the same files, is the agent's report.
+   - **Rust's tests at the pin:** 193 passed, none failed, 2 ignored; the end-to-end IVC test
+     passes in revm (agent's report).
+   - **Test setup only:** the outputs use a public, deterministic setup. They serve text
+     comparisons and give no security.
+   - **No lock file at the pin,** so the crate versions are those of 2026-12-22, kept as
+     `Cargo.lock.pin-workspace`.
+   - **The deployed contract against the pin.** `ivc-decider--acc-point-pair` has the deployed
+     file's 3,494 lines. 291 lines differ: 269 inside the native identities, and 22 others,
+     which are the contract's name, two hashes, the domain size and addresses that depend on
+     the circuit (compared by the coordinator). So the deployed text agrees with the pinned
+     generator everywhere the circuit does not decide.
+   - **Consequence for the tests:** the Lean text can be compared with other circuits from now
+     on, starting with `poseidon` and the seven `shape-*` circuits. `poseidon` also has a
+     conformance trace, so text and verdict can be tested on one key.
+   - **Not reachable from outside:** Rust's `validate_quotient_program`. It accepted every
+     corpus program, since generation would have panicked otherwise. Comparing it with
+     `Qvm.wf` on mutated programs needs a scratch crate that includes the sources unmodified.
 
 ## 4. Who does what
 
@@ -1198,9 +1249,8 @@ free-memory pointer as a parameter, `guard_fails_closed`); two compositions prov
     `Classical.choice`, `Quot.sound`. Reads of the read-only region are constant time:
     1,500, 3,000 and 6,000 reads of a 17,056-byte payload check in 27, 54 and 163 ms (one
     run each).
-  - **Still in the prototype:** the interpreter's builder, its acceptance and meaning
-    proofs, and round 3 (`fold_selector`, three more loop groups of `modarith7`, the run
-    on the deployed program).
+  - **Moved into the tree the same day** (decision 60, SPEC.md §18.12): the interpreter's
+    builder, its acceptance and meaning proofs, and the run on the deployed program.
   - **The compiler** is its own body of work now: decision 55 and SPEC.md §7.4.
 - **Exit:** closed for all bytecode; the Nightfall and fixture programs evaluate to the
   values the Rust trace reports.
@@ -1375,3 +1425,8 @@ commit -> M3: whole deployed contract printed and checked        (phase 6, step 
 - The precompiles satisfy the EIP-2537 hypothesis on the real curve.
 - The Keccak the generator runs with is the EVM's.
 - The exported input describes the verifying key you mean.
+- The printer writes the verified tree faithfully (decision 59), until the round-trip theorem.
+- For a concrete contract: that the compiled Lean program computed `gen H I = .ok A` correctly.
+  The theorems are about the function; one run of it is compiled code, which the kernel does
+  not re-check (SPEC.md §5.10 measured that it cannot, for a whole contract). Added
+  2026-12-22: it was missing from this list. It applies to milestone M3 as well.

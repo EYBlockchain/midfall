@@ -47,8 +47,8 @@ name = "midfall-conformance"
 srcDir = "test/conformance"
 root = "ConformanceMain"
 
-# The transcript segment's records and checks, and the comparisons of the key load and the
-# interpreter's dispatch, imported by the text test below.
+# The transcript segment's records and checks, and the comparisons of the key section and of the
+# quotient interpreter, imported by the text test below.
 [[lean_lib]]
 name = "TextTest"
 srcDir = "test/text"
@@ -68,3 +68,15 @@ root = "NightfallText"
 name = "midfall-rom-bench"
 srcDir = "test/bench"
 root = "RomBench"
+
+# The deployed quotient program, run through the interpreter's check (test/qvm/README.md). Not a
+# default target: it needs the deployed key and verifier, its two arguments.
+[[lean_lib]]
+name = "QvmTest"
+srcDir = "test/qvm"
+roots = ["NativeBody"]
+
+[[lean_exe]]
+name = "midfall-qvm-deployed"
+srcDir = "test/qvm"
+root = "QvmDeployed"

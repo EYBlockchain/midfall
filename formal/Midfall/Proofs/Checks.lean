@@ -11,8 +11,7 @@ import Midfall.Proofs.Algebra.Word.Modexp
 import Midfall.Examples.ParamMean
 import Midfall.Examples.Guard
 import Midfall.Examples.Rom
-import Midfall.Ir.Blocks.VkLoad
-import Midfall.Ir.Blocks.Quotient.Dispatch
+import Midfall.Examples.Qvm
 
 /-!
 # Midfall.Proofs.Checks: the axioms of the named theorems
@@ -63,10 +62,15 @@ open Midfall.Examples
 #print axioms failure_monotone_of_check
 #print axioms failure_monotone_of_check_any
 #print axioms window_of_check
+#print axioms inv_entry
 #print axioms windowUntouched_of_check
 #print axioms windowUntouched_empty
+#print axioms entryD_window
+#print axioms entryD_rom
 #print axioms windowUntouched_of_check_kill
+#print axioms footprint_ofRegions
 #print axioms memorySafe_of
+#print axioms linked_callState
 #print axioms step_block
 #print axioms holds_block
 #print axioms isBlockOf_append
@@ -164,10 +168,8 @@ open Midfall.Examples
 #print axioms vkKeyPC_toACode
 #print axioms vkHeaderPC_toACode
 #print axioms vkAbiPC_toACode
-#print axioms vkHeadPC_toACode
+#print axioms vkLoadPC_toACode
 #print axioms accPrecheckPC_toACode
-#print axioms fetchPC_toACode
-#print axioms dispatchPC_toACode
 -- Text: the printed tree erases to the code's Yul
 #print axioms toAstL_toCstL
 #print axioms PFn.toAst_toCst
@@ -208,3 +210,28 @@ open Midfall.Examples
 #print axioms romCode_accepted
 #print axioms romS0_inv
 #print axioms romCode_holds
+#print axioms romCode_window
+-- The quotient interpreter: the builder's code, and the facts on the encoding it rests on
+#print axioms Midfall.Ir.Qvm.selSw_op
+#print axioms Midfall.Ir.Qvm.iterPC_toACode
+#print axioms Midfall.Ir.Qvm.ma7PrePC_toACode
+#print axioms Midfall.Ir.Qvm.qBlock_eq
+#print axioms Midfall.Ir.Qvm.wfFrom_iff
+#print axioms Midfall.Proofs.Quotient.romBytes_length
+-- The quotient interpreter: acceptance, for every well-formed program
+#print axioms Midfall.Proofs.Coverage.Qvm.modarith7_ok
+#print axioms Midfall.Proofs.Coverage.Qvm.step_ok
+#print axioms Midfall.Proofs.Coverage.Qvm.loop_ok
+#print axioms Midfall.Proofs.Coverage.Qvm.block_ok
+#print axioms Midfall.Proofs.Coverage.Qvm.natAcc_of_check
+#print axioms Midfall.Proofs.Coverage.Qvm.QPre.of_above
+#print axioms Midfall.Proofs.Coverage.Qvm.qBlock_sites
+-- The quotient interpreter: meaning
+#print axioms Midfall.Proofs.Algebra.Qvm.ma7_sem
+#print axioms Midfall.Proofs.Algebra.Qvm.iter_sem
+#print axioms Midfall.Proofs.Algebra.Qvm.loop_sem
+#print axioms Midfall.Proofs.Algebra.Qvm.block_sem
+-- The quotient interpreter: the printed block's runs
+#print axioms Qvm.qBlock_holds
+#print axioms Qvm.qBlock_holds_run
+#print axioms Qvm.p1_holds

@@ -58,6 +58,7 @@ def _root_.Midfall.Ir.PExpr.toCExpr : PExpr → CExpr
   | .keccak a n _ _ _ => .builtin .keccak256 [a.toCExpr, n.toCExpr]
   | .rom o a _ => o.wrapC (.builtin .mload [a.toCExpr])
   | .ext o a => .builtin o.yul [a.toCExpr]
+  | .cdsize => .builtin .calldatasize []
   | .brk e => .brk e.toCExpr
 
 /-- `revert(0, 0)`, with decimal zeros. -/

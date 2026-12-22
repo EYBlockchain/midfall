@@ -11,11 +11,12 @@ import KeyAndDispatch
 # NightfallText: byte identity of printed pieces with the deployed Nightfall verifier
 
 ## Purpose
-The executable `midfall-text-test`. It prints thirty-eight pieces with the one printer
+The executable `midfall-text-test`. It prints sixty pieces with the one printer
 (`Midfall.Gen.Print`) and compares each, byte for byte, with a range of lines of the deployed
 `Halo2VerifierFee12345B8.sol`, read at run time from the path given as the only argument: the
-thirteen below, the five of the key load and the interpreter's dispatch (`KeyAndDispatch.lean`), and
-the twenty of the transcript segment (`TranscriptSegment.lean`: the whole segment, lines 899–1232,
+thirteen below, the twenty-seven of the key section and the quotient interpreter
+(`KeyAndDispatch.lean`), and the twenty of the transcript segment
+(`TranscriptSegment.lean`: the whole segment, lines 899–1232,
 printed from the Nightfall plan record, and each of its builders). It then checks the record's
 derived addresses against the deployed constants and runs the segment in the vendored Yul
 interpreter for two records. Byte identity is tested, never proved (SPEC §9, "Text"). The expected
@@ -28,7 +29,7 @@ text is never embedded here.
 * `helpersRegion` (test 4): every helper from `scalar_inv` to `squeeze_to`, as one list.
 * `slice`, `firstDiff`, `compare`, `main`: the comparison and the report.
 * Tests 6–8 (the transcript segment, the record's facts, the runs) are defined in
-  `TranscriptSegment.lean`; tests 9 and 10 (the key section, the dispatch) in
+  `TranscriptSegment.lean`; tests 9 and 10 (the key section, the interpreter) in
   `KeyAndDispatch.lean`.
 
 ## Main statements
@@ -249,8 +250,9 @@ def compare (txt tag : String) (a b : Nat) (mine : String) : IO Bool := do
       pure false
 
 /-- The comparisons: tag, first and last line, printed text; the thirteen of tests 1–5, then the
-    twenty of the transcript segment (test 6), then the five of tests 9 and 10. Tests 5a–5d print
-    the call sites, the glue and the return block with the deployed constants (`X4_MPTR = 0x6ac0`,
+    twenty of the transcript segment (test 6), then the twenty-seven of tests 9 and 10.
+    Tests 5a–5d print the call sites, the glue and the return block with the deployed constants
+    (`X4_MPTR = 0x6ac0`,
     `TRANSCRIPT_MPTR = RETURN_MPTR = 0x80`); the annotations (word counts, slot indices, the
     call site's number) are not printed and are set to 0. -/
 def comparisons : List (String × Nat × Nat × String) :=

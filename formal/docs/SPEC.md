@@ -363,7 +363,8 @@ theorem guard_fails_closed (hgen : gen H I = .ok A) (hlink : Linked A W)
     ¬ Contract.Accepts A fmp W P H call
 
 /-- Proposed (PLAN.md §3, decision 34): the assembly does not touch memory below its base. -/
-theorem memory_safe (hgen : gen H I = .ok A) : WindowUntouched 0x80 (layoutBase I) A.main
+theorem memory_safe (hgen : gen H I = .ok A) :
+    WindowUntouched (Linked A) 0x80 (layoutBase I) A.main
 ```
 
 `verifyProof` is not payable, so a call that carries value is rejected; `call.value = 0` says so
@@ -926,7 +927,7 @@ def DSet.write (L : Layout) (D : DSet) (r : RegionName) (i w : Nat) : DSet
 def DSet.join (D₁ D₂ : DSet) : DSet
 
 /-- The slots that touch `[lo, hi)` are not meaningful: cut, then insert with no owner.
-    The generator's entry state is `DSet.all.kill 0x80 base` (§12.1). -/
+    The generator's entry state is `Layout.entryD 0x80 base`, two kills (§12.1). -/
 def DSet.kill (D : DSet) (lo hi : Nat) : DSet
 ```
 
@@ -1776,14 +1777,15 @@ The guard is ordinary checked code (decision 40) and the model's free pointer is
 every call when `fmp` is above the base (`guard_fails_closed`, §2.4), and `certified_generator`
 assumes `fmp` at or below it for `raised`.
 
-**`memory_safe`, proposed as a sixth statement (decision 34).** The generated assembly neither
-reads nor writes memory in `[0x80, base)`:
+**`memory_safe`, proposed as a sixth statement (decisions 34 and 56).** In a linked deployment
+the generated assembly neither reads nor writes memory in `[0x80, base)`:
 
 ```lean
-/-- A run leaves the bytes of `[0x80, base)` as they were. And two start states that differ
-    only there end the same way: the same kind of halt, the same returned bytes. -/
+/-- Started in a chain state where the verifier is linked to its key contract, a run leaves the
+    bytes of `[0x80, base)` as they were. And two start states that differ only there end the
+    same way: the same kind of halt, the same returned bytes. -/
 theorem memory_safe (I : GenInput) (A : Artifacts) (h : gen H I = .ok A) :
-    WindowUntouched 0x80 (layoutBase I) A.main
+    WindowUntouched (Linked A) 0x80 (layoutBase I) A.main
 ```
 
 - solc needs the block to leave `[0x80, fmp)` alone. With `fmp` at or below the base, which
@@ -1803,39 +1805,42 @@ def Layout.InFootprint (L : Layout) (a : Nat) : Prop :=
 /-- Memory outside the footprint is as it was. Soundness (§5.6) now concludes it for every run. -/
 def MemKeep (L : Layout) (m m' : Nat → UInt8) : Prop := ∀ a, ¬ L.InFootprint a → m' a = m a
 
-theorem windowUntouched_of_check (C : Ctx) (hRom : C.L.rom = none) … (hb : IsBlockOf C.F p b)
+theorem windowUntouched_of_check (C : Ctx) (World : ExecEnv → Prop)
+    (hW : ∀ W, World W → RomLinked C.L W)     -- the chain state holds the key's payload
+    … (hb : IsBlockOf C.F p b) (hE : RomEntry C.L D)   -- no word of the key counts as loaded
     (h : checkL C none ⟨["vk", "shell_selector"], [], D, true, []⟩ 0 p = .ok R) …
     (hfp : ∀ a, lo ≤ a → a < hi → ¬ C.L.InFootprint a)                  -- no region in the window
     (hD : ∀ r i, D.has C.L r i = true → ivDisjoint (C.L.addr r i, 32) (lo, hi - lo) = true) :
-    WindowUntouched lo hi b
+    WindowUntouched World lo hi b
 
 /-- What `gen` must establish about its output. -/
 structure MainChecked (I : GenInput) (A : Artifacts) : Prop where
   block     : IsBlockOf A.ctx.F A.code A.main
   checked   : ∃ R, checkL A.ctx none
-    ⟨["vk", "shell_selector"], [], DSet.all.kill 0x80 I.layoutBase, true, []⟩ 0 A.code = .ok R
+    ⟨["vk", "shell_selector"], [], A.ctx.L.entryD 0x80 I.layoutBase, true, []⟩ 0 A.code = .ok R
   sites     : ∃ n, sitesL A.code 0 = some n
   footprint : ∀ a, 0x80 ≤ a → a < I.layoutBase → ¬ A.ctx.L.InFootprint a
-  noRom     : A.ctx.L.rom = none           -- to be replaced: see "Open" below
+  rom       : ∀ ro, A.ctx.L.rom = some ro → ro.var = "vk" ∧ ro.bytes = A.payload
 
 theorem memorySafe_of (h : ∀ H I A, gen H I = .ok A → MainChecked I A) : Statements.MemorySafe gen
 ```
 
-**Open since 2026-12-22: `memory_safe` and the read-only region** (PLAN.md §3, decision 56).
-`WindowUntouched` quantifies over every start state, so over every chain state. With a
-read-only region the block's behaviour depends on the code at the key's address:
+**Why `Linked` is there** (PLAN.md §3, decision 56). With a read-only region the block's
+behaviour depends on the code at the key's address:
 
 - The block compares that code's size and hash with constants and then runs it as a program.
   The hash is a parameter of every statement, so equal hashes do not give equal code.
 - A program other than the generated one may read any address below `2^16`, the window
-  included. So for a contract with the interpreter, `memory_safe` as stated is not provable,
-  and for an adversarial hash it is false.
-- Every supported configuration has a key contract, hence a read-only region. The theorem in
-  the tree therefore carries `noRom` and does not yet apply to the supported class.
-- **The repair:** `MemorySafe` takes `Linked A W` and speaks of start states in the chain
-  state `W`. That is the hypothesis every other statement has, and it is what solc's promise
-  is used for: the statements are about linked deployments. The entry of the proof gains the
-  `RomVar` clause from `Linked`; `noRom` goes.
+  included. For an arbitrary chain state the statement would not be provable, and for an
+  adversarial hash it would be false.
+- `lowering` and `certified_generator` assume `Linked` too, so nothing they cover is lost. A
+  call to a linked verifier starts in a chain state of the statement (`linked_callState`).
+
+In the proof, `Linked` gives the invariant's clause "the variable `vk` holds the address of the
+payload" (`RomVar`). The clause "loaded words hold the payload" is vacuous at the start: the
+entry state `Layout.entryD` counts no word of the key's region as loaded, and the block loads
+the key before it reads it. `Examples/Rom.lean` proves the property for a small block that loads
+a key and switches on its first byte (`romCode_window`).
 
 Three things separated it from `memory_safe` for the generator's output. All three are in the
 tree since 2026-12-21 (`Ir/Code.lean`, `Proofs/Lowering/Block.lean`, `Window.lean`,
@@ -1882,8 +1887,9 @@ tree since 2026-12-21 (`Ir/Code.lean`, `Proofs/Lowering/Block.lean`, `Window.lea
 - **The entry state of the check.** `hD` says that no slot the check holds meaningful at entry
   overlaps the window. The default entry state holds every slot meaningful, including indices
   past the end of a region, whose addresses can fall anywhere. So the generator starts the
-  check from "every slot except those that touch the window" (decision 38). Code that never
-  reads the window is accepted either way.
+  check from "every slot except those that touch the window" (decision 38), and with a
+  read-only region also except the region's own slots (`Layout.entryD`, decision 56). Code that
+  never reads the window, and loads the key before reading it, is accepted either way.
 - **The guard is checked code** (decision 40). The layout gets a one-word region for the
   free-memory pointer at `0x40`, and the guard is the first statement of the code:
   `.ifNZ (.op2 .gt (.load (.lit 0x40) "fmp" 0) (.lit 0x1000)) [.revert0]`. The check accepts it
@@ -1894,7 +1900,7 @@ tree since 2026-12-21 (`Ir/Code.lean`, `Proofs/Lowering/Block.lean`, `Window.lea
 What `memory_safe` then needs of `gen` is five facts about its output, each established by a
 check `gen` runs or by how it builds the block: the main block is `IsBlockOf`; the check
 accepts the code from the entry state above; the call sites are numbered in order; no region of
-the layout meets the window; and, until the repair above, the layout has no read-only region.
+the layout meets the window; and the read-only region, if any, is the key the generator printed.
 
 **The pinned layout was measured on the Nightfall verifier** with solc 0.8.35 and 0.8.30: 67
 slots reserved, 66 used, no collision with the verifier's writes, because solc's variables are
@@ -2155,7 +2161,8 @@ hypothesis that the pipeline returned `Success`.
 
 - Their programs are pure functions on integers. There is no memory, so nothing like our lowering
   theorem exists there.
-- Their printers are trusted. Ours has a round-trip theorem.
+- Their printers are trusted. Ours is to get a round-trip theorem; until then it is trusted too
+  (PLAN.md §3, decision 59).
 - They have no coverage theorem. Whether a prime is accepted is found by running the pipeline.
 - They choose their output. We reproduce someone else's.
 
@@ -3067,3 +3074,60 @@ arithmetic over checking its output (PLAN.md §2 and §3, decision 52). So the a
 lemmas are needed, `Coverage` for the interpreter is proved through the compiler (decision
 50), and no polynomial comparison runs inside the generator.
 
+### 18.11 The interpreter as checked code, round 3: all deployed opcodes (2026-12-22)
+
+Rebuilt by the coordinator from deleted outputs: 78 jobs, no error, no warning in the project's
+own files; `qBlock_holds_run`, `block_ok`, `block_sem`, `loop_ok`, `loop_sem`, `iter_sem`,
+`modarith7_ok`, `ma7_sem` and the group lemmas on the three standard axioms; no forbidden
+construct; no Yul-level term in the interpreter's proof files (4,644 lines in the `Qvm`
+directories).
+
+- **Covered now:** the eleven deployed opcodes. New: `fold_selector` on the pin's text; the
+  row, memory-term and product groups of `modarith7`, each for any count below 256; frames
+  for `native_lookup` and `native_identity`. The groups share one loop rule and one record
+  lemma, so a further simple group costs about 15 lines.
+- **The deployed program, run by the coordinator** (`lake exe deployed <key contract>`, which
+  reads the file in place): 17,056 payload bytes, 101 instructions; re-encoding gives the same
+  bytes; the model's addresses equal the deployed ones; `Qvm.wf` holds (12 ms); `checkL`
+  accepts the block (9 s); with one program byte changed it refuses. This is compiled code,
+  not a kernel proof.
+- **What the comparison with real data corrected in the model:** a header of `0x400` bytes
+  precedes the constant table; an unused word lies between the accumulator and the powers;
+  power 0 is never written; the program needs the two extra native frames.
+- **Limits.**
+  - The native bodies are parameters of the theorems, and empty in the run. The deployed ones
+    use the memory at the stack base as scratch. That they meet the hypotheses is not tested.
+  - The start state is assumed: the bucket and power loops before the interpreter and the
+    identities computed inline are not modelled.
+  - The pairwise group of `modarith7` is refused by `Qvm.wf` when it is not empty.
+  - The emitted Yul is not compared with the deployed text in the prototype. The main tree
+    compares the loop head and six arms.
+
+### 18.12 The interpreter in the main tree (2026-12-22)
+
+Rebuilt by the coordinator from deleted outputs, then again after the change of decision 56 was
+merged: no error, no warning in `Ir`, `Gen`, `Proofs`, `Examples`; every axiom report within the
+three standard axioms; 60 text comparisons, none differs; both conformance replays agree.
+
+- **Where:** instructions and encoding `Ir/Qvm/Instr.lean`; builder `Ir/Blocks/Quotient/`;
+  acceptance `Proofs/Coverage/Blocks/Quotient/`; meaning `Proofs/Algebra/Meaning/Quotient/`;
+  the composed theorems `Examples/Qvm.lean` (`qBlock_holds`, `qBlock_holds_run`).
+- **One builder.** `qBlockPC` carries the comments and is what the text test prints; `qBlock` is
+  its erasure and is what the theorems are about.
+- **The native bodies of the deployed contract** (`test/qvm`, which reads them in place): the
+  check accepts all six from the bound the theorems ask, and gives the bound back. They use 54,
+  12 and 1 words of the stack's memory as scratch, which the bound allows. No body calls a
+  precompile.
+- **The deployed program with these bodies:** the check accepts the whole block in 0.18 s; with
+  one program byte changed it refuses. This is compiled code, not a kernel proof.
+- **Limits.**
+  - The hypothesis `hnat` (a body means a given function of the store, and does not depend on
+    `q_pc`) is not proved for the deployed bodies. Each was run on one made-up store, at two
+    places of the program, with the same result: evidence, not proof.
+  - The pairwise group of `modarith7` is printed and compared, and `Qvm.wf` refuses it.
+  - The loops that zero the buckets and fill the powers, the identities computed inline and the
+    code after the interpreter are not in the block. `QPre` states what it assumes of the start.
+  - `qBlock` begins with its own key load. In the deployed contract the load comes much earlier,
+    so the generator composes `loop_ok` and `loop_sem`, not `block_ok`.
+  - Nothing says yet that `Qvm.run` computes the circuit's quotient numerator. That is the
+    compiler's theorem (§7.4).

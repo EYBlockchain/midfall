@@ -206,6 +206,13 @@ theorem AExpr.eok {c : ExternalCalls} {g : ExternalGas} (L : Layout) (funs : Fun
       rw [builtin_local (ExtOp.step o (a.eval st0.env V σ) st).1,
         (ExtOp.step o (a.eval st0.env V σ) st).2, hst.2.1]
       exact ⟨fun h => (Option.some.inj h).symm, fun h => h ▸ rfl⟩
+  | cdsize =>
+      intro _
+      refine EOk.builtin (AOk.nil funs V st0) (fun st hst => ⟨st, fun r' => ?_, hst⟩)
+      rw [builtin_local rfl]
+      show some _ = some r' ↔ _
+      rw [hst.2.1]
+      exact ⟨fun h => (Option.some.inj h).symm, fun h => h ▸ rfl⟩
   | op1 o a iha =>
       intro h
       refine EOk.builtin (AOk.cons (iha h) (AOk.nil funs V st0)) (fun st hst => ⟨st, fun r' => ?_,

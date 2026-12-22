@@ -55,7 +55,8 @@ it uses are defined in the files listed under References; each is described belo
 
 ## Main definitions
 * `GenError`, `Generator`: the type of a generator.
-* `WindowUntouched lo hi b`: the Yul block `b` neither reads nor writes memory in `[lo, hi)`.
+* `WindowUntouched World lo hi b`: started in a chain state satisfying `World`, the Yul block `b`
+  neither reads nor writes memory in `[lo, hi)`.
 * `Statements.Lowering`, `Statements.Algebra`, `Statements.CertifiedGenerator`,
   `Statements.Coverage`, `Statements.FailureMonotone`, `Statements.GuardFailsClosed`,
   `Statements.SoundDespiteFailures`, `Statements.MemorySafe`: the statements.
@@ -91,11 +92,11 @@ How to read each one (SPEC §2.4):
 * **SoundDespiteFailures.** Returning `true`, whatever the gas and whatever solc reserved,
   implies that the Rust verifier accepts, unless excluded. Proved here from FailureMonotone,
   CertifiedGenerator and GuardFailsClosed (`soundDespiteFailures_of`).
-* **MemorySafe** (PROPOSED, PLAN §3 decision 34). The main assembly block neither reads nor
-  writes memory between `0x80` and the base of the low regions. With the free-memory pointer at
-  or below that base, this is what solc's `memory-safe` annotation asks for. For `pin` the
-  window is empty and the statement says nothing. To be proved with the lowering invariant
-  (SPEC §12.1).
+* **MemorySafe** (PROPOSED, PLAN §3 decisions 34 and 56). In a linked deployment the main
+  assembly block neither reads nor writes memory between `0x80` and the base of the low regions.
+  With the free-memory pointer at or below that base, this is what solc's `memory-safe`
+  annotation asks for. For `pin` the window is empty and the statement says nothing. To be
+  proved with the lowering invariant (SPEC §12.1).
 
 **What the statements are about, and the compiler hazard F14.** Every statement is about the Yul
 that the contract's text means. solc promises to compile a `memory-safe` block as that Yul only
@@ -162,13 +163,14 @@ def AgreeOutside (lo hi : Nat) (st₁ st₂ : EvmState) : Prop :=
   st₂ = { st₁ with memory := st₂.memory } ∧
     ∀ a, (a < lo ∨ hi ≤ a) → st₂.memory a = st₁.memory a
 
-/-- **The Yul block `b` never writes memory in `[lo, hi)`, and how it ends does not depend on
-    those bytes** (SPEC §12.1).
+/-- **Started in a chain state satisfying `World`, the Yul block `b` never writes memory in
+    `[lo, hi)`, and how it ends does not depend on those bytes** (SPEC §12.1).
 
     Stated on runs of `b` as a block, with no enclosing function, in the ordinary world of every
     precompile function `P` (calls answered exactly by `P`, `gas()` any word, no contract
-    creation). The start is any state `st` of a call frame that has not halted, with exactly the
-    variables the shell hands to the main block (`Shell.entryVars`, read from `st`'s own world):
+    creation). The start is any state `st` of a call frame that has not halted and whose chain
+    state satisfies `World`, with exactly the variables the shell hands to the main block
+    (`Shell.entryVars`, read from `st`'s own chain state):
     * (a) **no write**: every run ends with every byte of the window as it was at the start;
     * (b) **no dependence**: if a second start state differs from the first only inside the
       window, then for every run from the first there is a run from the second with the same
@@ -176,6 +178,11 @@ def AgreeOutside (lo hi : Nat) (st₁ st₂ : EvmState) : Prop :=
 
     Why this is what solc needs: solc keeps its own variables in the window. (a) says the block
     does not destroy them. (b) says the block behaves the same whatever they hold.
+
+    Why there is a `World`: the main block may copy another contract's code to memory and decide
+    its next step from the copy (the quotient interpreter reads its instructions that way). What
+    such a block writes depends on that code, so nothing can be promised for an arbitrary chain
+    state. `Statements.MemorySafe` takes `Linked A`.
 
     What it does not capture:
     * the rest of the end state. (b) compares how the run halts, not memory, storage or logs
@@ -189,14 +196,14 @@ def AgreeOutside (lo hi : Nat) (st₁ st₂ : EvmState) : Prop :=
     An earlier form asked that the two end states agree everywhere outside the window. That
     does not follow from the lowering invariant, which determines memory only on the layout's
     meaningful slots; this form does. -/
-def WindowUntouched (lo hi : Nat) (b : Block EVM.Op) : Prop :=
+def WindowUntouched (World : ExecEnv → Prop) (lo hi : Nat) (b : Block EVM.Op) : Prop :=
   (∀ (P : Precompiles) (st : EvmState) (V' : List (String × U256)) (st' : EvmState)
       (o : Outcome),
-    st.halted = none →
+    st.halted = none → World st.env →
     ExecStmt (evmWithExternal (Midfall.Ir.ordinaryCalls P) ExternalCreates.none
       ExternalGas.any) [] (Shell.entryVars st.env) st (.block b) V' st' o →
     ∀ a, lo ≤ a → a < hi → st'.memory a = st.memory a) ∧
-  (∀ (P : Precompiles) (st₁ st₂ : EvmState), st₁.halted = none →
+  (∀ (P : Precompiles) (st₁ st₂ : EvmState), st₁.halted = none → World st₁.env →
     AgreeOutside lo hi st₁ st₂ →
     ∀ (V' : List (String × U256)) (st₁' : EvmState) (o : Outcome),
       ExecStmt (evmWithExternal (Midfall.Ir.ordinaryCalls P) ExternalCreates.none
@@ -428,10 +435,12 @@ def SoundDespiteFailures (gen : Generator) : Prop :=
       call.calldata
 
 /-- **Memory safety** (SPEC §12.1, `memory_safe`). **PROPOSED** (PLAN §3, decision 34): a sixth
-    statement added to the approved list, open to veto.
+    statement added to the approved list, open to veto. The assumption `Linked` was added with
+    the user's approval (decision 56).
 
-    In words: for every hash and input on which the generator succeeds, the main assembly block
-    neither reads nor writes memory in `[0x80, I.layoutBase)` (`WindowUntouched`).
+    In words: for every hash and input on which the generator succeeds, in every chain state where
+    the verifier is linked to its key contract, the main assembly block neither reads nor writes
+    memory in `[0x80, I.layoutBase)` (`WindowUntouched`).
 
     Why: the block is marked `memory-safe`, which allows solc to keep the variables it moves
     off the stack in memory from `0x80` up to the free-memory pointer `fmp`, and obliges the
@@ -443,16 +452,25 @@ def SoundDespiteFailures (gen : Generator) : Prop :=
     promise is kept only if solc reserved nothing, and otherwise the compiled contract is
     checked by a test (`formal/tools/spillcheck`).
 
-    Hypothesis: `gen H I = .ok A`. None on the chain state, the precompiles or the call.
+    Hypotheses: `gen H I = .ok A`, and `Linked A` of the chain state the block starts in. None on
+    the precompiles or the call.
 
-    What it does not say: that solc reserves no more than the free pointer allows (that is
-    solc's side of the promise, trusted); anything about memory below `0x80`.
+    Why `Linked`: with the embedded quotient program, the main block copies the key contract's
+    code to memory and interprets part of it. What the interpreter writes is known only when that
+    code is the payload the generator printed. The block does check the code's hash before the
+    copy, but "same hash, hence same code" is collision resistance, which no statement assumes.
+    `Lowering` and `CertifiedGenerator` assume `Linked` too, so the statement covers every
+    deployment they cover.
 
-    Instance: for the Nightfall input rendered `raised`, no run of the main block changes or
-    depends on the bytes `0x80 … 0xfff`. -/
+    What it does not say: anything about a verifier whose address immutable points to other code;
+    that solc reserves no more than the free pointer allows (that is solc's side of the promise,
+    trusted); anything about memory below `0x80`.
+
+    Instance: for the Nightfall input rendered `raised` and linked to its key, no run of the main
+    block changes or depends on the bytes `0x80 … 0xfff`. -/
 def MemorySafe (gen : Generator) : Prop :=
   ∀ (H : Halo2.Hash) (I : GenInput) (A : Artifacts),
-    gen H I = .ok A → WindowUntouched 0x80 I.layoutBase A.main
+    gen H I = .ok A → WindowUntouched (Linked A) 0x80 I.layoutBase A.main
 
 end Statements
 

@@ -10,7 +10,7 @@ or `Midfall.Proofs`.
 | --- | --- |
 | `Names.lean` | Indexed names (`idxName base k`, printed as `base` then `k` in decimal) and the name kit: `idxName_inj` (distinct indices, distinct names), `idxFree`/`idxName_ne` (a name that is not `base` followed by digits is no indexed name) |
 | `Layout.lean` | Regions, slots, the layout, the store, the read-only region and its payload (`Rom`, `RomNamed`), a layout from a table (`Layout.ofRegions`), variable lists (`look`, `vset`), known values (`kset`), the set of meaningful slots `DSet` and its interface (`has`, `write`, `join`, `kill`, `all`), with its closed forms as propositions and the tactic `slots` that closes slot-set goals |
-| `Expr.lean` | Expressions with annotated reads (`AExpr`), including reads of the read-only region (`rom`) and of the chain state (`ext`): erasure `toYul`, meaning `eval`, static value `stat` |
+| `Expr.lean` | Expressions with annotated reads (`AExpr`), including reads of the read-only region (`rom`), of the chain state (`ext`) and of the calldata's size (`cdsize`): erasure `toYul`, meaning `eval`, static value `stat` |
 | `Code.lean` | Statements (`ACode`), helper signatures, call frames (`CallIO`), the context (`Ctx`), erasure `emit`, the shape of a main block (`emitFns`, `IsBlockOf`), the site pass, `noFlag`, `assigns` |
 | `Sem.lean` | The meaning `sem`/`semL` on variables and store, with precompile answers by site (the oracle) |
 | `World.lean` | The call relations of the two worlds (`ordinaryCalls`, `mayFail`), named by the statements and the proofs |
@@ -26,8 +26,13 @@ or `Midfall.Proofs`.
 | `Blocks/Transcript/Plan.lean` | The plan record of the transcript segment (`TranscriptPlan`, `UserPhase`), with the quantities the Rust layout derives from it |
 | `Blocks/Transcript/Segment.lean` | The transcript segment `transcriptPC`, a fold over the record's phases and lookups |
 | `Blocks/Opening.lean` | Opening family: the `x4` powers and `v` (`x4BlockPC`, erased in pieces `x4Pows`, `vTerm`, …), `let x4 := mload(X4_MPTR)` (`x4GluePC`), the `scalar_inv` call site (`siCallPC`) |
-| `Blocks/VkLoad.lean` | The key section: the key check and load (`vkKeyPC`), the header checks (`vkHeaderPC`), the calldata length checks (`vkAbiPC`), the accumulator's early check (`accPrecheckPC`), from the record `VkLoadPlan` |
-| `Blocks/Quotient/Dispatch.lean` | The quotient interpreter's loop head, opcode fetch and six small arms (`dispatchPC`), no proof yet |
+| `Blocks/VkLoad.lean` | The key section: the key check and load (`vkKeyPC`), the header checks (`vkHeaderPC`), the calldata length checks (`vkAbiPC`), the block of the three (`vkLoadPC`), the accumulator's early check (`accPrecheckPC`), from the record `VkLoadPlan` |
+| `Qvm/Instr.lean` | The quotient interpreter's instructions (`QInstr`), their bytes (`encodeProg`), its memory map and payload (`QCfg`), the abstract run of a program (`QAbs`, `absAt`) and the well-formedness its theorems assume (`Qvm.wf`), all decided |
+| `Blocks/Quotient/Layout.lean` | The interpreter block's layout (`qLayout`), its read-only region (`qRom`), the slot of each pointer (`dIdx`), the value of each read (`cAt`, `wAt`) |
+| `Blocks/Quotient/Arms.lean` | The small arms, `fold_selector` (`foldSelectorPC`), the frames of the three native arms (`nativePermPC`, …) |
+| `Blocks/Quotient/Modarith7.lean` | The arm `modarith7` (`modarith7PC`): header, five groups of loops, tail; where each group starts in the bytecode (`MA7.kLin`, …) |
+| `Blocks/Quotient/Dispatch.lean` | The eleven arms in the printed order (`qArmsPC`), one iteration (`iterPC`), the loop over a program (`qLoopPC`) |
+| `Blocks/Quotient/Block.lean` | The registers before the loop, the guards after it, and the block the theorems are about (`qBlockPC`, as code `qBlock`) |
 | `Blocks/Final.lean` | The return block: `mstore(RETURN_MPTR, 1)` and `return` (`finalPC`) |
 
 A builder lives under `Blocks/` only if the text test prints it and compares it with the deployed
@@ -35,4 +40,5 @@ contract; each sits next to its erasure and the `rfl` lemma linking the two, so 
 and algebra layers, which do not import each other, share them.
 
 Reading order: `Names`, `Layout`, `Expr`, `Code`, `Sem`, `World`, `Check`, then `Lint`; for printing,
-`Deco`, `Cst`, `PCode`, `Helpers`, then `Blocks/`.
+`Deco`, `Cst`, `PCode`, `Helpers`, then `Blocks/`; for the interpreter, `Qvm/Instr`, then
+`Blocks/Quotient/` in the order of the table.

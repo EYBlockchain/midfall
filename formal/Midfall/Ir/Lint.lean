@@ -50,7 +50,7 @@ structure Read where
 
 /-- The slots an expression reads. -/
 def AExpr.reads : AExpr → List (RegionName × Nat)
-  | .lit _ | .var _ => []
+  | .lit _ | .var _ | .cdsize => []
   | .load a r i => (r, i) :: a.reads
   | .cd a | .op1 _ a | .rom _ a _ | .ext _ a => a.reads
   | .op2 _ a b => a.reads ++ b.reads

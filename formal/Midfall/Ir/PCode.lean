@@ -65,6 +65,8 @@ inductive PExpr
   | rom (o : RomOp) (a : PExpr) (w : Nat)
   /-- `extcodesize(a)` or `extcodehash(a)`. -/
   | ext (o : ExtOp) (a : PExpr)
+  /-- `calldatasize()`. -/
+  | cdsize
   /-- Decoration: the call `e`, with each argument on its own line, four spaces further in than the
       line the call starts on, and the closing parenthesis back at that line's indentation.
       Deployed lines 836–839, the key check. No effect on a literal or a variable. -/
@@ -168,6 +170,7 @@ def PExpr.toAExpr : PExpr → AExpr
   | .keccak a n r i w => .keccak a.toAExpr n.toAExpr r i w
   | .rom o a w => .rom o a.toAExpr w
   | .ext o a => .ext o a.toAExpr
+  | .cdsize => .cdsize
   | .brk e => e.toAExpr
 
 /-- Drop the formats of a precompile call's static data. -/

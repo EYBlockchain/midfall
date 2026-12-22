@@ -164,6 +164,7 @@ theorem AExpr.stat_mono {K K' : List (String × U256)} (h : KLe K K') :
   | cd => intro v hv; cases hv
   | keccak => intro v hv; cases hv
   | ext => intro v hv; cases hv
+  | cdsize => intro v hv; cases hv
   | rom => intro v hv; exact hv
   | op1 o a iha =>
       intro v hv
@@ -233,6 +234,7 @@ theorem AExpr.ok_mono {L : Layout} {S S' : SState} (h : SLe L S S') :
         exact romOk_mono h.D h2
       · cases h2
   | ext o a iha => intro hx; exact iha hx
+  | cdsize => intro _; rfl
 
 /-! ### Slot sets, read by membership -/
 
@@ -412,7 +414,7 @@ theorem isFlagE_mono {S S' : SState} (h : ∀ y ∈ S.flags, y ∈ S'.flags) :
       rcases he with he | he
       · exact Or.inl (iha he)
       · exact Or.inr (ihb he)
-  | load | cd | op1 | op3 | keccak | rom | ext => intro he; simp [isFlagE] at he
+  | load | cd | op1 | op3 | keccak | rom | ext | cdsize => intro he; simp [isFlagE] at he
 
 /-- `skipClean` under fewer flags implies it under more. -/
 theorem skipClean_mono {S S' : SState} (h : ∀ y ∈ S.flags, y ∈ S'.flags) (c : AExpr)
