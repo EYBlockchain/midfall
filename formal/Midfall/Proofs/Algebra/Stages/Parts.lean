@@ -93,13 +93,13 @@ theorem accepts_iff_msgs (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Feat
 
 /-! ### The three events on messages, and their lift to the calldata events -/
 
-/-- A1 on messages: the first half of the run on the wire bytes succeeds and `linearize`
-    panics at the lookup inversion. -/
+/-- A1 on messages: the first half of the run on the wire bytes succeeds and `linearize` panics.
+    For a generated contract that is a zero denominator of a lookup (`linearize_panics_iff_gen`). -/
 def A1Msgs (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) : Prop :=
   ∃ (tr : VerifierTrace (Fr p) G₁) (alg : Verifier.AlgebraRead (Fr p) G₁) (t₁ : Transcript),
     runUpToAlgebra E H F vk inst (msgsWire E ms) = .ok ((tr, alg), t₁) ∧
-    linearizeAt E F vk inst tr alg = .error (Fault.panic lookupInvertSite)
+    ∃ site, linearizeAt E F vk inst tr alg = .error (Fault.panic site)
 
 /-- A2 on messages: the evaluation challenge of the run on the wire bytes is in the domain. -/
 def A2Msgs (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)

@@ -44,7 +44,7 @@ The comparison itself: `linearize_ok` and `linearize_err` (`Stages/QuotientV/Lin
 
 ## References
 `proofs/src/plonk/verifier.rs:475-647`; `Midfall/Reference/Exec/Verifier.lean` (`linearize`);
-`Midfall/Spec/Exclusions.lean` (`linearizeAt`, `lookupInvertSite`).
+`Midfall/Spec/Exclusions.lean` (`linearizeAt`).
 -/
 
 set_option autoImplicit false

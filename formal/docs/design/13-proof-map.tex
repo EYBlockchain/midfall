@@ -1,6 +1,6 @@
 \section{How the proof is organised}\label{sec:proofmap}
 
-The nine theorems have proofs of a few lines each. The work is in about 80{,}000 lines of lemmas below them. This section says where they are and why they are cut as they are. The next ones explain each piece, from the smallest complete example to the largest.
+The ten theorems have proofs of a few lines each. The work is in about 80{,}000 lines of lemmas below them. This section says where they are and why they are cut as they are. The next ones explain each piece, from the smallest complete example to the largest.
 
 \subsection{Two questions about the same code}
 
@@ -57,7 +57,7 @@ theorem gen_guardFailsClosed : Statements.GuardFailsClosed gen :=
   guardFailsClosed_of_facts gen_facts
 \end{lean}
 
-And the headline is two of the nine statements, one after the other (the proof is explained in Section~\ref{sec:headline}).
+And the headline is two of the ten statements, one after the other (the proof is explained in Section~\ref{sec:headline}).
 
 \subsection{The library by size}
 
@@ -66,15 +66,15 @@ And the headline is two of the nine statements, one after the other (the proof i
 \toprule
 Folder of \code{Midfall/Proofs} & Files & Code lines & Contents \\
 \midrule
-\code{Algebra} & 213 & 32{,}872 & stage by stage, the meaning computes a mathematical function; the Reference computes the same (Section~\ref{sec:alg}) \\
+\code{Algebra} & 213 & 33{,}047 & stage by stage, the meaning computes a mathematical function; the Reference computes the same (Section~\ref{sec:alg}) \\
 \code{Coverage} & 171 & 29{,}402 & for every supported input the check accepts (Section~\ref{sec:accept}) \\
-\code{Quotient} & 28 & 5{,}629 & the compiler from equations to bytecode, and the direct one (Section~\ref{sec:quotproof}) \\
-\code{Lowering} & 19 & 4{,}771 & the check is sound; from there to the whole contract (Section~\ref{sec:lowering}) \\
+\code{Quotient} & 28 & 5{,}675 & the compiler from equations to bytecode, and the direct one (Section~\ref{sec:quotproof}) \\
+\code{Lowering} & 20 & 5{,}033 & the check is sound; from there to the whole contract (Section~\ref{sec:lowering}) \\
 \code{Text} & 13 & 2{,}608 & what the reader reads from the printed text (Section~\ref{sec:textproof}) \\
 \code{Yul} & 7 & 1{,}573 & rules for runs of Yul programs \\
 \code{Grouping} & 8 & 1{,}166 & the multi-open plan groups the queries as the Reference does \\
 \code{Witness} & 7 & 842 & the hypotheses can be met (Section~\ref{sec:witness}) \\
-other & 11 & 1{,}325 & the nine theorems and what they share \\
+other & 12 & 1{,}405 & the ten theorems, the counts behind the rarity of the events (Section~\ref{sec:rare}), and what they share \\
 \bottomrule
 \end{tabularx}
 \end{center}

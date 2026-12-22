@@ -46,7 +46,7 @@ def LookupZeroDenominator (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Fea
     inst.size = ni ∧
     runUpToAlgebra E H F vk inst π = .ok ((tr, alg), t₁) ∧
     t₁.log.toList.mapM (logDispatch E) = some ms₁ ∧
-    linearizeAt E F vk inst tr alg = .error (Fault.panic lookupInvertSite) ∧
+    (∃ site, linearizeAt E F vk inst tr alg = .error (Fault.panic site)) ∧
     cd = calldataOf E.g1 (ms₁ ++ ms₂) (inst.toList.map frWord)
 \end{lean}
 
@@ -55,11 +55,44 @@ def LookupZeroDenominator (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Fea
 \rd{inst.size = ni ∧}{There are a proof $\pi$ and the right number of public inputs, such that}
 \rd{runUpToAlgebra E H F vk inst π = .ok ((tr, alg), t₁) ∧}{Rust's verifier reads the proof without error up to the point where it computes the circuit's equations;}
 \rd{t₁.log.toList.mapM (logDispatch E) = some ms₁ ∧}{$ms_1$ are the messages it has read so far;}
-\rd{linearizeAt E F vk inst tr alg = .error (Fault.panic lookupInvertSite) ∧}{then it panics, at one named line of Rust: the inversion in \code{logup.rs:460};}
+\rd{(∃ site, linearizeAt E F vk inst tr alg = .error (Fault.panic site)) ∧}{then it panics while it puts the circuit's equations together (which panic this is, the theorem below says);}
 \rd{cd = calldataOf E.g1 (ms₁ ++ ms₂) (inst.toList.map frWord)}{and the calldata is the translation of those messages, followed by any others.}
 \end{reading}
 
 The messages $ms_2$ that Rust never reads are free, since the panic comes first. Rust accepts no calldata of this kind (\code{not\_accepts\_of\_A1}, in \code{Proofs/Algebra/Schedule/Replay.lean}).
+
+\paragraph{Which panic.} Until December 2026 the event said ``panics at \code{logup.rs:460}'', the name that the port gives that panic. So the meaning of a theorem hung on a string. Now it says ``panics'', and a theorem says what that is, for a generated contract, a proof with all the messages of its key, and $x$ outside the domain:
+
+\need{11.0}
+\src{Midfall/Proofs/Algebra/Main.lean}
+\begin{lean}
+theorem linearize_panics_iff_gen {S : Setting} {H : Halo2.Hash} {I : GenInput} {A : Artifacts}
+    {Pc : Precompiles} (hgen : Midfall.gen H I = .ok A) (hS : S.Faithful I Pc)
+    {inst : Array (Fr r)} {ms : List (Msg (Fr r) S.G₁)} (hn : inst.size = I.ni)
+    (hk : ms.map Msg.slot = schedule S.vk (Features.of I.render))
+    {tr : VerifierTrace (Fr r) S.G₁} {alg : Verifier.AlgebraRead (Fr r) S.G₁} {t₁ : Transcript}
+    (hrun : runUpToAlgebra S.E H (Features.of I.render) S.vk inst (msgsWire S.E ms) =
+      .ok ((tr, alg), t₁)) (hx : alg.x ^ S.vk.n ≠ 1) :
+    (∃ site, linearizeAt S.E (Features.of I.render) S.vk inst tr alg = .error (.panic site)) ↔
+      SomeDenominatorZero S.vk tr alg
+\end{lean}
+
+The right-hand side, in \code{Proofs/Algebra/Stages/QuotientV/Linearize.lean}:
+
+\need{10.1}
+\src{Midfall/Proofs/Algebra/Stages/QuotientV/Linearize.lean}
+\begin{lean}
+def lookupDenominator (tr : VerifierTrace (Fr r) G₁) (alg : Verifier.AlgebraRead (Fr r) G₁)
+    (es : Array (Expression (Fr r))) : Except Fault (Fr r) := do
+  let vs ← mapExceptArray (fun e => Expression.evaluate (Logup.evalCallbacks
+    (alg.adviceEvals.getD 0 #[]) alg.fixedEvals (alg.instanceEvals.getD 0 #[]) tr.challenges) e) es
+  pure (vs.foldl (fun acc v => acc * tr.theta + v) 0 + tr.beta)
+def SomeDenominatorZero (vk : VerifyingKey (Fr r) G₁) (tr : VerifierTrace (Fr r) G₁)
+    (alg : Verifier.AlgebraRead (Fr r) G₁) : Prop :=
+  ∃ l ∈ vk.cs.lookups, ∃ es ∈ l.inputExpressions, lookupDenominator tr alg es = .ok 0
+\end{lean}
+
+In words: Rust's linearization panics exactly when some lookup of the key has an input whose denominator, computed from the proof's evaluations, is 0. The denominator is the one of the protocol: the input's expressions evaluated, compressed by $\theta$, plus $\beta$. The proof follows the walk of the Reference over the chunks of each lookup, shows that the walk leaves no input out, and that every expression of a generated key has a value.
 
 \need{13.1}
 \subsection{A2: the evaluation point is a row of the circuit}
@@ -190,10 +223,13 @@ So a proof with a good accumulator but a bad opening is always rejected, and so 
 
 \subsection{Are the events bugs?}\label{sec:rare}
 
-No. Each is a real difference between the two programs, on inputs that exist. But no prover can steer a proof into one:
-each needs Keccak to give one particular value. This section gives the argument, read in the pinned Rust code and in the
-templates of the contract. It uses two standard tools: the bound on the roots of a polynomial (Schwartz--Zippel), and
-Keccak modelled as a random function. It is not in Lean.
+No. Each is a real difference between the two programs, on inputs that exist. A2 and A3 cannot be steered: each needs
+Keccak to give one of a few values. A1 can, but only with a proof whose evaluations are wrong, and then the contract
+accepts only if its multi-open check passes on a wrong evaluation. This section gives the argument, read in the pinned
+Rust code and in the templates of the contract. It has two steps. \textbf{Counting}: few values of a challenge give the
+event. This step is in Lean (\code{Midfall/Proofs/Rarity.lean}). \textbf{Odds}: with Keccak modelled as a random
+function, a challenge hits a set of $k$ values with odds $k/r$. This step is not in Lean, and neither is the binding of
+KZG commitments that the case of A1 needs.
 
 \paragraph{Facts used.} Every challenge is a Keccak digest, reduced modulo the order $r\approx2^{255}$ of the
 scalar field (\code{transcript/implementors.rs:20}). Only in the multi-opening are challenges cut to 128 bits ($x_3$ and the powers of $x_1$ and $x_4$, if the option is on)
@@ -209,9 +245,11 @@ Event & Which side is wrong, and why it cannot be steered & Odds per try \\
 A1 & \textbf{Rust.} The lookup identity needs $\prod_{k\ne j}(f_k(x)+\beta)$. Rust computes it as the whole product times
   $(f_j(x)+\beta)^{-1}$ and panics when that factor is 0 (\code{logup.rs:460}). The contract multiplies the other
   factors and checks the identity that the protocol states. On an honest proof Rust rejects and the contract accepts,
-  correctly. To reach the event, the polynomial $f_j(X)+\beta$ is fixed before $x$ is drawn. It is not zero unless
+  correctly. With true evaluations, the polynomial $f_j(X)+\beta$ is fixed before $x$ is drawn. It is not zero unless
   $\beta$ hits one value, and otherwise it has fewer than $d\,n$ roots, where $d$ is the degree of the lookup's input
-  expressions. & $d\cdot2^{21}/r\approx d\cdot2^{-234}$ \\
+  expressions. \textbf{But the prover sends the evaluations after $x$}: with $-\beta$ for an input that is one advice
+  column, the event happens at will. The contract then goes on, and accepts only if the multi-open check passes on that
+  wrong evaluation, which the binding of KZG commitments excludes; the odds on the right are for true evaluations. & $d\cdot2^{21}/r\approx d\cdot2^{-234}$ \\
 A2 & \textbf{Rust.} When $x^n=1$ the contract's batch inversion of $x^n-1$ fails and it reverts
   (\code{Lagrange.yul}). Rust's inversion leaves the zero at zero, so every Lagrange value is 0. So is the factor
   $1-x^n$ in front of the quotient (\code{linearization/verifier.rs:65}), and Rust's check no longer involves the
@@ -220,14 +258,44 @@ A3 & \textbf{Neither.} The contract replaces Rust's two pairing checks by one, t
   use the same points $[1]_2$ and $[\tau]_2$ (\code{kzg/msm.rs:284-300}, called by \code{accumulator.rs:139-149}), so
   each reads $u_i=0$ for a value $u_i$ of the scalar field, and the contract checks $u_1+\alpha u_2=0$. If either
   $u_i\ne0$, one $\alpha$ at most passes. $\alpha$ is Keccak over a tag and the four points, after they are fixed,
-  reduced modulo $r$, and a zero is replaced by 1 (\code{FinalPairing.yul}). & $1/r\approx2^{-255}$ \\
+  reduced modulo $r$, and a zero is replaced by 1 (\code{FinalPairing.yul}), so two digests give $\alpha=1$. & $2/r\approx2^{-254}$ \\
 \bottomrule
 \end{tabularx}
 \end{center}
 
+\paragraph{The counts in Lean.} Fix what the transcript holds before a challenge is drawn. Then:
+
+\need{11.8}
+\src{Midfall/Proofs/Rarity.lean}
+\begin{lean}
+theorem a2_count (n : ℕ) (hn : 0 < n) :
+    (Finset.univ.filter fun x : K => x ^ n = 1).card ≤ n
+theorem a3_atMostOne (params : ParamsVerifierKZG G₁ G₂) (KL KR AL AR : G₁)
+    (h : ¬ (rustPairingCheck params KL KR ∧ rustPairingCheck params AL AR)) :
+    {α : Fr p | batchedPairingCheck params α KL KR AL AR}.Subsingleton
+theorem a1_beta_count (fs : List K[X]) :
+    (Finset.univ.filter fun β : K => ∃ f ∈ fs, f + C β = 0).card ≤ fs.length
+theorem a1_x_count (fs : List K[X]) (β : K) (h : ∀ f ∈ fs, f + C β ≠ 0) :
+    (Finset.univ.filter fun x : K => ∃ f ∈ fs, f.eval x + β = 0).card ≤
+      (fs.map natDegree).sum
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Proofs/Rarity.lean}
+\rd{(Finset.univ.filter fun x : K => x \^{} n = 1).card ≤ n}{A2: at most $n$ values of $x$ are in the domain.}
+\rd{\{α : Fr p | batchedPairingCheck params α KL KR AL AR\}.Subsingleton}{A3: for four fixed points, unless Rust's two equations both hold, at most one $\alpha$ passes the contract's check.}
+\rd{(Finset.univ.filter fun β : K => ∃ f ∈ fs, f + C β = 0).card ≤ fs.length}{A1, first challenge: for fixed polynomials $f_1\dots f_m$, at most $m$ values of $\beta$ make some $f_j+\beta$ the zero polynomial.}
+\rd{(Finset.univ.filter fun x : K => ∃ f ∈ fs, f.eval x + β = 0).card ≤ (fs.map natDegree).sum}{A1, second challenge: for any other $\beta$, at most $\deg f_1+\dots+\deg f_m$ values of $x$ make a denominator zero.}
+\end{reading}
+
+What is not in Lean: the odds; that the lookup expressions of a key, evaluated on the committed polynomials, are polynomials of degree below $d\,n$; and that a proof's evaluations are those of its commitments (KZG binding).
+
+\paragraph{Found by writing the counts.} An earlier version of this section said that no prover can steer a proof into any of the three events. For A1 this was wrong. The count for $x$ needs polynomials fixed before $x$ is drawn, and writing it in Lean made plain that the evaluations of a proof are not such polynomials: the prover chooses them after $x$. The same work found that A3's odds are $2/r$, not $1/r$, because of the replacement of 0 by 1. The register (\code{contract-improvements.md}, A1) has the entry.
+
 \paragraph{What follows.} Only A3 can make the deployed contract accept where Rust rejects, and A1 where Rust panics on a
-proof the protocol accepts. A cheating prover who makes $2^{80}$ tries reaches any of the three with odds below
-$2^{-150}$. Removing the events would mean changing the Rust templates, whose text is what goes on chain: revert on a zero
+proof the protocol accepts. A cheating prover who makes $2^{80}$ tries reaches A2 or A3, or A1 with true evaluations,
+with odds below $2^{-150}$. Reaching A1 \emph{and} acceptance needs a wrong evaluation that passes the multi-open check,
+which is what the binding of KZG commitments excludes; this document assumes it, as the protocol does. Removing the events would mean changing the Rust templates, whose text is what goes on chain: revert on a zero
 denominator, and make two pairing calls. Nothing above asks for it. The bounds are about the challenges only: that the
 proof system is sound when no event occurs is a separate claim, and this document does not make it.
 

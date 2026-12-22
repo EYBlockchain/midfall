@@ -216,3 +216,42 @@ item of this list at first, is now proved (decision 105).
    (2026-12-22; decision 96 has the history). Nightfall's accumulator has no such scalars.
 3. Shall the Nightfall key be exported, so that `gen` is run on it? **Yes: "Rebuild and run"**
    (2026-12-22). Done: both texts are the deployed ones.
+
+## R5. The fixes of the critical review (2026-12-22)
+
+**State.** You asked for a critical review of the design ("roast"), then "apply the fixes from the
+roast". The fixes are PLAN §3, decisions 112 to 116. Everything is proved with Lean's three standard
+axioms, and every test passes. The four trusted files below are approved, and have their new
+fingerprints.
+
+**What changed in the trusted files** (`git diff` shows each line):
+
+1. `Midfall/Statements.lean`
+   - **New statement `EveryRunAgrees`** (decision 112): for the generator's contracts, if one run of a
+     call returns `true`, every run of it that ends returns `true`, whatever `gas()` reports. Proved:
+     `gen_everyRunAgrees`.
+   - `SoundDespiteFailures` moved to the top, with a docstring that reads alone. Its text is the same.
+   - The module docstring lists the ten statements in the new order, says that a faithful setting
+     exists (`Midfall.Witness.exists_faithful`), and says that the counts of the rarity argument are
+     proved and the odds are not.
+2. `Midfall/Spec/Exclusions.lean` (decision 114)
+   - **A1 says "the linearization panics"**, not "panics at `proofs/src/plonk/logup.rs:460`". The
+     definition `lookupInvertSite` is removed. What the panic is, for a generated contract, is the
+     theorem `linearize_panics_iff_gen`: some lookup input has `f(x) + β = 0`.
+   - `verify_of_lookupPanic` takes the panic's name as an argument. The proof of
+     `not_accepts_of_lookupZeroDenominator` changes by one pattern.
+3. `Midfall/Spec/Setting.lean`: a stale sentence ("nobody has proved that a faithful setting exists")
+   replaced by the theorem that proves it, and what stays trusted: that the real pairing satisfies the
+   assumptions.
+4. `Midfall/Reference/Accepts.lean`: the "Used by" note of `accepts_iff` corrected. No definition
+   changes.
+
+**Is the new A1 wider?** Every call of the old event is in the new one. A call of the new one that is
+not in the old one needs a panic at another place of the linearization. For a generated contract and
+`x` outside the domain there is none (`linearize_err`). For `x` in the domain there may be one, but
+there the contract rejects in its Lagrange block (`contractLagrangeRevert_iff`). So the change excludes
+no further call on which the contract can return `true`; it may exclude calls that both sides reject.
+
+**Your answer:** do you approve the four files, so that their new fingerprints are written? **Yes**
+("Approve them", 2026-12-22).
+

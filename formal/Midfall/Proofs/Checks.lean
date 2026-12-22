@@ -2,6 +2,7 @@ import Midfall.Proofs.Lowering.MayFail
 import Midfall.Proofs.Lowering.Window
 import Midfall.Proofs.Lowering.Assemble
 import Midfall.Proofs.Main
+import Midfall.Proofs.Rarity
 import Midfall.Proofs.Witness.Headline
 import Midfall.Proofs.Coverage.Cursor
 import Midfall.Proofs.Algebra.Rules
@@ -135,13 +136,15 @@ open Midfall.Examples
 #print axioms footprint_ofRegions
 #print axioms memorySafe_of
 #print axioms linked_callState
--- Lowering: the whole contract (the shell and its two blocks), and four headline statements
+-- Lowering: the whole contract (the shell and its two blocks), and five headline statements
 #print axioms accepts_iff_blocks
 #print axioms decoder_of_shape
 #print axioms shell_lowering
 #print axioms shell_failure_monotone
 #print axioms guard_rejects
+#print axioms every_run_returns_true
 #print axioms lowering_of_facts
+#print axioms everyRunAgrees_of_facts
 #print axioms failureMonotone_of_facts
 #print axioms guardFailsClosed_of_facts
 #print axioms memorySafe_of_facts
@@ -392,12 +395,19 @@ open Midfall.Examples
 #print axioms Midfall.Proofs.Algebra.fEval_reject_iff
 -- The headline theorems about the certified generator
 #print axioms Midfall.Proofs.gen_lowering
+#print axioms Midfall.Proofs.gen_everyRunAgrees
 #print axioms Midfall.Proofs.gen_failureMonotone
 #print axioms Midfall.Proofs.gen_guardFailsClosed
 #print axioms Midfall.Proofs.gen_memorySafe
 #print axioms Midfall.Proofs.gen_certified
 #print axioms Midfall.Proofs.gen_soundDespiteFailures
 #print axioms Midfall.Proofs.Algebra.gen_algebra
+#print axioms Midfall.Proofs.Algebra.linearize_panics_iff_gen
+-- The counts behind the rarity of the events (no statement uses them)
+#print axioms Midfall.Proofs.Rarity.a2_count
+#print axioms Midfall.Proofs.Rarity.a1_beta_count
+#print axioms Midfall.Proofs.Rarity.a1_x_count
+#print axioms Midfall.Proofs.Rarity.a3_atMostOne
 #print axioms Midfall.Proofs.Coverage.gen_coverage
 #print axioms Midfall.Proofs.Coverage.supported_iff
 -- The printed text: what the printer writes for a tree, the two contracts, the generator

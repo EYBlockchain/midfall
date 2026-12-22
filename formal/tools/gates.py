@@ -32,7 +32,7 @@ TARGETS = ["Midfall", "midfall-conformance", "midfall-text-test", "midfall-qvm-d
            "midfall-steps-corpus", "midfall-accumulator-corpus", "midfall-shell-corpus",
            "midfall-schedule", "midfall-stage", "midfall-printed-text",
            "midfall-deployed-key", "midfall-accumulator-proofs", "midfall-points",
-           "midfall-generate", "midfall-direct", "midfall-function-runs"]
+           "midfall-generate", "midfall-direct", "midfall-function-runs", "midfall-stages"]
 # Files that Lean cannot check for us: what the theorems say. The Reference verifier and the model
 # of Yul are trusted too; they are large, so their directories are fingerprinted as wholes.
 # From `Ir` those that a definition in the statements uses; `tools/TrustedClosure.lean` checks that
@@ -214,6 +214,16 @@ def main():
             "corpus, shell": ["midfall-shell-corpus", "corpus/pin-outputs"],
             "printed text": ["midfall-printed-text", "corpus/pin-outputs",
                              *([a.key, a.verifier] if a.key and a.verifier else [])]}
+    # the statements of the algebra's groups, evaluated on the recorded circuits (docs/STAGES.md §6)
+    bundle = "corpus/conformance/poseidon-testsrs"
+    runs |= {"stages, entry, accumulator, Lagrange, garbage": ["midfall-stages", "early", "corpus/pin-outputs"],
+             "stages, transcript code": ["midfall-stages", "transcript-words", "corpus/pin-outputs", bundle],
+             "stages, transcript": ["midfall-stages", "transcript", "corpus/pin-outputs", bundle],
+             "stages, quotient and linearization": ["midfall-stages", "quotient", "corpus/pin-outputs", bundle],
+             "stages, opening against the Reference": ["midfall-stages", "opening", "corpus/pin-outputs"],
+             "stages, opening code": ["midfall-stages", "opening-code", "corpus/pin-outputs"],
+             "stages, opening on a real proof": ["midfall-stages", "opening-trace",
+                                                 "corpus/pin-outputs/poseidon", bundle]}
     # the direct quotient: program and contracts against Rust's branch, in parts that run side by side
     circuits = sorted(d.name for d in (ROOT / "corpus/direct-outputs").iterdir() if d.is_dir())
     for i in range(3):

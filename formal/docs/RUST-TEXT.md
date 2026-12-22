@@ -380,7 +380,7 @@ proves that it passes.
   found difference, never a wrong contract.
 - **Headline statements.** `Statements.RustText` is new, and `Coverage` for `genChecked`
   is open between stages 2 and 3. Both need the user's yes (decision 66). `gen` and its
-  nine theorems do not change.
+  theorems do not change.
 - **Rules for the model, so that the audit means something:**
   1. One Lean function for one Rust function, same name, same order of statements, the
      Rust lines in its docstring.

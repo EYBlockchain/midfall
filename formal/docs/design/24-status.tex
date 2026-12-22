@@ -1,6 +1,6 @@
 \section{Where the work stands}\label{sec:status}
 
-The nine statements are proved for \code{Midfall.gen}. No proof is left open, and none uses compiled code in place of the kernel.
+The ten statements are proved for \code{Midfall.gen}. No proof is left open, and none uses compiled code in place of the kernel.
 
 \paragraph{The Nightfall contracts.} The theorems apply to them, under the usual assumptions. We ran $\gen$ on Nightfall's own keys for block sizes 8 and 64, and it printed the four files byte for byte
 (for block size 8: 202{,}201 and 78{,}585 bytes), once the contracts are renamed as Nightfall does. \code{docs/NIGHTFALL.md} has the commands to repeat this with standard tools.
@@ -33,7 +33,7 @@ A5 & The Rust verifier itself: it miscounts the values of a fixed column opened 
 
 $\gen$ refuses the keys of F38, F1 and A5. Nightfall's key has 19 public inputs and opens each fixed column once, so none of the three concerns it.
 F38 came out of the coverage proof, which needed the buffer to be large enough. A5 came out of the algebra proof, which needed both sides to read a proof in the same order.
-No finding is known to let a bad proof through the deployed contracts, apart from A1 and A3, which no prover can steer into (Section~\ref{sec:rare}).
+No finding is known to let a bad proof through the deployed contracts, apart from A1 and A3. A3 no prover can steer into. A1 a prover can reach with a wrong evaluation, and the contract then accepts only if its multi-open check passes on it, which the binding of KZG commitments excludes (Section~\ref{sec:rare}).
 
 \paragraph{Can it catch every translation bug?} Between the Lean port and the text of the contract, yes, under the assumptions and outside the events: any other difference
 in what the two accept would contradict the theorem. Four kinds of error lie outside that stretch.
@@ -80,7 +80,7 @@ ceremony, as far as a file in this repository says.
 \item The files of Section~\ref{sec:slice}: the builder \code{Linearization.lean}, its coverage proof \code{Lin.lean} and its algebra proof
   \code{Linearization.lean}.
 \item \code{Midfall/Gen/Generator.lean}, \code{Gen/Assemble.lean}, \code{Gen/Main.lean}: the generator from the top.
-\item \code{Midfall/Proofs/Main.lean}: how the nine theorems are put together.
+\item \code{Midfall/Proofs/Main.lean}: how the ten theorems are put together.
 \end{enumerate}
 
 \begin{center}\small

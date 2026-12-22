@@ -164,6 +164,7 @@ import Midfall.Proofs.Lowering.Shell.Walk
 import Midfall.Proofs.Lowering.Shell.Facts
 import Midfall.Proofs.Lowering.Shell.Blocks
 import Midfall.Proofs.Lowering.Shell.ShapeChecks
+import Midfall.Proofs.Lowering.Shell.AllRuns
 import Midfall.Proofs.Lowering.Main
 import Midfall.Proofs.Quotient
 import Midfall.Proofs.Quotient.Lower
@@ -352,6 +353,7 @@ import Midfall.Proofs.Text.Grammar
 import Midfall.Proofs.Text.Unique
 import Midfall.Proofs.Lowering.Assemble
 import Midfall.Proofs.Main
+import Midfall.Proofs.Rarity
 import Midfall.Proofs.Witness.Curves
 import Midfall.Proofs.Witness.Generic
 import Midfall.Proofs.Witness.Law

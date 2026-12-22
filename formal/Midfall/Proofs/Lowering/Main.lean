@@ -1,6 +1,7 @@
 import Midfall.Statements
 import Midfall.Proofs.Lowering.MayFail
 import Midfall.Proofs.Lowering.Shell.Blocks
+import Midfall.Proofs.Lowering.Shell.AllRuns
 
 /-!
 # Midfall.Proofs.Lowering.Main: the whole contract runs as its meaning
@@ -8,7 +9,7 @@ import Midfall.Proofs.Lowering.Shell.Blocks
 ## Purpose
 The generator's contract is solc's shell around two generated assembly blocks. This file proves, for
 every output that satisfies the facts `GenFacts`, that the contract as a whole behaves as the
-meaning of its annotated code says, and derives four of the nine statements of
+meaning of its annotated code says, and derives five of the ten statements of
 `Midfall.Statements` for every generator whose outputs satisfy those facts. Layer: the lowering
 proofs (SPEC §3, §12).
 
@@ -22,16 +23,18 @@ None.
   `true` when they do not.
 * `guard_rejects`: with the free-memory pointer above the base of the `raised` layout, the meaning
   accepts nothing.
-* `lowering_of_facts`, `failureMonotone_of_facts`, `guardFailsClosed_of_facts`,
-  `memorySafe_of_facts`: the statements `Lowering`, `FailureMonotone`, `GuardFailsClosed` and
-  `MemorySafe`.
+* `lowering_of_facts`, `everyRunAgrees_of_facts`, `failureMonotone_of_facts`,
+  `guardFailsClosed_of_facts`, `memorySafe_of_facts`: the statements `Lowering`, `EveryRunAgrees`,
+  `FailureMonotone`, `GuardFailsClosed` and `MemorySafe`.
 
 ## Proof strategy
 The walk of the shell (`accepts_iff_blocks`) holds for any answers of external calls. It leaves the
 value check, the selector, solc's decoder, and the two blocks. The decoder's condition follows from
 the meaning's acceptance (`GenFacts.decoder`). The two blocks run as their meaning
 (`blocks_sound`, `blocks_complete`). When calls may fail, the same argument gives a meaning that
-returns 1 with no failure recorded, and such a meaning is the ordinary one (`mono_semL`).
+returns 1 with no failure recorded, and such a meaning is the ordinary one (`mono_semL`). That
+every run of an accepted call ends in the same way is a second walk, for all runs instead of some
+run (`every_run_returns_true`, `Shell/AllRuns.lean`).
 
 ## Assumptions
 None beyond the hypotheses of each theorem: the facts, and `Linked`.
@@ -156,7 +159,7 @@ theorem guard_rejects {I : GenInput} {A : Artifacts} (f : GenFacts I A) (fmp : U
   rw [hgt] at h
   cases h
 
-/-! ### The four statements
+/-! ### The five statements
 
 Each takes the facts for every output of the generator. For the certified generator they will come
 from unfolding its last stage (`docs/SKELETON.md`, task A8). -/
@@ -167,6 +170,14 @@ from unfolding its last stage (`docs/SKELETON.md`, task A8). -/
 theorem lowering_of_facts {gen : Generator}
     (h : ∀ H I A, gen H I = .ok A → GenFacts I A) : Statements.Lowering gen :=
   fun H I A fmp W P call hg hl => shell_lowering (h H I A hg) fmp W P H call hl
+
+/-- **`EveryRunAgrees` from the facts.** If some run of the contract on a call returns `true`, then
+    every run on that call that ends returns `true`. Hypothesis `h`: every output satisfies
+    `GenFacts`. -/
+theorem everyRunAgrees_of_facts {gen : Generator}
+    (h : ∀ H I A, gen H I = .ok A → GenFacts I A) : Statements.EveryRunAgrees gen :=
+  fun H I A fmp W P call hg hl hacc V' st' o hr =>
+    every_run_returns_true (h H I A hg) P hl hacc V' st' o hr
 
 /-- **`FailureMonotone` from the facts.** If the contract can return `true` when precompile calls
     may fail, it returns `true` when they do not. Hypothesis `h`: every output satisfies

@@ -26,6 +26,8 @@ None.
 
 ## Main statements
 * `gen_algebra`: **`Statements.Algebra Midfall.gen`.**
+* `linearize_panics_iff_gen`: **what event A1 is**: for a generated contract the Reference's
+  linearization panics exactly when some lookup input has the denominator 0.
 * `gen_algebraParts`: the six parts that `gen_algebra` follows from, `AlgebraParts Midfall.gen`.
 * `openW_gen`, `garbage_gen`: the two halves of part 1, with their hypotheses met for `gen`: three
   sections of the code, and calldata that is not an encoding.
@@ -134,6 +136,47 @@ theorem garbage_gen (hG : Generated H I A z p c Q codehash) (hR : RunFacts I A p
   rwa [hR.numInstances, hT.kinds] at h
 
 end
+
+/-- **What event A1 is, for the certified generator.**
+
+    In words: let the generator accept the input `I`, and let the setting be faithful to it. Take
+    `I.ni` public inputs, a list `ms` of messages of the kinds that the key fixes, and the results
+    `tr`, `alg` of the first half of the Rust run on their bytes. If the challenge `x` is not in the
+    domain, then the Rust verifier's linearization panics if and only if, for some lookup of the key
+    and some of its inputs `f`, `f(x) + beta = 0`.
+
+    Why it is here: `Reference.LookupZeroDenominator` (A1) says "the linearization panics", which
+    is exact and does not say why. This theorem says why, in terms of the key and of the values that
+    the proof carries. So a reader need not take the event's name on trust.
+
+    Not said: anything when `x` is in the domain; there the contract rejects before the lookups, and
+    `SoundDespiteFailures` needs nothing. Nor anything about proof bytes that end inside the opening
+    proof; the contract's calldata always has the full length.
+
+    Strategy: the typed reads exist (`transcript_total`) and are those of the Rust run (`mirror`);
+    `x` outside the domain gives the Lagrange values (`lagrange_none`); then
+    `linearize_panics_iff`. -/
+theorem linearize_panics_iff_gen {S : Setting} {H : Halo2.Hash} {I : GenInput} {A : Artifacts}
+    {Pc : Precompiles} (hgen : Midfall.gen H I = .ok A) (hS : S.Faithful I Pc)
+    {inst : Array (Fr r)} {ms : List (Msg (Fr r) S.G₁)} (hn : inst.size = I.ni)
+    (hk : ms.map Msg.slot = schedule S.vk (Features.of I.render))
+    {tr : VerifierTrace (Fr r) S.G₁} {alg : Verifier.AlgebraRead (Fr r) S.G₁} {t₁ : Transcript}
+    (hrun : runUpToAlgebra S.E H (Features.of I.render) S.vk inst (msgsWire S.E ms) =
+      .ok ((tr, alg), t₁)) (hx : alg.x ^ S.vk.n ≠ 1) :
+    (∃ site, linearizeAt S.E (Features.of I.render) S.vk inst tr alg = .error (.panic site)) ↔
+      SomeDenominatorZero S.vk tr alg := by
+  obtain ⟨z, p, c, Q, codehash, hG⟩ := assembled_of_gen hgen
+  have hT := hG.typedFacts hS.input
+  have hf := agreesFacts_gen hG.facts hT hS.codec
+  obtain ⟨rd, hrd⟩ :=
+    transcript_total (H := H) S.E.g1 hf.fit S.vk.transcriptRepr inst ms hf.kinds hk
+  have h1 := mirror hf.codec hf.key inst (hn ▸ hf.ni) hf.cut ms rd tr alg t₁ hrd hrun
+  cases hl : lagrangeT p S.vk inst rd with
+  | none => exact absurd ((lagrange_none hG.assembled.plan hS.input.key h1).mp hl) hx
+  | some lg =>
+    exact linearize_panics_iff
+      { encoded := ⟨_, hT.encoded⟩, key := hT.trace, weight := hT.weight,
+        delta := hS.constants.delta, first := h1, lagrange := hl, planned := hT.planned }
 
 /-- **The six parts for the certified generator.** -/
 theorem gen_algebraParts : AlgebraParts Midfall.gen := by

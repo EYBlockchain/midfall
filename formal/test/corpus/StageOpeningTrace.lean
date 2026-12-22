@@ -10,10 +10,8 @@ Runs the code of the opening section (`openingC`) on the values of a proof that 
 made, with the models of the precompiles in `Midfall/Spec/Externals.lean` on the real curve, and
 compares with the recorded trace of the deployed verifier and with the points of Rust's `DualMSM`.
 
-    lake env lean --run test/corpus/StageOpeningTrace.lean corpus/pin-outputs/poseidon \
+    .lake/build/bin/midfall-stages opening-trace corpus/pin-outputs/poseidon \
       corpus/conformance/poseidon-testsrs
-
-It needs the compiled `OpeningWords`.
 
 ## Main definitions
 * `msmKats`: `g1MsmOutput` on more than one pair, the fact of task W6m (`g1MsmOutput_pairs`), and on
@@ -149,7 +147,7 @@ end Midfall.Corpus.OpeningTrace
 
 open Midfall Midfall.Corpus Midfall.Corpus.OpeningTrace Midfall.Conformance in
 /-- See the module docstring. -/
-def main (args : List String) : IO UInt32 := do
+def Midfall.Corpus.OpeningTrace.main (args : List String) : IO UInt32 := do
   let [circuit, bundle] := args | IO.eprintln "usage: StageOpeningTrace <pin-outputs/circuit> <bundle>"; return 2
   let kats := msmKats
   let c ← match ← Case.read circuit with | .ok c => pure c | .error e => IO.eprintln e; return 2

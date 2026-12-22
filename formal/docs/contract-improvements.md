@@ -35,7 +35,7 @@ check that does not check what it claims; **low** = latent, unreachable with tod
 
 | ID | Title | Kind | Severity | Status |
 | --- | --- | --- | --- | --- |
-| A1 | Lookup with a zero denominator | verdict difference | high | read in code; exclusion |
+| A1 | Lookup with a zero denominator | verdict difference | high | read in code; exclusion; what it is, proved (`linearize_panics_iff_gen`) |
 | A2 | Challenge `x` with `x^n = 1` | verdict difference | medium | read in code; exclusion |
 | A3 | Batched accumulator pairing | verdict difference | high | read in code; exclusion |
 | A4 | Point-pair accumulator rejects identity points | verdict difference | info | read in code; by design; Reference decoder rejects them too |
@@ -133,6 +133,19 @@ or the Rust verifier removes its exclusion.
   no inversion and no zero check (`src/lowering/quotient.rs:1662-1703`; the legacy emitter does
   the same at `src/lowering/quotient_numerator/yul_emit.rs:412`, `496-500`).
 - **Direction:** the contract returns a verdict, possibly accept, where Rust rejects.
+- **Proved:** for a generated contract, Rust's linearization panics exactly when some input `f` of
+  some lookup has `f(x) + β = 0` (`linearize_panics_iff_gen`, `Midfall/Proofs/Algebra/Main.lean`). The
+  event no longer names the line of the panic (PLAN §3, decision 114).
+- **Who can reach it:** any prover. Rust computes `f(x)` from the evaluations in the proof, which the
+  prover sends after `x`; an input that is one advice column with the evaluation `-β` does it. The
+  contract then goes on, and accepts only if its multi-open check passes on a wrong evaluation, which
+  the binding of KZG commitments excludes: an assumption, not proved here. So the event is not rare;
+  the event with the contract accepting is. Earlier text said that no prover can steer a proof into
+  A1, and was wrong.
+  - **Found by:** writing the counts of the rarity argument in Lean (`Midfall/Proofs/Rarity.lean`,
+    2026-12-22, PLAN §3, decision 113). The count for `x` needs polynomials fixed before `x` is drawn,
+    and the evaluations of a proof are chosen after it. Not run; read in the Rust code
+    (`logup.rs:416-461`) and in the Lean port.
 - **Suggested change:** revert when the denominator product of a chunk is zero (one `iszero` per
   chunk, on a value already computed).
 
@@ -563,7 +576,7 @@ are now printed from a plan record and compared byte for byte):
 
 - **Found by:** a review of the design (2026-12-22). To run the meaning of a whole contract on a recorded
   proof, the reviewer needed the pairing, and computed it with the secret of the test setup, which is
-  in `corpus/pin-outputs/*/params.json`. So a contract had been generated, and all nine theorems hold of
+  in `corpus/pin-outputs/*/params.json`. So a contract had been generated, and all the theorems hold of
   it, although anyone who reads this repository can forge proofs for it. A search then found no word
   about this in the specification, and a fix in Rust on another branch (`4ec6baa1` on
   `origin/v2/bundle`).

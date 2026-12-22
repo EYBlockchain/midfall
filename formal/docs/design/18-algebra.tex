@@ -109,12 +109,12 @@ A relation \code{R} is stable under \code{W} if it looks at no slot of \code{W}.
 \need{5.9}
 \src{Midfall/Proofs/Algebra/Stages/Glue/Chain.lean}
 \begin{lean}
-  have s5 := (linearization_refines C env ω p.lin).step (fun a : St4 (Fr r) G₁ => a.1.1.2.x)
+  have s5 := (linearization_refines C env ω p.lin).step (fun a : St4 (Fr r) G₁ => a.reads.x)
     (R4 g1 gen c₂ params env p vk c cd) (R4 g1 gen c₂ params env p vk c cd) (fun _ _ => True)
     (fun a σ h => h.1.1.2.1.x) (fun _ _ h => h) hfr.lin (fun _ _ _ _ _ => trivial)
 \end{lean}
 
-The first argument picks the stage's input \code{x} from all typed values so far. \code{R4} is the relation that must hold before, and it is carried on. \code{hfr.lin} is the proof that it is stable.
+The first argument picks the stage's input \code{x} from all typed values so far (\code{a.reads} is a name for a component of the nested state, \code{Stages/Chain.lean}). \code{R4} is the relation that must hold before, and it is carried on. \code{hfr.lin} is the proof that it is stable.
 
 \subsection{Part 1: calldata that is not a proof}\label{sec:garbage}
 
@@ -186,7 +186,7 @@ structure StageAgrees (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Feature
     linearizeAt E F vk inst tr alg = .ok qs → M2 rd lg qs
   linearize_err : ∀ inst rd tr alg t₁ lg e, M1 inst rd tr alg t₁ →
     S.lagrange inst rd = some lg → linearizeAt E F vk inst tr alg = .error e →
-    e = Fault.panic lookupInvertSite
+    ∃ site, e = Fault.panic site
   opening_sound : ∀ inst rd tr alg t₁ lg qs k, M1 inst rd tr alg t₁ → M2 rd lg qs →
     S.opening rd (S.quotient rd lg) (S.lin rd) = some k →
     ∃ g t₂, openRun E F qs t₁ = .ok (g, t₂) ∧ t₂.assertEmpty = .ok () ∧
@@ -200,7 +200,7 @@ structure StageAgrees (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Feature
 \begin{reading}{Midfall/Proofs/Algebra/Stages/Split.lean}
 \rd{S.transcript inst ms = some rd → runUpToAlgebra E H F vk inst (msgsWire E ms) = .ok ((tr, alg), t₁) → M1 inst rd tr alg t₁}{\code{mirror}: what the contract's transcript stage read (\code{rd}) and what Rust's first half read (\code{tr}, \code{alg}) are the same values, in the sense of the relation \code{M1}.}
 \rd{(S.lagrange inst rd = none ↔ alg.x \^{} vk.n = 1)}{\code{lagrange\_none}: the Lagrange stage rejects exactly when the challenge $x$ is in the domain. \textbf{This is the only place of A2.}}
-\rd{linearizeAt E F vk inst tr alg = .error e → e = Fault.panic lookupInvertSite}{\code{linearize\_err}: Rust's linearization can fail only at the inversion in the lookup argument. \textbf{This is the only place of A1.}}
+\rd{linearizeAt E F vk inst tr alg = .error e → ∃ site, e = Fault.panic site}{\code{linearize\_err}: Rust's linearization can fail only by a panic, which is A1 (the panic is at the inversion in the lookup argument, by \code{linearize\_panics\_iff}). \textbf{This is the only place of A1.}}
 \rd{S.opening rd (S.quotient rd lg) (S.lin rd) = some k → ∃ g t₂, openRun E F qs t₁ = .ok (g, t₂)}{\code{opening\_sound}: if the contract's opening gives two points \code{k}, Rust's opening succeeds,}
 \rd{g.left.eval = k.lhs ∧ g.right.eval = k.rhs}{with the same two points.}
 \end{reading}

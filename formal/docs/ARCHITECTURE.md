@@ -28,17 +28,19 @@ accepts the proof the call carries.
 
 ## 2. What is claimed
 
-All statements are in `Midfall/Statements.lean`, each a `Prop` about a generator (SPEC §2).
+All statements are in `Midfall/Statements.lean`, each a `Prop` about a generator (SPEC §2). The
+first row is the one that security rests on.
 
 | Statement | In words | Assumes |
 | --- | --- | --- |
+| `SoundDespiteFailures` | Returning `true`, whatever the gas, implies that Rust accepts, unless A1 or A3 occurs (in A2 Rust accepts) | as `CertifiedGenerator`, without the bound on solc's memory |
 | `Lowering` | A call returns `true` exactly when it carries no value and the meaning of the generated code accepts | `gen` succeeded; `Linked` |
 | `Algebra` | The meaning accepts exactly when the Rust verifier accepts, unless the call is excluded | also: honest precompiles, the EIP-2537 model, the input encodes the key |
 | `CertifiedGenerator` | The two composed: returns `true` iff no value and Rust accepts, unless excluded | both lists |
+| `EveryRunAgrees` | If some run of a call returns `true`, every run of it does, whatever `gas()` reports; so "returns `true`" needs no "some" | `Linked` (PLAN §3, decision 112) |
 | `Coverage` | `gen` succeeds on every supported input | the input is in the supported class |
 | `FailureMonotone` | If the call returns `true` when precompile calls may fail, it returns `true` when none fails | `Linked` |
 | `GuardFailsClosed` | In layout `raised`, if solc reserved memory past the layout's base, no call returns `true` | `Linked` |
-| `SoundDespiteFailures` | Returning `true`, whatever the gas, implies that Rust accepts, unless A1 or A3 occurs (in A2 Rust accepts) | as `CertifiedGenerator`, without the bound on solc's memory |
 | `PrintedText` | A small trusted reader finds in the two printed texts the Yul and the key bytes that the other statements speak of | `gen` succeeded |
 | `MemorySafe` | In a linked deployment, the main block neither writes nor depends on memory between `0x80` and the layout's base | `Linked` (PLAN §3, decision 56) |
 
@@ -49,7 +51,10 @@ All statements are in `Midfall/Statements.lean`, each a `Prop` about a generator
 - **The exclusions** are three named events on which contract and Rust verifier are known to
   differ (SPEC §2.5): a zero lookup denominator on which Rust panics, an evaluation challenge
   in the domain on a proof Rust accepts, and an accumulator whose two pairing equations both
-  fail while their random combination holds.
+  fail while their random combination holds. For a generated contract Lean proves what the first
+  one is in terms of the key: some lookup input has `f(x) + β = 0` (`linearize_panics_iff_gen`).
+  That a prover cannot use them is an argument: its counts are proved
+  (`Midfall/Proofs/Rarity.lean`), the step from counts to odds is not (SPEC §2.5).
 
 ## 3. The pipeline and the layers
 
@@ -136,7 +141,7 @@ expression, and the key contract has only a table of constants. It starts with t
 interpreter's compiler starts with. Its own passes find long sums over neighbouring columns, place
 the words, and print; each has its proof. The permutation, the lookups and the trash arguments are
 printed by the same emitters for both. Both quotients are one record for the rest of the generator
-(`QuotientSection`: functions, a block, constants), and the nine statements hold for both.
+(`QuotientSection`: functions, a block, constants), and the ten statements hold for both.
 
 ## 7. The algebra theorem
 
@@ -187,7 +192,8 @@ Field and group are abstract (ADR 0004): any prime-order groups with a pairing, 
 | Quotient compiler | ported; correct, well formed and total, proved (PLAN §3, decision 86) |
 | Direct quotient, an option | built and proved (PLAN §3, decision 107); the same bytes as the pinned Rust generator with the direct mode of an unmerged branch added by a patch, on the same 23 circuits and on Nightfall's two |
 | The planner, from the key to the plans, and the generator `gen` | ported; the same bytes as Rust on 23 recorded circuits |
-| The nine statements for `gen` | proved; the trusted files are approved (`reviews.md`, R4; PLAN §3, decision 95) |
+| The ten statements for `gen` | proved; the trusted files are approved (`reviews.md`, R4 and R5; PLAN §3, decisions 95 and 112) |
+| The counts behind the rarity of the events | proved (`Midfall/Proofs/Rarity.lean`, PLAN §3, decision 113); the odds are an argument (SPEC §2.5) |
 | `gen` run on Nightfall's own key | done: both deployed files, byte for byte (PLAN §3, decision 97; `corpus/nightfall-key`) |
 
 ## 10. Where to read

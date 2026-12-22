@@ -136,12 +136,12 @@ generator, in Lean~4, that is built to print the same contract and comes with th
 which it succeeds, the contract accepts a call exactly when the Rust verifier, in its Lean port, accepts the proof in it, outside
 three named events.
 
-This document has four parts. The first is the \emph{specification}: each of the nine theorems in Lean, translated clause by clause, with
+This document has four parts. The first is the \emph{specification}: each of the ten theorems in Lean, translated clause by clause, with
 the definitions, the assumptions and the events it speaks about. The second is the \emph{design} of the generator, with its code. The third
 explains the \emph{proofs}: how they are cut, what each large lemma says, and the techniques that keep them manageable. The fourth says where the
 guarantee stops, judges the work, compares it with other projects and says how to check it.
 
-All nine theorems are proved. Several links stay outside the proofs: that our Lean copy of the Rust verifier is faithful, that the Solidity
+All ten theorems are proved. Several links stay outside the proofs: that our Lean copy of the Rust verifier is faithful, that the Solidity
 compiler is correct, that the elliptic-curve precompiles follow their specification, and that the text equals the
 one the Rust generator prints. The last is tested on 23 circuits and on the keys of Nightfall's contracts, for block sizes 8 and 64.
 \end{abstract}

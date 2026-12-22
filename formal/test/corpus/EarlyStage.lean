@@ -15,7 +15,7 @@ Tests the definitions of `Midfall/Proofs/Algebra/Stages/Early.lean`, `EarlyRel.l
 (`Midfall.Ir.semL` of the real builders) runs on concrete stores and is compared with the typed
 functions, and the typed functions with the Reference verifier.
 
-    lake env lean --run test/corpus/EarlyStage.lean corpus/pin-outputs [name …]
+    .lake/build/bin/midfall-stages early corpus/pin-outputs [name …]
 
 ## Main definitions
 * `entryChecks`: tasks WE and W0 (a): the two assembly blocks up to the key load, in both layouts,
@@ -801,6 +801,3 @@ def main (args : List String) : IO UInt32 := do
   return if bad == 0 && n > 0 then 0 else 1
 
 end Midfall.Corpus.EarlyStage
-
-/-- The entry point. -/
-def main (args : List String) : IO UInt32 := Midfall.Corpus.EarlyStage.main args

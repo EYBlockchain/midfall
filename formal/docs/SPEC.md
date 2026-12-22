@@ -343,6 +343,14 @@ def Meaning.Accepts (A : Artifacts) (fmp : U256) (W : ExecEnv) (P : Precompiles)
 theorem lowering (hgen : gen H I = .ok A) (hlink : Linked A W) :
     Contract.Accepts A fmp W P H call ↔ call.value = 0 ∧ Meaning.Accepts A fmp W P H call
 
+/-- `Contract.Accepts` is "some run returns `true`". If one does, every run that ends does
+    (PLAN.md §3, decision 112). -/
+theorem every_run_agrees (hgen : gen H I = .ok A) (hlink : Linked A W)
+    (hacc : Contract.Accepts A fmp W P H call)
+    (hrun : Run (evmWithExternal (ordinaryCalls P) ExternalCreates.none ExternalGas.any)
+      (Shell.code A fmp) (Shell.callState W H call) V' st' o) :
+    o = .halt ∧ st'.halted = some (.ret, abiTrue)
+
 /-- Where the cryptographic assumptions and the exclusions live. -/
 theorem algebra (hgen : gen H I = .ok A) (hlink : Linked A W)
     (hdummy : E.dummyQueries = false) (hconst : RustConstants E)
@@ -433,6 +441,13 @@ How to read each one:
   - The exclusions are the three events of §2.5 and nothing else.
 - **`certified_generator`.** The two above, composed. This is the sentence a user of the contract
   relies on.
+- **`every_run_agrees`.** The model of the EVM lets `gas()` report any word, so a call has many
+  runs, and `Contract.Accepts` says that one of them returns `true`. This theorem says that then
+  every run that ends returns `true`, so the chain's run is one of them. It speaks of the world in
+  which no precompile call fails; with failing calls the claim is false (a call that can return
+  `true` can also run out of gas), and `sound_despite_failures` is what holds there. Proved by a
+  second walk of the shell, with "every run" for "some run"
+  (`Midfall/Proofs/Lowering/Shell/AllRuns.lean`).
 - **`coverage`.** The generator does not fail on a supported input.
   - Without it the other theorems could be empty: a generator that always fails satisfies them.
   - `Supported` is a condition on the input alone, so it can be checked before generating.
@@ -513,6 +528,13 @@ challenge of a failed run.
 **A1 is the one event on a failing run.** Rust panics before it has read the opening messages,
 so the calldata's tail is unconstrained in the event. The event does not depend on that tail.
 
+**A1 names no line of Rust's source** (PLAN.md §3, decision 114). It says "the linearization
+panics". Until 2026-12-22 it said "panics at `logup.rs:460`", the name the port gives that panic,
+so its meaning hung on a string. For a generated contract, a proof with all the messages of its
+key, and `x` outside the domain, Lean proves what the panic is: some input `f` of some lookup of
+the key has `f(x) + β = 0`, computed from the proof's evaluations (`linearize_panics_iff_gen`,
+`Midfall/Proofs/Algebra/Main.lean`).
+
 **Facts proved about the events:**
 
 - With no accumulator configured, A3 cannot happen.
@@ -557,6 +579,29 @@ theorem complete … : Reference.Accepts … call.calldata →
 
 So a challenge in the domain can never make the contract accept a proof Rust rejects, and
 `sound_despite_failures` excludes A1 and A3 only.
+
+#### Why a prover cannot use the events
+
+The argument has two steps (PLAN.md §3, decision 113).
+
+1. **Counts, proved** in `Midfall/Proofs/Rarity.lean`. Fix what the transcript holds before a
+   challenge is drawn. Then at most `n` values of `x` give A2 (`a2_count`); for four fixed points
+   with Rust's two equations not both true, at most one `α` gives A3 (`a3_atMostOne`); for fixed
+   polynomials `f₁ … fₘ`, at most `m` values of `β` make some `fⱼ + β` zero, and for any other `β`
+   at most `deg f₁ + … + deg fₘ` values of `x` make a denominator zero (`a1_beta_count`,
+   `a1_x_count`).
+2. **Odds, not proved.** With Keccak as a random function, a challenge hits a set of `k` values with
+   odds `k / r` on each try. So: A2 about `2^21 / r ≈ 2^-234` for Nightfall; A3 at most `2 / r`
+   (the contract turns a draw of 0 into 1); A1 below `d · 2^21 / r` per input of degree `d`.
+
+**A1 itself is not rare.** The counts for A1 assume that the `fⱼ` are polynomials fixed before `β`
+and `x`, which holds when the proof's evaluations are the values of the committed polynomials. The
+prover sends the evaluations after `x`, so with a wrong evaluation, say `-β` for an input that is one
+advice column, they reach A1 at will. What is rare is A1 **with the contract accepting**: that needs
+the multi-open check to pass on a wrong evaluation, which the binding of KZG commitments excludes, a
+cryptographic assumption that is not proved here. Earlier text said that no prover can steer a proof
+into A1; that was wrong. Found by writing the counts in Lean: the statement of `a1_x_count` needs
+polynomials, and the evaluations in a proof are not polynomials.
 
 ### 2.6 Named assumptions
 

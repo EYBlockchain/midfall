@@ -32,9 +32,11 @@ Not applicable: the one theorem is that of `Midfall.Spec.Exclusions`.
 None is made here. `Faithful` is a hypothesis of the statements that use it.
 
 ## Not covered
-**That a faithful setting exists.** If there were none, the statements that assume one would be true
-and empty. Nothing in the library proves that there is one (`docs/design.tex`, "Nothing shows that
-the hypotheses can hold together").
+**That a faithful setting exists.** If there were none, the statements that assume one would be
+true and empty. The library proves that there is one for every input whose points are
+points of the curves (`Midfall.Witness.exists_faithful`), with the real groups and a pairing defined
+from discrete logarithms, not the one that the precompile computes. **That the real pairing
+satisfies the assumptions** is trusted.
 
 ## References
 SPEC §2.3 (the reference side), §2.5 (the events), §2.6 (the assumptions); ADR 0004 (abstract

@@ -2,6 +2,7 @@ import Midfall.Proofs.Algebra.Stages.Linearization
 import Midfall.Proofs.Algebra.Stages.QuotientV.Collect
 import Midfall.Proofs.Algebra.Stages.QuotientV.Identities
 import Midfall.Proofs.Algebra.Stages.QuotientV.Linear
+import Midfall.Proofs.Quotient.Chunks
 
 /-!
 # Midfall.Proofs.Algebra.Stages.QuotientV.Linearize: the linearization agrees with the Reference
@@ -20,12 +21,14 @@ V5 of docs/STAGES.md.
     shapes_ok ── linearize_queries     collect_ok ─────┘
 
 ## Main definitions
-None.
+* `lookupDenominator`: `f(x) + beta` for one input `f` of a lookup, as Rust computes it.
+* `SomeDenominatorZero`: some input of some lookup of the key has the denominator 0.
 
 ## Main statements
 * `linearize_cases`: both outcomes in one statement.
 * `linearize_ok`: **a successful linearization has the contract's queries.**
-* `linearize_err`: **the only failure is a denominator 0**, exclusion A1.
+* `linearize_err`: **the only failure is a panic**, exclusion A1.
+* `linearize_panics_iff`: **it panics exactly when some lookup input has the denominator 0**.
 
 ## Proof strategy
 `linearize` has three steps: the identities (`partially_ok`), the linearization's query
@@ -76,7 +79,7 @@ multi-open, which reads these queries: `Stages/OpeningRef.lean`.
 
 ## References
 Rust: `proofs/src/plonk/verifier.rs:477-647`. `Midfall/Spec/Exclusions.lean` (`linearizeAt`,
-`lookupInvertSite`), `Midfall/Proofs/Algebra/Stages/Opening.lean` (`QueriesMatch`).
+the event A1), `Midfall/Proofs/Algebra/Stages/Opening.lean` (`QueriesMatch`).
 docs/STAGES.md §4.
 -/
 
@@ -88,7 +91,7 @@ open Midfall Midfall.Halo2 Midfall.Assumptions Midfall.Spec Midfall.Reference Mi
 open Midfall.Reference.Schedule (TraceShape AlgebraShape committedColumns linearize_queries)
 open Midfall.Gen (Plan)
 open Midfall.Gen.Quotient (Target selectorCols)
-open Midfall.Proofs.Quotient (batched)
+open Midfall.Proofs.Quotient
 
 section
 variable {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
@@ -118,8 +121,10 @@ theorem linearize_cases
     (S : QComp E H F p vk inst rd lg tr alg t₁) :
     match linearizeAt E F vk inst tr alg with
     | .ok qs => QueriesMatch p vk rd (quotientT p vk frDelta rd lg)
-        (linStage p.protocol.k rd.x) qs
-    | .error e => e = .panic lookupInvertSite := by
+        (linStage p.protocol.k rd.x) qs ∧
+        ¬ ∃ l ∈ (vals).lookups.toList.zip (chunkedT vk.cs vk.csDegree), ZeroDen vals l.1 l.2
+    | .error e => e = .panic lookupInvertSite ∧
+        ∃ l ∈ (vals).lookups.toList.zip (chunkedT vk.cs vk.csDegree), ZeroDen vals l.1 l.2 := by
   obtain ⟨hT, hA, hn, hs, ht⟩ := shapes_ok S
   have hx : alg.x = rd.x := by rw [S.first.algebra]; rfl
   have hids := partially_ok S
@@ -176,7 +181,7 @@ theorem linearize_cases
       cases R with
       | error e' => cases hr; exact hids
       | ok es =>
-          obtain ⟨q, h1, -, -⟩ := hlin es hids
+          obtain ⟨q, h1, -, -⟩ := hlin es hids.1
           obtain ⟨qs, front, h4, -⟩ := collect_ok S q (quotientT p vk frDelta rd lg) (0, 0)
           simp only [bind, Except.bind, h1] at hr
           rw [h4] at hr
@@ -193,13 +198,13 @@ theorem linearize_cases
       cases R with
       | error e' => cases hr
       | ok es =>
-          obtain ⟨q, h1, h2, h3⟩ := hlin es hids
+          obtain ⟨q, h1, h2, h3⟩ := hlin es hids.1
           obtain ⟨qs', front, h4, h5, h6, h7, h8⟩ := collect_ok S q (quotientT p vk frDelta rd lg)
             (linStage p.protocol.k rd.x)
           simp only [bind, Except.bind, h1] at hr
           rw [h4] at hr
           cases hr
-          refine ⟨?_, ?_, ?_⟩
+          refine ⟨⟨?_, ?_, ?_⟩, hids.2⟩
           · rw [hq, S.key.plan]
             simp only [Midfall.Gen.ProtocolPlan.ofKey, List.map_map, hx]
             rfl
@@ -223,21 +228,155 @@ theorem linearize_ok
     {qs : Array (VerifierQuery (Fr r) G₁)} (h : linearizeAt E F vk inst tr alg = .ok qs) :
     QueriesMatch p vk rd (quotientT p vk frDelta rd lg) (linStage p.protocol.k rd.x) qs := by
   have := linearize_cases S
-  rwa [h] at this
+  rw [h] at this
+  exact this.1
 
 /-- **The only failure of the Reference's linearization is event A1.**
 
-    In words: in the same setting, if `linearizeAt` fails, it is with the panic at the inversion of
-    a lookup's denominator, `logup.rs:460`. The table at the head of this file lists every other
-    site with what excludes it.
+    In words: in the same setting, if `linearizeAt` fails, it is by a panic: that at the inversion
+    of a lookup's denominator. The table at the head of this file lists every other site with what
+    excludes it. When it happens is `linearize_panics_iff`.
 
     This is the field `linearize_err` of `StageAgrees`. -/
 theorem linearize_err
     (S : QComp E H F p vk inst rd lg tr alg t₁)
     {e : Fault} (h : linearizeAt E F vk inst tr alg = .error e) :
-    e = .panic lookupInvertSite := by
+    ∃ site, e = .panic site := by
   have := linearize_cases S
-  rwa [h] at this
+  rw [h] at this
+  exact ⟨_, this.1⟩
+
+/-! ### Event A1 in terms of the key -/
+
+/-- **The denominator of one lookup input**, `f(x) + beta`, as the Rust verifier computes it
+    (`logup.rs:416-457`): evaluate the input's expressions on the evaluations of the proof,
+    compress them by `theta`, add `beta`. It is a computation that may fail; for a generated
+    contract it does not. `tr` and `alg` are what the first half of the Rust run read. -/
+def lookupDenominator (tr : VerifierTrace (Fr r) G₁) (alg : Verifier.AlgebraRead (Fr r) G₁)
+    (es : Array (Expression (Fr r))) : Except Fault (Fr r) := do
+  let vs ← mapExceptArray (fun e => Expression.evaluate (Logup.evalCallbacks
+    (alg.adviceEvals.getD 0 #[]) alg.fixedEvals (alg.instanceEvals.getD 0 #[]) tr.challenges) e) es
+  pure (vs.foldl (fun acc v => acc * tr.theta + v) 0 + tr.beta)
+
+/-- **Some lookup input of the key has the denominator 0**: event A1 without Rust's control flow and
+    without a place in its source. -/
+def SomeDenominatorZero (vk : VerifyingKey (Fr r) G₁) (tr : VerifierTrace (Fr r) G₁)
+    (alg : Verifier.AlgebraRead (Fr r) G₁) : Prop :=
+  ∃ l ∈ vk.cs.lookups, ∃ es ∈ l.inputExpressions, lookupDenominator tr alg es = .ok 0
+
+/-- **The Reference's linearization panics exactly when some lookup input has the denominator 0.**
+
+    In words: let the planner accept the key, let the first half of the two runs agree, and let `x`
+    not be in the domain (`QComp`). Then `linearizeAt` panics if and only if, for some lookup of the
+    key and some of its inputs `f`, `f(x) + beta = 0`.
+
+    Why this is said: the event A1 in `Midfall/Spec/Exclusions.lean` is "the linearization panics".
+    This theorem says what that means, in terms of the key and the proof.
+
+    Strategy: `linearize_cases` gives the equivalence for the chunks that the Reference walks over
+    (`ZeroDen`). Then (1) every chunk has a helper evaluation, because the plan reads as many as
+    there are chunks, so the walk leaves no chunk out; (2) the inputs of the chunks are the inputs
+    of the key (`chunkByDegree_mem`); (3) every expression has a value, so the denominator is the
+    typed one.
+
+    Not said: anything when `x` is in the domain (event A2).
+
+    Used by `linearize_panics_iff_gen` (`Midfall/Proofs/Algebra/Main.lean`). -/
+theorem linearize_panics_iff (S : QComp E H F p vk inst rd lg tr alg t₁) :
+    (∃ site, linearizeAt E F vk inst tr alg = .error (.panic site)) ↔
+      SomeDenominatorZero vk tr alg := by
+  -- the panic, in terms of chunks
+  have h0 : (∃ site, linearizeAt E F vk inst tr alg = .error (.panic site)) ↔
+      ∃ l ∈ (vals).lookups.toList.zip (chunkedT vk.cs vk.csDegree), ZeroDen vals l.1 l.2 := by
+    have h := linearize_cases S
+    cases hr : linearizeAt E F vk inst tr alg with
+    | ok qs => rw [hr] at h; exact ⟨fun ⟨_, h'⟩ => (by cases h'), fun h' => absurd h' h.2⟩
+    | error e => rw [hr] at h; exact ⟨fun _ => h.2, fun _ => ⟨_, by rw [h.1]⟩⟩
+  rw [h0]
+  obtain ⟨_, _, _, T⟩ := S.planned
+  have hs := sized T rd lg
+  -- the cut lookups, one for each lookup of the key
+  obtain ⟨C, hC⟩ : ∃ C, List.Forall₂ (fun l c => l.chunkByDegree vk.csDegree = .ok c)
+      vk.cs.lookups.toList C := by
+    have := S.key.chunks
+    generalize vk.cs.lookups.toList = ls at this ⊢
+    induction ls with
+    | nil => exact ⟨[], .nil⟩
+    | cons l ls ih =>
+      obtain ⟨⟨c, h1⟩, h2⟩ := List.forall_mem_cons.1 this
+      obtain ⟨C, h3⟩ := ih h2
+      exact ⟨c :: C, .cons h1 h3⟩
+  have hT : chunkedT vk.cs vk.csDegree = C := by
+    unfold chunkedT; rw [mapExceptArray_ok hC]; rfl
+  -- (3) the denominator of an input is the typed one
+  have hden : ∀ l ∈ vk.cs.lookups.toList, ∀ c, l.chunkByDegree vk.csDegree = .ok c →
+      ∀ ch ∈ c.inputExpressionChunks, ∀ es ∈ ch,
+        lookupDenominator tr alg es = .ok (compT vals (vals).theta es + (vals).beta) := by
+    intro l hl c hc ch hch es hes
+    have e1 : alg.adviceEvals.getD 0 #[] = (vals).advice := by rw [S.first.algebra]; rfl
+    have e2 : alg.instanceEvals.getD 0 #[] = (vals).inst := by
+      rw [S.first.algebra, idInOf, S.lagr_ok.2]; rfl
+    have e3 : alg.fixedEvals = (vals).fixed := by rw [S.first.algebra]; rfl
+    have e4 : tr.challenges = (vals).chal ∧ tr.theta = (vals).theta ∧ tr.beta = (vals).beta := by
+      rw [S.first.trace]; exact ⟨rfl, rfl, rfl⟩
+    have h := compress_ok (a := vals) (es := es) fun e he => by
+      obtain ⟨x, hx⟩ := lookups_lowered T l hl c hc e (.inr (.inr ⟨ch, hch, es, hes, he⟩))
+      exact (evaluate_ok hx hs).2.1
+    unfold lookupDenominator
+    rw [e1, e2, e3, e4.1, e4.2.1, e4.2.2]
+    generalize mapExceptArray (fun e => Expression.evaluate (Logup.evalCallbacks (vals).advice
+      (vals).fixed (vals).inst (vals).chal) e) es = R at h ⊢
+    cases R with
+    | error e => cases h
+    | ok vs =>
+        have h : Array.foldl (fun acc v => acc * (vals).theta + v) 0 vs =
+          compT vals (vals).theta es := Except.ok.inj h
+        rw [← h]; rfl
+  -- (1) lookup number `i` has as many helper evaluations as chunks
+  have hlen : ∀ (i : Nat) (h1 : i < vk.cs.lookups.toList.length) (h2 : i < C.length),
+      ∃ h3 : i < (vals).lookups.toList.length,
+        ((vals).lookups.toList[i]).helperEvals.size = C[i].inputExpressionChunks.size := by
+    intro i h1 h2
+    have h6 : p.protocol.helpers = Midfall.Reference.Schedule.helperCounts vk := by
+      rw [S.key.plan]; rfl
+    have h7 : (vals).lookups.toList = (Midfall.Reference.Schedule.helperCounts vk).mapIdx
+        (lookupEvalsOf p.protocol rd) := by simp only [idInOf, h6]
+    have h8 : i < (Midfall.Reference.Schedule.helperCounts vk).length := by
+      simpa [Midfall.Reference.Schedule.helperCounts] using h1
+    refine ⟨by rw [h7]; simpa using h8, ?_⟩
+    simp only [h7, List.getElem_mapIdx, lookupEvalsOf, List.size_toArray, List.length_map,
+      List.length_range]
+    have h9 := (List.forall₂_iff_get.1 hC).2 i h1 h2
+    simp only [List.get_eq_getElem, Array.getElem_toList] at h9
+    simp [Midfall.Reference.Schedule.helperCounts, Midfall.Reference.Schedule.helperCount, h9,
+      LogupChunkedArgument.numChunks]
+  rw [hT]
+  constructor
+  · rintro ⟨⟨ev, c⟩, hz, ⟨ch, ev'⟩, hc, h⟩
+    have hc := Array.mem_toList_iff.1 (List.of_mem_zip hc).1
+    obtain ⟨l, hl, hlc⟩ := forall₂_mem hC c (List.of_mem_zip hz).2
+    obtain ⟨es, hes, h⟩ := List.mem_map.1 h
+    have hes := Array.mem_toList_iff.1 hes
+    exact ⟨l, Array.mem_toList_iff.1 hl, es, (chunkByDegree_mem hlc es).1 ⟨ch, hc, hes⟩,
+      by rw [hden l hl c hlc ch hc es hes, h]⟩
+  · rintro ⟨l, hl, es, hes, h⟩
+    obtain ⟨i, h1, rfl⟩ := List.getElem_of_mem (Array.mem_toList_iff.2 hl)
+    have h2 : i < C.length := hC.length_eq ▸ h1
+    have hlc : (vk.cs.lookups.toList[i]).chunkByDegree vk.csDegree = .ok C[i] :=
+      (List.forall₂_iff_get.1 hC).2 i h1 h2
+    obtain ⟨h3, h4⟩ := hlen i h1 h2
+    obtain ⟨ch, hch, hes⟩ := (chunkByDegree_mem hlc es).2 hes
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem (Array.mem_toList_iff.2 hch)
+    have hj' : j < ((vals).lookups.toList[i]).helperEvals.toList.length := by
+      rw [Array.length_toList, h4]; simpa using hj
+    refine ⟨((vals).lookups.toList[i], C[i]), ?_,
+      (C[i].inputExpressionChunks.toList[j], ((vals).lookups.toList[i]).helperEvals.toList[j]),
+      ?_, ?_⟩
+    · exact List.mem_iff_getElem.2 ⟨i, by simp only [List.length_zip]; omega, by simp⟩
+    · exact List.mem_iff_getElem.2 ⟨j, by simp only [List.length_zip]; omega, by simp⟩
+    · have h' := hden _ (List.getElem_mem h1) _ hlc _ hch es hes
+      rw [h] at h'
+      exact List.mem_map.2 ⟨es, Array.mem_toList_iff.2 hes, (Except.ok.inj h').symm⟩
 
 end
 

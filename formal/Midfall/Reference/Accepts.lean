@@ -139,8 +139,8 @@ theorem accepts_imp_acceptsProof (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (
       `verify_iff_msgs`, where it makes the messages read from `π` re-serialise to `π`.
       Nothing is assumed of `H`.
     * Does not say: that `π`, `ms` or `inst` is determined by `cd`.
-    * Used by: nothing in the tree at present; meant for the algebra theorem, whose stages
-      speak of messages and never of native bytes. -/
+    * Used by: the algebra theorem, whose stages speak of messages and never of native bytes
+      (`accepts_iff_msgs`), and `not_accepts_of_accPairingCancels`. -/
 theorem accepts_iff (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
     (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁) (ni : Nat)
     (acc : Option AccumulatorEncoding) (cd : Bytes) (hc : E.g1.compressedRoundtrip) :

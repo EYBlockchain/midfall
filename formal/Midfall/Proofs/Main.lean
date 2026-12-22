@@ -19,6 +19,7 @@ One theorem for each statement, none with a hypothesis of its own:
 * `gen_certified`: **a printed and linked contract returns `true` exactly when the Rust verifier
   accepts**, outside the three excluded events. It is the composition of the next two.
 * `gen_lowering`: a printed contract returns `true` exactly when its meaning accepts.
+* `gen_everyRunAgrees`: if one run returns `true`, every run that ends does.
 * `gen_algebra`: the meaning accepts exactly when the Rust verifier accepts.
 * `gen_coverage`: the generator succeeds on every supported key.
 * `gen_printedText`: the printed Solidity texts say what the theorems speak of.
@@ -31,7 +32,7 @@ One theorem for each statement, none with a hypothesis of its own:
 
 ## Proof strategy
 `gen` ends with `assemble`, which runs every check. Success of `assemble` gives the facts
-`GenFacts` for any records (`genFacts_of_assemble`), and the facts give the four statements on the
+`GenFacts` for any records (`genFacts_of_assemble`), and the facts give the five statements on the
 Yul (`Midfall.Proofs.Lowering.Main`). The planner is never unfolded there. The two other headlines
 are compositions (`certifiedGenerator_of`, `soundDespiteFailures_of`).
 
@@ -60,6 +61,11 @@ theorem gen_facts : ∀ H I A, gen H I = .ok A → GenFacts I A := fun _ _ _ h =
     and the meaning of the annotated code accepts. It does not say that accepting is right: that is
     `Algebra`. -/
 theorem gen_lowering : Statements.Lowering gen := lowering_of_facts gen_facts
+
+/-- **`EveryRunAgrees` for the certified generator.** If some run of a call returns `true`, then
+    every run of that call that ends returns `true`: what `gas()` answers does not change the
+    result. -/
+theorem gen_everyRunAgrees : Statements.EveryRunAgrees gen := everyRunAgrees_of_facts gen_facts
 
 /-- **`FailureMonotone` for the certified generator.** If a call can return `true` when precompile
     calls may fail, for instance for lack of gas, then it returns `true` when none fails. -/

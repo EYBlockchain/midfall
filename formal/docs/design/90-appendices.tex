@@ -131,7 +131,7 @@ Constructor & Effect \\
 
 \section{From a claim to its proof}\label{app:index}
 
-Each row goes from a claim in words to the theorem that proves it, the file under \code{Midfall/}, and the section of this document that explains it. The first nine are the statements of
+Each row goes from a claim in words to the theorem that proves it, the file under \code{Midfall/}, and the section of this document that explains it. The first ten are the statements of
 \code{Statements.lean}, for \code{Midfall.gen}.
 
 {\footnotesize
@@ -144,6 +144,7 @@ Claim & Theorem & File & Sect. \\
 \endlastfoot
 The contract accepts exactly when Rust does, outside three events & \code{gen\_certified} & \file{Proofs/Main.lean} & \ref{sec:nine} \\
 The contract accepts exactly when the meaning does & \code{gen\_lowering} & \file{Proofs/Main.lean} & \ref{sec:lowering} \\
+If one run returns \code{true}, every run does & \code{gen\_everyRunAgrees} & \file{Proofs/Main.lean} & \ref{sec:everyrun} \\
 The meaning accepts exactly when Rust does, outside the events & \code{gen\_algebra} & \file{Proofs/Algebra/Main.lean} & \ref{sec:alg} \\
 What the contract accepts, Rust accepts, also if calls fail & \code{gen\_soundDespiteFailures} & \file{Proofs/Main.lean} & \ref{sec:nine} \\
 A failed call can only turn yes into no & \code{gen\_failureMonotone} & \file{Proofs/Main.lean} & \ref{sec:failproof} \\
@@ -152,6 +153,8 @@ Too much memory reserved: nothing is accepted & \code{gen\_guardFailsClosed} & \
 The printed texts say the code & \code{gen\_printedText} & \file{Proofs/Text/Stage.lean} & \ref{sec:textproof} \\
 The generator succeeds on every supported key & \code{gen\_coverage} & \file{Proofs/Coverage/Main.lean} & \ref{sec:accept} \\
 \midrule
+What A1 is: a lookup input with $f(x)+\beta=0$ & \code{linearize\_panics\_iff\_gen} & \file{Proofs/Algebra/Main.lean} & \ref{sec:events} \\
+The counts behind the rarity of the events & \code{a1\_beta\_count}, \code{a1\_x\_count}, \code{a2\_count}, \code{a3\_atMostOne} & \file{Proofs/Rarity.lean} & \ref{sec:rare} \\
 The printed texts say no other code & \code{gen\_onlyTrees}, \code{tokensOf\_inj} & \file{Proofs/Text/Unique.lean} & \ref{sec:textproof} \\
 The headline's hypotheses can hold together & \code{hypotheses\_hold} & \file{Proofs/Witness/Headline.lean} & \ref{sec:witness} \\
 \midrule

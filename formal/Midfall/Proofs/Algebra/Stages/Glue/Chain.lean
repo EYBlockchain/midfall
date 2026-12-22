@@ -182,13 +182,13 @@ def R5 (b : St5 (Fr r) G₁) (σ : Store) : Prop :=
   R4 g1 gen c₂ params env p vk c cd b.1 σ ∧ RepLin p b.2 σ ∧ True
 /-- What the last two sections still read of the state before the opening: the key and the
     accumulator's points. -/
-def K5 (a : St5 (Fr r) G₁) (σ : Store) : Prop := R1 g1 gen c₂ params p vk c cd a.1.1.1.1 σ
+def K5 (a : St5 (Fr r) G₁) (σ : Store) : Prop := R1 g1 gen c₂ params p vk c cd a.upToAcc σ
 /-- After the opening. -/
 def R6 (b : St6 (Fr r) G₁) (σ : Store) : Prop :=
   K5 g1 gen c₂ params p vk c cd b.1 σ ∧ RepPair g1 p b.2 σ ∧ True
 /-- After the batching: the key and the two points. -/
 def R7 (b : St7 (Fr r) G₁) (σ : Store) : Prop :=
-  RepEntry g1 c₂ gen params p vk c cd b.1.1.1.1.1.1.1 σ ∧ RepPair g1 p b.2 σ
+  RepEntry g1 c₂ gen params p vk c cd b.entry σ ∧ RepPair g1 p b.pair σ
 
 /-- **What each section does not write of what a later one reads.** -/
 structure ChainFrames : Prop where
@@ -261,19 +261,19 @@ theorem chain_refines (hs : StepThms g1 gen c₂ params H C env ω p Q vk)
     (fun _ (rd : Reads (Fr r) G₁) => rd.qEvals.length = p.sets.length)
     (fun a σ h => ⟨by rw [hf.calldata, h.1.cd], h.1.ni, h.1.kinds, h.1.key.digest⟩)
     (fun _ _ h => h) hfr.transcript (fun a σ b _ h => hf.qEvals _ _ _ h)
-  have s3 := hs.lagrange.refines.step (fun a : St2 (Fr r) G₁ => (a.1.1.1, a.2))
+  have s3 := hs.lagrange.refines.step (fun a : St2 (Fr r) G₁ => (a.inst, a.reads))
     (R2 g1 gen c₂ params env p vk c cd) (R2 g1 gen c₂ params env p vk c cd) (fun _ _ => True)
     (fun a σ h => ⟨hf.inst h.1.1, h.1.1.key.toRepRoots, h.2.1.x⟩) (fun _ _ h => h) hfr.lagrange
     (fun _ _ _ _ _ => trivial)
-  have s4 := hs.quotient.refines.step (fun a : St3 (Fr r) G₁ => (a.1.2, a.2))
+  have s4 := hs.quotient.refines.step (fun a : St3 (Fr r) G₁ => (a.reads, a.lagr))
     (R3 g1 gen c₂ params env p vk c cd) (R3 g1 gen c₂ params env p vk c cd) (fun _ _ => True)
     (fun a σ h => QuotIn.of h.1.2.1 h.2.1) (fun _ _ h => h) hfr.quotient
     (fun _ _ _ _ _ => trivial)
-  have s5 := (linearization_refines C env ω p.lin).step (fun a : St4 (Fr r) G₁ => a.1.1.2.x)
+  have s5 := (linearization_refines C env ω p.lin).step (fun a : St4 (Fr r) G₁ => a.reads.x)
     (R4 g1 gen c₂ params env p vk c cd) (R4 g1 gen c₂ params env p vk c cd) (fun _ _ => True)
     (fun a σ h => h.1.1.2.1.x) (fun _ _ h => h) hfr.lin (fun _ _ _ _ _ => trivial)
   have s6 := (Refines.snd hs.opening.refines).step
-    (fun a : St5 (Fr r) G₁ => ((a.1.1.1.2, a.1.2, a.2) : OpenArg G₁))
+    (fun a : St5 (Fr r) G₁ => ((a.reads, a.quot, a.lin) : OpenArg G₁))
     (R5 g1 gen c₂ params env p vk c cd) (K5 g1 gen c₂ params p vk c cd) (fun _ _ => True)
     (fun a σ h =>
       { reads := h.1.1.1.2.1
@@ -284,9 +284,9 @@ theorem chain_refines (hs : StepThms g1 gen c₂ params H C env ω p Q vk)
         oneMinus := h.2.1.2
         qEvalsLength := h.1.1.1.2.2 })
     (fun a σ h => h.1.1.1.1) hfr.opening (fun _ _ _ _ _ => trivial)
-  have s7 := hs.batch.refines.step (fun a : St6 (Fr r) G₁ => (a.1.1.1.1.1.2, a.2))
+  have s7 := hs.batch.refines.step (fun a : St6 (Fr r) G₁ => (a.accPts, a.pair))
     (R6 g1 gen c₂ params p vk c cd)
-    (fun a σ => RepEntry g1 c₂ gen params p vk c cd a.1.1.1.1.1.1 σ) (fun _ _ => True)
+    (fun a σ => RepEntry g1 c₂ gen params p vk c cd a.entry σ) (fun _ _ => True)
     (fun a σ h => ⟨h.1.2.2, h.1.2.1, h.2.1⟩) (fun a σ h => h.1.1) (fun a => hfr.batch _)
     (fun _ _ _ _ _ => trivial)
   exact ⟨_, ((((((s1.comp s2).comp s3).comp s4).comp s5).comp s6).comp s7).mono (fun _ h => h)

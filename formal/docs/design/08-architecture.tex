@@ -35,8 +35,8 @@ reference verifier.
 
 \subsection{Four decisions that shape the rest}
 
-\paragraph{The last stage does not trust the planner.} Whatever the records are, a result of this stage satisfies five of the nine
-statements (Table~\ref{tab:nine}): \code{Lowering}, \code{FailureMonotone}, \code{GuardFailsClosed}, \code{MemorySafe} and \code{PrintedText}. A mistake in the
+\paragraph{The last stage does not trust the planner.} Whatever the records are, a result of this stage satisfies six of the ten
+statements (Table~\ref{tab:nine}): \code{Lowering}, \code{EveryRunAgrees}, \code{FailureMonotone}, \code{GuardFailsClosed}, \code{MemorySafe} and \code{PrintedText}. A mistake in the
 planner can make $\gen$ refuse a key or print code for the wrong function. \code{Coverage} rules out the first for supported
 keys, and \code{Algebra} the second.
 
@@ -59,19 +59,19 @@ The reasons, and the alternatives that were rejected, are in nine short decision
 \toprule
 Folder of \code{Midfall/} & Role & Code & Comments & Trusted? \\
 \midrule
-\code{Statements.lean} & the nine statements & 94 & 347 & yes \\
-\code{Spec} & shell, events, supported class, precompile model, text reader & 3{,}631 & 3{,}222 & what the statements use \\
+\code{Statements.lean} & the ten statements & 102 & 381 & yes \\
+\code{Spec} & shell, events, supported class, precompile model, text reader & 3{,}630 & 3{,}222 & what the statements use \\
 \code{Reference} & the port of the Rust verifier, and facts about it & 11{,}996 & 8{,}298 & what the statements use \\
 \code{Ir} & annotated code: type, erasure, meaning, check, printed form, builders & 5{,}869 & 4{,}424 & type, erasure, meaning \\
 \code{Gen} & planner, the two quotient compilers, assembly, printing & 4{,}554 & 3{,}710 & no \\
-\code{Proofs} & the proofs & 80{,}188 & 28{,}014 & no \\
+\code{Proofs} & the proofs & 80{,}751 & 28{,}270 & no \\
 \code{Examples} & small worked examples & 2{,}092 & 1{,}252 & no \\
 \midrule
- & of \code{Proofs}: \code{Algebra} 32{,}872, \code{Coverage} 29{,}402, \code{Quotient} 5{,}629, \code{Lowering} 4{,}771,
-  \code{Text} 2{,}608, \code{Yul} 1{,}573, \code{Grouping} 1{,}166, \code{Witness} 842, other 1{,}325 & & & \\
+ & of \code{Proofs}: \code{Algebra} 33{,}047, \code{Coverage} 29{,}402, \code{Quotient} 5{,}675, \code{Lowering} 5{,}033,
+  \code{Text} 2{,}608, \code{Yul} 1{,}573, \code{Grouping} 1{,}166, \code{Witness} 842, other 1{,}405 & & & \\
 \bottomrule
 \end{tabularx}
-\caption{Lines of Lean in the library: 108{,}424 of code in 644 files. ``Code'' lines are neither blank nor comment. The Yul semantics is a vendored package of 3{,}696 more.}\label{tab:sizes}
+\caption{Lines of Lean in the library: 108{,}994 of code in 646 files. ``Code'' lines are neither blank nor comment. The Yul semantics is a vendored package of 3{,}696 more.}\label{tab:sizes}
 \end{table}
 
 The proportions say where the difficulty is. Lowering, which one would expect to dominate, is the smallest of the large proofs, because it is
@@ -373,7 +373,7 @@ def assembleParts (mode : LayoutMode) (p : Parts) : Except GenError Artifacts :=
 \rd{needAccepted "the main block" (checkL C none ... 0 code)}{The check accepts the main block, starting from a state in which only \code{vk} and the selector are in scope and no byte between \code{0x80} and the layout's base is counted on. This gives \code{Lowering} and \code{FailureMonotone}.}
 \end{reading}
 
-Each line of this function exists because a theorem needs it. The statements 2, 5, 6 and 7 of Table~\ref{tab:nine} rest on these tests. Lowering also needs the test of the calldata positions in the first step (\code{recordsAgree}), and \code{PrintedText} comes from the first step alone.
+Each line of this function exists because a theorem needs it. The statements \code{Lowering}, \code{EveryRunAgrees}, \code{FailureMonotone}, \code{GuardFailsClosed} and \code{MemorySafe} rest on these tests. Lowering also needs the test of the calldata positions in the first step (\code{recordsAgree}), and \code{PrintedText} comes from the first step alone.
 
 \subsection{How it fails}
 

@@ -71,6 +71,59 @@ theorem rustChunks_go {α : Type} {n : Nat} (hn : 0 < n) : ∀ (fuel : Nat) (xs 
             show xs.size + n - 1 = xs.size - 1 + n by omega, Nat.add_div_right _ hn,
             Nat.div_eq_of_lt (by omega)]
 
+/-- **Rust's `chunks(n)` loses nothing and adds nothing**: an element is in some piece exactly when
+    it was in the array (or in a piece that was there before, `acc`).
+    Used by `chunkByDegree_mem`. -/
+theorem rustChunks_mem {α : Type} {n : Nat} (hn : 0 < n) (x : α) : ∀ (fuel : Nat) (xs : Array α)
+    (acc : Array (Array α)), xs.size ≤ n * fuel →
+    ((∃ c ∈ rustChunks.go fuel n xs acc, x ∈ c) ↔ (∃ c ∈ acc, x ∈ c) ∨ x ∈ xs)
+  | 0, xs, acc, h => by
+      have h0 : xs = #[] := Array.eq_empty_of_size_eq_zero (by simpa using h)
+      rw [rustChunks.go, h0]
+      simp
+  | fuel + 1, xs, acc, h => by
+      rw [rustChunks.go]
+      split
+      · next h0 =>
+        have h0 : xs = #[] := Array.eq_empty_of_size_eq_zero h0
+        simp [h0]
+      · have h1 : x ∈ xs ↔ x ∈ xs.take n ∨ x ∈ xs.drop n := by
+          have : xs.toList = (xs.take n).toList ++ (xs.drop n).toList := by
+            rw [show (xs.drop n).toList = xs.toList.drop n by
+              simp [List.take_of_length_le], show (xs.take n).toList = xs.toList.take n by simp,
+              List.take_append_drop]
+          rw [← Array.mem_toList_iff, this, List.mem_append, Array.mem_toList_iff,
+            Array.mem_toList_iff]
+        rw [rustChunks_mem hn x fuel (xs.drop n) (acc.push (xs.take n))
+          (by rw [Nat.mul_succ] at h; simp; omega), h1]
+        constructor
+        · rintro (⟨c, hc, hx⟩ | hx)
+          · rcases Array.mem_push.1 hc with hc | rfl
+            · exact .inl ⟨c, hc, hx⟩
+            · exact .inr (.inl hx)
+          · exact .inr (.inr hx)
+        · rintro (⟨c, hc, hx⟩ | hx | hx)
+          · exact .inl ⟨c, Array.mem_push.2 (.inl hc), hx⟩
+          · exact .inl ⟨_, Array.mem_push.2 (.inr rfl), hx⟩
+          · exact .inr hx
+
+/-- **The inputs of a lookup are those of its chunks.** Used by `linearize_panics_iff`
+    (`Stages/QuotientV/Linearize.lean`), which speaks of the inputs of the key and not of chunks. -/
+theorem chunkByDegree_mem {F : Type} {l : LogupBatchedArgument F} {deg : Nat}
+    {c : LogupChunkedArgument F} (h : l.chunkByDegree deg = .ok c) (es : Array (Expression F)) :
+    (∃ ch ∈ c.inputExpressionChunks, es ∈ ch) ↔ es ∈ l.inputExpressions := by
+  obtain ⟨n, h1, h⟩ := bind_ok h
+  obtain ⟨cs, h2, h⟩ := bind_ok h
+  cases h
+  unfold rustChunks at h2
+  split at h2
+  · cases h2
+  · next hn =>
+    cases h2
+    rw [rustChunks_mem (by omega) es _ l.inputExpressions #[]
+      (Nat.lt_mul_div_succ _ (by omega : 0 < n)).le]
+    simp
+
 /-- **A lookup that is cut into chunks**: the number of chunks is the one that Rust's `num_chunks`
     counts, no chunk is empty, and the table and the selector are the lookup's. -/
 theorem chunkByDegree_ok {F : Type} {l : LogupBatchedArgument F} {deg : Nat}

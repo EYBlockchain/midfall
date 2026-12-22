@@ -63,33 +63,40 @@ variable {q : ℕ} [Fact (Nat.Prime q)]
 
 omit [Fact (Nat.Prime q)] in
 /-- **A loop that collects identities without a selector**: the shape of the loops over the lookups
-    and over the trash arguments in `partiallyEvaluateIdentities`. If every step gives its values
-    or stops with the fault `x`, the loop gives all values in order or stops with `x`.
+    and over the trash arguments in `partiallyEvaluateIdentities`. Let every step give its values
+    when `Z` is false of its element, and stop with the fault `x` when `Z` is true of it. Then the
+    loop gives all values in order when `Z` is false of every element, and stops with `x` otherwise.
 
+    `Z` is "a denominator is 0" for the lookups, and never true for the trash arguments.
     `acc` is the list so far; every value is tagged `none`, because no selector multiplies it. Used
     by `identities_parts`, for both loops. -/
 theorem terms_loop {α : Type} {f : α → Except Fault (Array (Fr q))} {g : α → List (Fr q)}
-    {x : Fault} : ∀ {l : List α}, (∀ a ∈ l, match f a with
-      | .ok es => es.toList = g a
-      | .error e => e = x) → ∀ acc : Array (Option Nat × Fr q),
+    {x : Fault} {Z : α → Prop} : ∀ {l : List α}, (∀ a ∈ l, match f a with
+      | .ok es => es.toList = g a ∧ ¬ Z a
+      | .error e => e = x ∧ Z a) → ∀ acc : Array (Option Nat × Fr q),
     match l.foldlM (init := acc) (fun acc a => do
       let es ← f a
       pure (acc ++ (es.map fun e => ((none : Option Nat), e)))) with
-    | .ok r => r.toList = acc.toList ++ (l.flatMap g).map fun e => (none, e)
-    | .error e => e = x
+    | .ok r => r.toList = acc.toList ++ ((l.flatMap g).map fun e => (none, e)) ∧ ¬ ∃ a ∈ l, Z a
+    | .error e => e = x ∧ ∃ a ∈ l, Z a
   | [], _, acc => by simp [pure, Except.pure]
   | a :: l, h, acc => by
       obtain ⟨h1, h2⟩ := List.forall_mem_cons.1 h
       rw [List.foldlM_cons]
       cases hf : f a with
-      | error e => rw [hf] at h1; exact h1
+      | error e => rw [hf] at h1; exact ⟨h1.1, a, List.mem_cons_self, h1.2⟩
       | ok es =>
         rw [hf] at h1
         have := terms_loop h2 (acc ++ (es.map fun e => ((none : Option Nat), e)))
         dsimp only [bind, Except.bind, pure, Except.pure] at this ⊢
         split at this
-        · simp [this, h1]
-        · exact this
+        · refine ⟨by simp [this.1, h1.1], ?_⟩
+          rintro ⟨b, hb, hz⟩
+          rcases List.mem_cons.1 hb with rfl | hb
+          · exact h1.2 hz
+          · exact this.2 ⟨b, hb, hz⟩
+        · obtain ⟨rfl, b, hb, hz⟩ := this
+          exact ⟨rfl, b, List.mem_cons_of_mem _ hb, hz⟩
 
 /-- **The Reference's list of identities for one proof**, step after step.
 
@@ -120,9 +127,10 @@ theorem identities_run {G : Type} (a : IdIn (Fr q)) (vk : VerifyingKey (Fr q) G)
   rfl
 
 /-- **The Reference's list from its parts**: if the gates, the permutation and the cutting of the
-    lookups succeed, every trash argument gives its values, and every lookup gives its values or
-    stops with the fault `f`, then the whole list is the parts' in order, or `f`.
-
+    lookups succeed, every trash argument gives its values, and every lookup gives its values when
+    `Z` is false of it and stops with the fault `f` when `Z` is true of it, then the whole list
+    is the parts' in order when `Z` is false of every lookup, and otherwise the function stops
+    with `f`.
     `gs` are the gates' identities with the columns of their selectors, `ps` the permutation's, `C`
     the cut lookups; `gl` and `gt` give the values of a lookup and of a trash argument. Used by
     `partially_ok`, which proves the five hypotheses for a planned key. -/
@@ -132,6 +140,7 @@ theorem identities_parts {G : Type} {a : IdIn (Fr q)} {vk : VerifyingKey (Fr q) 
     {C : Array (LogupChunkedArgument (Fr q))} {f : Fault}
     {gl : Logup.Evals (Fr q) × LogupChunkedArgument (Fr q) → List (Fr q)}
     {gt : Trash.Eval (Fr q) × TrashArgument (Fr q) → List (Fr q)}
+    {Z : Logup.Evals (Fr q) × LogupChunkedArgument (Fr q) → Prop}
     (h1 : refGates (Expression.verifierCallbacks a.advice a.fixed a.inst a.chal) vk.cs.gates =
       .ok gs.toArray)
     (h2 : Permutation.expressions vk.cs vk.csDegree a.sets ⟨a.sigma⟩ a.advice a.fixed a.inst
@@ -140,20 +149,29 @@ theorem identities_parts {G : Type} {a : IdIn (Fr q)} {vk : VerifyingKey (Fr q) 
     (h4 : ∀ l ∈ a.lookups.toList.zip C.toList,
       match Logup.expressions l.1 tri.l0 tri.lLast tri.lBlind a.theta a.beta l.2 a.advice a.fixed
         a.inst a.chal with
-      | .ok es => es.toList = gl l
-      | .error e => e = f)
+      | .ok es => es.toList = gl l ∧ ¬ Z l
+      | .error e => e = f ∧ Z l)
     (h5 : ∀ t ∈ a.trash.toList.zip vk.cs.trashcans.toList,
       match Trash.expressions t.1 t.2 a.tau a.advice a.fixed a.inst a.chal with
       | .ok es => es.toList = gt t
-      | .error e => e = f) :
+      | .error _ => False) :
     match partiallyEvaluateIdentities delta vk a.fixed #[a.inst] #[a.advice] #[a.sets] #[a.lookups]
       #[a.trash] ⟨a.sigma⟩ x xn a.beta a.gamma a.theta a.tau a.chal with
-    | .ok es => es.toList = gs ++ (ps ++ (a.lookups.toList.zip C.toList).flatMap gl ++
-        (a.trash.toList.zip vk.cs.trashcans.toList).flatMap gt).map fun e => (none, e)
-    | .error e => e = f := by
+    | .ok es => es.toList = gs ++ ((ps ++ (a.lookups.toList.zip C.toList).flatMap gl ++
+        (a.trash.toList.zip vk.cs.trashcans.toList).flatMap gt).map fun e => (none, e)) ∧
+        ¬ ∃ l ∈ a.lookups.toList.zip C.toList, Z l
+    | .error e => e = f ∧ ∃ l ∈ a.lookups.toList.zip C.toList, Z l := by
   rw [identities_run a vk delta x xn tri ht, h1, h2, h3]
   have h6 := terms_loop h4 #[]
-  have h7 := terms_loop h5 #[]
+  have h5 : ∀ t ∈ a.trash.toList.zip vk.cs.trashcans.toList,
+      match Trash.expressions t.1 t.2 a.tau a.advice a.fixed a.inst a.chal with
+      | .ok es => es.toList = gt t ∧ ¬ False
+      | .error e => e = f ∧ False := fun t ht => by
+    have := h5 t ht
+    split at this
+    · exact ⟨this, id⟩
+    · exact this.elim
+  have h7 := terms_loop (Z := fun _ => False) h5 #[]
   dsimp only [bind, Except.bind] at h6 h7 ⊢
   generalize List.foldlM (m := Except Fault) _ _ (a.lookups.toList.zip C.toList) = u at h6 ⊢
   generalize List.foldlM (m := Except Fault) _ _ (a.trash.toList.zip vk.cs.trashcans.toList) = v
@@ -162,10 +180,10 @@ theorem identities_parts {G : Type} {a : IdIn (Fr q)} {vk : VerifyingKey (Fr q) 
   | error e => exact h6
   | ok u =>
     cases v with
-    | error e => exact h7
+    | error e => obtain ⟨-, _, -, h⟩ := h7; exact h.elim
     | ok v =>
       dsimp only [pure, Except.pure] at h6 h7 ⊢
-      simp [h6, h7]
+      exact ⟨by simp [h6.1, h7.1], h6.2⟩
 end
 
 /-! ### Every expression has a value -/
@@ -262,9 +280,9 @@ local notation "vals" => idInOf p.protocol vk rd lg
 
     In words: let the planner accept the key, and let the first half of the Reference's run agree
     with the reads and `x` not be in the domain (`QComp`). Call `partiallyEvaluateIdentities` as
-    `linearize` does. If it succeeds, its list is the typed stage's, with the column of a simple
-    selector in the place of the bucket's number. If it fails, it stopped at the inversion of a
-    lookup's denominator (`logup.rs:460`), exclusion A1 of the headline statement.
+    `linearize` does. If no denominator of a lookup is 0 (`ZeroDen`), it succeeds, and its list is
+    the typed stage's, with the column of a simple selector in the place of the bucket's number. If
+    one is 0, it stops with the panic at the inversion, exclusion A1 of the headline statement.
 
     Hypotheses inside `QComp` that count here: the permutation's columns are queried (`queried`),
     without which `perm_ok` would be false; the generator `delta` of the cosets is the contract's
@@ -285,9 +303,11 @@ theorem partially_ok
       (permutationsCommon := alg.permutationsCommon) (x := alg.x) (xn := alg.xn)
       (beta := tr.beta) (gamma := tr.gamma) (theta := tr.theta)
       (trashChallenge := tr.trashChallenge) (challenges := tr.challenges) with
-    | .ok es => es.toList = (identsT vals vk.cs vk.csDegree frDelta).map fun i =>
-        (i.1.key (selectorCols vk.cs), i.2)
-    | .error e => e = .panic lookupInvertSite := by
+    | .ok es => (es.toList = (identsT vals vk.cs vk.csDegree frDelta).map fun i =>
+        (i.1.key (selectorCols vk.cs), i.2)) ∧
+        ¬ ∃ l ∈ (vals).lookups.toList.zip (chunkedT vk.cs vk.csDegree), ZeroDen vals l.1 l.2
+    | .error e => e = .panic lookupInvertSite ∧
+        ∃ l ∈ (vals).lookups.toList.zip (chunkedT vk.cs vk.csDegree), ZeroDen vals l.1 l.2 := by
   obtain ⟨_, _, _, T⟩ := S.planned
   obtain ⟨hL, hI⟩ := S.lagr_ok
   have hs := sized T rd lg
@@ -350,10 +370,10 @@ theorem partially_ok
               (vals).chal)).toList).map fun e => ((none : Option Nat), e) := by
     rw [identsT, List.map_append, List.map_map, hpi, lookupIds, hT]
     rfl
-  rw [hids]
+  rw [hids, hT]
   -- (5) the families together
   have hrun := identities_parts (a := vals) (f := .panic lookupInvertSite)
-    (gl := fun l => lookupVals vals l.1 l.2)
+    (gl := fun l => lookupVals vals l.1 l.2) (Z := fun l => ZeroDen vals l.1 l.2)
     (gt := fun t => (okD #[0] (Trash.expressions t.1 t.2 (vals).tau (vals).advice (vals).fixed
       (vals).inst (vals).chal)).toList) hL hg hp hC' (fun l hl => ?lk) fun t ht => ?tr
   · cases hr : partiallyEvaluateIdentities frDelta vk (vals).fixed #[(vals).inst] #[(vals).advice]

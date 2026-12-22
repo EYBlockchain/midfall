@@ -11,12 +11,10 @@ typed functions. Each sub-block runs from a store that has the words of **its ow
 and a different large word in every other slot, so a hypothesis that is missing in the statement
 shows as a wrong result.
 
-    lake env lean --run test/corpus/StageOpeningCode.lean corpus/pin-outputs [--short | --corners] [circuit …]
+    .lake/build/bin/midfall-stages opening-code corpus/pin-outputs [--short | --corners] [circuit …]
 
 `--short`: three inputs for each circuit instead of eight. `--corners`: only `corners` and
 `controls`.
-
-It needs the compiled `OpeningRuns`, `OpeningWords` and `ToyPairing`.
 
 ## Main definitions
 * `toyPc`: precompiles for the toy group. Modexp is the model of `Midfall/Spec/Externals.lean`.
@@ -315,7 +313,7 @@ end Midfall.Corpus.OpeningCode
 open Midfall Midfall.Corpus Midfall.Corpus.OpeningCode Midfall.Reference Midfall.Assumptions
   Midfall.Spec in
 /-- See the module docstring. -/
-def main (args : List String) : IO UInt32 := do
+def Midfall.Corpus.OpeningCode.main (args : List String) : IO UInt32 := do
   let short := args.contains "--short"
   let onlyCorners := args.contains "--corners"
   let root :: only := args.filter (!·.startsWith "--") | IO.eprintln "usage: StageOpeningCode <corpus/pin-outputs> [circuit …]"; return 2

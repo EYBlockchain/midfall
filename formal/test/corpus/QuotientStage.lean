@@ -3,9 +3,11 @@ import ToyPairing
 import Conformance.Bundle
 import Midfall.Proofs.Algebra.Stages.Early
 import Midfall.Proofs.Algebra.Stages.Linearization
+import Midfall.Proofs.Algebra.Stages.QuotientV.Linearize
 import Midfall.Proofs.Algebra.Stages.Opening
 import Midfall.Proofs.Algebra.Stages.QuotientFamilies
 import Midfall.Proofs.Algebra.Stages.QuotientGates
+import Midfall.Proofs.Algebra.Stages.Quotient.LookupEval
 
 /-!
 # QuotientStage: the typed quotient block against the Reference, the block's code, and a proof
@@ -14,7 +16,7 @@ import Midfall.Proofs.Algebra.Stages.QuotientGates
 Tests `Midfall/Proofs/Algebra/Stages/Quotient.lean` and the statements about the quotient block; it
 was written before they were proved.
 
-    lake env lean --run test/corpus/QuotientStage.lean corpus/pin-outputs \
+    .lake/build/bin/midfall-stages quotient corpus/pin-outputs \
       corpus/conformance/poseidon-testsrs [circuit …]
 
 For each recorded circuit with a plan, on pseudo-random messages of the scheduled kinds, over the
@@ -22,6 +24,11 @@ toy group (`ToyPairing`), and on edge cases (`cases`):
 * `linearize_ok`: the queries of the Reference's `linearizeAt` satisfy the three equations of
   `QueriesMatch` with the values of `transcriptT`, `lagrangeT`, `quotientT` and `linStage`;
 * `linearize_err`: where `linearizeAt` fails, it fails at the lookup inversion;
+* `linearize_panics_iff`: `linearizeAt` fails exactly when some lookup input has the denominator 0
+  (`SomeDenominatorZero`, computed);
+* W5, `linearization_refines`: the meaning of the linearization block, on a store with `x` at
+  `X_MPTR` and junk elsewhere, writes `linStage` at `QUOTIENT_MPTR` and nothing else, for the plan's
+  `k` and for `k = 0` (`linChecks`);
 * W4: the meaning (`semL`) of the planned quotient block, run on a store that holds the inputs and
   junk elsewhere, leaves the values of `quotientT` and changes nothing outside `quotW`;
 * parts of the block alone: `inputs_sem`, `trashTerm_adds` (`partChecks`), and once
@@ -38,6 +45,7 @@ recorded from the contract.
 ## Main definitions
 * `qPlan`: the final plan, the quotient's part of the main block, and the steps to it.
 * `refChecks`, `wordChecks`: the comparisons with the Reference and with the code.
+* `linChecks`: the linearization block against `linStage`.
 * `pieceChecks`, `facts`: the statements about the pieces and about the planner.
 * `bundleChecks`: the comparison with `trace.json`.
 
@@ -210,10 +218,40 @@ def wordChecks (p : Plan) (Q : QuotientBlock) (rd : Reads (Fr r) Toy) (lg : Lagr
            ("code: variables", V.drop (V.length - 2) == V₀)]
   | _ => [("the block is a block", false)]
 
+/-- **The linearization block computes `linStage`** (W5, `linearization_refines`): run on a store
+    in which `X_MPTR` holds `x` and every other slot junk, it writes `x^(2^k - 1)` and `1 - x^(2^k)`
+    at `QUOTIENT_MPTR`, changes no other word of the region `data` nor the first words of the other
+    regions, and gives the variables back. -/
+def linChecks (L : Midfall.Ir.LinPlan) (x : Fr r) : List Check :=
+  let C : Ctx := { L := { region := fun _ => ⟨0, 0⟩, bounded := by simp }, F := [] }
+  let xi := dataIx L.dataBase L.xMptr
+  let qi := dataIx L.dataBase L.quotMptr
+  let input := ((Array.range (max xi (qi + 1) + 3)).map fun i => junk (.mem "data" i)).setIfInBounds
+    xi (wd x)
+  let V₀ : Vars := [("success", 1), ("r", rW)]
+  let (a, b) := linStage L.k x
+  let name := s!"linearization, k = {L.k}: "
+  match runAll C [(Midfall.Ir.linearizationPC L).toACode] V₀ [("data", input)] with
+  | .error e => [(name ++ "the code " ++ e, false)]
+  | .ok (V, t) =>
+      let d := (t.lookup "data").getD #[]
+      [(name ++ "x^(n-1)", d.getD qi 0 == wd a),
+       (name ++ "1 - x^n", d.getD (qi + 1) 0 == wd b),
+       (name ++ "nothing else", d == (input.setIfInBounds qi (wd a)).setIfInBounds (qi + 1) (wd b)),
+       (name ++ "variables", V == V₀)]
+
+/-- Some input of some lookup of the key has the denominator 0: `SomeDenominatorZero`, computed. -/
+def someDenominatorZero (vk : VerifyingKey (Fr r) Toy) (tr : VerifierTrace (Fr r) Toy)
+    (alg : Verifier.AlgebraRead (Fr r) Toy) : Bool :=
+  vk.cs.lookups.toList.any fun l => l.inputExpressions.toList.any fun es =>
+    match lookupDenominator tr alg es with
+    | .ok v => v == 0
+    | .error _ => false
+
 /-- **Parts of the block alone**, each run on its own with the inputs in the store and junk
     elsewhere: `inputs_sem` (the lines that fill the table of a lookup's denominators, for every
     chunk of the key and for a made-up chunk of three inputs that share nothing) and
-    `trashTerm_adds`. Checked: the values, that the variables in front hide none of `lkNames`, that
+    `trashTerm_adds`. Checked: the values, that the variables in front are none of the outer names (`isOuter`), that
     nothing else of the regions `stack` and `numer` changes. -/
 def partChecks (p : Plan) (Q : QuotientBlock) (rd : Reads (Fr r) Toy) (lg : Lagr (Fr r)) :
     Except String (List Check) := do
@@ -236,7 +274,7 @@ def partChecks (p : Plan) (Q : QuotientBlock) (rd : Reads (Fr r) Toy) (lg : Lagr
     | .next V σ =>
         let n := V.length - V₁.length
         let fs := densT a ca
-        V.drop n == V₁ && (V.take n).all (fun e => !lkNames.contains e.1) &&
+        V.drop n == V₁ && (V.take n).all (fun e => !isOuter e.1) &&
           fs.length == c.length &&
           (List.range fs.length).all (fun i => σ (.mem "stack" i) == wd (fs.getD i 0)) &&
           (List.range (2 * M + 9)).all (fun i => old σ (.mem "stack" (M + i))) &&
@@ -252,7 +290,7 @@ def partChecks (p : Plan) (Q : QuotientBlock) (rd : Reads (Fr r) Toy) (lg : Lagr
   let trash := (ts.zip (vk.cs.trashcans.toList.zip a.trash.toList)).map fun (q, t, ev) =>
     let V₁ : Vars := ("q_trash_tau", wd rd.trash) :: V₀
     let acc : Fr r := ((junk (.mem "numer" 0)).toNat : ℕ)
-    ("trash", match run [Qvm.trashTermPC P.toMainMap q] V₁ with
+    ("trash", match run [Qvm.trashTermPC P.toMainMap .horner q] V₁ with
       | .next V σ => V == V₁ && old σ (.mem "stack" 0) &&
           σ (.mem "numer" 0) == wd (acc * rd.y + trashVal a ev.trashEval t)
       | _ => false)
@@ -426,11 +464,15 @@ def refChecks (p : Plan) (Q : QuotientBlock) (D : QSteps) (words : Bool) (H : Ha
   let pure' := ("number of buckets", q.buckets.length == p.protocol.selectors.length) ::
     (← facts p Q D vk (idInOf p.protocol vk rd lg))
   let parts ← partChecks p Q rd lg
-  let code := if words then wordChecks p Q rd lg q ++ parts ++ pieceChecks p Q D rd lg else []
+  let code := if words then wordChecks p Q rd lg q ++ parts ++ pieceChecks p Q D rd lg ++
+    linChecks p.lin rd.x ++ linChecks { p.lin with k := 0 } rd.x else []
+  let zero := someDenominatorZero vk tr alg
   match linearizeAt toyEnv F vk inst tr alg with
-  | .ok qs => return (pure' ++ matchChecks p vk rd q lin qs ++ code, s!"{ids.length} identities")
+  | .ok qs => return (("linearize_panics_iff: no denominator 0", !zero) :: pure' ++
+      matchChecks p vk rd q lin qs ++ code, s!"{ids.length} identities")
   | .error e => return (("linearize_err", (e matches .panic _) && faultText e ==
-      s!"panic {lookupInvertSite}") :: pure' ++ code, faultText e)
+      s!"panic {lookupInvertSite}") :: ("linearize_panics_iff: a denominator 0", zero) :: pure' ++
+      code, faultText e)
 
 /-- **The cases of a circuit**: random; `y = 0`; `x = 0`; all evaluations 0; a denominator of the
     first lookup made 0 by the choice of `beta`. -/
@@ -567,7 +609,7 @@ end Midfall.Corpus.QuotientStage
 
 open Midfall Midfall.Corpus Midfall.Corpus.QuotientStage in
 /-- See the module docstring. -/
-def main (args : List String) : IO UInt32 := do
+def Midfall.Corpus.QuotientStage.main (args : List String) : IO UInt32 := do
   let root :: bundle :: only := args
     | IO.eprintln "usage: QuotientStage <corpus/pin-outputs> <bundle of poseidon> [circuit …]"
       return 2

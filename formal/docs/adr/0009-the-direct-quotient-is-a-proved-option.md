@@ -9,7 +9,7 @@ only a table of constants. It costs less gas and more code. For Nightfall a vali
 1,060,040 gas instead of 1,271,794, and the verifier has 21,816 bytes instead of 20,485.
 
 The Lean generator has the direct quotient as the render option `quotientLowering`. The default is
-the interpreter, whose output does not change. All nine theorems hold for both values of the
+the interpreter, whose output does not change. All the theorems hold for both values of the
 option; no statement got a new hypothesis for it.
 
 Decided by the user on 2026-12-22 ("i want the direct quotient proved and included as option"). How

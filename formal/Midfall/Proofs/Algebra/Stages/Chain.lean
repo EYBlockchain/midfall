@@ -148,6 +148,53 @@ abbrev St7 := St6 F G × PairIn G
 
 end States
 
+/-! ### Names for the parts of the states
+
+A state is a nested pair: each stage puts its result on the right of the state before. The names
+below say which part is which, so that the proofs write `a.reads` and not `a.1.1.1.2`. They are
+abbreviations: `a.reads` and `a.1.1.1.2` are the same term to Lean, and a proof may use either. Only
+the names that the proofs use are defined. -/
+
+section Names
+variable {F G : Type}
+
+/-- The public inputs, after the accumulator's check. -/
+abbrev St1.inst (a : St1 F G) : Array F := a.1.1
+/-- The messages, after the accumulator's check. -/
+abbrev St1.msgs (a : St1 F G) : List (Msg F G) := a.1.2
+/-- The accumulator's points, after the accumulator's check. -/
+abbrev St1.accPts (a : St1 F G) : Option (G × G) := a.2
+/-- The public inputs, after the transcript. -/
+abbrev St2.inst (a : St2 F G) : Array F := a.1.1.1
+/-- The transcript's reads, after the transcript. -/
+abbrev St2.reads (a : St2 F G) : Reads F G := a.2
+/-- The transcript's reads, after the Lagrange block. -/
+abbrev St3.reads (a : St3 F G) : Reads F G := a.1.2
+/-- The Lagrange values, after the Lagrange block. -/
+abbrev St3.lagr (a : St3 F G) : Lagr F := a.2
+/-- The transcript's reads, after the quotient block. -/
+abbrev St4.reads (a : St4 F G) : Reads F G := a.1.1.2
+/-- The state after the accumulator's check, seen from after the linearization. -/
+abbrev St5.upToAcc (a : St5 F G) : St1 F G := a.1.1.1.1
+/-- The transcript's reads, after the linearization. -/
+abbrev St5.reads (a : St5 F G) : Reads F G := a.1.1.1.2
+/-- The quotient's values, after the linearization. -/
+abbrev St5.quot (a : St5 F G) : Quot F := a.1.2
+/-- The two scalars of the linearization. -/
+abbrev St5.lin (a : St5 F G) : F × F := a.2
+/-- The entry (public inputs and messages), after the opening. -/
+abbrev St6.entry (a : St6 F G) : St0 F G := a.1.1.1.1.1.1
+/-- The accumulator's points, after the opening. -/
+abbrev St6.accPts (a : St6 F G) : Option (G × G) := a.1.1.1.1.1.2
+/-- The two points of the opening. -/
+abbrev St6.pair (a : St6 F G) : PairIn G := a.2
+/-- The entry, after the batching. -/
+abbrev St7.entry (a : St7 F G) : St0 F G := a.1.1.1.1.1.1.1
+/-- The two points of the pairing, after the batching. -/
+abbrev St7.pair (a : St7 F G) : PairIn G := a.2
+
+end Names
+
 section Steps
 variable {F G : Type} (S : StageFns F G)
 
@@ -155,17 +202,17 @@ variable {F G : Type} (S : StageFns F G)
 def StageFns.step1 (a : St0 F G) : Option (St1 F G) := (S.acc a.1).map fun b => (a, b)
 /-- Stage 2 on states. -/
 def StageFns.step2 (a : St1 F G) : Option (St2 F G) :=
-  (S.transcript a.1.1 a.1.2).map fun b => (a, b)
+  (S.transcript a.inst a.msgs).map fun b => (a, b)
 /-- Stage 3 on states. -/
 def StageFns.step3 (a : St2 F G) : Option (St3 F G) :=
-  (S.lagrange a.1.1.1 a.2).map fun b => (a, b)
+  (S.lagrange a.inst a.reads).map fun b => (a, b)
 /-- Stage 4 on states. -/
-def StageFns.step4 (a : St3 F G) : Option (St4 F G) := some (a, S.quotient a.1.2 a.2)
+def StageFns.step4 (a : St3 F G) : Option (St4 F G) := some (a, S.quotient a.reads a.lagr)
 /-- Stage 5 on states. -/
-def StageFns.step5 (a : St4 F G) : Option (St5 F G) := some (a, S.lin a.1.1.2)
+def StageFns.step5 (a : St4 F G) : Option (St5 F G) := some (a, S.lin a.reads)
 /-- Stage 6 on states. -/
 def StageFns.step6 (a : St5 F G) : Option (St6 F G) :=
-  (S.opening a.1.1.1.2 a.1.2 a.2).map fun b => (a, b)
+  (S.opening a.reads a.quot a.lin).map fun b => (a, b)
 
 end Steps
 
@@ -178,7 +225,7 @@ variable {G₁ G₂ Gₜ : Type}
 
 /-- Stage 7 on states: the batching with the accumulator. Total. -/
 def step7 (H : Hash) (g1 : G1Codec G₁) (a : St6 (Fr r) G₁) : Option (St7 (Fr r) G₁) :=
-  some (a, batchT (p := r) H g1 a.1.1.1.1.1.2 a.2)
+  some (a, batchT (p := r) H g1 a.accPts a.pair)
 
 /-- The seven stages in a row. -/
 def StageFns.pre (S : StageFns (Fr r) G₁) (H : Hash) (g1 : G1Codec G₁)

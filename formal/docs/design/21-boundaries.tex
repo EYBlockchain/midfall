@@ -9,10 +9,10 @@ links between ``Lean says so'' and ``the chain is safe'', and what an error in e
 \toprule
  & What & How it is covered & If it is wrong \\
 \midrule
-\textbf{Proved} & The nine statements about \code{Midfall.gen} & Lean's kernel and its three standard axioms (propositional
+\textbf{Proved} & The ten statements about \code{Midfall.gen} & Lean's kernel and its three standard axioms (propositional
   extensionality, choice, quotients) & A bug in the kernel could let a false theorem through. \\
 \midrule
-\textbf{Trusted} & The statements and their definitions say what we mean & reading; two separate audits & The theorem is true and says something else. \\
+\textbf{Trusted} & The statements and their definitions say what we mean & reading; two separate audits, both by language models; none yet by a person outside the project & The theorem is true and says something else. \\
  & The Lean port is the Rust verifier & line-by-line audit; replay of two recorded runs; the same verdict on 862 calls for 22 keys & The contract agrees with the port and not with Rust. \\
  & The Yul semantics, and our model of the Solidity around the assembly & review & The deployed contract may do what no theorem describes. \\
  & The reader sees what the compiler sees & comparison on 81 texts & The deployed text could hold other code than the proved one. \\
@@ -27,7 +27,7 @@ links between ``Lean says so'' and ``the chain is safe'', and what an error in e
  & The input encodes the intended key & hypothesis & The contract verifies another circuit. \\
 \midrule
 \parbox[t]{12mm}{\textbf{Not\\claimed}} & The proof system is sound; the circuit is correct & \multicolumn{2}{>{\hsize=1.95\hsize}Y@{}}{The claim is equality with the Rust verifier, bugs included.} \\
- & The three events are rare & \multicolumn{2}{>{\hsize=1.95\hsize}Y@{}}{A cryptographic argument, in prose (Section~\ref{sec:rare}).} \\
+ & The three events are rare & \multicolumn{2}{>{\hsize=1.95\hsize}Y@{}}{The counts are proved (\code{Proofs/Rarity.lean}); the odds are an argument in prose, and A1 with acceptance rests on the binding of KZG commitments (Section~\ref{sec:rare}).} \\
  & The gas a call needs; constructors, deployment, ownership, size limits & \multicolumn{2}{>{\hsize=1.95\hsize}Y@{}}{Too little gas can only reject. The rest is out of scope.} \\
 \bottomrule
 \end{tabularx}

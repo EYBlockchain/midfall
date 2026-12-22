@@ -242,14 +242,16 @@ theorem chainFrames (hL : LagrFits p) : ChainFrames g1 gen c₂ params env p vk 
         rcases linW_cases hw with hw | hw
         · exact h1 (Slot.mem.inj hw).2
         · exact h2 (Slot.mem.inj hw).2
+    -- The nesting of the anonymous constructors is that of `R4`: `R3`, `R2`, `R1`, then the key.
     exact ⟨⟨⟨⟨hk.1.1.1.1.of_vk fun i => ev _ i (by decide),
       hk.1.1.1.2.1.of_data fun w _ _ => e _ (by omega) (by omega), hk.1.1.1.2.2⟩,
       hk.1.1.2.1.of_data fun i hi => e i (by omega) (by omega), hk.1.1.2.2⟩,
       hk.1.2.1.of_data fun w _ _ => e _ (by omega) (by omega), hk.1.2.2⟩,
       hk.2.1.of_slots (e _ (by omega) (by omega)) (fun i => ev _ i (by decide)), hk.2.2⟩
   opening := fun a σ σ' h hk =>
-    ⟨(opening_stable_later (g1 := g1) p a.1.1.1.1.2).2 _ (fun _ _ e hr => hr.of_vk e) σ σ' h hk.1,
-      (opening_stable_later (g1 := g1) p a.1.1.1.1.2).1 σ σ' h hk.2.1, hk.2.2⟩
+    ⟨(opening_stable_later (g1 := g1) p a.upToAcc.accPts).2 _ (fun _ _ e hr => hr.of_vk e)
+        σ σ' h hk.1,
+      (opening_stable_later (g1 := g1) p a.upToAcc.accPts).1 σ σ' h hk.2.1, hk.2.2⟩
   batch := fun a => batch_stable_vk p _ fun _ _ e hr => hr.of_vk e
 
 end Frames

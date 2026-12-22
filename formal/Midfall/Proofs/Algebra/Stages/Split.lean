@@ -128,10 +128,11 @@ structure StageAgrees (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Feature
   /-- V4, V5: a successful linearization gives the queries the plan predicts. -/
   linearize_ok : ∀ inst rd tr alg t₁ lg qs, M1 inst rd tr alg t₁ → S.lagrange inst rd = some lg →
     linearizeAt E F vk inst tr alg = .ok qs → M2 rd lg qs
-  /-- V4: the linearization fails only at the lookup inversion. The only place of A1. -/
+  /-- V4: the linearization fails only by a panic, that of a lookup's inversion. The only place of
+      A1. -/
   linearize_err : ∀ inst rd tr alg t₁ lg e, M1 inst rd tr alg t₁ →
     S.lagrange inst rd = some lg → linearizeAt E F vk inst tr alg = .error e →
-    e = Fault.panic lookupInvertSite
+    ∃ site, e = Fault.panic site
   /-- V6: if the typed opening succeeds, the Rust opening does, with the same two points, and
       no byte is left. -/
   opening_sound : ∀ inst rd tr alg t₁ lg qs k, M1 inst rd tr alg t₁ → M2 rd lg qs →
@@ -171,7 +172,8 @@ theorem main_sound_of_stages (h : StageAgrees E H F vk ni K S M1 M2) (inst : Arr
       cases hq : linearizeAt E F vk inst tr alg with
       | error e =>
         right
-        exact ⟨tr, alg, t₁, hrun, by rw [hq, h.linearize_err inst rd tr alg t₁ lg e h1 hl hq]⟩
+        obtain ⟨site, rfl⟩ := h.linearize_err inst rd tr alg t₁ lg e h1 hl hq
+        exact ⟨tr, alg, t₁, hrun, site, hq⟩
       | ok qs =>
         left
         obtain ⟨g, t₂, ho, he, hL, hR⟩ := h.opening_sound inst rd tr alg t₁ lg qs k h1

@@ -672,10 +672,6 @@ theorem accepts_iff_carries (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : F
   · rintro ⟨π, inst, ms, ⟨hn, hm, rfl⟩, hv, ha⟩
     exact ⟨π, inst, hn, hv, by rw [hm, Option.map_some], ha⟩
 
-/-- The panic site of the lookup inversion, as the port names it: the line of
-    `product * f.invert().unwrap()` in `proofs/src/plonk/logup.rs`. -/
-def lookupInvertSite : String := "proofs/src/plonk/logup.rs:460"
-
 /-- **A1. A lookup input has a zero denominator** (prefix form).
 
     * Event: there are a native proof `π`, public inputs `inst` and message lists `ms₁`, `ms₂`
@@ -683,16 +679,16 @@ def lookupInvertSite : String := "proofs/src/plonk/logup.rs:460"
       was generated for, as in `Accepts`); the first half of the Rust run on `π`
       (`runUpToAlgebra`: trace, shape check, all evaluation reads) succeeds with `(tr, alg)`
       and transcript `t₁`; the messages logged in `t₁` decode (`logDispatch`, the decoding
-      `readMsgs` uses) to `ms₁`; `linearizeAt` on `tr`, `alg` panics at `logup.rs:460`; and
+      `readMsgs` uses) to `ms₁`; `linearizeAt` on `tr`, `alg` panics; and
       `cd` is the conversion of `ms₁ ++ ms₂` with `inst`. In words: the Rust verifier reads
-      `ms₁` and then panics at the inversion; the calldata carries `ms₁` followed by whatever
+      `ms₁` and then panics while it linearizes; the calldata carries `ms₁` followed by whatever
       it would have read next.
-      In the port the panic is raised in `Logup.expressions` (`Exec/Logup.lean:281`), reached
-      from `partiallyEvaluateIdentities` in `Verifier.linearize`. Reading the port's code (not
-      a theorem): it is raised when, for some lookup and some chunk paired with a helper
-      evaluation (the zip at `logup.rs:448-451` truncates), some compressed input satisfies
-      `f_j(x) + β = 0` and no earlier fault has stopped the run; the port raises the string at
-      one place only (checked by search).
+    * Why this is the zero denominator: the event names no place of the Rust source, only "the
+      linearization panics". For a key that the generator accepts, a proof with all the messages
+      that the key fixes, and `x ^ n ≠ 1`, it panics exactly when some input `f_j` of some lookup
+      has `f_j(x) + β = 0` (`linearize_panics_iff_gen`, `Midfall/Proofs/Algebra/Main.lean`). In the
+      port the panic is raised in `Logup.expressions`, reached from `partiallyEvaluateIdentities` in
+      `Verifier.linearize`.
     * Rust: `logup.rs:458-461` computes each partial product as `product * f.invert().unwrap()`
       and panics on `f + β = 0` (line 460), so the verifier rejects (`verify_of_lookupPanic`).
     * Contract: the native lookup block builds each partial product as prefix times suffix,
@@ -719,7 +715,7 @@ def LookupZeroDenominator (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Fea
     inst.size = ni ∧
     runUpToAlgebra E H F vk inst π = .ok ((tr, alg), t₁) ∧
     t₁.log.toList.mapM (logDispatch E) = some ms₁ ∧
-    linearizeAt E F vk inst tr alg = .error (Fault.panic lookupInvertSite) ∧
+    (∃ site, linearizeAt E F vk inst tr alg = .error (Fault.panic site)) ∧
     cd = calldataOf E.g1 (ms₁ ++ ms₂) (inst.toList.map frWord)
 
 /-- **A2. The Rust verifier accepts a proof whose evaluation challenge lies in the domain.**
@@ -891,13 +887,13 @@ theorem accepts_of_evalChallengeInDomain (E : VerifierEnv p G₁ G₂ Gₜ) (H :
   exact (accepts_iff_carries E H F params vk ni acc cd).mpr ⟨π, inst, ms, hc, hv, ha⟩
 
 /-- **Under A1, the Rust verifier rejects the native proof of the event**: `verify` on `π`
-    fails with the panic at `logup.rs:460`. No hypothesis. -/
+    fails with the same panic. No hypothesis. -/
 theorem verify_of_lookupPanic (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
     (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p))
     (π : Bytes) (tr : VerifierTrace (Fr p) G₁) (alg : Verifier.AlgebraRead (Fr p) G₁)
     (t₁ : Transcript) (hrun : runUpToAlgebra E H F vk inst π = .ok ((tr, alg), t₁))
-    (hlin : linearizeAt E F vk inst tr alg = .error (Fault.panic lookupInvertSite)) :
-    verify (Gₜ := Gₜ) E H F params vk inst π = .error (Fault.panic lookupInvertSite) :=
+    {site : String} (hlin : linearizeAt E F vk inst tr alg = .error (Fault.panic site)) :
+    verify (Gₜ := Gₜ) E H F params vk inst π = .error (Fault.panic site) :=
   verify_eq_error_of_linearizeAt E H F params vk inst π tr alg t₁ _ hrun hlin
 
 /-- **The contract's Lagrange revert condition is `x ^ n = 1`.**
@@ -1319,7 +1315,7 @@ theorem not_accepts_of_lookupZeroDenominator (E : VerifierEnv p G₁ G₂ Gₜ) 
   -- makes `ms₁` a prefix of the accepted messages, and `hdet` gives the accepted run the same first
   -- half. `verify_of_lookupPanic` then makes Rust's verdict on `π'` an error, contradicting `hv`.
   intro hacc
-  obtain ⟨π, inst, ms₁, ms₂, tr, alg, t₁, -, hrun, hlog, hlin, hcd⟩ := hA1
+  obtain ⟨π, inst, ms₁, ms₂, tr, alg, t₁, -, hrun, hlog, ⟨site, hlin⟩, hcd⟩ := hA1
   obtain ⟨π', inst', ms', ⟨-, hread', hcd'⟩, hv, -⟩ :=
     (accepts_iff_carries E H F params vk ni acc cd).mp hacc
   obtain ⟨hP, rfl⟩ := carries_inst_eq E hp cd hbound inst inst' (ms₁ ++ ms₂) ms' hcd hcd'

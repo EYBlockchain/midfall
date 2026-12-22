@@ -246,8 +246,7 @@ With the tactics, the whole body is one line per statement of the program. This 
 \paragraph{Code transcribed by hand.} Both proofs about a section start by restating its code: \code{have hcode : (linearizationPC P).toACode = .block [...] := rfl}. There are 20 such transcriptions in 18 files. A
 change of one line in a builder has to be repeated in each. A lemma \code{..\_toACode} per builder, tagged for the simplifier, would hold the code once.
 
-\paragraph{Nested pairs as states.} The algebra chain passes its state as a tuple of tuples, and its glue is written \code{h.1.1.1.1.1.key} and \code{b.1.1.1.1.1.1.1}. Named structures would make inserting a
-section a local change.
+\paragraph{Nested pairs as states.} The algebra chain passes its state as a tuple of tuples, and its glue was written \code{h.1.1.1.1.1.key} and \code{b.1.1.1.1.1.1.1}. The states now have names (\code{a.reads}, \code{a.quot}, \code{a.upToAcc}, \code{b.entry}, in \code{Stages/Chain.lean}). They are abbreviations, so inserting a section is still not a local change: the relations at the cuts are conjunctions taken apart by position. Named structures would do it.
 
 We estimate that doing all of this removes 4 to 5\% of the two proofs. The gain is not size. It is that a second person could change them.
 
@@ -284,6 +283,30 @@ Nothing prevents the next drift. We found most of the wrong names with a script 
 \item \textbf{2{,}036 of 11{,}975 declarations} (13{,}558 of 91{,}878 lines) are not reached from the nine theorems. A part of them serves the examples and the test programs. We did not separate the rest.
 \end{itemize}
 
+\subsection{A second review, and what it changed}\label{sec:roast}
+
+A second critical review of the finished development, asked for by the user, found twelve weak points. Seven are fixed (PLAN \S3, decisions 112 to 116):
+
+\begin{itemize}
+\item \textbf{``Accepts'' meant ``some run accepts''.} Now \code{EveryRunAgrees} says that if one run returns \code{true}, every run does (Section~\ref{sec:everyrun}).
+\item \textbf{An event named a line of Rust's source.} A1 said ``panics at \code{logup.rs:460}''. It now says ``panics'', and \code{linearize\_panics\_iff\_gen} proves what that is (Section~\ref{sec:events}).
+\item \textbf{The rarity of the events was prose only.} Its counts are now in Lean. Writing them found that A1 \emph{is} reachable, with a wrong evaluation, and that A3's odds are $2/r$ (Section~\ref{sec:rare}).
+\item \textbf{The security statement was not first.} \code{SoundDespiteFailures} now opens \code{Statements.lean}.
+\item \textbf{Seven test programs were run by hand}, and one no longer compiled. They are one program, run by the full check, and the linearization block, which had no test, has one.
+\item \textbf{Nested pairs}: named (above).
+\item \textbf{A stale sentence} in a trusted file said that nobody had shown a faithful setting to exist. It cites the theorem now.
+\end{itemize}
+
+Five are not fixed here, and the reasons are the scope of the work, not its difficulty:
+
+\begin{itemize}
+\item Every audit was by a language model. An audit by a person outside the project is still needed.
+\item ``Same as Rust'' means ``same as the Lean port''. That the port is the Rust program is tested (Section~\ref{sec:found}), not proved.
+\item The direct quotient can not be deployed: the Rust generator that prints it is on a branch that is not merged, and the Rust crates are not ours to change.
+\item Four trees of code for the same program (Section~\ref{sec:repr}). Merging them is a rewrite.
+\item \code{Coverage} is large for what a user gets from it. We stopped adding to it.
+\end{itemize}
+
 \subsection{What to do next}
 
 The four small corrections are made, and the two proofs that this list asked for first are done. What remains, in the order we would do it:
@@ -298,7 +321,7 @@ The four small corrections are made, and the two proofs that this list asked for
 3 & State the headline for the two strings & one theorem from text to verdict & small \\
 4 & Publish the list of trusted definitions, and fingerprint definitions instead of files & a review of 5{,}000 lines, not 38{,}000 & small \\
 5 & Define the supported class without the generator & users can tell whether their key is in it & medium \\
-6 & Lower gates once; one function for the check and its reason; named states in the proofs & fewer places to change & medium \\
+6 & Lower gates once; one function for the check and its reason; structures for the states of the proofs & fewer places to change & medium \\
 7 & An audit by someone outside the project & & \\
 \bottomrule
 \end{tabularx}

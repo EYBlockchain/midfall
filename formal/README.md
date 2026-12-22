@@ -2,11 +2,11 @@
 
 A certified generator, in Lean 4, of the Solidity verifier that `proofs/solidity-verifier` emits. It
 is proved, for every input, that the contract it prints accepts exactly the proofs that the Rust
-halo2 verifier accepts, outside three rare events (`Midfall/Statements.lean`,
+halo2 verifier accepts, outside three excluded events (`Midfall/Statements.lean`,
 `Midfall/Proofs/Main.lean`). That its text is the Rust generator's, byte for byte, is a test.
 The design is in `docs/`: start with `docs/ARCHITECTURE.md` (what is claimed, what is trusted,
 what is done), then `docs/PLAN.md` (phases, decisions) and `docs/SPEC.md` (statements and proof
-architecture). `docs/design.pdf` is the full account: the nine statements in Lean and in words, the design, the proofs
+architecture). `docs/design.pdf` is the full account: the ten statements in Lean and in words, the design, the proofs
 and their techniques, with code, a critical assessment and a comparison with other projects (source:
 `docs/design.tex` and `docs/design/`; `tools/listings.py` checks its quotations). Decisions are in `docs/adr/`,
 terms in `GLOSSARY.md`, findings on the contract and the Rust generator in

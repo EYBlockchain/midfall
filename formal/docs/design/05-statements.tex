@@ -1,6 +1,6 @@
-\section{The nine statements}\label{sec:nine}
+\section{The ten statements}\label{sec:nine}
 
-The claims are nine Lean propositions in one file, \code{Midfall/Statements.lean}. Nothing else is claimed.
+The claims are ten Lean propositions in one file, \code{Midfall/Statements.lean}. Nothing else is claimed.
 
 \begin{table}[h]
 \small
@@ -8,18 +8,19 @@ The claims are nine Lean propositions in one file, \code{Midfall/Statements.lean
 \toprule
  & Statement & In one sentence & Theorem \\
 \midrule
-1 & \code{CertifiedGenerator} & The contract accepts a call exactly when no ether is sent and the Rust verifier accepts the proof in it, outside three events. & \code{gen\_certified} \\
-2 & \code{Lowering} & The contract accepts exactly when no ether is sent and the meaning of the annotated code accepts. & \code{gen\_lowering} \\
-3 & \code{Algebra} & The meaning accepts exactly when the Rust verifier does, outside the events. & \code{gen\_algebra} \\
-4 & \code{SoundDespiteFailures} & If the contract accepts, even with failing calls, then the Rust verifier accepts, outside two events. & \code{gen\_soundDespiteFailures} \\
-5 & \code{FailureMonotone} & A failed precompile call can turn an acceptance into a rejection, and never the reverse. & \code{gen\_failureMonotone} \\
-6 & \code{GuardFailsClosed} & If \code{solc} reserved too much memory, the contract accepts nothing (layout \code{raised}). & \code{gen\_guardFailsClosed} \\
-7 & \code{MemorySafe} & The main block leaves \code{solc}'s memory alone (layout \code{raised}). & \code{gen\_memorySafe} \\
-8 & \code{PrintedText} & The two printed texts say the code and the bytes that the other statements speak of. & \code{gen\_printedText} \\
-9 & \code{Coverage} & The generator succeeds on every supported key. & \code{gen\_coverage} \\
+1 & \code{SoundDespiteFailures} & If the contract accepts, even with failing calls, then the Rust verifier accepts, outside two events. This is the one that protects funds. & \code{gen\_soundDespiteFailures} \\
+2 & \code{CertifiedGenerator} & The contract accepts a call exactly when no ether is sent and the Rust verifier accepts the proof in it, outside three events. & \code{gen\_certified} \\
+3 & \code{Lowering} & The contract accepts exactly when no ether is sent and the meaning of the annotated code accepts. & \code{gen\_lowering} \\
+4 & \code{EveryRunAgrees} & If one run of a call returns \code{true}, every run of it does, whatever \code{gas()} reports. & \code{gen\_everyRunAgrees} \\
+5 & \code{Algebra} & The meaning accepts exactly when the Rust verifier does, outside the events. & \code{gen\_algebra} \\
+6 & \code{FailureMonotone} & A failed precompile call can turn an acceptance into a rejection, and never the reverse. & \code{gen\_failureMonotone} \\
+7 & \code{GuardFailsClosed} & If \code{solc} reserved too much memory, the contract accepts nothing (layout \code{raised}). & \code{gen\_guardFailsClosed} \\
+8 & \code{MemorySafe} & The main block leaves \code{solc}'s memory alone (layout \code{raised}). & \code{gen\_memorySafe} \\
+9 & \code{PrintedText} & The two printed texts say the code and the bytes that the other statements speak of. & \code{gen\_printedText} \\
+10 & \code{Coverage} & The generator succeeds on every supported key. & \code{gen\_coverage} \\
 \bottomrule
 \end{tabularx}
-\caption{The nine statements. Each is a definition with the parameter \code{gen : Generator}, and each theorem proves one for \code{Midfall.gen}.}\label{tab:nine}
+\caption{The ten statements, in the order of \code{Statements.lean}. Each is a definition with the parameter \code{gen : Generator}, and each theorem proves one for \code{Midfall.gen}.}\label{tab:nine}
 \end{table}
 
 \begin{center}\small
@@ -35,11 +36,12 @@ The claims are nine Lean propositions in one file, \code{Midfall/Statements.lean
 \node[box] (m) at (13.9,1.5) {\code{MemorySafe}};
 \node[box] (p) at (13.9,0.75) {\code{PrintedText}};
 \node[box] (v) at (13.9,0) {\code{Coverage}};
+\node[box] (e) at (10.6,1.5) {\code{EveryRunAgrees}};
 \draw[->] (l)--(c); \draw[->] (a)--(c); \draw[->] (c)--(s); \draw[->] (g)--(s); \draw[->] (f)--(s);
 \end{tikzpicture}
 \end{center}
 
-Two of the nine follow from others, as the arrows show. The three on the right stand alone. Each statement gets the same treatment below: the Lean text, a translation clause by clause, then what the statement would
+Two of the ten follow from others, as the arrows show. The four without arrows stand alone. Each statement gets the same treatment below: the Lean text, a translation clause by clause, then what the statement would
 cost us if it were false, whether it could be true for an empty reason, what it leaves out, and how it is proved.
 
 \need{11.4}
@@ -121,6 +123,36 @@ statement is purely about code, and no cryptographic question enters.
 
 \paragraph{How it is proved.} Once for the check, and not for each block of the contract (Section~\ref{sec:lowering}).
 
+\need{13.1}
+\subsection{\code{EveryRunAgrees}: ``some run'' is every run}\label{sec:everyrun}
+
+\src{Midfall/Statements.lean}
+\begin{lean}
+def EveryRunAgrees (gen : Generator) : Prop :=
+  ∀ (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
+    (P : Precompiles) (call : Call),
+    gen H I = .ok A → Linked A W → Contract.Accepts A fmp W P H call →
+    ∀ (V' : List (String × U256)) (st' : EvmState) (o : Outcome),
+      Run (evmWithExternal (Midfall.Ir.ordinaryCalls P) ExternalCreates.none ExternalGas.any)
+        (Shell.code A fmp) (Shell.callState W H call) V' st' o →
+      o = .halt ∧ st'.halted = some (.ret, abiTrue)
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Statements.lean}
+\rd{gen H I = .ok A → Linked A W →}{As in \code{Lowering}.}
+\rd{Contract.Accepts A fmp W P H call →}{If some run of the call returns \code{true},}
+\rd{∀ (V' : List (String × U256)) (st' : EvmState) (o : Outcome),}{then for every final state of a run}
+\rd{Run (evmWithExternal (Midfall.Ir.ordinaryCalls P) ExternalCreates.none ExternalGas.any) (Shell.code A fmp) (Shell.callState W H call) V' st' o →}{of the same call, in the world where no precompile call fails and \code{gas()} may report anything,}
+\rd{o = .halt ∧ st'.halted = some (.ret, abiTrue)}{that run halts and returns \code{true}.}
+\end{reading}
+
+\paragraph{Why it is needed.} The model of the EVM does not meter gas, so \code{gas()} may report any word, and a call has many runs. \code{Contract.Accepts} says that \emph{one} of them returns \code{true}. On chain there is one run, and nothing said that it is that one. A reader could fear that the headline is about a lucky run. This statement says that there is no luck: if one run returns \code{true}, so does every run that ends.
+
+\paragraph{What it does not say.} It is about the world in which no precompile call fails. With failing calls it is false: a call that can return \code{true} can also run out of gas in a precompile and be rejected. That world is the one of \code{SoundDespiteFailures}, which needs no such statement, because it speaks of every run already.
+
+\paragraph{How it is proved.} An accepted call satisfies the facts of \code{Lowering}: no value, the right selector, \code{solc}'s checks on the calldata. With them every test of the shell goes one way, so the shell is walked a second time, now for all runs at once, with the rules of Section~\ref{sec:lowering} turned from ``some run'' to ``every run'' (\code{Proofs/Lowering/Shell/AllRuns.lean}). The two blocks need no new proof: the lowering theorem of the main block already speaks of every one of its runs.
+
 \need{11.4}
 \subsection{\code{Algebra}: the meaning is the Rust verifier}
 
@@ -172,7 +204,7 @@ def SoundDespiteFailures (gen : Generator) : Prop :=
 \paragraph{In words.} An attacker chooses the calldata and also the gas. By giving little gas they can make a call to a precompile fail at a point of their choice. This statement says that they gain nothing by it. It is a
 one-way statement: failures may of course make the contract reject a good proof.
 
-\paragraph{Compared with the headline.} It covers more worlds, it has one exception less, and it has no condition on \code{fmp}. Its conclusion is one direction only. If you read one statement of the nine, read this one.
+\paragraph{Compared with the headline.} It covers more worlds, it has one exception less, and it has no condition on \code{fmp}. Its conclusion is one direction only. If you read one statement of the ten, read this one. It comes first in \code{Statements.lean}.
 
 \paragraph{How it is proved.} From three others:
 
@@ -402,7 +434,8 @@ Take a contract from the generator, in the layout \code{raised}. Suppose \code{s
 \begin{enumerate}
 \item The text that you compile contains the Yul code that the theorems speak about (\code{PrintedText}).
 \item \code{solc} may use its memory as it likes. Either the two uses do not meet (\code{MemorySafe}), or every call is rejected (\code{GuardFailsClosed}).
-\item Whatever the calldata and the gas, if the contract returns \code{true}, the Rust verifier accepts the proof, unless one of two events of probability below $2^{-150}$ has happened (\code{SoundDespiteFailures}; the probability is an argument in prose).
+\item Whatever the calldata and the gas, if the contract returns \code{true}, the Rust verifier accepts the proof, unless A1 or A3 has happened (\code{SoundDespiteFailures}). A3 needs Keccak to give one of two values. A1 a prover can reach, but only with a wrong evaluation, and then the contract accepts only if the multi-open check passes on it, which the binding of KZG commitments excludes (Section~\ref{sec:rare}; the counts are in Lean, the odds and the binding are not).
+\item If one run returns \code{true}, the run on chain does (\code{EveryRunAgrees}).
 \item If the Rust verifier accepts a proof, no ether is sent, the gas suffices and \code{solc} reserved no memory beyond \code{0x1000}, then the contract returns \code{true}, unless $x^n=1$ (\code{CertifiedGenerator}; the other two events do not happen when Rust accepts, by \code{not\_accepts\_of\_A1} and \code{not\_accepts\_of\_A3}).
 \item For another circuit you do not start again (\code{Coverage}).
 \end{enumerate}
@@ -413,7 +446,7 @@ In the layout \code{pin}, which is the deployed one, item 2 is a test of the com
 
 \begin{itemize}
 \item \textbf{Nothing about soundness of the proof system.} If the Rust verifier accepted a false proof, so would the contract, and the theorem would still hold.
-\item \textbf{Nothing about the Rust code itself.} \code{RustAccepts} is about the port. That the port is faithful was audited and tested, not proved.
+\item \textbf{Nothing about the Rust code itself.} \code{RustAccepts} is about the port. That the port is faithful was audited and tested, not proved, and every audit so far was made by a language model, not by a person outside the project.
 \item \textbf{Nothing about bytecode.} The last object the theorems reach is the Solidity text, through the reader.
 \item \textbf{Nothing about gas or deployment.} Too little gas can only reject. How much is enough, constructors, ownership and code-size limits are out of scope.
 \item \textbf{Nothing about the Rust generator.} That its text is ours is a test.

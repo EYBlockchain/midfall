@@ -196,6 +196,19 @@ name = "midfall-accumulator-proofs"
 srcDir = "test/accumulator"
 root = "ProofsMain"
 
+# The seven tests of the algebra's groups (docs/STAGES.md §6) in one program
+# (test/corpus/StagesMain.lean). Not a default target: `midfall-stages <test> <arguments>`.
+[[lean_lib]]
+name = "StageTests"
+srcDir = "test/corpus"
+roots = ["EarlyStage", "TranscriptWords", "TranscriptStage", "QuotientStage", "StageOpening",
+  "StageOpeningCode", "StageOpeningTrace", "OpeningRuns", "OpeningWords"]
+
+[[lean_exe]]
+name = "midfall-stages"
+srcDir = "test/corpus"
+root = "StagesMain"
+
 # The direct quotient alone (test/corpus/DirectProgram.lean): its program and both contracts against
 # corpus/direct-outputs. Not a default target; also `midfall-corpus --direct`.
 [[lean_exe]]

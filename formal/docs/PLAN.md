@@ -1218,6 +1218,64 @@ phases below depend on them.
      the library. It is not a part of `tools/gates.py`: a changed proof need not wait for the document.
    - The document is not trusted. If it and `Midfall/Statements.lean` differ, the Lean file counts.
 
+Decisions 112 to 116 answer a critical review of the design that the user asked for ("roast"), and
+then "apply the fixes from the roast" (2026-12-22). What they cannot fix is listed at the end of 116.
+
+112. **Every run agrees: a tenth statement** (my decision under the goal; the trusted file changes,
+    approved by the user on 2026-12-22, "Approve them", `reviews.md` R5).
+   - **Why:** `Contract.Accepts` says that *some* run returns `true`, because the model lets `gas()`
+     report any word. Nothing said that the other runs agree, so the headline could be read as weaker
+     than it is meant.
+   - **What:** `Statements.EveryRunAgrees`: for the generator's contracts, if one run returns `true`,
+     every run of that call that ends returns `true`. Proved by a second walk of the shell with "every"
+     for "some" (`Midfall/Proofs/Lowering/Shell/AllRuns.lean`); `gen_everyRunAgrees`.
+   - **Not claimed:** the same in the world where precompile calls may fail; there it is false.
+   - `SoundDespiteFailures` now comes first in `Midfall/Statements.lean`, with a docstring that reads
+     alone: it is the statement that security rests on.
+
+113. **The counts behind "the events are rare" are proved; the odds are not** (my decision).
+   - `Midfall/Proofs/Rarity.lean`: at most `n` values of `x` give A2; at most one `α` gives A3 when
+     Rust's two equations do not both hold; for A1, at most one `β` for each input makes `f + β` zero,
+     and then at most the sum of the degrees for `x`. No statement uses the file.
+   - **Not proved:** the step from counts to odds, which needs Keccak as a random function.
+   - **Found while writing it:** "no prover can steer a proof into A1" was wrong. The prover sends the
+     evaluations after `x`, so a wrong evaluation reaches A1 at will. What is rare is A1 with the
+     contract accepting, which needs the multi-open to pass on a wrong evaluation: excluded by the
+     binding of KZG, an assumption that is not proved. SPEC §2.5, the design document and
+     `contract-improvements.md` A1 are corrected.
+
+114. **A1 names no line of Rust's source** (my decision; trusted files change, approved by the user on
+    2026-12-22, `reviews.md` R5).
+   - **Was:** "the linearization panics at `proofs/src/plonk/logup.rs:460`", a string from the port.
+     A theorem's meaning hung on a line number.
+   - **Now:** "the linearization panics". For a generated contract, a proof with all the messages of
+     its key and `x` outside the domain, `linearize_panics_iff_gen` (`Midfall/Proofs/Algebra/Main.lean`)
+     proves that it panics exactly when some input `f` of some lookup has `f(x) + β = 0`. The proof
+     carries "a denominator is 0" through the walk of the lookups (`QuotientV/Lookup.lean`,
+     `Identities.lean`, `Linearize.lean`) and shows that the walk leaves no input out.
+   - The name of the panic is now in the proofs (`QuotientV/Lookup.lean`), not in a trusted file.
+
+115. **The hand-run tests of the algebra's groups run in the full check** (my decision).
+   - The seven programs of `docs/STAGES.md` §6 are one executable, `midfall-stages`, and
+     `tools/gates.py` runs them (about 90 seconds, four at a time).
+   - One of them, `QuotientStage`, no longer compiled: decision 107 had changed two names that it uses.
+     That is the reason for this decision.
+   - New checks in it: the linearization block's code against `linStage` (W5, which had no test), for
+     the plan's `k` and for `k = 0`; and `linearize_panics_iff` on every case, including the one that
+     forces a denominator to 0.
+   - `StageOpening` returned 0 even when a comparison was false; it now fails then.
+
+116. **The states of the algebra's chain have names** (my decision). `a.reads`, `a.quot`, `a.lin`,
+    `a.accPts`, `a.entry` instead of `a.1.1.1.2` and the like (`Stages/Chain.lean`). They are
+    abbreviations, so no proof changed its argument. The proofs about the relations at the cuts still
+    take conjunctions apart by position; a comment in `Glue/ChainFrames.lean` says which is which.
+   - **What the review asked for and this work does not do:** an audit by a person outside the project
+     (every audit so far was by a model); a proof that the port is the Rust program (tests only,
+     decision 109); a merge of the direct mode into Rust (the Rust crates stay unchanged); one tree of
+     code instead of four (the Rust text, the annotated code, the meaning, the typed stages); a smaller
+     `Coverage`. The quirks of Rust's text that the Lean generator copies stay copied: the deployed text
+     is Rust's.
+
 ## 4. Who does what
 
 | Work | Model |

@@ -38,7 +38,7 @@ it uses are defined in the files listed under References; each is described belo
   as a hypothesis (PLAN §3, decision 43).
 * `Contract.Accepts A fmp W P H call`: some run of the deployed verifier (the Solidity shell
   model around the two assembly blocks, in the vendored Yul semantics) returns the ABI word
-  `true`.
+  `true`. For the generator's contracts, every run then does (`Statements.EveryRunAgrees`).
 * `Contract.AcceptsDespiteFailures …`: the same when every precompile call may also fail.
 * `Meaning.Accepts A fmp W P H call`: the calldata selects `verifyProof`, and the meaning of the
   generated code (a function on words, with no Yul in it; the first assembly block, then the
@@ -60,19 +60,31 @@ it uses are defined in the files listed under References; each is described belo
 * `GenError`, `Generator`: the type of a generator.
 * `WindowUntouched World lo hi b`: started in a chain state satisfying `World`, the Yul block `b`
   neither reads nor writes memory in `[lo, hi)`.
-* `Statements.Lowering`, `Statements.Algebra`, `Statements.CertifiedGenerator`,
-  `Statements.Coverage`, `Statements.FailureMonotone`, `Statements.GuardFailsClosed`,
-  `Statements.SoundDespiteFailures`, `Statements.MemorySafe`, `Statements.PrintedText`: the
-  statements.
+* `Statements.SoundDespiteFailures`, `Statements.CertifiedGenerator`, `Statements.Lowering`,
+  `Statements.EveryRunAgrees`, `Statements.Algebra`, `Statements.Coverage`,
+  `Statements.FailureMonotone`, `Statements.GuardFailsClosed`, `Statements.MemorySafe`,
+  `Statements.PrintedText`: the statements.
 
 ## Main statements
-How to read each one (SPEC §2.4):
+How to read each one (SPEC §2.4). The first is the one that security rests on; the second adds the
+other direction; the next two compose to give it; the others say that these four are not empty and
+speak of the right contract.
+* **SoundDespiteFailures.** *The security statement.* Returning `true`, whatever the gas and
+  whatever solc reserved, implies that the Rust verifier accepts, unless A1 or A3 occurs. A2 is
+  not excluded: in A2 the Rust verifier accepts. Proved here from FailureMonotone,
+  CertifiedGenerator and GuardFailsClosed (`soundDespiteFailures_of`).
+* **CertifiedGenerator.** Both directions: a call returns `true` exactly when it carries
+  no value and the Rust verifier accepts, unless excluded. This is the sentence a user of the
+  contract relies on. Proved here from the next two (`certifiedGenerator_of`).
 * **Lowering.** Take any input on which the generator succeeds and any chain state in which the
   two generated contracts are deployed and linked. Then a call returns `true` exactly when it
   carries no value and the program's meaning says accept. It holds for every behaviour of the
   precompiles and of the hash. It says nothing about whether accepting is right. "Does not
   return `true`" covers every other ending: revert, invalid opcode, returning anything else.
   Assumes `Linked`. Proved in `Midfall/Proofs/Lowering/` (SPEC §4, §5, §12).
+* **EveryRunAgrees** (PLAN §3 decision 112). If some run of a call returns `true`, every run of it
+  does, whatever words `gas()` reports. So "a call returns `true`" needs no "some". Assumes
+  `Linked`. Proved in `Midfall/Proofs/Lowering/Shell/AllRuns.lean`.
 * **Algebra.** Suppose the precompiles implement the curve and the pairing, and the bytes in the
   input encode the abstract verifying key. Then the meaning says accept exactly when the Rust
   verifier accepts the proof that the calldata encodes, unless the call is excluded. It never
@@ -80,9 +92,6 @@ How to read each one (SPEC §2.4):
   nothing else. Assumes `Linked`, `S.Faithful I P`, and, for the `raised` layout, the
   free-memory pointer at or below the layout's base. Proved in `Midfall/Proofs/Algebra/`
   (SPEC §10, `docs/STAGES.md`).
-* **CertifiedGenerator.** The two above, composed: a call returns `true` exactly when it carries
-  no value and the Rust verifier accepts, unless excluded. This is the sentence a user of the
-  contract relies on. Proved here from the two (`certifiedGenerator_of`).
 * **Coverage.** The generator does not fail on a supported input. Without it the other statements
   could be empty: a generator that always fails satisfies them. `Supported` is a condition on
   the input alone. Proved in `Midfall/Proofs/Coverage/` (SPEC §11, `docs/COVERAGE.md`).
@@ -93,10 +102,6 @@ How to read each one (SPEC §2.4):
 * **GuardFailsClosed** (PLAN §3 decision 43). For the `raised` layout, if solc reserved memory
   beyond the layout's base, the contract returns `true` on no call. Proved from Lowering and the
   meaning of the guard.
-* **SoundDespiteFailures.** *The security statement.* Returning `true`, whatever the gas and
-  whatever solc reserved, implies that the Rust verifier accepts, unless A1 or A3 occurs. A2 is
-  not excluded: in A2 the Rust verifier accepts. Proved here from FailureMonotone,
-  CertifiedGenerator and GuardFailsClosed (`soundDespiteFailures_of`).
 * **MemorySafe** (PLAN §3 decisions 34 and 56). In a linked deployment the main assembly block
   neither reads nor writes memory between `0x80` and the base of the low regions.
   With the free-memory pointer at or below that base, this is what solc's `memory-safe`
@@ -128,6 +133,11 @@ if the block leaves `[0x80, fmp)` alone, where solc keeps the variables it moved
   key, `gen` prints the two deployed files byte for byte (PLAN §3 decision 97). The key is not in
   this repository, so the test runs only where there is a copy (`midfall-deployed-key`).
 * That a faithful setting exists. If none did, the three statements that assume one would be empty.
+  This is a theorem outside this file, `Midfall.Witness.exists_faithful`: one exists for every
+  input whose points are points of the curves. Its groups are the real ones; its pairing is not the
+  one the EIP computes.
+* That A1, A2 and A3 are rare. SPEC §2.5 gives the argument; `Midfall/Proofs/Rarity.lean` proves the
+  counts it uses, and not the step from counts to odds.
 * Anything about the Rust verifier with its dummy queries on, or with another committed instance
   than the identity.
 
@@ -237,6 +247,41 @@ def WindowUntouched (World : ExecEnv → Prop) (lo hi : Nat) (b : Block EVM.Op) 
 
 namespace Statements
 
+/-- **Sound despite failures** (SPEC §2.4, `sound_despite_failures`): **the security statement, the
+    first to read.**
+
+    In words: if the deployed contract returns `true` on a call, in a world where any precompile
+    call may fail (so: whatever the gas), then the Rust verifier accepts the calldata, unless a
+    lookup denominator is zero (A1) or two failing pairing checks cancel (A3).
+
+    Hypotheses:
+    * `gen H I = .ok A`: the contract is the generator's own output.
+    * `Linked A W`: the key contract's code is at the immutable's address, which is not 1.
+    * `S.Faithful I P`: the six assumptions of `Midfall.Spec.Setting`: the setting is the one the
+      input describes, and the precompiles compute in it.
+    * the call is in neither of the events A1 and A3.
+
+    They are those of `CertifiedGenerator`, with two differences:
+    * **A2 is not excluded.** A2 is the event that the Rust verifier accepts a proof which the
+      contract rejects, so in A2 the conclusion holds (SPEC §2.5). Earlier versions of
+      this statement excluded it all the same; this one is stronger (PLAN §3 decision 99).
+    * No bound on the free-memory pointer: for `raised` the guard rejects every call when the bound
+      fails, and `pin` never needed it.
+
+    What it does not say: the converse (an accepted proof may still be rejected for lack of
+    gas); that A1 and A3 are rare (SPEC §2.5 says why); that what the Rust verifier accepts is true;
+    that the Rust verifier here, the Lean port, does what the Rust program does (tests).
+
+    Instance: if the Nightfall verifier returns `true` on chain, the Rust verifier accepts the
+    proof, unless A1 or A3. For a circuit without an accumulator, A3 cannot occur
+    (`Reference.accPairingCancels_none`). -/
+def SoundDespiteFailures (gen : Generator) : Prop :=
+  ∀ (S : Setting) (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
+    (P : Precompiles) (call : Call),
+    gen H I = .ok A → Linked A W → S.Faithful I P →
+    ¬ S.LookupZeroDenominator H I call.calldata → ¬ S.AccPairingCancels H I call.calldata →
+    Contract.AcceptsDespiteFailures A fmp W P H call → S.RustAccepts H I call.calldata
+
 /-- **Lowering** (SPEC §2.4, `lowering`).
 
     In words: for every hash, input, output, chain state, precompile function and call, if the
@@ -262,6 +307,36 @@ def Lowering (gen : Generator) : Prop :=
     (P : Precompiles) (call : Call),
     gen H I = .ok A → Linked A W →
     (Contract.Accepts A fmp W P H call ↔ call.value = 0 ∧ Meaning.Accepts A fmp W P H call)
+
+/-- **Every run agrees** (PLAN §3 decision 112).
+
+    In words: `Contract.Accepts` says that some run of the contract returns `true`. If one does,
+    then every run of that call halts, returning `true`. So "the contract returns `true`" can be
+    read without "some".
+
+    Why it is needed: the model of the EVM lets `gas()` report any word, so one call has many runs.
+    If they could end differently, "some run returns `true`" would say little about the run that the
+    chain performs.
+
+    Hypotheses: `gen H I = .ok A` and `Linked A W`, as in `Lowering`. None on the precompiles.
+
+    What it does not say:
+    * anything about a run that does not end. The semantics is big-step and speaks only of runs that
+      end; one exists, by the hypothesis.
+    * anything about the world where precompile calls may fail. The claim is false there: with
+      little gas, a call that can return `true` can also be rejected. `SoundDespiteFailures` is what
+      holds in that world.
+
+    Instance: if the Nightfall verifier can return `true` on a call, no choice of the words that
+    `gas()` reports makes it revert or return anything else. -/
+def EveryRunAgrees (gen : Generator) : Prop :=
+  ∀ (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
+    (P : Precompiles) (call : Call),
+    gen H I = .ok A → Linked A W → Contract.Accepts A fmp W P H call →
+    ∀ (V' : List (String × U256)) (st' : EvmState) (o : Outcome),
+      Run (evmWithExternal (Midfall.Ir.ordinaryCalls P) ExternalCreates.none ExternalGas.any)
+        (Shell.code A fmp) (Shell.callState W H call) V' st' o →
+      o = .halt ∧ st'.halted = some (.ret, abiTrue)
 
 /-- **Algebra** (SPEC §2.4, `algebra`).
 
@@ -391,32 +466,6 @@ def GuardFailsClosed (gen : Generator) : Prop :=
     (P : Precompiles) (call : Call),
     gen H I = .ok A → Linked A W → I.render.layout = .raised → I.layoutBase < fmp.toNat →
     ¬ Contract.Accepts A fmp W P H call
-
-/-- **Sound despite failures** (SPEC §2.4, `sound_despite_failures`): the security statement.
-
-    In words: if the deployed contract returns `true` on a call, in a world where any precompile
-    call may fail (so: whatever the gas), then the Rust verifier accepts the calldata, unless a
-    lookup denominator is zero (A1) or two failing pairing checks cancel (A3).
-
-    Hypotheses: those of `CertifiedGenerator`, with two differences:
-    * **A2 is not excluded.** A2 is the event that the Rust verifier accepts a proof which the
-      contract rejects, so in A2 the conclusion holds (SPEC §2.5). Earlier versions of
-      this statement excluded it all the same; this one is stronger (PLAN §3 decision 99).
-    * No bound on the free-memory pointer: for `raised` the guard rejects every call when the bound
-      fails, and `pin` never needed it.
-
-    What it does not say: the converse (an accepted proof may still be rejected for lack of
-    gas); that A1 and A3 are rare (SPEC §2.5 says why); that what the Rust verifier accepts is true.
-
-    Instance: if the Nightfall verifier returns `true` on chain, the Rust verifier accepts the
-    proof, unless A1 or A3. For a circuit without an accumulator, A3 cannot occur
-    (`Reference.accPairingCancels_none`). -/
-def SoundDespiteFailures (gen : Generator) : Prop :=
-  ∀ (S : Setting) (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
-    (P : Precompiles) (call : Call),
-    gen H I = .ok A → Linked A W → S.Faithful I P →
-    ¬ S.LookupZeroDenominator H I call.calldata → ¬ S.AccPairingCancels H I call.calldata →
-    Contract.AcceptsDespiteFailures A fmp W P H call → S.RustAccepts H I call.calldata
 
 /-- **Memory safety** (SPEC §12.1, `memory_safe`; PLAN §3, decisions 34 and 56).
 

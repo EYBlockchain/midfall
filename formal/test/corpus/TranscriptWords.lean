@@ -11,7 +11,7 @@ import Midfall.Proofs.Algebra.Stages.TranscriptCode
 Tests the group W2 (docs/STAGES.md §6): the meaning (`semL`) of the code that the
 generator makes for the transcript section, part by part and as a whole, against the typed walk.
 
-    lake env lean --run test/corpus/TranscriptWords.lean corpus/pin-outputs \
+    .lake/build/bin/midfall-stages transcript-words corpus/pin-outputs \
       corpus/conformance/poseidon-testsrs
 
 ## Main definitions
@@ -469,7 +469,7 @@ end Midfall.Corpus.TranscriptWords
 open Midfall Midfall.Halo2 Midfall.Lowering Midfall.Reference Midfall.Conformance Midfall.Corpus
 open Midfall.Corpus.TranscriptWords Midfall.Proofs.Algebra.Stages Midfall.Assumptions in
 /-- See the module docstring. -/
-def main (args : List String) : IO UInt32 := do
+def Midfall.Corpus.TranscriptWords.main (args : List String) : IO UInt32 := do
   let root :: bundles := args
     | IO.eprintln "usage: TranscriptWords <corpus/pin-outputs> <bundle of poseidon> …"; return 2
   let mut bad := 0

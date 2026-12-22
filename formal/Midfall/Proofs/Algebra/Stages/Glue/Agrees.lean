@@ -83,7 +83,7 @@ structure VThms : Prop where
   /-- V4, V5: `linearize_err` (`Stages/QuotientV/Linearize.lean`). -/
   linearize_err : ∀ inst rd tr alg t₁ lg e, FirstHalf E H F p vk inst rd tr alg t₁ →
     lagrangeT p vk inst rd = some lg → linearizeAt E F vk inst tr alg = .error e →
-    e = Fault.panic lookupInvertSite
+    ∃ site, e = Fault.panic site
   /-- V6: `opening_sound` (`Stages/OpeningRef.lean`), with the fields of `V6Hyp` that vary. -/
   opening_sound : ∀ inst rd q lin tr alg t₁ qs k, FirstHalf E H F p vk inst rd tr alg t₁ →
     QueriesMatch p vk rd q lin qs → openingT p vk gen rd q lin = some k →

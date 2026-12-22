@@ -135,6 +135,11 @@ theorem compress_ok {es : Array (Expression (Fr q))}
   change Except.ok _ = _
   rw [compT, ← Array.foldl_toList, Array.toList_map, List.foldl_map]
 
+/-- The name of the panic at the inversion of a denominator, as the port writes it: the line of
+    `product * f.invert().unwrap()` in the Rust source. Only this file and the two that carry the
+    failure on (`Identities.lean`, `Linearize.lean`) use it; no statement of the project does. -/
+def lookupInvertSite : String := "proofs/src/plonk/logup.rs:460"
+
 /-- **One chunk of a lookup in the Reference** (`logup.rs:447-467`), word for word from
     `Logup.expressions`: `x` is the chunk with its helper's evaluation, `s` the sum of the helpers
     and the identities so far. -/
@@ -155,20 +160,17 @@ def lkStep (a : IdIn (Fr q)) (x : Array (Array (Expression (Fr q))) × Fr q)
 /-- **One chunk**: the Reference's step adds the helper and the helper's identity as the contract
     computes it, or a denominator is 0.
 
-    In words: let every input expression of the chunk have a value. Then one round of the loop
-    either stops with the panic at the inversion (`lookupInvertSite`, `logup.rs:460`), or adds the
-    helper's evaluation to the sum and appends `helper · prod D - othersSum D`, where `D` are the
-    chunk's denominators (`densT`).
-
-    Not said: which of the two happens; the proof shows that it is the panic exactly when a
-    denominator is 0. Used by `lookup_run`. -/
+    In words: let every input expression of the chunk have a value, and let `D` be the chunk's
+    denominators (`densT`). If one of them is 0, the round of the loop stops with the panic at the
+    inversion (`lookupInvertSite`). If none is, it adds the helper's evaluation to the sum and
+    appends `helper · prod D - othersSum D`. Used by `lookup_run`. -/
 theorem lkStep_ok {x : Array (Array (Expression (Fr q))) × Fr q}
     (hv : ∀ es ∈ x.1, ∀ e ∈ es, Expression.evaluate
       (Logup.evalCallbacks a.advice a.fixed a.inst a.chal) e = .ok (exprT a e))
     (s : Fr q × Array (Fr q)) :
-    lkStep a x s = .error (.panic lookupInvertSite) ∨
-      lkStep a x s = .ok (.yield (s.1 + x.2,
-        s.2.push (x.2 * (densT a x.1).prod - othersSum (densT a x.1)))) := by
+    (0 ∈ densT a x.1 ∧ lkStep a x s = .error (.panic lookupInvertSite)) ∨
+      (0 ∉ densT a x.1 ∧ lkStep a x s = .ok (.yield (s.1 + x.2,
+        s.2.push (x.2 * (densT a x.1).prod - othersSum (densT a x.1))))) := by
   have h1 : mapExceptArray (fun input => do
       let v ← (do
         let vs ← mapExceptArray (fun e => Expression.evaluate
@@ -182,17 +184,17 @@ theorem lkStep_ok {x : Array (Array (Expression (Fr q))) × Fr q}
     rw [← Array.foldl_toList, List.prod_eq_foldl]
   unfold lkStep
   rw [h1]
-  change (mapExceptArray _ _ >>= _) = _ ∨ (mapExceptArray _ _ >>= _) = _
+  change (_ ∧ (mapExceptArray _ _ >>= _) = _) ∨ (_ ∧ (mapExceptArray _ _ >>= _) = _)
   rw [h2]
   by_cases h0 : (0 : Fr q) ∈ densT a x.1
-  · left
+  · refine .inl ⟨h0, ?_⟩
     rw [mapExceptArray_error (e := .panic lookupInvertSite) (fun f _ => ?_)
       ⟨0, by simpa using h0, by simp [invert]; rfl⟩]
     · rfl
     · by_cases hf : f = 0
       · exact .inr (by simp [invert, hf]; rfl)
       · exact .inl ⟨_, by simp [invert, hf]; rfl⟩
-  · right
+  · refine .inr ⟨h0, ?_⟩
     have h3 : ∀ f ∈ densT a x.1, f ≠ 0 := fun f hf h => h0 (h ▸ hf)
     rw [mapExceptArray_map (g := fun f => (densT a x.1).prod * f⁻¹) fun f hf => by
       simp [invert, h3 f (by simpa using hf)]]
@@ -204,14 +206,21 @@ theorem lkStep_ok {x : Array (Array (Expression (Fr q))) × Fr q}
 
 /-! ### The lookup -/
 
+/-- **A denominator of the lookup is 0**: some input of some chunk that has a helper evaluation,
+    compressed by `theta`, plus `beta`. `ev` are the lookup's evaluations, `l` the lookup cut into
+    chunks. The Reference pairs chunks and helpers and leaves out what has no partner. -/
+def ZeroDen (a : IdIn (Fr q)) (ev : Logup.Evals (Fr q)) (l : LogupChunkedArgument (Fr q)) : Prop :=
+  ∃ c ∈ l.inputExpressionChunks.toList.zip ev.helperEvals.toList, (0 : Fr q) ∈ densT a c.1
+
 /-- **A lookup's identities: the Reference inverts, the contract does not.**
 
     In words: let every expression of the lookup have a value in the Reference's evaluator (`hv`;
     for a planned key that is `lookups_lowered` with `evaluate_ok`). Then either
-    * the Reference succeeds, and its identities are those of the contract (`lookupVals`): the
-      boundary identity, one identity for each chunk, the identity of the running sum; or
-    * it stops with the panic at the inversion of a denominator (`lookupInvertSite`), which is
-      exclusion A1 of the headline statement.
+    * no denominator is 0 (`ZeroDen`), the Reference succeeds, and its identities are those of the
+      contract (`lookupVals`): the boundary identity, one identity for each chunk, the identity of
+      the running sum; or
+    * a denominator is 0, and it stops with the panic at the inversion (`lookupInvertSite`), which
+      is exclusion A1 of the headline statement.
 
     Here `a` are the values of the proof, `ev` the evaluations of this lookup, `l` the lookup after
     it was cut into chunks. If there are more chunks than helper evaluations, or fewer, both sides
@@ -229,26 +238,33 @@ theorem lookup_run {ev : Logup.Evals (Fr q)}
         .ok (exprT a e)) :
     match Logup.expressions ev a.l0 a.lLast a.lBlind a.theta a.beta l a.advice a.fixed a.inst
       a.chal with
-    | .ok es => es.toList = lookupVals a ev l
-    | .error e => e = .panic lookupInvertSite := by
+    | .ok es => es.toList = lookupVals a ev l ∧ ¬ ZeroDen a ev l
+    | .error e => e = .panic lookupInvertSite ∧ ZeroDen a ev l := by
   -- the loop over the chunks
   have hloop : ∀ (ps : List (Array (Array (Expression (Fr q))) × Fr q)) (s : Fr q × Array (Fr q)),
       (∀ p ∈ ps, p.1 ∈ l.inputExpressionChunks) →
-      forIn ps s (lkStep a) = .error (.panic lookupInvertSite) ∨
-      forIn ps s (lkStep a) = .ok (s.1 + (ps.map (·.2)).sum, s.2 ++
-        (ps.map fun c => c.2 * (densT a c.1).prod - othersSum (densT a c.1)).toArray) := by
+      ((∃ c ∈ ps, 0 ∈ densT a c.1) ∧
+        forIn ps s (lkStep a) = .error (.panic lookupInvertSite)) ∨
+      ((¬ ∃ c ∈ ps, 0 ∈ densT a c.1) ∧ forIn ps s (lkStep a) = .ok (s.1 + (ps.map (·.2)).sum, s.2 ++
+        (ps.map fun c => c.2 * (densT a c.1).prod - othersSum (densT a c.1)).toArray)) := by
     intro ps
     induction ps with
-    | nil => intro s _; exact .inr (by simp; rfl)
+    | nil => intro s _; exact .inr ⟨by simp, by simp; rfl⟩
     | cons p ps ih =>
       intro s hp
       obtain ⟨h1, h2⟩ := List.forall_mem_cons.1 hp
       rw [List.forIn_cons]
-      rcases lkStep_ok (fun es hes e he => hv e (.inr (.inr ⟨_, h1, es, hes, he⟩))) s with h | h
-      · exact .inl (by rw [h]; rfl)
+      rcases lkStep_ok (fun es hes e he => hv e (.inr (.inr ⟨_, h1, es, hes, he⟩))) s with
+        ⟨h0, h⟩ | ⟨h0, h⟩
+      · exact .inl ⟨⟨p, List.mem_cons_self, h0⟩, by rw [h]; rfl⟩
       · rw [h]
-        refine (ih _ h2).imp id fun h => h.trans ?_
-        simp [add_assoc]
+        refine (ih _ h2).imp (fun ⟨⟨c, hc, h0⟩, h⟩ => ⟨⟨c, List.mem_cons_of_mem _ hc, h0⟩, h⟩)
+          fun ⟨h3, h⟩ => ⟨?_, h.trans ?_⟩
+        · rintro ⟨c, hc, hz⟩
+          rcases List.mem_cons.1 hc with rfl | hc
+          · exact h0 hz
+          · exact h3 ⟨c, hc, hz⟩
+        · simp [add_assoc]
   -- the function is this loop with straight code around it
   have hrun : Logup.expressions ev a.l0 a.lLast a.lBlind a.theta a.beta l a.advice a.fixed a.inst
       a.chal = (do
@@ -264,9 +280,10 @@ theorem lookup_run {ev : Logup.Evals (Fr q)}
     rfl
   rw [hrun]
   rcases hloop (l.inputExpressionChunks.toList.zip ev.helperEvals.toList) (0, #[]) fun p hp =>
-    Array.mem_toList_iff.1 (List.of_mem_zip hp).1 with h | h
-  · rw [h]; rfl
+    Array.mem_toList_iff.1 (List.of_mem_zip hp).1 with ⟨hz, h⟩ | ⟨hz, h⟩
+  · rw [h]; exact ⟨rfl, hz⟩
   · rw [h]
+    refine ⟨?_, hz⟩
     simp [lookupVals, bind, Except.bind, pure, Except.pure]
 end
 
@@ -274,7 +291,7 @@ end
 
     In words: let every expression of the lookup have a value (`hv`). If the Reference has values
     for the lookup's identities, they are the contract's. If not, it stopped at the inversion of a
-    denominator, `logup.rs:460`. `partially_ok` uses `lookup_run`, whose form its list lemma needs;
+    denominator. `partially_ok` uses `lookup_run`, whose form its list lemma needs;
     this one is for readers and for uses at `r`. -/
 theorem lookup_ok {a : IdIn (Fr r)} {ev : Logup.Evals (Fr r)}
     {l : LogupChunkedArgument (Fr r)}
@@ -284,8 +301,8 @@ theorem lookup_ok {a : IdIn (Fr r)} {ev : Logup.Evals (Fr r)}
         .ok (exprT a e)) :
     match Logup.expressions ev a.l0 a.lLast a.lBlind a.theta a.beta l a.advice a.fixed a.inst
       a.chal with
-    | .ok es => es.toList = lookupVals a ev l
-    | .error e => e = .panic lookupInvertSite := by
+    | .ok es => es.toList = lookupVals a ev l ∧ ¬ ZeroDen a ev l
+    | .error e => e = .panic lookupInvertSite ∧ ZeroDen a ev l := by
   have := lookup_run (ev := ev) hv
   cases h : Logup.expressions ev a.l0 a.lLast a.lBlind a.theta a.beta l a.advice a.fixed a.inst
       a.chal with

@@ -10,7 +10,7 @@ import Midfall.Proofs.Algebra.Stages.Transcript
 Tests `Midfall/Proofs/Algebra/Stages/Transcript.lean`: `transcriptT`, and the relation `FirstHalf`
 as a computation.
 
-    lake env lean --run test/corpus/TranscriptStage.lean corpus/pin-outputs \
+    .lake/build/bin/midfall-stages transcript corpus/pin-outputs \
       corpus/conformance/poseidon-testsrs
 
 ## Main definitions
@@ -337,7 +337,7 @@ end Midfall.Corpus.TranscriptStage
 
 open Midfall Midfall.Corpus Midfall.Corpus.TranscriptStage in
 /-- See the module docstring. -/
-def main (args : List String) : IO UInt32 := do
+def Midfall.Corpus.TranscriptStage.main (args : List String) : IO UInt32 := do
   let root :: bundles := args
     | IO.eprintln "usage: TranscriptStage <corpus/pin-outputs> <bundle of poseidon> …"; return 2
   let mut bad := 0
