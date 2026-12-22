@@ -223,6 +223,8 @@ structure QuotientAgree (m : LayoutPlan) (A : QuotientMap) extends
   y : m.slot .y = A.y
   yData : ∃ i, A.y = A.dataBase + 32 * i
   quotEval : m.slot .quotientEval = A.quotEval
+  /-- The interpreter's way to add up. The direct quotient has its own record of addresses. -/
+  fold : A.fold = .horner
 
 /-- Functions one after the other. -/
 theorem cstsOk_fns (T : Table) (fs : List PFn) :
@@ -270,6 +272,7 @@ theorem codeOk_compiled {cs : ConstraintSystem (Fr p)} {W : QWords} {deg : Nat} 
   simp only [List.find?_eq_none, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp,
     forall_eq, ne_eq, decide_not, Bool.not_eq_true', decide_eq_false_iff_not, not_not] at hf
   obtain ⟨m1, m2, -⟩ := hf
+  have hF : FoldOk (tab m code cert) A.toMainMap A.fold := by rw [hA.fold]; trivial
   refine ⟨codeOk_quotient ?_ ?_ hA.quotEval ?_ ?_ ?_, fun f hf => (List.mem_filter.1 hf).1⟩
   · rw [hlen]; exact hA.sel.trans m2.symm
   · rw [hlen, m1, hA.y]
@@ -283,8 +286,8 @@ theorem codeOk_compiled {cs : ConstraintSystem (Fr p)} {W : QWords} {deg : Nat} 
         change okL _ true (if perm.vals.isEmpty then [] else _) = true
         split
         · rfl
-        · exact okL_perm hA.toNativeAgree (permOk ht h1)
-    | lookup => exact okL_lookupBody hA.toNativeAgree (lookupsOk ht h2)
+        · exact okL_perm hA.toNativeAgree hF (permOk ht h1)
+    | lookup => exact okL_lookupBody hA.toNativeAgree hF (lookupsOk ht h2)
     | ident k =>
         change okL _ true (((nat[k]?).map _).getD []) = true
         cases hk : nat[k]? with
@@ -293,6 +296,7 @@ theorem codeOk_compiled {cs : ConstraintSystem (Fr p)} {W : QWords} {deg : Nat} 
   · change okL _ true (if ts.isEmpty then [] else _) = true
     split
     · rfl
-    · simp only [okL_cons, codeOk_trash hA.tau (trashOk ht h3)]
+    · simp only [okL_cons, codeOk_trash hF hA.tau (trashOk ht h3)]
       rfl
+
 end Midfall.Proofs.Coverage.Text

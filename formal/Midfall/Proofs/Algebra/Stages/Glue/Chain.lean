@@ -58,7 +58,7 @@ namespace Midfall.Proofs.Algebra.Stages
 open YulSemantics.EVM (U256 ExecEnv wordFrom)
 open Midfall Midfall.Halo2 Midfall.Assumptions Midfall.Spec Midfall.Reference Midfall.Lowering
 open Midfall.Ir (Ctx Oracle Precompiles Store Slot Vars semL look toACodeL dataIx)
-open Midfall.Gen (Plan QuotientCode QuotientBlock ThetaSlot VkSlot)
+open Midfall.Gen (Plan QuotientCode QuotientSection ThetaSlot VkSlot)
 
 /-! ### Two rules -/
 
@@ -118,7 +118,7 @@ def stagesOf (g1 : G1Codec G₁) (gen : G₁) (H : Halo2.Hash) (p : Plan) (vk : 
   opening := fun rd q lin => openingT p vk gen rd q lin
 
 variable (g1 : G1Codec G₁) (gen : G₁) (c₂ : G2Enc G₂) (params : ParamsVerifierKZG G₁ G₂)
-  (H : Halo2.Hash) (C : Ctx) (env : ExecEnv) (ω : Oracle) (p : Plan) (Q : QuotientBlock)
+  (H : Halo2.Hash) (C : Ctx) (env : ExecEnv) (ω : Oracle) (p : Plan) (Q : QuotientSection)
   (vk : VerifyingKey (Fr r) G₁) (c : QuotientCode) (cd : Bytes)
 
 /-- The site of the opening's calls. -/
@@ -141,10 +141,10 @@ structure StepThms : Prop where
   lagrange : RefinesIn (lagrangeW p) (LagrIn env p vk) (RepLagr p)
     (fun a => lagrangeT p vk a.1 a.2)
     (semL C env ω (toACodeL (Midfall.Ir.lagrangePC p.lagrange (lagrangeSite p))))
-  /-- W4: `quotient_refines` (`Stages/Quotient/Block.lean`). -/
+  /-- W4: `QuotientOf.refines` (`Stages/Glue/Quotient.lean`). -/
   quotient : RefinesIn (quotW p) (QuotIn p) (RepQuot p)
     (fun a => some (quotientT p vk frDelta a.1 a.2))
-    (semL C env ω [(Midfall.Ir.Qvm.quotientBlockPC Q.cfg Q.prog Q.parts).toACode])
+    (semL C env ω [Q.code.toACode])
   /-- W6: `opening_refines` (`Stages/Opening/Section.lean`). -/
   opening : RefinesIn (openingW p) (RepOpenIn g1 env p vk gen)
     (fun (b : OpenArg G₁ × PairIn G₁) σ =>
@@ -248,7 +248,7 @@ theorem chain_refines (hs : StepThms g1 gen c₂ params H C env ω p Q vk)
       (seqM (seqM (seqM (seqM (seqM (seqM (semL C env ω (accC p))
         (semL C env ω (toACodeL (Midfall.Ir.transcriptPC p.transcript))))
         (semL C env ω (toACodeL (Midfall.Ir.lagrangePC p.lagrange (lagrangeSite p)))))
-        (semL C env ω [(Midfall.Ir.Qvm.quotientBlockPC Q.cfg Q.prog Q.parts).toACode]))
+        (semL C env ω [Q.code.toACode]))
         (semL C env ω [(Midfall.Ir.linearizationPC p.lin).toACode]))
         (semL C env ω (openingC p (openSite p))))
         (semL C env ω (batchC p (pairSite p)))) := by
@@ -305,7 +305,7 @@ theorem restC_split :
       seqM (seqM (seqM (seqM (seqM (seqM (seqM (semL C env ω (accC p))
         (semL C env ω (toACodeL (Midfall.Ir.transcriptPC p.transcript))))
         (semL C env ω (toACodeL (Midfall.Ir.lagrangePC p.lagrange (lagrangeSite p)))))
-        (semL C env ω [(Midfall.Ir.Qvm.quotientBlockPC Q.cfg Q.prog Q.parts).toACode]))
+        (semL C env ω [Q.code.toACode]))
         (semL C env ω [(Midfall.Ir.linearizationPC p.lin).toACode]))
         (semL C env ω (openingC p (openSite p))))
         (semL C env ω (batchC p (pairSite p))))

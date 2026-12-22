@@ -63,12 +63,11 @@ theorem nat_names (hs : Start L cfg prog ns D) (n : NK) :
 
 /-- The known values around a native body are those of names in scope, given once. -/
 theorem nat_around (hs : Start L cfg prog ns D) (n : NK) (off : Nat) :
-    Around (NB L cfg prog (S0q L cfg ns D) n off).ns
+    Around .horner (NB L cfg prog (S0q L cfg ns D) n off).ns
       (NB L cfg prog (S0q L cfg ns D) n off).K := by
-  refine ⟨?_, ?_, ?_, fun p hp => ?_⟩
+  refine ⟨?_, fun _ => ?_, fun p hp => ?_⟩
   · exact List.mem_append_right _ (List.mem_append_right _ hs.hr)
   · exact List.mem_append_right _ (List.mem_append_left _ (by decide))
-  · exact List.mem_append_right _ (List.mem_append_right _ hs.hvk)
   · cases n <;>
       simp only [NB, natK, List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil,
         or_false] at hp <;>
@@ -94,16 +93,21 @@ theorem nat_ok (h : Fit L cfg prog) (hwf : Qvm.wf cfg prog = true) (hs' : Start 
     exact this x (hin x hx)
   cases n with
   | perm =>
-    rcases hq.perm with e | ⟨P, p, e, hN, hp, e'⟩
+    rcases hq.perm with e | ⟨P, p, rfl, hG, hN, hp, e'⟩
     · rw [e]; exact Acc.nil (SLe.refl _ _)
     · rw [e']
-      exact perm_ok h hP (e ▸ hm) hA (fun x hx => hfr x
-        ((by decide : ∀ x ∈ permNames, x ∉ inNames) x hx)) hN hp
+      have E := Env.of_fit h hP hm
+      rw [← hG] at E hA
+      exact perm_ok E hA (fun x hx => hfr x ((by decide : ∀ x ∈ permNames, x ∉ inNames) x hx)) hN hp
+        (hG ▸ Folding.has_horner _)
   | lookup =>
-    obtain ⟨P, ls, e, hN, hl, e', hc⟩ := hq.lookup
+    obtain ⟨P, ls, rfl, hG, hN, hl, e', hc⟩ := hq.lookup
     rw [e']
-    exact lookup_ok h hP (e ▸ hm) hA hF hno (fun x hx => hfr x
-      ((by decide : ∀ x ∈ lookupNames, x ∉ inNames) x hx)) hN hl hc
+    have E := Env.of_fit h hP hm
+    rw [← hG] at E hA
+    exact lookup_ok E hA hno (fun x hx => hfr x
+      ((by decide : ∀ x ∈ lookupNames, x ∉ inNames) x hx)) hN hl
+      (fun _ _ => hG ▸ Folding.has_horner _) fun h5 => by rw [hG]; exact hF _ (hc h5)
   | ident k =>
     have hk : k < cfg.nident := by
       simp only [Qvm.wf, Bool.and_eq_true] at hwf
@@ -119,19 +123,20 @@ theorem nat_ok (h : Fit L cfg prog) (hwf : Qvm.wf cfg prog = true) (hs' : Start 
 
 /-- **The buckets' last powers are accepted**, and keep the state. -/
 theorem tails_ok {S0 : SState} {K : List (String × U256)} {ns : List String} (h : Fit L cfg prog)
-    (hP : QPre L cfg S0) (hm : MapFits cfg prog m) (hS : Around ns K) (hx : "q_sel_ptr" ∉ ns) :
+    (hP : QPre L cfg S0) (hm : MapFits cfg prog m) (hS : Around .horner ns K)
+    (hx : "q_sel_ptr" ∉ ns) :
     ∀ ts : List SelTail, (∀ t ∈ ts, t.sel < cfg.nsel ∧ 1 ≤ t.pow ∧ t.pow < cfg.npow) →
-      Acc (qC L F) none (GS L cfg prog S0 ns K 0) (toACodeL (qTailsPC cfg (qlen prog) ts))
-        (GS L cfg prog S0 ns K 0)
+      Acc (qC L F) none (GS L (room cfg prog) (Xq L cfg prog S0) ns K 0)
+        (toACodeL (qTailsPC cfg (qlen prog) ts)) (GS L (room cfg prog) (Xq L cfg prog S0) ns K 0)
   | [], _ => Acc.nil (SLe.refl _ _)
   | t :: ts, ht => by
       obtain ⟨h1, h2, h3⟩ := ht t List.mem_cons_self
       have hS' := hS.known hx (BitVec.ofNat 256 (m.sel + 32 * t.sel))
       have hl : look (("q_sel_ptr", BitVec.ofNat 256 (m.sel + 32 * t.sel)) :: K) "q_sel_ptr" =
           some (BitVec.ofNat 256 (m.sel + 32 * t.sel)) := by simp [look_cons]
-      refine Acc.cons (Acc1.block_gs h hS (xs := ["q_sel_ptr"]) (Nat.zero_le _) (Nat.le_refl 0)
-        (fun p hp => (hS'.keys p (List.mem_cons_of_mem _ hp)).2)
-        (Acc.cons (Acc1.letE_known rfl ?_ hx (hS.free h hx))
+      refine Acc.cons (Acc1.block_gs (Env.of_fit h hP hm) hS (xs := ["q_sel_ptr"])
+        (Nat.zero_le _) (Nat.le_refl 0) (fun p hp => (hS'.keys p (List.mem_cons_of_mem _ hp)).2)
+        (Acc.cons (Acc1.letE_known rfl ?_ hx (h.varFree (by decide)))
           (Acc.cons (sel_store h hm h1 List.mem_cons_self hl ?_) (Acc.nil (SLe.refl _ _)))))
         (tails_ok h hP hm hS hx ts fun u hu => ht u (List.mem_cons_of_mem _ hu))
       · simp only [selPE, PExpr.toAExpr, stat_add, hm.sel]
@@ -149,27 +154,30 @@ theorem popName_ok {C : Ctx} {fs : Option (List String)} {S : SState} {x : Strin
 
 /-- **The stored value is accepted**: minus the accumulator goes to its word of `data`. -/
 theorem expected_ok {S0 : SState} {K : List (String × U256)} {ns : List String} {qe : Nat}
-    (h : Fit L cfg prog) (hm : MapFits cfg prog m) (hS : Around ns K)
-    (hx : "linearization_expected_eval" ∉ ns) (hq : DataAt cfg prog qe) :
-    Acc (qC L F) none (GS L cfg prog S0 ns K 0) (toACodeL (qExpectedPC cfg (qlen prog) qe))
+    (h : Fit L cfg prog)
+    (hP : QPre L cfg S0) (hm : MapFits cfg prog m) (hS : Around .horner ns K)
+    (hx : "linearization_expected_eval" ∉ ns) (hq : DataAt (room cfg prog) qe) :
+    Acc (qC L F) none (GS L (room cfg prog) (Xq L cfg prog S0) ns K 0)
+      (toACodeL (qExpectedPC cfg (qlen prog) qe))
       (lb ("linearization_expected_eval" :: ns) K ((Dh L cfg prog S0 0).write L "data"
         (dataIx (cfg.dataAddr (qlen prog)) qe) 1)) := by
   have hS' := hS.cons "linearization_expected_eval"
-  refine Acc.cons (Acc1.letE_new hS ?_ hx (hS.free h hx)) (Acc.cons (Acc1.store_to rfl ?_ ?_ ?_
-    h.isRom.1 (DLe.refl _ _)) (Acc.cons (popName_ok hS'.hy) (Acc.nil (SLe.refl _ _))))
-  · have := numer_ok (S0 := S0) (ns := ns) (K := K) (d := 0) h hm
+  refine Acc.cons (Acc1.letE_new hS ?_ hx (h.varFree (by decide)))
+    (Acc.cons (Acc1.store_to rfl ?_ ?_ ?_ h.isRom.1 (DLe.refl _ _))
+      (Acc.cons (popName_ok (hS'.hy rfl)) (Acc.nil (SLe.refl _ _))))
+  · have := numer_ok (ns := ns) (K := K) (d := 0) (Env.of_fit h hP hm)
     rw [hm.numer] at this
     exact ok_op3 rfl (ok_op2 (ok_var hS.hr) this) (ok_var hS.hr)
-  · rw [Layout.addr, h.dat]; dsimp only; rw [hq.2]; rfl
+  · rw [Layout.addr, h.dat]; exact congrArg (fun n => some (BitVec.ofNat 256 n)) hq.2.symm
   · exact ok_var List.mem_cons_self
   · rw [h.dat]; exact hq.1
 
 /-- **What follows the loop is accepted**, in the scope of the registers. -/
 theorem finish_ok {S0 : SState} {K : List (String × U256)} {ns : List String} (h : Fit L cfg prog)
-    (hP : QPre L cfg S0) (hm : MapFits cfg prog m) (hS : Around ns K)
+    (hP : QPre L cfg S0) (hm : MapFits cfg prog m) (hS : Around .horner ns K)
     (hin : ∀ x ∈ ns, x ∈ inNames) (hF : ∀ f ∈ hs, F.lookup f.name = some (PFn.sig f).2)
     (hq : PartsWf cfg prog m hs q) :
-    Acc (qC L F) none (GS L cfg prog S0 ns K 0)
+    Acc (qC L F) none (GS L (room cfg prog) (Xq L cfg prog S0) ns K 0)
       (toACodeL (qSuffixPC cfg (qlen prog) (q.trash.map .flush) q.tails q.quotEval))
       (lb ("linearization_expected_eval" :: ns) K ((Dh L cfg prog S0 0).write L "data"
         (dataIx (cfg.dataAddr (qlen prog)) q.quotEval) 1)) := by
@@ -177,14 +185,15 @@ theorem finish_ok {S0 : SState} {K : List (String × U256)} {ns : List String} (
   have hno : ∀ x ∈ ns, stepName x = false := fun x hx => by
     have : ∀ y ∈ inNames, stepName y = false := by decide
     exact this x (hin x hx)
-  have he := expected_ok (F := F) (S0 := S0) h hm hS (hfr _ (by decide)) hq.quotEval
+  have he := expected_ok (F := F) h hP hm hS (hfr _ (by decide)) hq.quotEval
   rw [qSuffixPC, toACodeL_prePC, toACodeL_append, toACodeL_flush]
-  refine Acc.append (T1 := GS L cfg prog S0 ns K 0) ?_ ?_
+  refine Acc.append (T1 := GS L (room cfg prog) (Xq L cfg prog S0) ns K 0) ?_ ?_
   · rcases hq.trash with e | ⟨tau, ts, e, htau, ht⟩
     · rw [e]; exact Acc.nil (SLe.refl _ _)
     · rw [e]
-      exact Acc.cons (trash_ok h hP hm hS hF hno (Nat.zero_le _) (fun x hx => hfr x
-        ((by decide : ∀ x ∈ trashNames, x ∉ inNames) x hx)) htau ht) (Acc.nil (SLe.refl _ _))
+      exact Acc.cons (trash_ok (Env.of_fit h hP hm) hS (Helps.of_horner hF) hno (Nat.zero_le _)
+        (fun x hx => hfr x ((by decide : ∀ x ∈ trashNames, x ∉ inNames) x hx)) htau ht
+        fun _ _ => Folding.has_horner _) (Acc.nil (SLe.refl _ _))
   · unfold qFinishPC
     split
     · exact he
@@ -195,6 +204,8 @@ theorem finish_ok {S0 : SState} {K : List (String × U256)} {ns : List String} (
 
 /-- **The whole block leaves `r` and the flags alone.** -/
 theorem quiet_block (hq : PartsWf cfg prog m hs q) : Quiet (quotientBlockPC cfg prog q) := by
+  -- Strategy: the generated parts first, one record after the other; then the fixed lines of the
+  -- block, by computation.
   have fl : ∀ {b : List PCode}, QuietL b → QuietL (b.map .flush) := fun {b} h =>
     quietL_map.mpr fun c hc => by simpa only [Quiet] using quietL_iff.mp h c hc
   have hi : QuietL q.inline := by
@@ -204,11 +215,11 @@ theorem quiet_block (hq : PartsWf cfg prog m hs q) : Quiet (quotientBlockPC cfg 
     intro n hk
     cases n with
     | perm =>
-      rcases hq.perm with e | ⟨P, p, -, -, -, e⟩ <;> rw [e]
+      rcases hq.perm with e | ⟨P, p, -, -, -, -, e⟩ <;> rw [e]
       · trivial
       · exact quiet_perm P p
     | lookup =>
-      obtain ⟨P, ls, -, -, hl, e, -⟩ := hq.lookup
+      obtain ⟨P, ls, -, -, -, hl, e, -⟩ := hq.lookup
       rw [e]; exact quiet_lookup P hl
     | ident k =>
       obtain ⟨i, e, hi⟩ := hq.ident k (hk k rfl)
@@ -216,7 +227,7 @@ theorem quiet_block (hq : PartsWf cfg prog m hs q) : Quiet (quotientBlockPC cfg 
   have ht : QuietL q.trash := by
     rcases hq.trash with e | ⟨tau, ts, e, -, ht⟩ <;> rw [e]
     · trivial
-    · exact ⟨quiet_trash m ht, trivial⟩
+    · exact ⟨quiet_trash m _ ht, trivial⟩
   have hb : QuietL (qBucketsPC cfg (qlen prog)) := by
     unfold qBucketsPC; split <;> simp [QuietL, Quiet]
   have hp : QuietL (qPowersPC cfg (qlen prog)) := by

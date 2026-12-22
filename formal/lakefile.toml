@@ -109,7 +109,8 @@ root = "StageMain"
 name = "CorpusTest"
 srcDir = "test/corpus"
 roots = ["Corpus", "ToyPairing", "QuotientProgram", "QuotientValues", "PlanCheck", "StageCheck",
-  "Certificate", "InterpreterText", "QuotientIdentities", "BuildCheck", "Cuts"]
+  "Certificate", "InterpreterText", "QuotientIdentities", "BuildCheck", "Cuts",
+  "DirectProgram"]
 
 [[lean_exe]]
 name = "midfall-corpus"
@@ -194,3 +195,10 @@ roots = ["AtePairing", "Curves"]
 name = "midfall-accumulator-proofs"
 srcDir = "test/accumulator"
 root = "ProofsMain"
+
+# The direct quotient alone (test/corpus/DirectProgram.lean): its program and both contracts against
+# corpus/direct-outputs. Not a default target; also `midfall-corpus --direct`.
+[[lean_exe]]
+name = "midfall-direct"
+srcDir = "test/corpus"
+root = "DirectMain"

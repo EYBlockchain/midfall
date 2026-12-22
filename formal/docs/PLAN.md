@@ -482,7 +482,7 @@ phases below depend on them.
      - The compiler is ported with its proof, pass by pass, in the shape of the textbook
        proof of a compiler to a stack machine: one lemma per emission pattern, one
        preservation proof per fusion. An inventory of the Rust compiler comes first.
-     - The direct quotient evaluator, when it is merged, needs the same work.
+     - The direct quotient evaluator, when it is merged, needs the same work (done: decision 107).
 
 53. **Milestone M3: the checker accepts the whole deployed contract** (2026-12-22; order
    chosen by the user, see §2).
@@ -1149,6 +1149,38 @@ phases below depend on them.
      proved" at the end of the module text of `Midfall/Spec/Text.lean`, and "no instance proves it,
      because the library has no concrete BLS12-381 codec" in `Midfall/Spec/Assumptions/Codec.lean`. No
      definition changed. The fingerprint of `Midfall/Spec` has a new value.
+
+107. **The direct quotient is an option of the generator, and it is proved** (2026-12-22; the user: "i want
+    the direct quotient proved and included as option, before tackling the aeneas track"; how it is
+    built is my decision under ADR 0008, and is ADR 0009).
+   - The option is `RenderOptions.quotientLowering`. The default is the interpreter, and its output is
+     what it was. All nine theorems hold for both values, with no new hypothesis.
+   - It is a port in small passes, each with its proof, as ADR 0008 asks. A check of the output for
+     each circuit was considered again and rejected again: `Coverage` would then be observed.
+   - The permutation argument, the lookups and the trash arguments are printed by one set of
+     emitters for both quotients. They have a parameter, the way to add up the identities.
+   - **Trusted files changed, approved by the user on 2026-12-22:** two forms of annotated code, `let x` and an
+     expression with one helper call in it (`Midfall/Ir/{Expr,Code,Sem}.lean`), the option
+     (`Midfall/Spec/Input.lean`), and the condition on the quotient, which has a second case
+     (`Midfall/Spec/Supported.lean`).
+   - Tested on 718 recorded calls: the port, both contracts and the Rust verifier agree on each.
+   - The Rust text of this option exists on the branch `quotient-hybrid` only (`d5a7e306`). By decisions
+     101 and 102 a contract with it can go on chain when the user moves the pin to a commit that has
+     it. Until then it is an option of the Lean generator, tested against that branch.
+
+108. **The Aeneas track: a prototype was run, and the plan recommends less than decision 67 asks for**
+    (2026-12-22; the user asked for the plan, the prototype and the revision, and allowed the two
+    downloads; the recommendation is mine and **waits for the user**).
+   - The plan is `docs/AENEAS-PLAN.md`, the prototype is `prototype-extraction/`.
+   - **Found:** Aeneas refuses `prepare`, and so the Rust verifier as a whole. About 235 of its 2,503 lines
+     translate without a change. For `compute_inner_product` and `rotate_omega` the translated Rust is
+     proved equal to the port, with the three usual axioms; for `read_n` the same after its closure was
+     rewritten as a loop. For the others a rewritten copy would be needed, and for
+     `construct_intermediate_sets` that copy keeps 10 of 62 lines.
+   - **Recommended:** comparison tests of the real Rust functions against the port first; proofs for the
+     functions that translate unchanged or nearly so; the rest when the tools accept it.
+   - **Unchanged (ADR 0006, decision 67):** the port stays the Reference verifier, and the generator and its
+     proofs stay based on it. The plan gives the reasons in §4.4.
 
 ## 4. Who does what
 
@@ -1914,9 +1946,10 @@ verifier printed and checked.
 
 ### After v1
 
-- Direct quotient lowering, once `origin/quotient-hybrid` is merged, then re-pin.
+- Direct quotient lowering: in the Lean generator since 2026-12-22 (decision 107). Its Rust text waits
+  for `origin/quotient-hybrid` to be merged, then re-pin.
 - Aeneas extraction of the Rust verifier, and a proof that it gives the same verdict as the port
-  (decision 67). First a short trial of whether Aeneas can translate the Rust code.
+  (decision 67). The trial is done: the whole verifier does not translate today (decision 108).
 - A real BLS12-381 instance to discharge the precompile hypothesis.
 - Embedded verifying key, external quotient evaluator, single-H, fewer point sets.
 

@@ -1,4 +1,4 @@
-import Midfall.Gen.Plan.Quotient.Condition
+import Midfall.Gen.Plan.Direct.Condition
 import Midfall.Spec.Accumulator
 
 /-!
@@ -259,8 +259,10 @@ structure Supported (I : GenInput) : Prop where
   /-- The counts of the key add up to at most `2^15`. (Version 1's: with `gateReads` it gives that
       memory ends below `2^32`. The recorded circuits are far below it.) -/
   size : keySize I.vk ≤ 2 ^ 15
-  /-- The quotient compiler accepts the gates, lookups and trash arguments: the six tests of
-      `QuotientOk`. (Version 1's: some of its instructions are not proved, and are refused.) -/
-  quotient : Gen.Quotient.Compilable I
+  /-- The quotient compiler that the input asks for accepts the gates, lookups and trash arguments:
+      the six tests of `QuotientOk` for the interpreter, the four of `DirectOk` for the direct
+      quotient. (Version 1's. The interpreter: some of its instructions are not proved, and are
+      refused. The direct quotient: every polynomial can be read, and its tables are small.) -/
+  quotient : Gen.QuotientSupported I
 
 end Midfall.Spec

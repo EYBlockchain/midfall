@@ -138,33 +138,44 @@ theorem RomOp.eok {c : ExternalCalls} {g : ExternalGas} {funs : FunEnv (DG c g)}
         (Op2.step .shr (BitVec.ofNat 256 (8 * (32 - k))) x st).2]
       exact ⟨fun h => (Option.some.inj h).symm, fun h => h ▸ rfl⟩
 
-/-- **One lemma for every expression.** Reading guide:
-    * Statement: for every call relation `c` and gas oracle `g`, a checked expression evaluates,
-      from every state `Same` as `st0`, to exactly its meaning `e.eval st0.env V σ`.
-    * Hypotheses: `hns` (every name in scope is bound, else `var` is stuck); `hK` (the known values
-      are true, needed for the address of `load`); `hD` (memory holds `σ` on `D`, needed for the
-      value of `load`).
+/-- With the variable itself in its own place, `toYulAt` is `toYul`. -/
+theorem AExpr.toYulAt_var (h : String) (e : AExpr) : e.toYulAt h (.var h) = e.toYul := by
+  induction e with
+  | var x =>
+      simp only [AExpr.toYulAt, AExpr.toYul]
+      split
+      · rename_i hx; rw [hx]
+      · rfl
+  | _ => simp_all [AExpr.toYulAt, AExpr.toYul]
+
+/-- **One lemma for every expression, with an expression in the place of a variable.** Reading
+    guide:
+    * Statement: let `V` be the variables of the run and `V'` those of the meaning. If every name in
+      scope, printed as itself or, for `h`, as the expression `ce`, evaluates to its value in `V'`,
+      then a checked expression, printed with `ce` for `h`, evaluates to its meaning at `V'`, from
+      every state `Same` as `st0`.
+    * Hypotheses: `hns` as said; `hK` (the known values are true of `V'`, needed for the address of
+      `load`); `hD` (memory holds `σ` on `D`, needed for the value of `load`).
     * Does not say: anything about an expression that fails `ok`.
-    * Used in: every statement case of `Midfall.Proofs.Lowering.Sound`. -/
-theorem AExpr.eok {c : ExternalCalls} {g : ExternalGas} (L : Layout) (funs : FunEnv (DG c g))
-    (S : SState) (V : List (String × U256)) (σ : Store) (st0 : EvmState)
-    (hns : ∀ x ∈ S.ns, ∃ v, look V x = some v) (hK : KOk S.K V)
-    (hD : DInv L S.D σ st0.memory) :
-    ∀ e : AExpr, e.ok L S = true → EOk funs V st0 e.toYul (e.eval st0.env V σ) := by
+    * Used in: `AExpr.eok` (`ce` the variable itself) and `sound_withCall` (`ce` a helper call). -/
+theorem AExpr.eokAt {c : ExternalCalls} {g : ExternalGas} (L : Layout) (funs : FunEnv (DG c g))
+    (S : SState) (h : String) (ce : Expr EVM.Op) (V V' : List (String × U256)) (σ : Store)
+    (st0 : EvmState)
+    (hns : ∀ x ∈ S.ns, EOk funs V st0 (if x = h then ce else .var x) ((look V' x).getD 0))
+    (hK : KOk S.K V') (hD : DInv L S.D σ st0.memory) :
+    ∀ e : AExpr, e.ok L S = true → EOk funs V st0 (e.toYulAt h ce) (e.eval st0.env V' σ) := by
   -- Strategy: induction on `e`; each built-in is `EOk.builtin` with its step lemma; the
   -- environment and memory of a state `Same` as `st0` are `st0`'s.
   intro e
   induction e with
   | lit c => intro _; exact EOk.lit funs V st0 c
   | var x =>
-      intro h
-      obtain ⟨v, hv⟩ := hns x (by simpa [AExpr.ok] using h)
-      simp only [AExpr.toYul, AExpr.eval, hv, Option.getD_some]
-      exact EOk.var funs st0 hv
+      intro hk
+      exact hns x (by simpa [AExpr.ok] using hk)
   | load a r i iha =>
-      intro h
-      simp only [AExpr.ok, Bool.and_eq_true, decide_eq_true_eq] at h
-      obtain ⟨⟨⟨ha, hs⟩, hv⟩, hd⟩ := h
+      intro hk
+      simp only [AExpr.ok, Bool.and_eq_true, decide_eq_true_eq] at hk
+      obtain ⟨⟨⟨ha, hs⟩, hv⟩, hd⟩ := hk
       have hvi : i < (L.region r).words := by simpa [slotOk] using hv
       have hlt := L.addr_lt hvi
       have hval := AExpr.stat_sound hK st0.env σ a _ hs
@@ -178,17 +189,17 @@ theorem AExpr.eok {c : ExternalCalls} {g : ExternalGas} (L : Layout) (funs : Fun
         exact ⟨fun h => (Option.some.inj h).symm, fun h => h ▸ rfl⟩
       · exact hst.trans (same_touch _ _ _)
   | cd a iha =>
-      intro h
-      refine EOk.builtin (AOk.cons (iha h) (AOk.nil funs V st0)) (fun st hst => ⟨st, fun r' => ?_,
+      intro hk
+      refine EOk.builtin (AOk.cons (iha hk) (AOk.nil funs V st0)) (fun st hst => ⟨st, fun r' => ?_,
           hst⟩)
       rw [builtin_local rfl]
       show some _ = some r' ↔ _
       rw [hst.2.1]
       exact ⟨fun h => (Option.some.inj h).symm, fun h => h ▸ rfl⟩
   | rom o a w iha =>
-      intro h
-      simp only [AExpr.ok, Bool.and_eq_true] at h
-      obtain ⟨ha, hr⟩ := h
+      intro hk
+      simp only [AExpr.ok, Bool.and_eq_true] at hk
+      obtain ⟨ha, hr⟩ := hk
       split at hr
       · rename_i p hs
         have happ : o.apply (loadWord st0.memory p.toNat) = BitVec.ofNat 256 w := by
@@ -201,7 +212,7 @@ theorem AExpr.eok {c : ExternalCalls} {g : ExternalGas} (L : Layout) (funs : Fun
         have hval := AExpr.stat_sound hK st0.env σ a _ hs
         have ea := iha ha
         rw [hval] at ea
-        have em : EOk funs V st0 (.builtin .mload [a.toYul]) (loadWord st0.memory p.toNat) :=
+        have em : EOk funs V st0 (.builtin .mload [a.toYulAt h ce]) (loadWord st0.memory p.toNat) :=
           EOk.builtin (AOk.cons ea (AOk.nil funs V st0)) (fun st hst =>
             ⟨touchMemory st p.toNat 32, fun r' => by
               rw [builtin_local rfl]
@@ -214,11 +225,11 @@ theorem AExpr.eok {c : ExternalCalls} {g : ExternalGas} (L : Layout) (funs : Fun
         exact e2
       · cases hr
   | ext o a iha =>
-      intro h
-      refine EOk.builtin (AOk.cons (iha h) (AOk.nil funs V st0)) (fun st hst => ⟨st, fun r' => ?_,
+      intro hk
+      refine EOk.builtin (AOk.cons (iha hk) (AOk.nil funs V st0)) (fun st hst => ⟨st, fun r' => ?_,
           hst⟩)
-      rw [builtin_local (ExtOp.step o (a.eval st0.env V σ) st).1,
-        (ExtOp.step o (a.eval st0.env V σ) st).2, hst.2.1]
+      rw [builtin_local (ExtOp.step o (a.eval st0.env V' σ) st).1,
+        (ExtOp.step o (a.eval st0.env V' σ) st).2, hst.2.1]
       exact ⟨fun h => (Option.some.inj h).symm, fun h => h ▸ rfl⟩
   | cdsize =>
       intro _
@@ -228,34 +239,34 @@ theorem AExpr.eok {c : ExternalCalls} {g : ExternalGas} (L : Layout) (funs : Fun
       rw [hst.2.1]
       exact ⟨fun h => (Option.some.inj h).symm, fun h => h ▸ rfl⟩
   | op1 o a iha =>
-      intro h
-      refine EOk.builtin (AOk.cons (iha h) (AOk.nil funs V st0)) (fun st hst => ⟨st, fun r' => ?_,
+      intro hk
+      refine EOk.builtin (AOk.cons (iha hk) (AOk.nil funs V st0)) (fun st hst => ⟨st, fun r' => ?_,
           hst⟩)
-      rw [builtin_local (Op1.step o (a.eval st0.env V σ) st).1,
-          (Op1.step o (a.eval st0.env V σ) st).2]
+      rw [builtin_local (Op1.step o (a.eval st0.env V' σ) st).1,
+          (Op1.step o (a.eval st0.env V' σ) st).2]
       exact ⟨fun h => (Option.some.inj h).symm, fun h => h ▸ rfl⟩
   | op2 o a b iha ihb =>
-      intro h
-      simp only [AExpr.ok, Bool.and_eq_true] at h
-      refine EOk.builtin (AOk.cons (iha h.1) (AOk.cons (ihb h.2) (AOk.nil funs V st0)))
+      intro hk
+      simp only [AExpr.ok, Bool.and_eq_true] at hk
+      refine EOk.builtin (AOk.cons (iha hk.1) (AOk.cons (ihb hk.2) (AOk.nil funs V st0)))
         (fun st hst => ⟨st, fun r' => ?_, hst⟩)
-      rw [builtin_local (Op2.step o (a.eval st0.env V σ) (b.eval st0.env V σ) st).1,
-        (Op2.step o (a.eval st0.env V σ) (b.eval st0.env V σ) st).2]
+      rw [builtin_local (Op2.step o (a.eval st0.env V' σ) (b.eval st0.env V' σ) st).1,
+        (Op2.step o (a.eval st0.env V' σ) (b.eval st0.env V' σ) st).2]
       exact ⟨fun h => (Option.some.inj h).symm, fun h => h ▸ rfl⟩
   | op3 o a b n iha ihb ihn =>
-      intro h
-      simp only [AExpr.ok, Bool.and_eq_true] at h
-      refine EOk.builtin (AOk.cons (iha h.1.1) (AOk.cons (ihb h.1.2) (AOk.cons (ihn h.2)
+      intro hk
+      simp only [AExpr.ok, Bool.and_eq_true] at hk
+      refine EOk.builtin (AOk.cons (iha hk.1.1) (AOk.cons (ihb hk.1.2) (AOk.cons (ihn hk.2)
         (AOk.nil funs V st0)))) (fun st hst => ⟨st, fun r' => ?_, hst⟩)
-      rw [builtin_local (Op3.step o (a.eval st0.env V σ) (b.eval st0.env V σ) (n.eval st0.env V σ)
-          st).1,
-        (Op3.step o (a.eval st0.env V σ) (b.eval st0.env V σ) (n.eval st0.env V σ) st).2]
+      rw [builtin_local (Op3.step o (a.eval st0.env V' σ) (b.eval st0.env V' σ)
+          (n.eval st0.env V' σ) st).1,
+        (Op3.step o (a.eval st0.env V' σ) (b.eval st0.env V' σ) (n.eval st0.env V' σ) st).2]
       exact ⟨fun h => (Option.some.inj h).symm, fun h => h ▸ rfl⟩
   | keccak a n r i w iha ihn =>
-      intro h
+      intro hk
       simp only [AExpr.ok, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
-        List.mem_range] at h
-      obtain ⟨⟨⟨⟨⟨ha, hn⟩, hsa⟩, hsn⟩, hw⟩, hd⟩ := h
+        List.mem_range] at hk
+      obtain ⟨⟨⟨⟨⟨ha, hn⟩, hsa⟩, hsn⟩, hw⟩, hd⟩ := hk
       have hb := L.bounded r
       have hva := AExpr.stat_sound hK st0.env σ a _ hsa
       have hvn := AExpr.stat_sound hK st0.env σ n _ hsn
@@ -274,6 +285,28 @@ theorem AExpr.eok {c : ExternalCalls} {g : ExternalGas} (L : Layout) (funs : Fun
       rw [h1, h2, hst.1, hst.2.1, Bytes.readBytes_words _ _ (fun j => σ (.mem r (i + j))) w
         (fun j hj => by rw [← Layout.addr_add]; exact hD.1 r (i + j) (hd j hj))]
       exact ⟨fun h => (Option.some.inj h).symm, fun h => h ▸ rfl⟩
+
+/-- **One lemma for every expression.** Reading guide:
+    * Statement: for every call relation `c` and gas oracle `g`, a checked expression evaluates,
+      from every state `Same` as `st0`, to exactly its meaning `e.eval st0.env V σ`.
+    * Hypotheses: `hns` (every name in scope is bound, else `var` is stuck); `hK` (the known values
+      are true, needed for the address of `load`); `hD` (memory holds `σ` on `D`, needed for the
+      value of `load`).
+    * Does not say: anything about an expression that fails `ok`.
+    * Used in: every statement case of `Midfall.Proofs.Lowering.Sound`. -/
+theorem AExpr.eok {c : ExternalCalls} {g : ExternalGas} (L : Layout) (funs : FunEnv (DG c g))
+    (S : SState) (V : List (String × U256)) (σ : Store) (st0 : EvmState)
+    (hns : ∀ x ∈ S.ns, ∃ v, look V x = some v) (hK : KOk S.K V)
+    (hD : DInv L S.D σ st0.memory) :
+    ∀ e : AExpr, e.ok L S = true → EOk funs V st0 e.toYul (e.eval st0.env V σ) := by
+  intro e he
+  have h := AExpr.eokAt L funs S "" (.var "") V V σ st0 (fun x hx => ?_) hK hD e he
+  · rwa [AExpr.toYulAt_var] at h
+  · obtain ⟨v, hv⟩ := hns x hx
+    rw [hv]
+    split
+    · rename_i hx0; subst hx0; exact EOk.var funs st0 hv
+    · exact EOk.var funs st0 hv
 
 /-- An argument list of checked expressions has exactly the list of their meanings. -/
 theorem AExpr.aok {c : ExternalCalls} {g : ExternalGas} (L : Layout) (funs : FunEnv (DG c g))

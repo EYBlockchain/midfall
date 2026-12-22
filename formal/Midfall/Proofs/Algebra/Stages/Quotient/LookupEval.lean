@@ -1,5 +1,6 @@
 import Midfall.Proofs.Algebra.Local
 import Midfall.Proofs.Algebra.Stages.Quotient.GatesWords
+import Midfall.Proofs.Algebra.Stages.Quotient.Helpers
 import Midfall.Proofs.Algebra.Stages.TranscriptVPoints
 
 /-!
@@ -13,7 +14,6 @@ their names, and that they hide no variable of the body. Layer: algebra (SPEC §
 
 ## Main definitions
 * `isOuter`: the names that no such line declares: those of the bodies.
-* `HelpersIn`: the helpers that some code calls are in the table of functions.
 * `compN`: the value of lowered expressions compressed by a challenge.
 * `QueriesOk`: every query of an expression has its name and its word.
 
@@ -48,7 +48,7 @@ set_option autoImplicit false
 namespace Midfall.Proofs.Algebra.Stages
 open YulSemantics.EVM (U256 ExecEnv)
 open Midfall Midfall.Halo2 Midfall.Assumptions Midfall.Spec Midfall.Ir Midfall.Ir.Qvm
-open Midfall.Gen (Plan QuotientBlock)
+open Midfall.Gen (Plan)
 open Midfall.Gen.Quotient hiding gateIds
 open Midfall.Proofs.Algebra Midfall.Proofs.Algebra.Qvm Midfall.Proofs.Quotient
 
@@ -107,78 +107,35 @@ theorem look_outer {W V : Vars} {x : String} (hW : ∀ e ∈ W, isOuter e.1 = fa
     obtain ⟨e, he, rfl⟩ := List.mem_map.1 h
     exact absurd hx (by simp [hW e he])
 
-/-! ### Helpers -/
-
-/-- **The helpers that the lines `c` call are in the table of functions**, as printed. -/
-def HelpersIn (C : Ctx) (c : List PCode) : Prop :=
-  ∀ f ∈ helpersOf c, C.F.lookup f.name = some (PFn.sig f).2
-
-/-- Code that calls no more needs no more helpers. -/
-theorem HelpersIn.mono {C : Ctx} {c c' : List PCode} (h : HelpersIn C c)
-    (hs : ∀ x ∈ callsL c', x ∈ callsL c) : HelpersIn C c' := by
-  intro f hf
-  obtain ⟨h1, h2⟩ := List.mem_filter.1 hf
-  exact h f (List.mem_filter.2 ⟨h1, by simpa using hs _ (by simpa using h2)⟩)
-
-/-- The helpers of the first part of the code. -/
-theorem HelpersIn.left {C : Ctx} {a b : List PCode} (h : HelpersIn C (a ++ b)) : HelpersIn C a :=
-  h.mono fun _ hx => by rw [callsL_append]; exact List.mem_append_left _ hx
-
-/-- The helpers of the second part. -/
-theorem HelpersIn.right {C : Ctx} {a b : List PCode} (h : HelpersIn C (a ++ b)) : HelpersIn C b :=
-  h.mono fun _ hx => by rw [callsL_append]; exact List.mem_append_right _ hx
-
-/-- The helpers of one statement of the code. -/
-theorem HelpersIn.single {C : Ctx} {c : PCode} {cs : List PCode} (h : HelpersIn C cs)
-    (hc : c ∈ cs) : HelpersIn C [c] :=
-  h.mono fun _ hx => callsL_mem hc (by simpa [callsL] using hx)
-
-/-- The helpers of the lines in braces. -/
-theorem HelpersIn.block {C : Ctx} {l : List PCode} (h : HelpersIn C [.block l]) : HelpersIn C l :=
-  h.mono fun _ hx => by simpa [callsL, callsP] using hx
-
-/-- The helper of a line of the code is in the table. -/
-theorem HelpersIn.step {C : Ctx} {D : Nat} {ls : List QStep}
-    (h : HelpersIn C (ls.map (QStep.toPCode D))) {s : QStep} (hs : s ∈ ls) {f : PFn}
-    (hf : s.helper = some f) : C.F.lookup f.name = some (PFn.sig f).2 := by
-  have h1 : callsP (s.toPCode D) = [f.name] ∧
-      f ∈ [qPow5PF, qLimb7PF false, qLimb7PF true] := by
-    cases s with
-    | pow5 x a => cases hf; exact ⟨rfl, by simp⟩
-    | limb7 w x a0 a1 a2 a3 a4 a5 a6 =>
-      cases hf
-      exact ⟨rfl, by cases w <;> simp⟩
-    | _ => cases hf
-  refine h f (List.mem_filter.2 ⟨h1.2, ?_⟩)
-  simpa using callsL_mem (List.mem_map_of_mem hs) (h1.1 ▸ List.mem_singleton_self _)
-
 /-! ### The lines of a scope -/
 
 section Lines
 variable (C : Ctx) (env : ExecEnv) (ω : Oracle)
 
-/-- **The lines of a scope run.**
+/-- **The lines of a scope run**, for both ways to fold (that is, for both definitions of
+    `q_pow5`).
 
     In words: let `n'` be the lines `n` followed by `ls`, and let the variables `V` be those after
     `n`. Then the code of `ls` ends normally in the same store; it declares variables `W`, none with
     an outer name; and every name has the value that the scope `n'` gives it.
 
-    Hypotheses: `h`: the invariant of all the lines; `hr`: `r` is the modulus; `hh`: the helpers
-    that the lines call are declared.
+    Hypotheses: `h`: the invariant of all the lines; `hr`: `r` is the modulus; `hσ`: the store has
+    what `q_pow5` reads; `hh`: the helpers that the lines call are declared.
 
     Used wherever a body computes expressions: the inputs and the table of a lookup, a trash
     argument. -/
-theorem lines_sem {O : List String} {D : Nat} {E0 : String → U256} {n n' : Names} {ls : List QStep}
-    (hl : n'.lines = n.lines ++ ls) {V : Vars} {σ : Store}
+theorem lines_sem (F : Folding) (m : MainMap) {O : List String} {D : Nat} {E0 : String → U256}
+    {n n' : Names} {ls : List QStep} (hl : n'.lines = n.lines ++ ls) {V : Vars} {σ : Store}
     (h : Scope (EvalName cs L) O (dataMem D σ) E0 n') (hr : look V "r" = some rW)
-    (hV : ∀ x, valOf V x = valAfter (dataMem D σ) E0 n x)
-    (hh : HelpersIn C (ls.map (QStep.toPCode D))) :
-    ∃ W, semL C env ω (toACodeL (ls.map (QStep.toPCode D))) V σ = .next (W ++ V) σ ∧
+    (hσ : HelpOk F σ) (hV : ∀ x, valOf V x = valAfter (dataMem D σ) E0 n x)
+    (hh : HelpersIn C (F.pow5PF m) (ls.map (QStep.toPCode D (F.pow5PF m)))) :
+    ∃ W, semL C env ω (toACodeL (ls.map (QStep.toPCode D (F.pow5PF m)))) V σ =
+        .next (W ++ V) σ ∧
       (∀ e ∈ W, isOuter e.1 = false) ∧
       ∀ x, valOf (W ++ V) x = valAfter (dataMem D σ) E0 n' x := by
   have hd : ∀ s ∈ ls, isOuter s.dst = false := fun s hs => scope_dst h s (by simp [hl, hs])
-  obtain ⟨W, h1, h2, h3⟩ := semL_steps C env ω D ls V σ hr fun s hs =>
-    ⟨fun e => absurd (hd s hs) (by rw [e]; decide), fun f hf => hh.step hs hf⟩
+  obtain ⟨W, h1, h2, h3⟩ := semL_stepsF C env ω F m D ls V hr hσ
+    (fun s hs e => absurd (hd s hs) (by rw [e]; decide)) hh
   refine ⟨W, h1, fun e he => ?_, fun x => ?_⟩
   · have h4 : e.1 ∈ (ls.map QStep.dst).reverse := h2 ▸ List.mem_map_of_mem he
     obtain ⟨s, hs, e1⟩ := List.mem_map.1 (List.mem_reverse.1 h4)
@@ -279,8 +236,8 @@ theorem word_val {k : ColKind} {i : Nat} {rot : Int} {w : EvalWord}
 end Emit
 
 section Lowered
-variable {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {Q : QuotientBlock} {D : QSteps}
-  {rd : Reads (Fr r) G} {lg : Lagr (Fr r)} {σ : Store}
+variable {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {pp : PermPlan}
+  {ls : List LookupPlan} {ts : List QTrash} {rd : Reads (Fr r) G} {lg : Lagr (Fr r)} {σ : Store}
 
 /-- The values that the identities read. -/
 local notation "vals" => idInOf p.protocol vk rd lg
@@ -294,7 +251,7 @@ local notation "mem" => dataMem p.quotientMap.dataBase
     In words: let the planner lower the expression `e` of the circuit to `n`. Then the value of `n`,
     with the words of the store, is the Reference's value of `e` with the proof's evaluations; and
     every query of `n` has its name and its word. By `lower_correct` and `evalWords_of_quotIn`. -/
-theorem lowered_val (S : QPlanned p vk Q D) (hi : QuotIn p (rd, lg) σ) {e : Expression (Fr r)}
+theorem lowered_val (S : QCommon p vk pp ls ts) (hi : QuotIn p (rd, lg) σ) {e : Expression (Fr r)}
     {n : NExpr} (h : liftQ (lowerN vk.cs p.qWords.toQLayout e) = .ok n) :
     exprT vals e = n.den r (mem σ) ∧ QueriesOk vk.cs p.qWords.toQLayout (mem σ) n := by
   have h : lowerN vk.cs p.qWords.toQLayout e = .ok n := by
@@ -302,14 +259,14 @@ theorem lowered_val (S : QPlanned p vk Q D) (hi : QuotIn p (rd, lg) σ) {e : Exp
     split at h <;> cases h
     assumption
   obtain ⟨h1, h2⟩ := lowerN_lower r_frMod h
-  obtain ⟨h3, h4⟩ := lower_correct (lt_word r_frMod) (evalWords_of_quotIn S hi) h1
+  obtain ⟨h3, h4⟩ := lower_correct (lt_word r_frMod) (evalWords_of_quotIn S (mapCfg_dataAt p) hi) h1
   obtain ⟨h5, h6⟩ := toQ_den r_frMod (m := mem σ)
-    (fun a => by rw [← (quotFacts S).base]; rfl) h2 h4
+    (fun a => by rw [← (mapCfg_dataAt p).base]; rfl) h2 h4
   exact ⟨by rw [exprT, h3]; exact h5, h6⟩
 
 /-- **A list that was lowered has the compressed value `compT`**, for any challenge `c`. As
     `lowered_val`, for the constraints of a trash argument, one input of a lookup, or its table. -/
-theorem lowerAll_val (S : QPlanned p vk Q D) (hi : QuotIn p (rd, lg) σ)
+theorem lowerAll_val (S : QCommon p vk pp ls ts) (hi : QuotIn p (rd, lg) σ)
     {es : Array (Expression (Fr r))} {ns : List NExpr} (h : lowerAll vk.cs p.qWords es = .ok ns)
     (c : Fr r) :
     compT vals c es = compN (mem σ) c ns ∧

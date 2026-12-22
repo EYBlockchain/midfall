@@ -480,7 +480,7 @@ def main (args : List String) : IO UInt32 := do
     match ← Case.read d.path with
     | .error e => IO.println s!"{d.fileName}: skipped, {e}"
     | .ok c =>
-        match Midfall.Gen.Plan.of c.input ⟨0, 0, 0, 0⟩ with
+        match Midfall.Gen.Plan.of c.input ⟨0, 0, 0, 0, 0⟩ with
         | .error e => IO.println s!"{c.name}: no plan, {repr e}"
         | .ok p =>
             read := read + 1

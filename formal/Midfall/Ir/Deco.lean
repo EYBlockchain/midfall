@@ -4,14 +4,14 @@
 ## Purpose
 The decorations shared by the decorated code type (`Midfall.Ir.PCode`) and the decorated Yul tree
 (`Midfall.Ir.Cst`): how a number literal is written, the lines that erase to no statement, and
-the four layouts of a `for` loop. None of them changes the Yul a tree erases to; they only decide
+the five layouts of a `for` loop. None of them changes the Yul a tree erases to; they only decide
 its text. Layer 2 (`Ir`) of SPEC §5.3; the printer that reads them is `Midfall.Gen.Print`.
 
 ## Main definitions
 * `NumFmt`: how a literal is written (decimal, the template's `hex` filter, Rust `{:#x}`, or the
   name of a Solidity constant).
 * `Trivia`: a comment line, a blank line, a comment shifted right, a line of spaces.
-* `ForLayout`: the four `for` layouts of the deployed contract.
+* `ForLayout`: the four `for` layouts of the deployed contract, and the one of the direct quotient.
 * `CaseFmt`: how one case of a `switch` is written.
 
 ## Main statements
@@ -91,6 +91,10 @@ inductive ForLayout
       statement on its own line at `ind + 6`, and ` } {` ends the last post line (an empty post
       block prints `{} {` at `ind + 4`). Lines 1289–1295, the instance-evaluation loop. -/
   | tall
+  /-- Everything on one line, the body too: `for { I } c { P } { B }`. The direct quotient sets its
+      sums to zero with such a loop
+      (`for { let q_o := 0 } lt(q_o, 0x2e0) { q_o := add(q_o, 0x20) } { mstore(…, 0) }`). -/
+  | flat
   deriving DecidableEq, Repr
 
 /-- How one case of a `switch` (or its default) is written. The case starts at the indentation of

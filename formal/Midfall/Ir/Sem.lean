@@ -129,6 +129,7 @@ mutual
 def ACode.sem (C : Ctx) (env : ExecEnv) (ω : Oracle) : ACode → Vars → Store →
     Res
   | .letE x e, V, σ => .next ((x, e.eval env V σ) :: V) σ
+  | .let0 x, V, σ => .next ((x, 0) :: V) σ
   | .assign x e, V, σ => .next (vset V x (e.eval env V σ)) σ
   | .store _ r i e, V, σ => .next V (σ.set (.mem r i) (e.eval env V σ))
   | .copyCd _ r i src w, V, σ => .next V (Store.setCd σ r i w (src.eval env V σ).toNat env.calldata)
@@ -151,6 +152,17 @@ def ACode.sem (C : Ctx) (env : ExecEnv) (ω : Oracle) : ACode → Vars → Store
           | .next Ve σ' | .leave Ve σ' =>
               let rvs := sig.rets.map fun x => (look Ve x).getD 0
               .next (if decl then rets.zip rvs ++ V else vsetMany V rets rvs) σ'
+          | .reject => .reject
+          | .returned w σ' => .returned w σ'
+  | .withCall decl x h e f args inst, V, σ =>
+      match C.F.lookup f with
+      | none => .reject
+      | some sig =>
+          let Vf := fnEnv sig (args.map (AExpr.eval env V σ))
+          match blockRes Vf (semL C env ω inst Vf σ) with
+          | .next Ve σ' | .leave Ve σ' =>
+              let v := e.eval env ((h, (look Ve (sig.rets.headD "")).getD 0) :: V) σ'
+              .next (if decl then (x, v) :: V else vset V x v) σ'
           | .reject => .reject
           | .returned w σ' => .returned w σ'
   | .leave, V, σ => .leave V σ

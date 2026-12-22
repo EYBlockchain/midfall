@@ -41,8 +41,8 @@ namespace Midfall.Proofs.Algebra.Stages
 open YulSemantics.EVM (U256)
 open Midfall Midfall.Halo2 Midfall.Assumptions Midfall.Spec
 open Midfall.Ir (Store Slot dataIx)
-open Midfall.Ir.Qvm (dIdx)
-open Midfall.Gen (Plan ThetaSlot QuotientBlock)
+open Midfall.Ir.Qvm (dIdx QCfg PermPlan LookupPlan QTrash)
+open Midfall.Gen (Plan ThetaSlot)
 open Midfall.Proofs.Algebra Midfall.Proofs.Quotient
 
 /-- Where `idxOf?` finds an element, `idxOf` gives the same number. -/
@@ -68,8 +68,8 @@ theorem slot_inMap (p : Plan) (s : ThetaSlot) : InMap p.quotientMap (p.addresses
   omega
 
 section
-variable {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {Q : QuotientBlock}
-  {D : QSteps} {rd : Reads (Fr r) G} {lg : Lagr (Fr r)}
+variable {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {pp : PermPlan}
+  {ls : List LookupPlan} {ts : List QTrash} {rd : Reads (Fr r) G} {lg : Lagr (Fr r)}
 
 /-- The values that the identities read. -/
 local notation "vals" => idInOf p.protocol vk rd lg
@@ -82,27 +82,31 @@ local notation "vals" => idInOf p.protocol vk rd lg
     rotation) for an evaluation of the proof, by number for a challenge, `INSTANCE_EVAL_MPTR` for
     the public column; a simple selector has the value 1.
 
+    `cfg` and `len` say where the region `data` is; for both quotients it is the memory map's
+    (`DataAt`).
+
     What it does not say: that the layout has an address for every query of the key; the compiler
     refuses a gate with a query that has none.
 
     Used by the proofs about the gates, the lookups and the trash arguments, and by
     `quotient_sem`. -/
-theorem evalWords_of_quotIn (S : QPlanned p vk Q D) {σ : Store} (h : QuotIn p (rd, lg) σ) :
-    EvalWords Q.cfg (qLen Q) vk.cs p.qWords.toQLayout (vals).advice (vals).fixed (vals).inst
+theorem evalWords_of_quotIn (S : QCommon p vk pp ls ts) {cfg : QCfg} {len : Nat}
+    (H : DataAt p cfg len) {σ : Store} (h : QuotIn p (rd, lg) σ) :
+    EvalWords cfg len vk.cs p.qWords.toQLayout (vals).advice (vals).fixed (vals).inst
       (vals).chal fun k => σ (.mem "data" k) := by
   -- Strategy: an address is in the region by `places_plan`; its word is the one of `QuotIn`,
   -- because the two searches in the plan's list agree.
   have hP := places_plan p
-  have hD : ∀ a, dIdx Q.cfg (qLen Q) a = datIx p a := fun a => by
-    rw [dIdx, (quotFacts S).base]; rfl
+  have hD : ∀ a, dIdx cfg len a = datIx p a := fun a => by
+    rw [dIdx, H.base]; rfl
   -- an evaluation of the proof
   have he : ∀ (s : CommitSlot) (rot : ℤ) (a : ℕ), p.evalPtr? s rot = some a →
       InMap p.quotientMap a →
-      HoldsAt Q.cfg (qLen Q) (fun k => σ (.mem "data" k)) a (rd.evalNamed p.protocol s rot) := by
+      HoldsAt cfg len (fun k => σ (.mem "data" k)) a (rd.evalNamed p.protocol s rot) := by
     intro s rot a ha hm
     obtain ⟨i, hi, rfl⟩ := Option.map_eq_some_iff.1 ha
     obtain ⟨h1, h2⟩ := idxOf_of_idxOf? hi
-    refine ⟨InMap.inData S hm, ?_⟩
+    refine ⟨InMap.inData H hm, ?_⟩
     rw [hD, Reads.evalNamed, h1]
     exact h.evals i h2
   constructor
@@ -120,7 +124,7 @@ theorem evalWords_of_quotIn (S : QPlanned p vk Q D) {σ : Store} (h : QuotIn p (
     have hc' : ¬ q.1.index < 1 := hc
     refine ⟨lg.instEval, by simp only [idInOf, List.getElem?_toArray, List.getElem?_map,
       Array.getElem?_toList, hq, Option.map_some, hc', ite_false],
-      InMap.inData S (slot_inMap p .instanceEval), ?_⟩
+      InMap.inData H (slot_inMap p .instanceEval), ?_⟩
     rw [hD]
     exact h.instEval
   · intro j a ha
@@ -129,7 +133,7 @@ theorem evalWords_of_quotIn (S : QPlanned p vk Q D) {σ : Store} (h : QuotIn p (
     obtain ⟨h1, h2⟩ := idxOf_of_idxOf? hi
     have hj : j < vk.cs.numChallenges := by
       simpa [idInOf] using (sized S rd lg).chal j (Option.isSome_iff_exists.2 ⟨_, ha⟩)
-    refine ⟨rd.userNamed p.protocol j, by simp [idInOf, hj], InMap.inData S hm, ?_⟩
+    refine ⟨rd.userNamed p.protocol j, by simp [idInOf, hj], InMap.inData H hm, ?_⟩
     rw [hD, Reads.userNamed, h1]
     have e : datIx p (p.addresses.challengeMptr + 32 * i) = i := by
       have : p.layout.challengeMptr = p.addresses.challengeMptr := rfl

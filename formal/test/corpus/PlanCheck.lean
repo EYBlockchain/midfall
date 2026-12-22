@@ -175,17 +175,17 @@ def noQuotient (text : String) : QuotientBlock where
     text left over must begin and end as a quotient block does. -/
 def verifierDiff (p : Plan) (codehash certHash : Nat) (text : String) :
     Nat × Nat × List Check :=
-  let M := p.main codehash certHash (noQuotient text)
+  let M := p.main codehash certHash (noQuotient text).section
   -- the quotient block is the seventh part from the end (`MainPlan.parts`)
   let parts := M.parts.set (M.parts.length - 7) (.gap [.comment markerText])
-  let ls := shellLines (p.shell codehash certHash) (partsCst parts)
+  let ls := shellLines (p.shell codehash certHash []) (partsCst parts)
   let mine := solLines ls
   let file := text.splitOn "\n"
   let before := mine.takeWhile fun l => (l.trimAscii.toString) ≠ "// " ++ markerText
   let after := mine.drop (before.length + 1)
   let rest := file.length - after.length
   let block := (file.take rest).drop before.length
-  let first := (linesL 12 (toCstL [quotientBlockPC M.qCfg [] M.quotient])).head?
+  let first := (linesL 12 (toCstL [M.quotient.code])).head?
   (before.length + after.length, block.length,
    [ ("verifier before the quotient block", lineDiff before (file.take before.length)),
      ("verifier after the quotient block", lineDiff after (file.drop rest)),
@@ -272,9 +272,9 @@ def traceEnds (up : Nat) (p q : Plan) : (Nat × Nat) × Check :=
     `0x1000 - 0x80` as the distance. -/
 def raisedDiff (p : Plan) (codehash certHash : Nat) (text : String) : Nat × List Check :=
   let lines (p : Plan) : List String :=
-    let M := p.main codehash certHash (noQuotient text)
+    let M := p.main codehash certHash (noQuotient text).section
     let parts := M.parts.set (M.parts.length - 7) (.gap [.comment markerText])
-    solLines (shellLines (p.shell codehash certHash) (partsCst parts))
+    solLines (shellLines (p.shell codehash certHash []) (partsCst parts))
   let up := lowBase .raised - lowBase .pin
   let q : Plan :=
     { p with input := { p.input with render := { p.input.render with layout := .raised } } }
@@ -286,7 +286,7 @@ def raisedDiff (p : Plan) (codehash certHash : Nat) (text : String) : Nat × Lis
        ((movedLines (up - 32) floor [ends] (lines p) (lines q)).2.any (·.2.isSome)), endsOk ] ++
    [ same "raised: the payload" q.layout.vkMptr (p.layout.vkMptr + up),
      holds "raised: no numeral of the low window" (p.input.render.layout == .pin &&
-       (constTable (shellLines (q.shell codehash certHash) [])).all fun c =>
+       (constTable (shellLines (q.shell codehash certHash []) [])).all fun c =>
          !(c.1.endsWith "_MPTR") || c.2 ≥ lowBase .raised) ])
 
 /-- The circuit that the wrong plans and the wrong inputs are made from. It has no accumulator, more
@@ -436,7 +436,7 @@ def sameRefusal : PlanError → PlanError → Bool
 /-- The wrong inputs that are not refused as they should be. -/
 def refusalFailures (I : GenInput) : List String :=
   (refusals I).filterMap fun (J, e) =>
-    match Plan.of J ⟨0, 0, 0, 0⟩ with
+    match Plan.of J ⟨0, 0, 0, 0, 0⟩ with
     | .error e' => if sameRefusal e' e then none else some s!"expected {repr e}, got {repr e'}"
     | .ok _ => some s!"expected {repr e}, but the key is accepted"
 

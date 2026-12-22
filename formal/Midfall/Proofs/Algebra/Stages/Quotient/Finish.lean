@@ -162,7 +162,7 @@ theorem finish_sem (S : QSetting C p vk Q D) {V0 V : Vars}
     rfl
   · have := b₁ s (Nat.zero_le _) (by rw [F.tails]; omega)
     simpa [Store.set] using this
-  · have h1 : k ≠ .mem "data" (slotIx p .quotientEval) := fun h => hk (.inr h)
+  · have h1 : k ≠ .mem "data" (slotIx p .quotientEval) := fun h => hk (.inr (.inr h))
     have h2 : ∀ s, k ≠ .mem "sel" s := fun s h => hk (.inl (.inl ⟨s, .inr (.inl h)⟩))
     rw [← f₁ k fun s _ _ => h2 s]; simp [Store.set, h1]
 

@@ -1,0 +1,24 @@
+--- a/main.rs
++++ b/main.rs
+@@ -132,7 +132,7 @@
+     let params = ParamsKZG::<Bls12>::from_parts(1, g.clone(), Some(g), h, -neg);
+ 
+     let cfg = GeneratorConfig::new(ni, 1).with_accumulator(AccumulatorEncoding::point_pair(11, 7, 56));
+-    let put = |n: &str, s: &str| { fs::create_dir_all(out).unwrap(); fs::write(out.join(n), s).unwrap() };
++    let put = |n: &str, s: &str| { fs::create_dir_all(out.join(n).parent().unwrap()).unwrap(); fs::write(out.join(n), s).unwrap() };
+     let putj = |n: &str, j: &J| put(n, &(serde_json::to_string_pretty(j).unwrap() + "\n"));
+     putj("vk.json", &verifying_key_json(&vk, ni, 1));
+     putj("cs.json", &constraint_system_json(vk.cs(), "nightfall-key (Moonlight a7fc1be, pin 33281c58)"));
+@@ -153,6 +153,12 @@
+     let r = gen_.render(RenderOptions { vk: RenderVk::Separate, ..Default::default() }).unwrap();
+     put("Halo2Verifier.sol", &r.verifier);
+     put("Halo2VerifyingKey.sol", r.verifying_key.as_ref().unwrap());
++    // The opt-in direct quotient on the same key.
++    let r = gen_.render(RenderOptions { vk: RenderVk::Separate, quotient_lowering: QuotientLowering::Direct, ..Default::default() })
++        .unwrap_or_else(|e| panic!("direct: {e}"));
++    put("direct/Halo2Verifier.sol", &r.verifier);
++    put("direct/Halo2VerifyingKey.sol", r.verifying_key.as_ref().unwrap());
++    put("direct/direct_program.json", &gen_.direct_quotient_debug_json());
+     let e = gen_.proof_evaluation_counts();
+     putj("proof_evaluation_counts.json", &json!({"committed_instance":e.committed_instance,"computed_instance":e.computed_instance,"advice":e.advice,"fixed":e.fixed,
+       "simple_selector_fixed":e.simple_selector_fixed,"permutation_common":e.permutation_common,"permutation_product":e.permutation_product,"permutation_sets":e.permutation_sets,

@@ -1,5 +1,6 @@
 import Midfall.Ir.Blocks.Linearization
 import Midfall.Proofs.Coverage.Flags
+import Midfall.Proofs.Coverage.Frame
 import Midfall.Proofs.Coverage.Helpers
 import Midfall.Proofs.Coverage.Sections.Common
 
@@ -16,6 +17,8 @@ return to a clean cut. Layer: coverage (SPEC §3, §11).
 * `LinFacts m P`: what the section needs of its record and of the memory map.
 
 ## Main statements
+* `Acc1.keep_r_of`: a statement without flag calls that does not assign `r` keeps the value of `r`
+  and a clean flag state. For the quotient's sections.
 * `lin_ok`: **the linearization keeps the cut with the selector sums.**
 
 ## Proof strategy
@@ -56,6 +59,38 @@ structure LinFacts (m : MainMap) (P : LinPlan) : Prop where
 /-- A bound that says nothing of flags. -/
 abbrev lb (ns : List String) (K : List (String × U256)) (D : DSet) : SState :=
   ⟨ns, K, D, false, []⟩
+
+/-! ### The value of `r` after a statement -/
+
+/-- **A statement without flag calls that does not assign `r` keeps the value of `r` and a clean
+    flag state.** So its triple may be proved without the two. -/
+theorem Acc1.keep_r_of {C : Ctx} {ns : List String} {D D' : DSet} {v : U256} {x : ACode}
+    (q1 : x.noFlag = true) (q2 : "r" ∉ x.assigns) (hr : "r" ∈ ns)
+    (h : Acc1 C none (lb ns [] D) x (lb ns [] D')) :
+    Acc1 C none ⟨ns, [("r", v)], D, true, []⟩ x ⟨ns, [("r", v)], D', true, []⟩ := by
+  -- Strategy: the triple gives the result; its end state is clean by `check_clean` and knows `r` by
+  -- `check_frame`.
+  intro S hS
+  have hc : S.clean = true := hS.fl.clean rfl
+  obtain ⟨R, h1, h2, h3⟩ := h S ⟨hS.ns, fun _ _ h => by simp at h, hS.D, .of_bot rfl rfl⟩
+  refine ⟨R, h1, h2, ?_⟩
+  have hcl := (check_clean C _ none S R q1 hc h1).1
+  have hfr := check_frame C _ none S R h1
+  cases hn : R.nx with
+  | none => trivial
+  | some T =>
+    rw [hn] at h3
+    have hT : SLe C.L (lb ns [] D') T := h3
+    refine ⟨hT.ns, fun y w hy => ?_, hT.D, .inl (hcl T hn)⟩
+    have hy' : "r" = y ∧ v = w := by
+      by_cases e : "r" = y
+      · subst e; simpa [look_cons] using hy
+      · simp [look, e] at hy
+    obtain ⟨rfl, rfl⟩ := hy'
+    rw [(hfr T hn).2 "r" q2 (by rw [hS.ns]; exact hr)]
+    exact hS.K _ _ (by simp [look_cons])
+
+/-! ### The linearization -/
 
 /-- Leaving a scope keeps the known values of names in it. -/
 theorem kle_scopeK {ns : List String} {K : List (String × U256)} (h : ∀ p ∈ K, p.1 ∈ ns) :

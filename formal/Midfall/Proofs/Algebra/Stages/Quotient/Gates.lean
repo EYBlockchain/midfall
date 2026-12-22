@@ -115,7 +115,7 @@ theorem ident_adds (S : QSetting C p vk Q D) {e : Expression (Fr r)} {n : NExpr}
       (semL C env ω (toACodeL (identPC p.quotientMap.toMainMap i))) := by
   intro a V σ hr hy hin ha
   obtain ⟨v, h1, h2⟩ := gateIdent_sem env ω r_frMod hn hi p.quotientMap.toMainMap
-    (quotFacts S.toQPlanned).base.symm V σ (evalWords_of_quotIn S.toQPlanned hin) hr hh
+    (quotFacts S.toQPlanned).base.symm V σ (evalWords_of_quotIn S.common S.dataAt hin) hr hh
   obtain rfl : exprT vals e = v := by rw [exprT, h1]; rfl
   have htg : i.target = t.toQ gap := by
     unfold boundIdent at hi; split at hi <;> cases hi; rfl

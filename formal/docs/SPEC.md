@@ -1492,7 +1492,7 @@ def gen (H : Hash) (I : GenInput) : Except GenError Artifacts := do
   ```lean
   inductive NumFmt | dec | hexEven | hexMin | name (s : String)   -- how a literal is written
   inductive Trivia | comment (s) | blank | shifted (k) (s) | spaces (k)   -- lines that erase
-  inductive ForLayout | line | lineSp | broken | tall             -- the four `for` layouts
+  inductive ForLayout | line | lineSp | broken | tall | flat      -- the five `for` layouts
 
   inductive CExpr | lit (c : Nat) (f : NumFmt) | var x | builtin op args | call f args
   inductive Cst

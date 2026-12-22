@@ -10,7 +10,7 @@ import Midfall.Proofs.Code
 that the emitter makes from expressions: `VExpr.emit` and `compress`. Layer: coverage (SPEC §3).
 
 ## Main definitions
-* `NamesFit cfg prog N`: `N` says which word a column's name stands for; every such word is a data
+* `NamesFit R N`: `N` says which word a column's name stands for; every such word is a data
   word.
 * `NamesWf`: the invariant of the lines printed so far.
 * `Gave`: what one call of the emitter keeps and adds.
@@ -19,13 +19,15 @@ that the emitter makes from expressions: `VExpr.emit` and `compress`. Layer: cov
 * `eval_words`: the tree of an expression reads the expression's words.
 * `emit_wf`: **the lines of an expression can be accepted.**
 * `compress_wf`: **so can the lines of a compressed list.**
-* `mem_calls`: a helper that a step calls is among the functions its line calls.
-* `StepsWf.sub`: the conditions, for the helpers that the lines call.
+* `lines_ok`: **lines that satisfy `StepsWf` are accepted**, with `q_pow5` in the table of functions
+  if they call it (`Calls5`).
+* `StepsWf.sub`: the conditions, for fewer helpers.
 
 ## Proof strategy
 As in `Midfall.Proofs.Quotient.Names`, which proves the values: by induction on the tree, with an
 invariant that says of each line that it binds a `varN` already counted, or loads the word its name
-stands for. A new line has a new name: a `varN` is new by the counter; a column's name that is
+stands for. The only helper that the emitter calls is `q_pow5`. A new line has a new name: a `varN`
+is new by the counter; a column's name that is
 already bound has the same line, which is then reused.
 
 ## Assumptions
@@ -44,9 +46,6 @@ open YulSemantics hiding Res
 open YulSemantics.EVM hiding Layout
 open Midfall.Ir Midfall.Ir.Qvm
 
-/-- The three optional helpers. -/
-def optHelpers : List PFn := [qPow5PF, qLimb7PF false, qLimb7PF true]
-
 /-! ### The names of the emitter -/
 
 /-- A name `varN` is one of the emitter's. -/
@@ -61,7 +60,7 @@ theorem stepName_colVar (k : ColKind) (i : Nat) (rot : Int) : stepName (colVar k
   cases k <;> rfl
 
 section
-variable (cfg : QCfg) (prog : List QInstr) (N : String → EvalWord → Prop)
+variable (R : Room) (N : String → EvalWord → Prop)
 
 /-- **`N x w`: the name `x` stands for the word `w`.** One name stands for one word, it is one of
     the emitter's but no `varN`, and the word is a data word. -/
@@ -73,13 +72,13 @@ structure NamesFit : Prop where
   /-- A column's name. -/
   name : ∀ {x w}, N x w → stepName x = true
   /-- A data word. -/
-  dat : ∀ {x w}, N x w → DataAt cfg prog w.addr
+  dat : ∀ {x w}, N x w → DataAt R w.addr
 
 /-- **The invariant of the lines `n`** in a scope that has the names `b`: they satisfy `StepsWf`,
     and each binds a `varN` already counted or loads the word its name stands for. -/
 structure NamesWf (b : List String) (n : Names) : Prop where
-  /-- The lines can be accepted. -/
-  wf : StepsWf cfg prog optHelpers b n.lines
+  /-- The lines can be accepted; the only helper that they call is `q_pow5`. -/
+  wf : StepsWf R [qPow5PF] b n.lines
   /-- The names they bind. -/
   shape : ∀ s ∈ n.lines, (∃ k < n.count, s.dst = qVar k) ∨
     ∃ w, N s.dst w ∧ s = .load s.dst w.addr w.fmt
@@ -88,7 +87,7 @@ structure NamesWf (b : List String) (n : Names) : Prop where
     lines: it keeps the invariant, only adds lines at the end, and the name can be read. -/
 structure Gave (b : List String) (n : Names) (r : String × Names) : Prop where
   /-- The invariant. -/
-  next : NamesWf cfg prog N b r.2
+  next : NamesWf R N b r.2
   /-- The old lines come first. -/
   pre : n.lines <+: r.2.lines
   /-- The name is bound. -/
@@ -97,15 +96,15 @@ structure Gave (b : List String) (n : Names) (r : String × Names) : Prop where
 end
 
 section
-variable {cfg : QCfg} {prog : List QInstr} {N : String → EvalWord → Prop} {b : List String}
+variable {R : Room} {N : String → EvalWord → Prop} {b : List String}
   {hs : List PFn}
 
 /-- One more step at the end. -/
 theorem StepsWf.snoc {s : QStep} : ∀ {ss : List QStep} {b : List String},
-    StepsWf cfg prog hs b ss → stepName s.dst = true → s.dst ∉ b → s.dst ∉ ss.map QStep.dst →
+    StepsWf R hs b ss → stepName s.dst = true → s.dst ∉ b → s.dst ∉ ss.map QStep.dst →
     (∀ x ∈ s.reads, x ∈ b ∨ x ∈ ss.map QStep.dst) →
-    (∀ x p f, s = .load x p f → DataAt cfg prog p) → (∀ f, s.helper = some f → f ∈ hs) →
-    StepsWf cfg prog hs b (ss ++ [s])
+    (∀ x p f, s = .load x p f → DataAt R p) → (∀ f, s.helper = some f → f ∈ hs) →
+    StepsWf R hs b (ss ++ [s])
   | [], _, _, h1, h2, _, h4, h5, h6 =>
       ⟨h1, h2, fun x hx => (h4 x hx).elim id (by simp), h5, h6, trivial⟩
   | t :: ss, b, ⟨a1, a2, a3, a4, a5, a6⟩, h1, h2, h3, h4, h5, h6 => by
@@ -117,49 +116,107 @@ theorem StepsWf.snoc {s : QStep} : ∀ {ss : List QStep} {b : List String},
 
 /-- **The conditions, for fewer helpers**: those that the steps call. -/
 theorem StepsWf.sub {hs' : List PFn} : ∀ {ss : List QStep} {b : List String},
-    StepsWf cfg prog hs b ss → (∀ s ∈ ss, ∀ f, s.helper = some f → f ∈ hs → f ∈ hs') →
-    StepsWf cfg prog hs' b ss
+    StepsWf R hs b ss → (∀ s ∈ ss, ∀ f, s.helper = some f → f ∈ hs → f ∈ hs') →
+    StepsWf R hs' b ss
   | [], _, _, _ => trivial
   | s :: _, _, ⟨a1, a2, a3, a4, a5, a6⟩, h =>
       ⟨a1, a2, a3, a4, fun f hf => h s List.mem_cons_self f hf (a5 f hf),
         a6.sub fun t ht => h t (List.mem_cons_of_mem _ ht)⟩
 
-/-- The steps' names are the emitter's. -/
-theorem StepsWf.names : ∀ {ss : List QStep} {b : List String}, StepsWf cfg prog hs b ss →
-    ∀ x ∈ ss.map QStep.dst, stepName x = true
-  | [], _, _, _, h => by simp at h
-  | s :: ss, _, ⟨a1, _, _, _, _, a6⟩, x, h => by
-      rcases List.mem_cons.mp h with rfl | h
-      · exact a1
-      · exact a6.names x h
-
 /-- The end of a list of steps, after its start `ss`. -/
-theorem StepsWf.drop : ∀ {ss ts : List QStep} {b : List String}, StepsWf cfg prog hs b (ss ++ ts) →
-    StepsWf cfg prog hs ((ss.map QStep.dst).reverse ++ b) ts
+theorem StepsWf.drop : ∀ {ss ts : List QStep} {b : List String}, StepsWf R hs b (ss ++ ts) →
+    StepsWf R hs ((ss.map QStep.dst).reverse ++ b) ts
   | [], _, _, h => h
   | s :: ss, ts, b, ⟨_, _, _, _, _, a6⟩ => by
       have := a6.drop
       rwa [List.map_cons, List.reverse_cons, List.append_assoc]
 
 open Midfall.Gen.Quotient in
-/-- **A helper that a step calls is among the functions its line calls.** -/
+/-- **A helper that a step calls is among the functions its line calls**, whatever definition `g` of
+    `q_pow5` the line uses. -/
 theorem mem_calls {ss : List QStep} {s : QStep} (h : s ∈ ss) {f : PFn} (hf : s.helper = some f)
-    (D : Nat) : f.name ∈ callsL (ss.map (QStep.toPCode D)) := by
+    (D : Nat) {g : PFn} (hg : g.name = "q_pow5") :
+    f.name ∈ callsL (ss.map (QStep.toPCode D g)) := by
   induction ss with
   | nil => simp at h
   | cons t ss ih =>
     simp only [List.map_cons, callsL, List.mem_append]
     rcases List.mem_cons.mp h with rfl | h
-    · left; cases s <;> simp [QStep.helper] at hf <;> subst hf <;> simp [QStep.toPCode, callsP]
+    · left; cases s <;> simp [QStep.helper] at hf <;> subst hf <;>
+        simp [QStep.toPCode, callsP, hg, qPow5PF]
     · exact .inr (ih h)
+
+/-- Both definitions of `q_pow5` have this name. -/
+theorem pow5_name (G : Folding) (m : MainMap) : (G.pow5PF m).name = "q_pow5" := by cases G <;> rfl
+
+open Midfall.Gen.Quotient in
+/-- **If the code `c` calls `q_pow5`, the table of functions has it**, with the definition that the
+    contract with the fold `G` has. -/
+def Calls5 (F : Fns) (m : MainMap) (G : Folding) (c : List PCode) : Prop :=
+  "q_pow5" ∈ callsL c → F.lookup "q_pow5" = some (PFn.sig (G.pow5PF m)).2
+
+/-- The calls of two pieces of code. -/
+theorem calls_append {F : Fns} {m : MainMap} {G : Folding} {a c : List PCode} :
+    Calls5 F m G (a ++ c) ↔ Calls5 F m G a ∧ Calls5 F m G c := by
+  simp only [Calls5, callsL_append, List.mem_append]
+  exact ⟨fun h => ⟨fun h5 => h (.inl h5), fun h5 => h (.inr h5)⟩, fun h h5 => h5.elim h.1 h.2⟩
+
+/-- The calls of a statement and of those after it. -/
+theorem calls_cons {F : Fns} {m : MainMap} {G : Folding} {a : PCode} {c : List PCode} :
+    Calls5 F m G (a :: c) ↔ Calls5 F m G [a] ∧ Calls5 F m G c := calls_append (a := [a])
+
+/-- The calls of a block are those of its body. -/
+theorem calls_block {F : Fns} {m : MainMap} {G : Folding} {c : List PCode} :
+    Calls5 F m G [.block c] ↔ Calls5 F m G c := by
+  simp only [Calls5, Midfall.Gen.Quotient.callsL, Midfall.Gen.Quotient.callsP, List.append_nil]
+
+open Midfall.Gen.Quotient in
+/-- **Trash arguments, with the helpers `hs`**: when the trash block calls `q_pow5` only if `hs` has
+    it, well-formed records of trash arguments whose lines call no other helper are well formed with
+    `hs`. The memory map, the fold and the numbers of the identities do not matter. -/
+theorem TrashWf.of_calls {ts : List QTrash} (h : ∀ t ∈ ts, TrashWf R [qPow5PF] t) {m : MainMap}
+    {G : Folding} {tau : Nat} (hc : "q_pow5" ∈ callsL [trashPC m G tau ts] → qPow5PF ∈ hs) :
+    ∀ t ∈ ts, TrashWf R hs t := by
+  -- Strategy: a step that calls a helper is a line of its argument's block, hence of the code.
+  intro t ht
+  obtain ⟨h1, h2, h3, h4⟩ := h t ht
+  refine ⟨h1.sub fun s hs' f hf h5 => ?_, h2, h3, h4⟩
+  obtain rfl := List.mem_singleton.1 h5
+  refine hc (callsL_mem List.mem_cons_self ?_)
+  rw [trashPC, callsP]
+  refine callsL_mem (List.mem_cons_of_mem _ (List.mem_map_of_mem ht)) ?_
+  rw [trashTermPC, callsP, callsL_append, callsL_append, List.mem_append, List.mem_append]
+  exact .inl (.inl (mem_calls hs' hf _ (pow5_name G m)))
+
+/-- **The emitter's lines are accepted**, over the whole scope `b`, when `q_pow5` is in the table of
+    functions if they call it. -/
+theorem lines_ok {L : Layout} {m : MainMap} {X : DSet} {G : Folding} {F : Fns}
+    {fs : Option (List String)} {K : List (String × U256)} {d : Nat} (E : Env L m R X G)
+    (hS : Around G b K) {ss : List QStep} (hw : StepsWf R [qPow5PF] b ss) (hd : d ≤ R.nst)
+    (hc : Calls5 F m G (ss.map (QStep.toPCode m.dataBase (G.pow5PF m)))) :
+    Acc (qC L F) fs (GS L R X b K d)
+      (toACodeL (ss.map (QStep.toPCode m.dataBase (G.pow5PF m))))
+      (GS L R X ((ss.map QStep.dst).reverse ++ b) K d) := by
+  -- Strategy: `steps_ok` with the helpers that the lines call: `q_pow5`, or none.
+  have go : ∀ hs, Helps F m G hs → StepsWf R hs b ss → _ := fun hs H h => by
+    have := steps_ok (fs := fs) (d := d) (ns := []) E H (by simp) hd ss b (by simpa using hS) h
+    simpa only [List.append_nil] using this
+  by_cases h5 : "q_pow5" ∈ Midfall.Gen.Quotient.callsL
+      (ss.map (QStep.toPCode m.dataBase (G.pow5PF m)))
+  · exact go [qPow5PF] ⟨fun _ => hc h5, fun w hw => by cases w <;> simp [qPow5PF, qLimb7PF] at hw⟩
+      hw
+  · refine go [] ⟨fun h => by simp at h, fun _ h => by simp at h⟩ (hw.sub fun s hs f hf hm => ?_)
+    have := mem_calls hs hf m.dataBase (pow5_name G m)
+    rw [List.mem_singleton.mp hm] at this
+    exact absurd this h5
 
 /-! ### New lines -/
 
 /-- No line yet. -/
-theorem NamesWf.empty (b : List String) : NamesWf cfg prog N b {} := ⟨trivial, by simp⟩
+theorem NamesWf.empty (b : List String) : NamesWf R N b {} := ⟨trivial, by simp⟩
 
 /-- The next `varN` is new. -/
-theorem NamesWf.fresh (H : NamesFit cfg prog N) {n : Names} (h : NamesWf cfg prog N b n) :
+theorem NamesWf.fresh (H : NamesFit R N) {n : Names} (h : NamesWf R N b n) :
     qVar n.count ∉ n.lines.map QStep.dst := by
   intro hc
   obtain ⟨s, hs, he⟩ := List.mem_map.mp hc
@@ -171,12 +228,12 @@ theorem NamesWf.fresh (H : NamesFit cfg prog N) {n : Names} (h : NamesWf cfg pro
   · exact H.var hw n.count he
 
 /-- **A line with a new `varN`** keeps the invariant. -/
-theorem fresh_wf (H : NamesFit cfg prog N) (hb : ∀ x ∈ b, stepName x = false) {n : Names}
-    (h : NamesWf cfg prog N b n) (f : String → QStep) (hd : ∀ x, (f x).dst = x)
+theorem fresh_wf (H : NamesFit R N) (hb : ∀ x ∈ b, stepName x = false) {n : Names}
+    (h : NamesWf R N b n) (f : String → QStep) (hd : ∀ x, (f x).dst = x)
     (hr : ∀ x, ∀ y ∈ (f x).reads, y ∈ b ∨ y ∈ n.lines.map QStep.dst)
-    (hl : ∀ x y p g, f x = .load y p g → DataAt cfg prog p)
-    (hh : ∀ x g, (f x).helper = some g → g ∈ optHelpers) :
-    Gave cfg prog N b n (n.fresh f) := by
+    (hl : ∀ x y p g, f x = .load y p g → DataAt R p)
+    (hh : ∀ x g, (f x).helper = some g → g ∈ [qPow5PF]) :
+    Gave R N b n (n.fresh f) := by
   refine ⟨⟨h.wf.snoc (by rw [hd]; exact stepName_qVar _) (fun hc => ?_)
     (by rw [hd]; exact h.fresh H) (hr _) (hl _) (hh _), fun s hs => ?_⟩,
     List.prefix_append _ _, .inr (by simp [Names.fresh, hd])⟩
@@ -189,14 +246,14 @@ theorem fresh_wf (H : NamesFit cfg prog N) (hb : ∀ x ∈ b, stepName x = false
 
 /-- **The variable of a value** (`Names.bind`): an old line with the same right-hand side, or a new
     line. A name `x` is only given to a load of the word it stands for. -/
-theorem bind_wf (H : NamesFit cfg prog N) (hb : ∀ x ∈ b, stepName x = false) {n : Names}
-    (h : NamesWf cfg prog N b n) (f : String → QStep) (x : Option String) (hd : ∀ x, (f x).dst = x)
+theorem bind_wf (H : NamesFit R N) (hb : ∀ x ∈ b, stepName x = false) {n : Names}
+    (h : NamesWf R N b n) (f : String → QStep) (x : Option String) (hd : ∀ x, (f x).dst = x)
     (hr : ∀ x, ∀ y ∈ (f x).reads, y ∈ b ∨ y ∈ n.lines.map QStep.dst)
-    (hh : ∀ x g, (f x).helper = some g → g ∈ optHelpers)
+    (hh : ∀ x g, (f x).helper = some g → g ∈ [qPow5PF])
     (hx : match x with
       | some y => ∃ w, N y w ∧ ∀ z, f z = .load z w.addr w.fmt
       | none => ∀ y z p g, f y ≠ .load z p g) :
-    Gave cfg prog N b n (n.bind f x) := by
+    Gave R N b n (n.bind f x) := by
   -- Strategy: the three cases of `bind`. For a named load, a line that binds the name is the same
   -- load (`one`), and would have been found.
   unfold Names.bind
@@ -231,20 +288,22 @@ theorem bind_wf (H : NamesFit cfg prog N) (hb : ∀ x ∈ b, stepName x = false)
 /-! ### The emitter -/
 
 /-- What could be read still can. -/
-theorem Gave.keep {n : Names} {r : String × Names} (h : Gave cfg prog N b n r) {x : String}
+theorem Gave.keep {n : Names} {r : String × Names} (h : Gave R N b n r) {x : String}
     (hx : x ∈ b ∨ x ∈ n.lines.map QStep.dst) : x ∈ b ∨ x ∈ r.2.lines.map QStep.dst :=
   hx.imp_right fun hx => (h.pre.map _).subset hx
 
 /-- One call after another. -/
-theorem Gave.trans {n : Names} {r r' : String × Names} (h : Gave cfg prog N b n r)
-    (h' : Gave cfg prog N b r.2 r') : Gave cfg prog N b n r' :=
+theorem Gave.trans {n : Names} {r r' : String × Names} (h : Gave R N b n r)
+    (h' : Gave R N b r.2 r') : Gave R N b n r' :=
   ⟨h'.next, h.pre.trans h'.pre, h'.live⟩
 
 /-- **The lines of a tree keep the invariant**, and the name returned is bound. Hypotheses: `H`,
     names stand for data words; `hb`, the names bound outside are not the emitter's; `hv`, every
     word of the tree has the name that stands for it. -/
-theorem emit_wf (H : NamesFit cfg prog N) (hb : ∀ x ∈ b, stepName x = false) (v : VExpr) :
-    ∀ {n : Names}, NamesWf cfg prog N b n → v.Words N → Gave cfg prog N b n (v.emit n) := by
+theorem emit_wf (H : NamesFit R N) (hb : ∀ x ∈ b, stepName x = false) (v : VExpr) :
+    ∀ {n : Names}, NamesWf R N b n → v.Words N → Gave R N b n (v.emit n) := by
+  -- Strategy: induction on the tree. Each case is the invariant for the parts, then the rule
+  -- `bind_wf` for the line of the node.
   induction v with
   | lit c =>
       intro n h _
@@ -264,7 +323,7 @@ theorem emit_wf (H : NamesFit cfg prog N) (hb : ∀ x ∈ b, stepName x = false)
       have A := iha h hv
       exact A.trans (bind_wf H hb A.next (.pow5 · (a.emit n).1) none (fun _ => rfl)
         (by simpa [QStep.reads, -List.mem_map] using A.live)
-        (by simp [QStep.helper, optHelpers]) (by simp))
+        (by simp [QStep.helper]) (by simp))
   | add a b iha ihb =>
       intro n h hv
       have A := iha h hv.1
@@ -294,10 +353,10 @@ theorem emit_wf (H : NamesFit cfg prog N) (hb : ∀ x ∈ b, stepName x = false)
 
 /-- **The lines of a compressed list keep the invariant** (`compress`). `hc`: the challenge's name
     is bound; `ha`: so is the accumulator; `he`: the words of the expressions. -/
-theorem compress_wf (H : NamesFit cfg prog N) (hb : ∀ x ∈ b, stepName x = false) (h5 : Bool)
+theorem compress_wf (H : NamesFit R N) (hb : ∀ x ∈ b, stepName x = false) (h5 : Bool)
     {ch : String} (hc : ch ∈ b) (es : List NExpr) : ∀ {acc : Option String} {n : Names},
-      NamesWf cfg prog N b n → (∀ x, acc = some x → x ∈ b ∨ x ∈ n.lines.map QStep.dst) →
-      (∀ e ∈ es, (e.eval h5).Words N) → Gave cfg prog N b n (compress h5 ch es acc n) := by
+      NamesWf R N b n → (∀ x, acc = some x → x ∈ b ∨ x ∈ n.lines.map QStep.dst) →
+      (∀ e ∈ es, (e.eval h5).Words N) → Gave R N b n (compress h5 ch es acc n) := by
   induction es with
   | nil =>
       intro acc n h ha _

@@ -136,9 +136,9 @@ def runFile (text : String) : Except String (List Outcome) := do
   if let some f := trash then
     let some tau := cs.lookup "TRASH_CHALLENGE_MPTR" | .error "no constant TRASH_CHALLENGE_MPTR"
     out := out ++ [sameText src s!"trash block, {f.val.length} arguments" f.first
-      (flatText (indent f.first) [trashPC m tau f.val])]
+      (flatText (indent f.first) [trashPC m .horner tau f.val])]
     out := out ++ [accepted L "the trash block" fns (stepStart m L registerNames)
-      [trashPC m tau f.val]]
+      [trashPC m .horner tau f.val]]
   for (i, k) in ids.zipIdx do
     out := out ++ [accepted L s!"inline identity {k}" fns (stepStart m L prologueNames)
       (identPC m i)]

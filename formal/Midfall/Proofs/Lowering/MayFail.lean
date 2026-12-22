@@ -116,7 +116,7 @@ mutual
     rejects). -/
 theorem ghost_sticky (C : Ctx) (env : ExecEnv) (ω : Oracle) :
     (x : ACode) → ∀ V σ, σ ghost ≠ 0 → GhostSet (x.sem C env ω V σ)
-  | .letE _ _, _, _, h | .assign _ _, _, _, h => h
+  | .letE _ _, _, _, h | .let0 _, _, _, h | .assign _ _, _, _, h => h
   | .store _ r i _, _, _, h => by
       show (Store.set _ _ _) ghost ≠ 0
       simpa [Store.set, ghost_ne_mem] using h
@@ -140,6 +140,19 @@ theorem ghost_sticky (C : Ctx) (env : ExecEnv) (ω : Oracle) :
       · rename_i r _
         exact hi.block
   | .call decl rets f args inst, V, σ, h => by
+      simp only [ACode.sem]
+      split
+      · trivial
+      · rename_i sig _
+        have hb := (ghost_stickyL C env ω inst (fnEnv sig (args.map (AExpr.eval env V σ))) σ
+            h).block
+          (V := fnEnv sig (args.map (AExpr.eval env V σ)))
+        split
+        · rename_i Ve σ' he; rw [he] at hb; exact hb
+        · rename_i Ve σ' he; rw [he] at hb; exact hb
+        · trivial
+        · rename_i w σ' he; rw [he] at hb; exact hb
+  | .withCall decl x hv e f args inst, V, σ, h => by
       simp only [ACode.sem]
       split
       · trivial
@@ -238,8 +251,8 @@ mutual
     * It does not say anything about a result that is not clean. -/
 theorem mono_sem (C : Ctx) (env : ExecEnv) {ω1 ω2 : Oracle} (hle : OracleLe ω1 ω2) :
     (x : ACode) → ∀ V σ, Clean (x.sem C env ω1 V σ) → x.sem C env ω2 V σ = x.sem C env ω1 V σ
-  | .letE .., _, _, _ | .assign .., _, _, _ | .store .., _, _, _ | .copyCd .., _, _, _
-  | .copyM .., _, _, _ | .revert0, _, _, _ | .leave, _, _, _
+  | .letE .., _, _, _ | .let0 _, _, _, _ | .assign .., _, _, _ | .store .., _, _, _
+  | .copyCd .., _, _, _ | .copyM .., _, _, _ | .revert0, _, _, _ | .leave, _, _, _
   | .ret .., _, _, _ | .codeCopy .., _, _, _ | .pop .., _, _, _ => rfl
   | .switch e n key arm, V, σ, h => by
       simp only [ACode.sem] at h ⊢
@@ -282,6 +295,23 @@ theorem mono_sem (C : Ctx) (env : ExecEnv) {ω1 ω2 : Oracle} (hle : OracleLe ω
           rw [he] at h
           rw [mono_semL C env hle init V σ (by rw [he]; exact h.of_block), he]
   | .call decl rets f args inst, V, σ, h => by
+      simp only [ACode.sem] at h ⊢
+      split
+      · rfl
+      · rename_i sig hsig
+        rw [hsig] at h
+        simp only at h ⊢
+        have key : Clean (semL C env ω1 inst (fnEnv sig (args.map (AExpr.eval env V σ))) σ) := by
+          apply Clean.of_block (V := fnEnv sig (args.map (AExpr.eval env V σ)))
+          revert h
+          cases blockRes (fnEnv sig (args.map (AExpr.eval env V σ)))
+            (semL C env ω1 inst (fnEnv sig (args.map (AExpr.eval env V σ))) σ) with
+          | next _ _ => exact id
+          | «leave» _ _ => exact id
+          | reject => exact id
+          | returned _ _ => exact id
+        rw [mono_semL C env hle inst _ σ key]
+  | .withCall decl x hv e f args inst, V, σ, h => by
       simp only [ACode.sem] at h ⊢
       split
       · rfl

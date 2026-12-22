@@ -25,7 +25,7 @@ Layer: algebra (SPEC §10), part 2.
 ## Proof strategy
 Field by field. The theorems of V1 are applied here. The others are fields of `VThms`, in the form
 that `StageAgrees` needs: from the relation after the first half and the value of the Lagrange
-block, without the setting `QRef` in which `linearize_ok` is stated.
+block, without the setting `QComp` in which `linearize_ok` is stated.
 
 ## Assumptions
 None: the comparison statements (`VThms`) and the facts (`AgreesFacts`) are hypotheses here. Both
@@ -75,7 +75,7 @@ structure VThms : Prop where
   /-- V2: `lagrange_none` (`Stages/Entry/Lagrange.lean`). -/
   lagrange_none : ∀ inst rd tr alg t₁, FirstHalf E H F p vk inst rd tr alg t₁ →
     (lagrangeT p vk inst rd = none ↔ alg.x ^ vk.n = 1)
-  /-- V4, V5: `linearize_ok` (`Stages/QuotientV/Linearize.lean`), with its setting `QRef` already
+  /-- V4, V5: `linearize_ok` (`Stages/QuotientV/Linearize.lean`), with its setting `QComp` already
       applied. -/
   linearize_ok : ∀ inst rd tr alg t₁ lg qs, FirstHalf E H F p vk inst rd tr alg t₁ →
     lagrangeT p vk inst rd = some lg → linearizeAt E F vk inst tr alg = .ok qs →

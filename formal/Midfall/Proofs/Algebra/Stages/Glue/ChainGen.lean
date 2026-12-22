@@ -49,7 +49,7 @@ open YulSemantics.EVM (U256 ExecEnv wordFrom)
 open Midfall Midfall.Halo2 Midfall.Assumptions Midfall.Spec Midfall.Reference Midfall.Lowering
 open Midfall.Reference.Schedule
 open Midfall.Ir (Ctx Oracle Precompiles Store Slot Vars Res semL toACodeL)
-open Midfall.Gen (Plan QuotientSizes QuotientCode QuotientBlock)
+open Midfall.Gen (Plan QuotientSizes QuotientCode QuotientSection)
 
 section
 variable {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
@@ -61,7 +61,7 @@ variable {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
     accumulator's check (W1), the Lagrange block (W3), the quotient block (W4). They are hypotheses
     of `goodPath_gen`; `openW_gen` (`Midfall/Proofs/Algebra/Main.lean`) proves them. -/
 structure OpenW (g1 : G1Codec G₁) (gen : G₁) (C : Ctx) (env : ExecEnv) (ω : Oracle) (p : Plan)
-    (Q : QuotientBlock) (vk : VerifyingKey (Fr r) G₁) : Prop where
+    (Q : QuotientSection) (vk : VerifyingKey (Fr r) G₁) : Prop where
   /-- W1: `acc_refines` (`Stages/Accumulator/Refines.lean`). -/
   acc : RefinesIn (accW p) (fun inst _ => InstCd env p inst) (RepAcc g1 p)
     (accT g1 gen p vk) (semL C env ω (accC p))
@@ -69,20 +69,20 @@ structure OpenW (g1 : G1Codec G₁) (gen : G₁) (C : Ctx) (env : ExecEnv) (ω :
   lagrange : RefinesIn (lagrangeW p) (LagrIn env p vk) (RepLagr p)
     (fun a => lagrangeT p vk a.1 a.2)
     (semL C env ω (toACodeL (Midfall.Ir.lagrangePC p.lagrange (lagrangeSite p))))
-  /-- W4: `quotient_refines` (`Stages/Quotient/Block.lean`). -/
+  /-- W4: `QuotientOf.refines` (`Stages/Glue/Quotient.lean`). -/
   quotient : RefinesIn (quotW p) (QuotIn p) (RepQuot p)
     (fun a => some (quotientT p vk frDelta a.1 a.2))
-    (semL C env ω [(Midfall.Ir.Qvm.quotientBlockPC Q.cfg Q.prog Q.parts).toACode])
+    (semL C env ω [Q.code.toACode])
 
 variable {E : VerifierEnv r G₁ G₂ Gₜ} {c₂ : G2Enc G₂} {vk : VerifyingKey (Fr r) G₁}
   {params : ParamsVerifierKZG G₁ G₂} {product : Midfall.Yul.PairingProduct} {H : Halo2.Hash}
-  {I : GenInput} {A : Artifacts} {p : Plan} {Q : QuotientBlock} {D : QSteps} {W : ExecEnv}
+  {I : GenInput} {A : Artifacts} {p : Plan} {Q : QuotientSection} {W : ExecEnv}
   {Pc : Precompiles}
 
 /-- **The statements about the sections, for the generator's output**: four theorems applied, three
     from the hypothesis `ho` (`OpenW`). `cd` is the calldata of an encoding (`hlen`: it is shorter
     than `2^256`). -/
-theorem stepThms_gen (hR : RunFacts I A p Q D) (hT : TypedFacts E c₂ I A p Q D vk params)
+theorem stepThms_gen (hR : RunFacts I A p Q) (hT : TypedFacts E c₂ I A p Q vk params)
     (hc : G1CodecLaws E.g1) (hP : HonestPrecompiles Pc product)
     (hH : Eip2537.Holds E.g1 c₂ product) (hO : OpenShape p) (v : U256) (cd : Bytes)
     (hlen : cd.data.toList.length < 2 ^ 256)
@@ -98,7 +98,7 @@ theorem stepThms_gen (hR : RunFacts I A p Q D) (hT : TypedFacts E c₂ I A p Q D
   verdict := verdict_refines A.ctx _ p params hP hH hc hT.g2Size hT.sG2Size hR.ecPairing _
 
 /-- **The facts of the seams, for the generator's output**, on the calldata of an encoding. -/
-theorem chainFacts_gen (hT : TypedFacts E c₂ I A p Q D vk params)
+theorem chainFacts_gen (hT : TypedFacts E c₂ I A p Q vk params)
     (hc : G1CodecLaws E.g1) (v : U256) (cd : Bytes) :
     ChainFacts E.g1 P.g₁ H (callEnv W H v cd) p vk cd where
   calldata := rfl
@@ -119,7 +119,7 @@ theorem chainFacts_gen (hT : TypedFacts E c₂ I A p Q D vk params)
     quotient block, on the calldata of an encoding (`openW_gen`). `gen_algebraParts`
     (`Midfall/Proofs/Algebra/Main.lean`) puts them in. The others are the facts of `gen` and the
     assumptions of `Statements.Algebra`. -/
-theorem goodPath_gen (hR : RunFacts I A p Q D) (hT : TypedFacts E c₂ I A p Q D vk params)
+theorem goodPath_gen (hR : RunFacts I A p Q) (hT : TypedFacts E c₂ I A p Q vk params)
     (hc : G1CodecLaws E.g1) (hP : HonestPrecompiles Pc product)
     (hH : Eip2537.Holds E.g1 c₂ product) (hO : OpenShape p) (fmp v : U256) (c : QuotientCode)
     (hE : EntryFact E.g1 P.g₁ c₂ params A.ctx (.ordinary Pc) p Q vk c I.ni
@@ -142,7 +142,7 @@ theorem goodPath_gen (hR : RunFacts I A p Q D) (hT : TypedFacts E c₂ I A p Q D
   omega
 
 /-- **The facts of the comparison's seams, for the generator's output.** For `stageAgrees_of`. -/
-theorem agreesFacts_gen (hR : RunFacts I A p Q D) (hT : TypedFacts E c₂ I A p Q D vk params)
+theorem agreesFacts_gen (hR : RunFacts I A p Q) (hT : TypedFacts E c₂ I A p Q vk params)
     (hc : G1CodecLaws E.g1) : AgreesFacts E (Features.of I.render) p vk I.ni where
   codec := hc
   key := hT.trace

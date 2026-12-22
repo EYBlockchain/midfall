@@ -45,7 +45,8 @@ set_option autoImplicit false
 namespace Midfall.Proofs.Algebra.Stages
 
 open Midfall Midfall.Halo2 Midfall.Assumptions Midfall.Spec Midfall.Reference
-open Midfall.Gen (Plan QuotientBlock)
+open Midfall.Ir.Qvm (PermPlan LookupPlan QTrash)
+open Midfall.Gen (Plan)
 open Midfall.Gen.Quotient hiding frDelta
 open Midfall.Proofs.Algebra Midfall.Proofs.Quotient
 
@@ -301,7 +302,8 @@ theorem columnEval_eq {P : Midfall.Gen.ProtocolPlan} {vk : VerifyingKey (Fr r) G
 end
 
 section
-variable {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {Q : QuotientBlock} {D : QSteps}
+variable {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {pp : PermPlan}
+  {ls : List LookupPlan} {ts : List QTrash}
   {rd : Reads (Fr r) G} {lg : Lagr (Fr r)}
 
 /-- The values that the identities read. -/
@@ -315,12 +317,12 @@ local notation "permA" => permArgOf vals vk.cs vk.csDegree frDelta
     In words: for a planned key, on the values that the contract's identities read,
     `Permutation.expressions` does not fail, and its list is `permVals`.
 
-    `QPlanned.queried` is used: for a key with a column that has no query, the Reference stops with
+    `QCommon.queried` is used: for a key with a column that has no query, the Reference stops with
     a panic on every proof.
 
     Used by `permVals_eq`, and by the comparison with the Reference (`partially_ok`,
     `Stages/QuotientV/Identities.lean`). -/
-theorem perm_ok (S : QPlanned p vk Q D) :
+theorem perm_ok (S : QCommon p vk pp ls ts) :
     Permutation.expressions vk.cs vk.csDegree (vals).sets ⟨(vals).sigma⟩ (vals).advice
         (vals).fixed (vals).inst (vals).l0 (vals).lLast (vals).lBlind (vals).beta (vals).gamma
         (vals).x frDelta =
@@ -335,8 +337,8 @@ theorem perm_ok (S : QPlanned p vk Q D) :
   simp [← h2, permEvalsOf, h5]
 
 /-- **The permutation's identities of the typed stage are the closed form.** A corollary of
-    `perm_ok`. Used by `permBody_adds` and `counts_eq`. -/
-theorem permVals_eq (S : QPlanned p vk Q D) :
+    `perm_ok`. Used by `permBody_folds` and `counts_eq`. -/
+theorem permVals_eq (S : QCommon p vk pp ls ts) :
     permIds vals vk.cs vk.csDegree frDelta = permVals permA := by
   rw [permIds, perm_ok S]
   rfl

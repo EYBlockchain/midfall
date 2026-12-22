@@ -46,11 +46,11 @@ namespace Midfall.Proofs.Algebra.Stages
 open YulSemantics.EVM (U256 ExecEnv wordFrom)
 open Midfall Midfall.Halo2 Midfall.Assumptions Midfall.Spec Midfall.Reference Midfall.Lowering
 open Midfall.Ir Midfall.Proofs.Algebra
-open Midfall.Gen (Plan QuotientSizes QuotientCode QuotientBlock)
+open Midfall.Gen (Plan QuotientSizes QuotientCode QuotientSection)
 
 section
 variable {H : Halo2.Hash} {I : GenInput} {z : QuotientSizes} {p : Plan} {c : QuotientCode}
-  {Q : QuotientBlock} {codehash : ℕ} {A : Artifacts}
+  {Q : QuotientSection} {codehash : ℕ} {A : Artifacts}
   {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
   [PrimeOrderWith G₁ r] [PrimeOrderWith G₂ r] [PrimeOrderWith Gₜ r]
   [Module (ZMod r) (Additive G₁)] [Module (ZMod r) (Additive G₂)]

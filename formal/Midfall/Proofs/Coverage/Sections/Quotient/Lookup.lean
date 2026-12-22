@@ -65,55 +65,69 @@ theorem le_maxParallel {ls : List LookupPlan} {l : LookupPlan} (hl : l ∈ ls)
     · exact (le_foldl_max ks k).2 _ h
 
 section
-variable {L : Layout} {cfg : QCfg} {prog : List QInstr} {F : Fns} {S0 : SState}
-  {ns : List String} {K : List (String × U256)} {M : Nat} {hs : List PFn}
+variable {L : Layout} {R : Room} {X : DSet} {F : Fns} {fs : Option (List String)}
+  {ns : List String} {K : List (String × U256)} {M : Nat}
   {N : String → EvalWord → Prop} {P : NativePlan}
 
 /-- **The identities of one lookup are accepted**, in one block. -/
-theorem lookupPC_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog P.toMainMap)
-    (hF : ∀ f ∈ hs, F.lookup f.name = some (PFn.sig f).2) (T : LkScope P.toMainMap M ns K)
-    (hac : "q_lookup_active" ∈ ns) (hls : "q_lookup_lsum" ∈ ns) (H : NamesFit cfg prog N)
-    (hM : 3 * M ≤ cfg.nstack) {l : LookupPlan} (hk : ∀ c ∈ l.chunks, c.length ≤ M)
-    (hl : DataAt cfg prog l.m.addr ∧ DataAt cfg prog l.z.addr ∧ DataAt cfg prog l.zNext.addr ∧
-      ∀ w ∈ l.hs, DataAt cfg prog w.addr)
+theorem lookupPC_ok (E : Env L P.toMainMap R X P.fold) (T : LkScope P.fold P.toMainMap M ns K)
+    (hac : "q_lookup_active" ∈ ns) (hls : "q_lookup_lsum" ∈ ns) (H : NamesFit R N)
+    (hM : 3 * M ≤ R.nst) {l : LookupPlan} (hk : ∀ c ∈ l.chunks, c.length ≤ M)
+    (hl : DataAt R l.m.addr ∧ DataAt R l.z.addr ∧ DataAt R l.zNext.addr ∧
+      ∀ w ∈ l.hs, DataAt R w.addr)
     (he : ∀ e ∈ l.selector :: (l.table ++ l.chunks.flatten.flatten),
-      e.All fun k i rot w => N (colVar k i rot) w) (hc : Calls hs [lookupPC P M l]) :
-    Acc1 (qC L F) none (GS L cfg prog S0 ns K 0) (lookupPC P M l).toACode
-      (GS L cfg prog S0 ns K 0) := by
+      e.All fun k i rot w => N (colVar k i rot) w)
+    (hn : Folding.Has P.fold (l.first + 2 + (l.chunks.zip l.hs).length))
+    (hc : Calls5 F P.toMainMap P.fold [lookupPC P M l]) :
+    Acc1 (qC L F) fs (GS L R X ns K 0) (lookupPC P M l).toACode (GS L R X ns K 0) := by
+  -- Strategy: the three kinds of identities; the chunks by induction, with the number of the first
+  -- chunk's identity as a parameter.
   have hS := T.tabs.around
   rw [lookupPC, List.cons_append, calls_block, calls_cons, calls_append] at hc
-  refine Acc1.block_gs h hS (xs := []) (Nat.zero_le _) (Nat.le_refl 0)
+  refine Acc1.block_gs E hS (xs := []) (Nat.zero_le _) (Nat.le_refl 0)
     (fun p hp => (hS.keys p hp).2) ?_
   rw [List.cons_append]
-  refine Acc.cons (lkBoundary_ok h hP hm T hls hl.2.1) ?_
+  refine Acc.cons (lkBoundary_ok E T hls hl.2.1 (hn.le (by omega))) ?_
   rw [toACodeL_append]
-  refine Acc.append ?_ (Acc.cons (lkAcc_ok h hP hm hF T hac H hl (fun e hm' => he e ?_) hc.2.2)
+  refine Acc.append ?_ (Acc.cons (lkAcc_ok E T hac H hl (fun e hm' => he e ?_)
+    (hn.le (by omega)) hc.2.2)
     (Acc.nil (SLe.refl _ _)))
-  · have hz : ∀ c ∈ l.chunks.zip l.hs, c.1 ∈ l.chunks ∧ DataAt cfg prog c.2.addr :=
+  · have hz : ∀ c ∈ l.chunks.zip l.hs, c.1 ∈ l.chunks ∧ DataAt R c.2.addr :=
       fun c hc => ⟨(List.of_mem_zip hc).1, hl.2.2.2 _ (List.of_mem_zip hc).2⟩
     have hc' := hc.2.1
-    clear hc
-    generalize l.chunks.zip l.hs = cs at hz hc'
-    induction cs with
-    | nil => exact Acc.nil (SLe.refl _ _)
-    | cons c cs ih =>
-      rw [List.map_cons, calls_cons] at hc'
-      obtain ⟨h1, h2⟩ := hz c List.mem_cons_self
-      exact Acc.cons (lkChunk_ok h hP hm hF T H hM (hk _ h1) h2
-        (fun es hes e hee => he e (List.mem_cons_of_mem _ (List.mem_append_right _
-          (List.mem_flatten.mpr ⟨es, List.mem_flatten.mpr ⟨_, h1, hes⟩, hee⟩)))) hc'.1)
-        (ih (fun d hd => hz d (List.mem_cons_of_mem _ hd)) hc'.2)
+    have go : ∀ (cs : List (List (List NExpr) × EvalWord)) (k : Nat),
+        k + cs.length ≤ (l.chunks.zip l.hs).length →
+        (∀ c ∈ cs, c.1 ∈ l.chunks ∧ DataAt R c.2.addr) →
+        Calls5 F P.toMainMap P.fold ((cs.zipIdx k).map
+          (fun c => lkChunkPC P M c.1.1 c.1.2 (l.first + 1 + c.2))) →
+        Acc (qC L F) fs (GS L R X ns K 0) (toACodeL ((cs.zipIdx k).map
+          (fun c => lkChunkPC P M c.1.1 c.1.2 (l.first + 1 + c.2)))) (GS L R X ns K 0) := by
+      intro cs
+      induction cs with
+      | nil => exact fun _ _ _ _ => Acc.nil (SLe.refl _ _)
+      | cons c cs ih =>
+        intro k hk' hz' hc''
+        rw [List.length_cons] at hk'
+        rw [List.zipIdx_cons, List.map_cons] at hc'' ⊢
+        rw [calls_cons] at hc''
+        obtain ⟨h1, h2⟩ := hz' c List.mem_cons_self
+        exact Acc.cons (lkChunk_ok E T H hM (hk _ h1) h2
+          (fun es hes e hee => he e (List.mem_cons_of_mem _ (List.mem_append_right _
+            (List.mem_flatten.mpr ⟨es, List.mem_flatten.mpr ⟨_, h1, hes⟩, hee⟩))))
+          (hn.le (by simp only; omega)) hc''.1)
+          (ih (k + 1) (by omega) (fun d hd => hz' d (List.mem_cons_of_mem _ hd)) hc''.2)
+    exact go _ 0 (by omega) hz hc'
   · rcases List.mem_cons.mp hm' with rfl | hm'
     · exact List.mem_cons_self
     · exact List.mem_cons_of_mem _ (List.mem_append_left _ hm')
 
 /-- **The head of the body is accepted**: after it the scope has the ten names of `lkHead`, and the
     addresses of the three tables are known. -/
-theorem lookupHead_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog P.toMainMap)
-    (hS : Around ns K) (hfr : ∀ x ∈ lookupNames, x ∉ ns) (hN : NamedWf cfg prog P) :
-    ∃ K', Tabs P.toMainMap M (lkHead ++ ns) K' ∧ (∀ p ∈ K, look K' p.1 = some p.2) ∧
-      Acc (qC L F) none (GS L cfg prog S0 ns K 0) (toACodeL (lookupHeadPC P M))
-        (GS L cfg prog S0 (lkHead ++ ns) K' 0) := by
+theorem lookupHead_ok (E : Env L P.toMainMap R X P.fold)
+    (hS : Around P.fold ns K) (hfr : ∀ x ∈ lookupNames, x ∉ ns) (hN : NamedWf R P) :
+    ∃ K', Tabs P.fold P.toMainMap M (lkHead ++ ns) K' ∧ (∀ p ∈ K, look K' p.1 = some p.2) ∧
+      Acc (qC L F) fs (GS L R X ns K 0) (toACodeL (lookupHeadPC P M))
+        (GS L R X (lkHead ++ ns) K' 0) := by
   -- Strategy: ten declarations, the first three known; each name is new because it is none of the
   -- names before it.
   have n1 := hfr "q_lookup_f" (by decide)
@@ -137,49 +151,48 @@ theorem lookupHead_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cf
     exact look_skip (fun e => hfr _ (by decide) (e ▸ hp1)) (look_skip
       (fun e => hfr _ (by decide) (e ▸ hp1)) (look_skip (fun e => hfr _ (by decide) (e ▸ hp1))
         (hS.keys p hp).2))
-  have fr : ∀ {b : List String} {x : String}, "vk" ∈ b → x ∉ b → L.varFree x = true :=
-    fun hv hx => h.varFree fun e => hx (e ▸ hv)
-  refine Acc.cons (Acc1.letE_known rfl rfl n1 (fr hS.hvk n1)) ?_
-  refine Acc.cons (Acc1.letE_known rfl rfl n2 (fr S1.hvk n2)) ?_
-  refine Acc.cons (Acc1.letE_known rfl rfl n3 (fr S2.hvk n3)) ?_
-  refine Acc.cons (Acc1.letE_new S3 (data_ok h hP hm hN.l0)
-    (by simpa using hfr "q_lookup_l0" (by decide)) (h.varFree (by decide))) ?_
-  refine Acc.cons (Acc1.letE_new S4 (data_ok h hP hm hN.lLast)
-    (by simpa using hfr "q_lookup_llast" (by decide)) (h.varFree (by decide))) ?_
-  refine Acc.cons (Acc1.letE_new S5 (data_ok h hP hm hN.lBlind)
-    (by simpa using hfr "q_lookup_lblind" (by decide)) (h.varFree (by decide))) ?_
+  refine Acc.cons (Acc1.letE_known rfl rfl n1 (E.free (by decide))) ?_
+  refine Acc.cons (Acc1.letE_known rfl rfl n2 (E.free (by decide))) ?_
+  refine Acc.cons (Acc1.letE_known rfl rfl n3 (E.free (by decide))) ?_
+  refine Acc.cons (Acc1.letE_new S3 (data_ok E hN.l0 (Nat.zero_le _))
+    (by simpa using hfr "q_lookup_l0" (by decide)) (E.free (by decide))) ?_
+  refine Acc.cons (Acc1.letE_new S4 (data_ok E hN.lLast (Nat.zero_le _))
+    (by simpa using hfr "q_lookup_llast" (by decide)) (E.free (by decide))) ?_
+  refine Acc.cons (Acc1.letE_new S5 (data_ok E hN.lBlind (Nat.zero_le _))
+    (by simpa using hfr "q_lookup_lblind" (by decide)) (E.free (by decide))) ?_
   refine Acc.cons (Acc1.letE_new S6 (by simp [PExpr.toAExpr, AExpr.ok, hS.hr])
-    (by simpa using hfr "q_lookup_lsum" (by decide)) (h.varFree (by decide))) ?_
+    (by simpa using hfr "q_lookup_lsum" (by decide)) (E.free (by decide))) ?_
   refine Acc.cons (Acc1.letE_new S7 (by simp [PExpr.toAExpr, AExpr.ok, hS.hr])
-    (by simpa using hfr "q_lookup_active" (by decide)) (h.varFree (by decide))) ?_
-  refine Acc.cons (Acc1.letE_new S8 (data_ok h hP hm hN.beta)
-    (by simpa using hfr "q_lookup_beta" (by decide)) (h.varFree (by decide))) ?_
-  exact Acc.cons (Acc1.letE_new S9 (data_ok h hP hm hN.theta)
-    (by simpa using hfr "q_lookup_theta" (by decide)) (h.varFree (by decide)))
+    (by simpa using hfr "q_lookup_active" (by decide)) (E.free (by decide))) ?_
+  refine Acc.cons (Acc1.letE_new S8 (data_ok E hN.beta (Nat.zero_le _))
+    (by simpa using hfr "q_lookup_beta" (by decide)) (E.free (by decide))) ?_
+  exact Acc.cons (Acc1.letE_new S9 (data_ok E hN.theta (Nat.zero_le _))
+    (by simpa using hfr "q_lookup_theta" (by decide)) (E.free (by decide)))
     (Acc.nil (SLe.refl _ _))
 
-/-- **The lookup body is accepted**, and keeps the state.
+/-- **The lookup body is accepted**, and keeps the state, for both ways to add the identities up.
 
-    In words: in a scope `ns` that has the registers but none of the names of the body, with the
-    interpreter's memory and an empty stack, the check accepts the body of the lookups `ls`; after
-    it the same names are in scope, the same values known, the same slots meaningful.
+    In words: in a scope `ns` that has the registers but none of the names of the body, the check
+    accepts the body of the lookups `ls`; after it the same names are in scope, the same values
+    known, and the same slots meaningful as before: of the scratch, nothing is relied on.
 
-    Hypotheses: `h`, `hm`, the regions are where the interpreter and the memory map have them; `hP`,
-    the data words are meaningful; `hN`, `hl`, the records are well formed; `hF`, `hc`, the helpers
-    that the lines call are functions of the contract. -/
-theorem lookup_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog P.toMainMap)
-    (hS : Around ns K) (hF : ∀ f ∈ hs, F.lookup f.name = some (PFn.sig f).2)
+    Hypotheses: `E`, the regions are where the memory map has them and the words that the body reads
+    are written; `hN`, `hl`, the records are well formed; `hn`, with the weighted sum every identity
+    has a power in the table; `hc`, `q_pow5` is a function of the contract if the lines call it. -/
+theorem lookup_ok (E : Env L P.toMainMap R X P.fold) (hS : Around P.fold ns K)
     (hno : ∀ x ∈ ns, stepName x = false) (hfr : ∀ x ∈ lookupNames, x ∉ ns)
-    (hN : NamedWf cfg prog P) {ls : List LookupPlan} (hl : LookupsWf cfg prog ls)
-    (hc : ∀ f ∈ optHelpers, f.name ∈ Midfall.Gen.Quotient.callsL (lookupBodyPC P ls) → f ∈ hs) :
-    Acc (qC L F) none (GS L cfg prog S0 ns K 0) (toACodeL (lookupBodyPC P ls))
-      (GS L cfg prog S0 ns K 0) := by
+    (hN : NamedWf R P) {ls : List LookupPlan} (hl : LookupsWf R ls)
+    (hn : ∀ l ∈ ls, Folding.Has P.fold (l.first + 2 + (l.chunks.zip l.hs).length))
+    (hc : Calls5 F P.toMainMap P.fold (lookupBodyPC P ls)) :
+    Acc (qC L F) fs (GS L R X ns K 0) (toACodeL (lookupBodyPC P ls)) (GS L R X ns K 0) := by
+  -- Strategy: the head gives the names of the tables (`lookupHead_ok`); in their scope the lookups
+  -- are accepted one after the other. Without lookups there is no line.
   obtain ⟨N, H, he⟩ := hl.exprs
-  have hM : 3 * maxParallel ls ≤ cfg.nstack := hl.room
-  obtain ⟨K', T, hK, A⟩ := lookupHead_ok (F := F) (M := maxParallel ls) h hP hm hS hfr hN
+  have hM : 3 * maxParallel ls ≤ R.nst := hl.room
+  obtain ⟨K', T, hK, A⟩ := lookupHead_ok (F := F) (fs := fs) (M := maxParallel ls) E hS hfr hN
   have hd : ∀ x ∈ lkHead, stepName x = false := by decide
   have hh : ∀ x ∈ lkLocal, x ∉ lkHead ∧ x ∈ lookupNames := by decide
-  have T' : LkScope P.toMainMap (maxParallel ls) (lkHead ++ ns) K' :=
+  have T' : LkScope P.fold P.toMainMap (maxParallel ls) (lkHead ++ ns) K' :=
     ⟨T, List.mem_append_left _ (by decide), List.mem_append_left _ (by decide),
       fun x hx => (List.mem_append.mp hx).elim (hd x) (hno x),
       fun x hx hc => (List.mem_append.mp hc).elim (hh x hx).1 (hfr x (hh x hx).2)⟩
@@ -189,7 +202,7 @@ theorem lookup_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg pr
   · next hne =>
     rw [ite_eq_right hne] at hc
     have hc' := (calls_append.mp (calls_block.mp hc)).2
-    refine Acc.cons (Acc1.block_gs h hS (xs := lkHead) (Nat.zero_le _) (Nat.le_refl 0) hK ?_)
+    refine Acc.cons (Acc1.block_gs E hS (xs := lkHead) (Nat.zero_le _) (Nat.le_refl 0) hK ?_)
       (Acc.nil (SLe.refl _ _))
     rw [toACodeL_append]
     refine Acc.append A ?_
@@ -202,10 +215,12 @@ theorem lookup_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg pr
     | nil => exact Acc.nil (SLe.refl _ _)
     | cons l ls ih =>
       rw [List.map_cons, calls_cons] at hc'
-      exact Acc.cons (lookupPC_ok h hP hm hF T' (List.mem_append_left _ (by decide))
+      exact Acc.cons (lookupPC_ok E T' (List.mem_append_left _ (by decide))
         (List.mem_append_left _ (by decide)) H hM (hk l List.mem_cons_self)
-        (hev l List.mem_cons_self) (he l List.mem_cons_self) hc'.1)
-        (ih (fun u hu => he u (List.mem_cons_of_mem _ hu))
+        (hev l List.mem_cons_self) (he l List.mem_cons_self)
+        (hn l List.mem_cons_self) hc'.1)
+        (ih (fun u hu => hn u (List.mem_cons_of_mem _ hu))
+          (fun u hu => he u (List.mem_cons_of_mem _ hu))
           (fun u hu => hev u (List.mem_cons_of_mem _ hu)) hc'.2
           fun u hu => hk u (List.mem_cons_of_mem _ hu))
 

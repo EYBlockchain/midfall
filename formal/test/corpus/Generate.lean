@@ -11,6 +11,10 @@ It reads `vk.json`, `cs.json`, `params.json` and `generator_config.json` in the 
 **no Solidity file**: what it writes can be compared with another generator's output by any tool.
 `docs/NIGHTFALL.md` does this for the deployed Nightfall contracts.
 
+With `--direct` in front, the verifier evaluates the circuit's identities with one Yul function for
+each gate identity, not with the interpreter (`RenderOptions.quotientLowering`, ADR 0009). The
+theorems hold for both. The Rust generator at the pin does not have this option.
+
 It exits with 1, and writes nothing, when the key cannot be read, when one of its recorded facts
 does not hold, or when the generator refuses it.
 -/
@@ -32,14 +36,19 @@ def readKeyDir (dir : System.FilePath) :
     return (I, ← audit vk cs I)
 
 def main (args : List String) : IO UInt32 := do
+  let (direct, args) := match args with
+    | "--direct" :: l => (true, l)
+    | l => (false, l)
   let [dir, out] := args
-    | IO.eprintln "usage: midfall-generate <directory of a key> <output directory>"; return 2
+    | IO.eprintln "usage: midfall-generate [--direct] <directory of a key> <output directory>"
+      return 2
   match ← readKeyDir dir with
   | .error e => IO.eprintln s!"the key is not read: {e}"; return 1
   | .ok (I, facts) =>
     if let some (f, _) := facts.find? (!·.2) then
       IO.eprintln s!"a recorded fact does not hold: {f}"; return 1
-    match gen keccak256 I with
+    let how := if direct then .direct else I.render.quotientLowering
+    match gen keccak256 { I with render := { I.render with quotientLowering := how } } with
     | .error e => IO.eprintln s!"the generator refuses the key: {e.reason}"; return 1
     | .ok A =>
       IO.FS.createDirAll out

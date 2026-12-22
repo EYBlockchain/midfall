@@ -56,14 +56,22 @@ pub fn g1(b: &[u8]) -> Option<G1Projective> {
     (p * -F::ONE == -p).then_some(p)
 }
 
-/// The kinds of a valid proof's blocks: a place is a point if 128 bytes of a point stand there.
-pub fn slots(proof: &[u8]) -> Vec<Slot> {
-    let mut at = 0;
-    let mut out = vec![];
+/// The kinds of the places of a valid proof, from its native form. There a point has 48 bytes and the
+/// identity starts with 0xc0. In the contract's form the identity is 128 zero bytes, which four zero
+/// scalars in a row are too, so that form alone does not tell the kinds.
+pub fn slots(native: &[u8], proof: &[u8]) -> Vec<Slot> {
+    let (mut n, mut at, mut out) = (0, 0, vec![]);
     while at < proof.len() {
-        if at + 128 <= proof.len() && g1(&proof[at..at + 128]).is_some() { out.push(Slot::G1); at += 128 }
-        else { out.push(Slot::Fr); at += 32 }
+        let mut le = proof[at..at + 32].to_vec();
+        le.reverse();
+        if native[n..].starts_with(&le) { out.push(Slot::Fr); n += 32; at += 32 }
+        else {
+            let p = hex::decode(point_hex(&g1(&proof[at..at + 128]).expect("a point"))).unwrap();
+            assert!(native[n..].starts_with(&p), "place {} is neither a scalar nor a point", out.len());
+            out.push(Slot::G1); n += 48; at += 128
+        }
     }
+    assert_eq!(n, native.len());
     out
 }
 
@@ -150,13 +158,14 @@ pub struct Judge<'a> {
 }
 
 impl<'a> Judge<'a> {
-    /// `proof` is one valid proof in the contract's form: it gives the kinds of the places.
-    pub fn new(vk: &'a Vk, params: Params, enc: AccumulatorEncoding, ni: usize, proof: &[u8],
+    /// `native` and `proof` are one valid proof, in the native and in the contract's form: they give
+    /// the kinds of the places.
+    pub fn new(vk: &'a Vk, params: Params, enc: AccumulatorEncoding, ni: usize, native: &[u8], proof: &[u8],
         key_sol: &str, verifier_sol: &str) -> Self {
         let mut evm = Evm::default();
         let key = evm.create(compile_solidity(key_sol));
         let verifier = evm.create_with_address_arg(compile_solidity(verifier_sol), key);
-        Judge { vk, params, enc, ni, kinds: slots(proof), evm, verifier }
+        Judge { vk, params, enc, ni, kinds: slots(native, proof), evm, verifier }
     }
 
     /// The public inputs and the proof, if the calldata has the form of a call.

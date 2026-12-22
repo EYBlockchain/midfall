@@ -153,7 +153,7 @@ def main (args : List String) : IO UInt32 := do
   let [circuit, bundle] := args | IO.eprintln "usage: StageOpeningTrace <pin-outputs/circuit> <bundle>"; return 2
   let kats := msmKats
   let c ← match ← Case.read circuit with | .ok c => pure c | .error e => IO.eprintln e; return 2
-  let p ← match Midfall.Gen.Plan.of c.input ⟨0, 0, 0, 0⟩ with
+  let p ← match Midfall.Gen.Plan.of c.input ⟨0, 0, 0, 0, 0⟩ with
     | .ok p => pure p | .error e => IO.eprintln s!"no plan, {repr e}"; return 2
   let trace := jParse (← IO.FS.readFile (System.FilePath.mk bundle / "trace.json"))
   let proof ← IO.FS.readBinFile (System.FilePath.mk bundle / "proof.bin")

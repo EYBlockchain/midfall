@@ -25,6 +25,7 @@ helpers the code calls. Layer 3 (`Gen`) of SPEC §5.3.
 * `MainPart`: a part of the block: blank lines, helpers, or code.
 * `partsCst`, `partsCode`, `partsFns`: the printed tree, the code and the helper table of a list of
   parts.
+* `QuotientSection`: what the quotient's own planner gives to the block.
 * `MainPlan`: what the block is generated from: one plan per section.
 * `MainPlan.parts`: the block.
 * `MainPlan.tabs`: the fixed tables its code stages.
@@ -96,6 +97,31 @@ def partsFns (ps : List MainPart) : Fns := ps.flatMap MainPart.table
 
 /-! ### The block -/
 
+/-- **The quotient's part of the main block.** The generator has two planners for it, one for the
+    interpreter and one for the direct quotient (ADR 0009); this is what the rest of the generator
+    knows of either: functions, the block that calls them, and how both are printed. -/
+structure QuotientSection where
+  /-- Groups of functions after the first helpers and before all code, each after its comment. The
+      direct quotient's functions are here, because they have a parameter `r`, and Yul does not
+      allow that where the variable `r` of the block is visible. -/
+  early : List (List Trivia × List PFn) := []
+  /-- The lines after these groups, before the first statement `let r := …`: an include tag whose
+      template prints nothing, if there are no groups. -/
+  afterEarly : List Trivia := emptyInclude
+  /-- The comment before `helpers`. -/
+  intro : List Trivia
+  /-- Functions right before the block: the interpreter's helpers. -/
+  helpers : List PFn := []
+  /-- The comment that continues the last line of `helpers`. -/
+  glue : Option String := none
+  /-- The block that computes `QUOTIENT_EVAL_MPTR` and the selector buckets. -/
+  code : PCode
+  /-- Named constants for the contract. -/
+  consts : List SolConst := []
+
+/-- All functions of the quotient's part, in the order of the text. -/
+def QuotientSection.fns (Q : QuotientSection) : List PFn := Q.early.flatMap (·.2) ++ Q.helpers
+
 /-- **What the main block is generated from**: the plan of each section. The plans repeat a few
     addresses (`VK_MPTR`, `CHALLENGE_MPTR`, …); the planner computes each address once. -/
 structure MainPlan where
@@ -111,14 +137,8 @@ structure MainPlan where
   transcript : TranscriptPlan
   /-- The Lagrange evaluations and the instance evaluation. -/
   lagrange : LagrangePlan
-  /-- The quotient helpers, in the template's order. -/
-  qHelpers : List PFn
-  /-- The interpreter's memory map. -/
-  qCfg : QCfg
-  /-- The interpreter's program. -/
-  prog : List QInstr
-  /-- The generated parts of the quotient block. -/
-  quotient : QParts
+  /-- The quotient. -/
+  quotient : QuotientSection
   /-- The linearization. -/
   lin : LinPlan
   /-- The multi-open section. -/
@@ -168,14 +188,15 @@ def accPart : List PCode :=
     in the Rust template; the helpers; then the sections in the order of execution. -/
 def parts : List MainPart :=
   .code (guardPC P.mode) :: P.helperParts ++
-  [.code rAndSuccessPC,
+  P.quotient.early.map (fun g => .fns g.1 g.2 none) ++
+  [.code (rAndSuccessPC P.quotient.afterEarly),
    .gap keyGap,
    .code (vkLoadPC P.key :: P.accPart),
    .gap [.blank],
    .code (transcriptPC P.transcript),
    .code (lagrangePC P.lagrange P.lagrangeSite),
-   .fns qHelpersTrivia P.qHelpers (some bar),
-   .code [quotientBlockPC P.qCfg P.prog P.quotient],
+   .fns P.quotient.intro P.quotient.helpers P.quotient.glue,
+   .code [P.quotient.code],
    .code [linearizationPC P.lin],
    .gap [.blank],
    .code [P.opening.openingPC P.openingSite P.fEval.sets.length

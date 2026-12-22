@@ -115,6 +115,8 @@ structure PCallIO where
 inductive PCode
   /-- `let x := e`. -/
   | letE (x : String) (e : PExpr)
+  /-- `let x`, without a value. -/
+  | let0 (x : String)
   /-- `x := e`. -/
   | assign (x : String) (e : PExpr)
   /-- `mstore(a, e)`, where `a` is the address of `r[i]`. -/
@@ -137,6 +139,10 @@ inductive PCode
   /-- A helper call. The instance (the helper's body annotated for this call site) is not
       printed at the call site, so it is plain `ACode`. -/
   | call (decl : Bool) (rets : List String) (f : String) (args : List PExpr) (inst : List ACode)
+  /-- `[let] x := e`, where the variable `h` of `e` is printed as the helper call `f(args)`
+      (`ACode.withCall`). -/
+  | withCall (decl : Bool) (x h : String) (e : PExpr) (f : String) (args : List PExpr)
+      (inst : List ACode)
   /-- `leave`. -/
   | leave
   /-- A precompile call that reverts on failure (two flat `if`s), at call site `site`. -/
@@ -207,6 +213,7 @@ mutual
     total). The five decorations vanish. -/
 def PCode.toACode : PCode → ACode
   | .letE x e => .letE x e.toAExpr
+  | .let0 x => .let0 x
   | .assign x e => .assign x e.toAExpr
   | .store a r i e => .store a.toAExpr r i e.toAExpr
   | .copyCd d r i s w _ => .copyCd d.toAExpr r i s.toAExpr w
@@ -217,6 +224,7 @@ def PCode.toACode : PCode → ACode
   | .forN n init c post body _ =>
       .forN n (toACodeL init) c.toAExpr (fun i => toACodeL (post i)) (fun i => toACodeL (body i))
   | .call d rs f as inst => .call d rs f (as.map PExpr.toAExpr) inst
+  | .withCall d x h e f as inst => .withCall d x h e.toAExpr f (as.map PExpr.toAExpr) inst
   | .leave => .leave
   | .callRevert s io => .callRevert s io.toCallIO
   | .callFlag s x io => .callFlag s x io.toCallIO

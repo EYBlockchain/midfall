@@ -16,7 +16,7 @@ column numbers. Layer: algebra (SPEC §10), part 2, group V5 of docs/STAGES.md.
 * `QueryKey`: the facts about the key that the queries need beside `TraceKey`.
 
 ## Main statements
-* `QRef.queryKey`: a planned key has these facts.
+* `QComp.queryKey`: a planned key has these facts.
 * `shapes_ok`: **the records of the first half have the sizes of the key**, and the targets of the
   identities are buckets whose column has a commitment.
 
@@ -28,7 +28,7 @@ the typed gates have the compiler's targets (`gate_targets`), which are in range
 all other identities have the main fold as target.
 
 ## Assumptions
-None beside the setting `QRef`.
+None beside the setting `QComp`.
 
 ## Not covered
 The values of commitments and evaluations: `QuotientV/Collect.lean`.
@@ -43,7 +43,7 @@ set_option autoImplicit false
 namespace Midfall.Proofs.Algebra.Stages
 open Midfall Midfall.Halo2 Midfall.Assumptions Midfall.Spec Midfall.Reference
 open Midfall.Reference.Schedule (TraceShape AlgebraShape committedColumns)
-open Midfall.Gen (Plan QuotientBlock ProtocolPlan)
+open Midfall.Gen (Plan ProtocolPlan)
 open Midfall.Gen.Quotient (Target selectorCols)
 
 section
@@ -52,7 +52,7 @@ variable {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
   [Module (ZMod r) (Additive G₁)] [Module (ZMod r) (Additive G₂)]
   [Module (ZMod r) (Additive Gₜ)] [AdmissiblePairing G₁ G₂ Gₜ]
   {E : VerifierEnv r G₁ G₂ Gₜ} {H : Hash} {F : Features} {p : Plan}
-  {vk : VerifyingKey (Fr r) G₁} {Q : QuotientBlock} {D : QSteps} {inst : Array (Fr r)}
+  {vk : VerifyingKey (Fr r) G₁} {inst : Array (Fr r)}
   {rd : Reads (Fr r) G₁} {lg : Lagr (Fr r)} {tr : VerifierTrace (Fr r) G₁}
   {alg : Verifier.AlgebraRead (Fr r) G₁} {t₁ : Transcript}
 
@@ -62,7 +62,7 @@ variable {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
     Each field excludes a panic of the Reference: `fixed` with `fixedQueries` the one at
     `plonk/verifier.rs:640` (and with the selectors' columns the one at
     `linearization/verifier.rs:84`), `adviceQueries` the one at `plonk/verifier.rs:605`, `blinding`
-    the one at `circuit.rs:2510`. No field is an assumption: `QRef.queryKey` proves all of them. -/
+    the one at `circuit.rs:2510`. No field is an assumption: `QComp.queryKey` proves all of them. -/
 structure QueryKey {G : Type} (vk : VerifyingKey (Fr r) G) : Prop where
   /-- One commitment for each fixed column (`PlanError.keyShape`, "fixed commitments"). -/
   fixed : vk.fixedCommitments.size = vk.cs.numFixedColumns
@@ -75,11 +75,11 @@ structure QueryKey {G : Type} (vk : VerifyingKey (Fr r) G) : Prop where
 
 /-- **A planned key has these facts.**
 
-    In words: the planner accepted the input (`QRef.plan`), and the input's key is the typed key
-    with its points encoded (`QRef.encoded`), which changes neither the counts nor the queries. So
+    In words: the planner accepted the input (`QComp.plan`), and the input's key is the typed key
+    with its points encoded (`QComp.encoded`), which changes neither the counts nor the queries. So
     the checks that the planner made on the input hold for the typed key. Used by `shapes_ok` and
     `collect_ok`. -/
-theorem QRef.queryKey (S : QRef E H F p vk Q D inst rd lg tr alg t₁) : QueryKey vk := by
+theorem QComp.queryKey (S : QComp E H F p vk inst rd lg tr alg t₁) : QueryKey vk := by
   obtain ⟨I, z, hp⟩ := S.plan
   obtain ⟨f, hf⟩ := S.encoded
   rw [plan_input hp] at hf
@@ -92,7 +92,7 @@ theorem QRef.queryKey (S : QRef E H F p vk Q D inst rd lg tr alg t₁) : QueryKe
 /-- **The records of the first half have the sizes of the key**, and the targets of the identities
     are buckets with a commitment.
 
-    In words, for a planned key and a run whose first half agrees with the reads (`QRef`):
+    In words, for a planned key and a run whose first half agrees with the reads (`QComp`):
     * the trace and the record of the evaluations have as many entries as the key has columns,
       queries, lookups and so on (`TraceShape`, `AlgebraShape`);
     * the columns of the simple selectors are different, and each has a fixed commitment;
@@ -101,7 +101,7 @@ theorem QRef.queryKey (S : QRef E H F p vk Q D inst rd lg tr alg t₁) : QueryKe
     Not said: any value. Used by `linearize_cases` (`QuotientV/Linearize.lean`): the first two parts
     are the hypotheses of `linearize_queries`, the others those of `linCom_ok`. -/
 theorem shapes_ok
-    (S : QRef E H F p vk Q D inst rd lg tr alg t₁) :
+    (S : QComp E H F p vk inst rd lg tr alg t₁) :
     TraceShape vk tr ∧ AlgebraShape vk (committedColumns F) alg ∧
       (selectorCols vk.cs).Nodup ∧
       (∀ c ∈ selectorCols vk.cs, c < vk.fixedCommitments.size) ∧
@@ -128,13 +128,14 @@ theorem shapes_ok
     rw [S.queryKey.fixed]
     exact List.mem_range.1 (List.mem_filter.1 hc).1
   · -- the targets: a gate has the compiler's, every other identity the main fold
-    obtain ⟨n, code, K, -⟩ := Midfall.Proofs.Quotient.compiled S.compiled
+    obtain ⟨_, _, _, T⟩ := S.planned
+    obtain ⟨gs, K⟩ := T.gates
     intro i hi s hs
     rcases List.mem_append.1 hi with hi | hi
     · have h := List.mem_map_of_mem (f := (·.1)) hi
-      rw [gate_targets K.gate] at h
+      rw [gate_targets K] at h
       obtain ⟨g, hg, e⟩ := List.mem_map.1 h
-      exact Midfall.Proofs.Quotient.gateIds_sel K.gate g hg s (e.trans hs)
+      exact Midfall.Proofs.Quotient.gateIds_sel K g hg s (e.trans hs)
     · obtain ⟨v, -, rfl⟩ := List.mem_map.1 hi
       cases hs
 end

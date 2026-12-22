@@ -20,7 +20,7 @@ None.
 * `listAt_eq`, `listReplaceAt_eq`: the Reference's reading and writing of a position are those of
   the library. `findIdx?_congr`, `find?_congr`, `idxOf?_lt`: searches.
 * `le_foldl_max`, `foldl_max_le`: the largest number of a list. `size_flatMap`: records of equal
-  length one after the other.
+  length one after the other. `nodup_eraseDups`: a list without its repetitions has none.
 
 ## Proof strategy
 Induction on the list, or the two cases of `Except`.
@@ -209,5 +209,19 @@ theorem size_flatMap {l : Array ByteArray} {n : ℕ} (h : ∀ c ∈ l, c.size = 
     (fun c hc => h c hc)]
   rw [← Array.sum_toList, Array.toList_map, List.map_const']
   simp [Nat.mul_comm]
+
+/-- **A list made with `eraseDups` has no element twice.** By induction on the length, because the
+    definition recurses on a filtered list. -/
+theorem nodup_eraseDups {α : Type} [BEq α] [LawfulBEq α] : ∀ l : List α, l.eraseDups.Nodup := by
+  intro l
+  induction h : l.length using Nat.strongRecOn generalizing l with
+  | ind n ih =>
+      cases l with
+      | nil => simp
+      | cons a l =>
+          rw [List.eraseDups_cons, List.nodup_cons]
+          refine ⟨by simp, ih _ ?_ _ rfl⟩
+          subst h
+          exact Nat.lt_succ_of_le (List.length_filter_le _ _)
 
 end Midfall.Proofs

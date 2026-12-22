@@ -61,7 +61,7 @@ structure PairFacts (m : MainMap) (P : PairingPlan) : Prop where
 /-- **The facts hold for the record of every plan**, with no size condition: the payload starts
     after the final pairing's frame, has at least the header's 32 words, and the slots are followed
     by the windows and the evaluations. -/
-theorem PairFacts.of_plan (p : Plan) (codehash certHash : Nat) (b : QuotientBlock) :
+theorem PairFacts.of_plan (p : Plan) (codehash certHash : Nat) (b : QuotientSection) :
     PairFacts p.layout.mainMap (p.main codehash certHash b).pairing := by
   have e : (p.main codehash certHash b).pairing = p.pairing := rfl
   have hpw : 32 ≤ p.layout.payloadWords := by

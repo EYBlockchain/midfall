@@ -2,8 +2,8 @@ import Midfall.Proofs.Algebra.Stages.Entry.Run
 import Midfall.Proofs.Algebra.Stages.Garbage.LastMsm
 import Midfall.Proofs.Algebra.Stages.Garbage.Middle
 import Midfall.Proofs.Algebra.Stages.Garbage.PairingPoints
-import Midfall.Proofs.Algebra.Stages.Garbage.QuotientWrites
 import Midfall.Proofs.Algebra.Stages.Garbage.TranscriptWords
+import Midfall.Proofs.Algebra.Stages.Glue.Quotient
 
 /-!
 # Midfall.Proofs.Algebra.Stages.Garbage.Accepted: an accepted calldata is an encoding
@@ -61,10 +61,10 @@ namespace Midfall.Proofs.Algebra.Stages
 open YulSemantics.EVM (U256 ExecEnv wordFrom)
 open Midfall Midfall.Halo2 Midfall.Assumptions Midfall.Spec Midfall.Reference Midfall.Lowering
 open Midfall.Ir Midfall.Proofs.Algebra
-open Midfall.Gen (Plan QuotientSizes QuotientCode QuotientBlock ProofPoint)
+open Midfall.Gen (Plan QuotientSizes QuotientCode QuotientSection ProofPoint)
 
 variable {H : Halo2.Hash} {I : GenInput} {z : QuotientSizes} {p : Plan} {c : QuotientCode}
-  {Q : QuotientBlock} {codehash : ℕ} {A : Artifacts} {C : Ctx} {env : ExecEnv} {ω : Oracle}
+  {Q : QuotientSection} {codehash : ℕ} {A : Artifacts} {C : Ctx} {env : ExecEnv} {ω : Oracle}
   {Pc : Precompiles}
 
 /-! ### The shape -/
@@ -135,7 +135,7 @@ theorem opening_takes (hp : Plan.of I z = .ok p) (hP : HonestPrecompiles Pc prod
     (hH : Eip2537.Holds g1 c₂ product) (hL : LagrFits p) (hQ : QuotOk p Q) (s : ℕ)
     {V₂ V₅ V₆ : Vars} {σ₂ σ₅ σ₆ : Store}
     (h₂ : semL C env (.ordinary Pc) (toACodeL (lagrangePC p.lagrange s) ++
-      toACodeL [Qvm.quotientBlockPC Q.cfg Q.prog Q.parts] ++ toACodeL [linearizationPC p.lin])
+      toACodeL [Q.code] ++ toACodeL [linearizationPC p.lin])
       V₂ σ₂ = .next V₅ σ₅)
     (h₅ : semL C env (.ordinary Pc) (openingC p (s + 2)) V₅ σ₅ = .next V₆ σ₆) (t : Truthy V₆) :
     ∀ q ∈ p.protocol.points, HoldsPt g1 "data" (ptSlot p q) σ₂ := by
@@ -178,7 +178,7 @@ theorem opening_takes (hp : Plan.of I z = .ok p) (hP : HonestPrecompiles Pc prod
 /-- **The facts about an accepted calldata**: a run of the sections that returned a word, whatever
     word, had public inputs below `r`, scalars below `r`, and points only.
 
-    `hL` and `hQ` are facts about the plan (`lagrFits_of_plan`, `quotOk_of_parts`); `hb` says that
+    `hL` and `hQ` are facts about the plan (`lagrFits_of_plan`, `QuotientOf.quotOk`); `hb` says that
     the calldata's addresses do not overflow (`calldata_bound`). The pairing's result does not
     matter here. Used by `garbage`. -/
 theorem accepted_facts (hp : Plan.of I z = .ok p) (hP : HonestPrecompiles Pc product)
@@ -222,7 +222,7 @@ theorem accepted_facts (hp : Plan.of I z = .ok p) (hP : HonestPrecompiles Pc pro
     the returned word nothing is used: a run that returns `false` has the same facts.
 
     Hypotheses about the plan: `hE` (`entry_run`), `hL` (`lagrFits_of_plan`), `hQ`
-    (`quotOk_of_parts`) and `hb` (`calldata_bound`); `garbage_of_linked` proves them. -/
+    (`QuotientOf.quotOk`) and `hb` (`calldata_bound`); `garbage_of_linked` proves them. -/
 theorem garbage {W : ExecEnv} (hA : Assembled H I z p c Q codehash A)
     (hE : EntrySplit H I p Q A W Pc) (hP : HonestPrecompiles Pc product)
     (hH : Eip2537.Holds g1 c₂ product) (hc : G1CodecLaws g1) (hL : LagrFits p) (hQ : QuotOk p Q)
@@ -242,18 +242,18 @@ theorem garbage {W : ExecEnv} (hA : Assembled H I z p c Q codehash A)
 /-- **The same for every assembled contract that is linked to its key contract.**
 
     In words: let the artifacts `A` be the assembly of the planner's results, `Q` being the
-    quotient's part that the planner made, and let the world hold the key contract. With honest
-    precompiles, every calldata that the contract accepts is the encoding of `ni` public inputs and
-    of messages of the plan's kinds. There is no hypothesis about the size of the plan: the
-    generator's own checks give what `garbage` asks. Used by `garbage_gen`
+    quotient's part that the planner made, by either of its two ways, and let the world hold the key
+    contract. With honest precompiles, every calldata that the contract accepts is the encoding of
+    `ni` public inputs and of messages of the plan's kinds. There is no hypothesis about the size of
+    the plan: the generator's own checks give what `garbage` asks. Used by `garbage_gen`
     (`Midfall/Proofs/Algebra/Main.lean`). -/
-theorem garbage_of_linked {W : ExecEnv} {D : QSteps} (hA : Assembled H I z p c Q codehash A)
-    (hq : QuotOf p Q D) (hl : Linked A W) (hP : HonestPrecompiles Pc product)
+theorem garbage_of_linked {W : ExecEnv} (hA : Assembled H I z p c Q codehash A)
+    (hq : QuotientOf H p c Q) (hl : Linked A W) (hP : HonestPrecompiles Pc product)
     (hH : Eip2537.Holds g1 c₂ product) (hc : G1CodecLaws g1) (fmp v : U256) :
     Garbage (p := r) g1 p.ni (planKinds p) (fun cd => Shell.Selects cd ∧
       ∃ w σ, runOn A fmp W Pc H v cd = .returned w σ ∧ Bytes.wordBytes w = abiTrue) :=
   garbage hA (entry_run hA hl Pc) hP hH hc (lagrFits_of_plan hA.plan)
-    (quotOk_of_parts hq) (calldata_bound hA) fmp v
+    hq.quotOk (calldata_bound hA) fmp v
 
 end Accept
 

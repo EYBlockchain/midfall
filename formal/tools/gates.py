@@ -32,7 +32,7 @@ TARGETS = ["Midfall", "midfall-conformance", "midfall-text-test", "midfall-qvm-d
            "midfall-steps-corpus", "midfall-accumulator-corpus", "midfall-shell-corpus",
            "midfall-schedule", "midfall-stage", "midfall-printed-text",
            "midfall-deployed-key", "midfall-accumulator-proofs", "midfall-points",
-           "midfall-generate"]
+           "midfall-generate", "midfall-direct"]
 # Files that Lean cannot check for us: what the theorems say. The Reference verifier and the model
 # of Yul are trusted too; they are large, so their directories are fingerprinted as wholes.
 # From `Ir` those that a definition in the statements uses; `tools/TrustedClosure.lean` checks that
@@ -214,11 +214,19 @@ def main():
             "corpus, shell": ["midfall-shell-corpus", "corpus/pin-outputs"],
             "printed text": ["midfall-printed-text", "corpus/pin-outputs",
                              *([a.key, a.verifier] if a.key and a.verifier else [])]}
+    # the direct quotient: program and contracts against Rust's branch, in parts that run side by side
+    circuits = sorted(d.name for d in (ROOT / "corpus/direct-outputs").iterdir() if d.is_dir())
+    for i in range(3):
+        runs[f"direct quotient, part {i + 1} of 3"] = [
+            "midfall-direct", "corpus/direct-outputs", "corpus/pin-outputs", *circuits[i::3]]
     # proofs with an accumulator: the port of Rust's verifier and the contract against Rust's verdicts
     runs["pairing, known answers"] = ["midfall-accumulator-proofs", "--pairing"]
-    for f in sorted((ROOT / "corpus/accumulator-proofs").glob("*.json")):
-        runs[f"accumulator proofs, {f.stem}"] = ["midfall-accumulator-proofs",
-            *(["--refused"] if f.stem.endswith("fixed-tail") else []), f"corpus/pin-outputs/{f.stem}", str(f)]
+    # and proofs without one; each call runs on both contracts, with the interpreter and with the direct quotient
+    refused = ("fixed-tail", "ethereum-signature")
+    for kind in ("accumulator", "plain"):
+        for f in sorted((ROOT / f"corpus/{kind}-proofs").glob("*.json")):
+            runs[f"{kind} proofs, {f.stem}"] = ["midfall-accumulator-proofs",
+                *(["--refused"] if f.stem.endswith(refused) else []), f"corpus/pin-outputs/{f.stem}", str(f)]
     # Nightfall's proofs are not in the repository; corpus/nightfall-key/README.md says how to get them
     for name, d in (("8", "nightfall-key"), ("64", "nightfall-key-b64")):
         own = ROOT / ".toolchain" / d
@@ -253,11 +261,12 @@ def main():
                 *([a.key, a.verifier] if a.key and a.verifier else [])]
         else: print("solc: not in .toolchain/solc, its reading of the texts, its use of memory and the release check are SKIPPED")
         with cf.ThreadPoolExecutor(4) as ex:
-            jobs = {k: ex.submit(subprocess.run, c, cwd=ROOT, text=True,
+            # the recorded proofs take longest, so they start first; the report keeps the order above
+            jobs = {k: ex.submit(subprocess.run, cmds[k], cwd=ROOT, text=True,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-                    for k, c in cmds.items()}
-        for k, j in jobs.items():
-            r = j.result()
+                    for k in sorted(cmds, key=lambda k: "proofs, " not in k)}
+        for k in cmds:
+            r = jobs[k].result()
             report(k, [] if r.returncode == 0 else
                    [f"exit {r.returncode}"] + [l for l in r.stdout.splitlines() if "FAIL" in l or "differ" in l][:20])
     print("FAILED" if fail else "ALL OK")

@@ -983,6 +983,19 @@ theorem mono_letE (C : Ctx) (x : String) (e : AExpr) : Mono1 C (.letE x e) := by
       FLe.setFlag hS.fl ⟨rfl, rfl⟩ ⟨rfl, rfl⟩⟩, trivial⟩
   · split at h <;> (try split at h) <;> exact absurd h fail_ne
 
+/-- `let x`, without a value. -/
+theorem mono_let0 (C : Ctx) (x : String) : Mono1 C (.let0 x) := by
+  intro fs S S' R h hS
+  simp only [ACode.check] at h ⊢
+  split at h
+  · rename_i hc
+    cases h
+    rw [ite_eq_left (by rwa [hS.ns])]
+    exact ⟨_, rfl, OLe.of_sle ⟨by simp only [SState.letS, hS.ns],
+      kset_mono hS.K x (AExpr.stat_mono hS.K (.lit 0)), hS.D,
+      FLe.setFlag (e := .lit 0) hS.fl ⟨rfl, rfl⟩ ⟨rfl, rfl⟩⟩, trivial⟩
+  · exact absurd h fail_ne
+
 /-- `x := e`. -/
 theorem mono_assign (C : Ctx) (x : String) (e : AExpr) : Mono1 C (.assign x e) := by
   intro fs S S' R h hS
@@ -1200,6 +1213,29 @@ theorem mono_forN (C : Ctx) (n : Nat) (init : List ACode) (ce : AExpr) (post bod
         rw [hRb', hT.ns]
         exact exitBlock_mono h hle
 
+/-- **The helper's start state grows with the caller's**: known parameters, slots, flags. Used for
+    both kinds of helper call. -/
+theorem SLe.fnStart {L : Layout} {S S' : SState} (hS : SLe L S S') {sig : FnSig}
+    {args : List AExpr} (hnd : (sig.params ++ sig.rets).Nodup) :
+    SLe L (Midfall.Ir.fnStart sig (args.map (AExpr.stat S.K)) S.D S.clean
+        (paramFlags S sig.params args))
+      (Midfall.Ir.fnStart sig (args.map (AExpr.stat S'.K)) S'.D S'.clean
+        (paramFlags S' sig.params args)) := by
+  refine ⟨rfl, ?_, hS.D, ?fl⟩
+  case fl =>
+    rcases hS.fl with hc | ⟨hc, hf⟩
+    · exact Or.inl hc
+    · refine Or.inr ⟨hc, fun y hy => ?_⟩
+      simp only [Midfall.Ir.fnStart, List.mem_append] at hy ⊢
+      rcases hy with hy | hy
+      · exact Or.inl (paramFlags_mono hf _ _ y hy)
+      · exact Or.inr hy
+  refine known_mono _ _ (AExpr.stat_mono hS.K) sig.params args _ _
+    (List.nodup_append.mp hnd).1 (fun x hx => look_none_of_not_mem ?_) (KLe.refl _)
+  intro hm
+  simp only [List.map_map, Function.comp_def, List.map_id'] at hm
+  exact (List.nodup_append.mp hnd).2.2 x hx x hm rfl
+
 /-- `[let] rets := f(args)`. -/
 theorem mono_call (C : Ctx) (decl : Bool) (rets : List String) (f : String) (args : List AExpr)
     (inst : List ACode) (hinst : MonoL C inst) : Mono1 C (.call decl rets f args inst) := by
@@ -1230,26 +1266,8 @@ theorem mono_call (C : Ctx) (decl : Bool) (rets : List String) (f : String) (arg
   · exact absurd h fail_ne
   rename_i herase
   rw [ite_eq_right herase]
-  simp only [fnStart] at h ⊢
-  -- The helper's start state grows with the caller's.
-  have hSf : SLe C.L ⟨sig.params ++ sig.rets, known (sig.params.zip (args.map (AExpr.stat S.K))) ++
-      sig.rets.map (·, 0), S.D, S.clean, paramFlags S sig.params args ++ sig.rets⟩
-      ⟨sig.params ++ sig.rets, known (sig.params.zip (args.map (AExpr.stat S'.K))) ++
-      sig.rets.map (·, 0), S'.D, S'.clean, paramFlags S' sig.params args ++ sig.rets⟩ := by
-    refine ⟨rfl, ?_, hS.D, ?fl⟩
-    case fl =>
-      rcases hS.fl with hc | ⟨hc, hf⟩
-      · exact Or.inl hc
-      · refine Or.inr ⟨hc, fun y hy => ?_⟩
-        simp only [List.mem_append] at hy ⊢
-        rcases hy with hy | hy
-        · exact Or.inl (paramFlags_mono hf _ _ y hy)
-        · exact Or.inr hy
-    refine known_mono _ _ (AExpr.stat_mono hS.K) sig.params args _ _
-      (List.nodup_append.mp har'.2).1 (fun x hx => look_none_of_not_mem ?_) (KLe.refl _)
-    intro hm
-    simp only [List.map_map, Function.comp_def, List.map_id'] at hm
-    exact (List.nodup_append.mp har'.2).2.2 x hx x hm rfl
+  have hSf := hS.fnStart (args := args) har'.2
+  simp only [fnStart] at h ⊢ hSf
   refine bindE_mono (RLe C.L) (RLe C.L) h (fun a ha => ?_) (fun Rf Rf' b hle h => ?_)
   · obtain ⟨R', h1, h2⟩ := hinst _ _ _ 0 a (atE_ok ha) hSf
     exact ⟨R', atE_ok_iff.mpr h1, h2⟩
@@ -1458,6 +1476,90 @@ theorem monoL_cons (C : Ctx) (x : ACode) (cs : List ACode) (h1 : Mono1 C x) (h2 
         refine ⟨⟨R2'.nx, lv'⟩, ?_, hle2.1, hle3⟩
         simp only [hR2', bindE, hlv']
 
+/-- **`pureOk` is monotone**: a helper body that writes nothing, seen from a state that knows less,
+    does so from a state that knows more. -/
+theorem pureOk_mono (L : Layout) : ∀ (cs : List ACode) {S S' : SState}, SLe L S S' →
+    pureOk L S cs = true → pureOk L S' cs = true
+  | [], _, _, _, _ => rfl
+  | .letE x e :: cs, S, S', hS, h => by
+      simp only [pureOk, Bool.and_eq_true, decide_eq_true_eq, hS.ns] at h ⊢
+      exact ⟨⟨⟨AExpr.ok_mono hS e h.1.1.1, h.1.1.2⟩, h.1.2⟩, pureOk_mono L cs
+        (S := S.letS x e) (S' := S'.letS x e)
+        ⟨by simp only [SState.letS, hS.ns], kset_mono hS.K x (AExpr.stat_mono hS.K e), hS.D,
+          FLe.setFlag hS.fl ⟨rfl, rfl⟩ ⟨rfl, rfl⟩⟩ h.2⟩
+  | .assign x e :: cs, S, S', hS, h => by
+      simp only [pureOk, Bool.and_eq_true, decide_eq_true_eq, hS.ns] at h ⊢
+      exact ⟨⟨⟨AExpr.ok_mono hS e h.1.1.1, h.1.1.2⟩, h.1.2⟩, pureOk_mono L cs
+        (S := S.setS x e) (S' := S'.setS x e)
+        ⟨hS.ns, kset_mono hS.K x (AExpr.stat_mono hS.K e), hS.D,
+          FLe.setFlag hS.fl ⟨rfl, rfl⟩ ⟨rfl, rfl⟩⟩ h.2⟩
+  | .ifNZ c b :: cs, S, S', hS, h => by
+      simp only [pureOk, Bool.and_eq_true, decide_eq_true_eq] at h ⊢
+      exact ⟨⟨AExpr.ok_mono hS c h.1.1, AExpr.stat_mono hS.K c 0 h.1.2⟩, pureOk_mono L cs hS h.2⟩
+  | .store .. :: _, _, _, _, h | .copyCd .. :: _, _, _, _, h | .copyM .. :: _, _, _, _, h
+  | .revert0 :: _, _, _, _, h | .block _ :: _, _, _, _, h | .forN .. :: _, _, _, _, h
+  | .call .. :: _, _, _, _, h | .withCall .. :: _, _, _, _, h | .leave :: _, _, _, _, h
+  | .callRevert .. :: _, _, _, _, h | .callFlag .. :: _, _, _, _, h | .ret .. :: _, _, _, _, h
+  | .switch .. :: _, _, _, _, h | .codeCopy .. :: _, _, _, _, h | .pop _ :: _, _, _, _, h
+  | .let0 _ :: _, _, _, _, h => by
+      simp [pureOk] at h
+
+/-- `[let] x := e`, with a helper call in `e`. -/
+theorem mono_withCall (C : Ctx) (decl : Bool) (x hv : String) (e : AExpr) (f : String)
+    (args : List AExpr) (inst : List ACode) : Mono1 C (.withCall decl x hv e f args inst) := by
+  -- Strategy: each condition transfers: the arguments and the expression by `ok_mono`, the helper
+  -- body by `pureOk_mono`; the others do not depend on the state.
+  intro fs S S' R h hS
+  simp only [ACode.check] at h ⊢
+  split at h
+  · exact absurd h fail_ne
+  rename_i sig hsig
+  split at h
+  · exact absurd h fail_ne
+  rename_i hargs
+  have hargs' : args.all (AExpr.ok C.L S) = true := by simpa using hargs
+  have hargsS : args.all (AExpr.ok C.L S') = true :=
+    List.all_eq_true.mpr fun a ha => AExpr.ok_mono hS a (List.all_eq_true.mp hargs' a ha)
+  rw [ite_eq_right (by simp [hargsS])]
+  split at h
+  · exact absurd h fail_ne
+  rename_i har
+  rw [ite_eq_right har]
+  have hnd : (sig.params ++ sig.rets).Nodup := (by simpa using har : (_ ∧ _) ∧ _).1.2
+  split at h
+  · exact absurd h fail_ne
+  rename_i herase
+  rw [ite_eq_right herase]
+  split at h
+  · exact absurd h fail_ne
+  rename_i hpure
+  have hpure' := pureOk_mono C.L inst (hS.fnStart (args := args) hnd) (by simpa using hpure)
+  rw [ite_eq_right (by simp [hpure'])]
+  split at h
+  · exact absurd h fail_ne
+  rename_i hhole
+  simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true, decide_eq_true_eq] at hhole
+  have hek : e.ok C.L { S' with ns := hv :: S'.ns } = true :=
+    AExpr.ok_mono (S := { S with ns := hv :: S.ns }) (S' := { S' with ns := hv :: S'.ns })
+      ⟨by simp only [hS.ns], hS.K, hS.D, hS.fl⟩ e hhole.2
+  rw [ite_eq_right (by rw [hek]; simp [hS.ns, hhole.1.1, hhole.1.2])]
+  split at h
+  · exact absurd h fail_ne
+  rename_i hx
+  rw [ite_eq_right hx]
+  have hK : KLe (kset S.K x none) (kset S'.K x none) := kset_mono hS.K x fun _ h => h
+  have hF : FLe ⟨S.ns, S.K, S.D, S.clean, setFlag S x false⟩
+      ⟨S'.ns, S'.K, S'.D, S'.clean, setFlag S' x false⟩ :=
+    FLe.filter (fun y => decide (y ≠ x)) hS.fl ⟨rfl, by simp [setFlag]⟩ ⟨rfl, by simp [setFlag]⟩
+  rw [hS.ns]
+  cases decl <;> simp only [Bool.false_eq_true, ↓reduceIte] at h ⊢ <;> split at h
+  · rename_i hm; cases h; rw [ite_eq_left hm]
+    exact ⟨_, rfl, OLe.of_sle ⟨rfl, hK, hS.D, hF.congr rfl rfl rfl rfl⟩, trivial⟩
+  · exact absurd h fail_ne
+  · rename_i hm; cases h; rw [ite_eq_left hm]
+    exact ⟨_, rfl, OLe.of_sle ⟨rfl, hK, hS.D, hF.congr rfl rfl rfl rfl⟩, trivial⟩
+  · exact absurd h fail_ne
+
 mutual
 /-- **The check is monotone** (one statement).
 
@@ -1475,6 +1577,7 @@ mutual
     Used by: every coverage proof for a parametric loop (`Midfall.Proofs.Coverage.Triples`). -/
 theorem check_mono (C : Ctx) : (x : ACode) → Mono1 C x
   | .letE x e => mono_letE C x e
+  | .let0 x => mono_let0 C x
   | .assign x e => mono_assign C x e
   | .store a r i e => mono_store C a r i e
   | .copyCd d r i s w => mono_copyCd C d r i s w
@@ -1486,6 +1589,7 @@ theorem check_mono (C : Ctx) : (x : ACode) → Mono1 C x
       mono_forN C n init ce post body (checkL_mono C init) (fun i => checkL_mono C (post i))
         (fun i => checkL_mono C (body i))
   | .call decl rets f args inst => mono_call C decl rets f args inst (checkL_mono C inst)
+  | .withCall decl x h e f args inst => mono_withCall C decl x h e f args inst
   | .leave => mono_leave C
   | .callRevert s io => mono_callRevert C s io
   | .callFlag s x io => mono_callFlag C s x io

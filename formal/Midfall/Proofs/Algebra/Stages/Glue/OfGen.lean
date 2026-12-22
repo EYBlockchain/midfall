@@ -1,6 +1,5 @@
 import Midfall.Gen.Generator
 import Midfall.Proofs.Algebra.Stages.EarlyCode
-import Midfall.Proofs.Algebra.Stages.QuotientPlan
 import Midfall.Proofs.Coverage.Sections.OfBuild
 import Midfall.Proofs.Lowering.Assemble
 import Midfall.Spec.Input
@@ -15,17 +14,14 @@ artifacts, then they are the assembly of a plan, and all parts of that plan are 
 algebra (SPEC §10).
 
 ## Main definitions
-* `Generated`: what the generator's success gives: the assembled contract, the steps of the
-  quotient's planner, and no scalar for a fixed base of the accumulator.
+* `Generated`: what the generator's success gives: the assembled contract, with a quotient that the
+  planner made by one of its two ways, and no scalar for a fixed base of the accumulator.
 * `PartsFacts`: what the success of its general part (`assembleParts`) says, for any parts.
 * `StageFacts`: what the success of the last stage (`assemble`) says about its result, for any
   three records.
-* `Built`: `Generated`, with the planner's own steps, and with the link between the steps of the
-  quotient's planner and the code in the key's payload.
 
 ## Main statements
 * `stageFacts_of_assemble`: the last stage's result is made of its records and of nothing else.
-* `built_of_gen`: from `gen H I = .ok A` to `Built`.
 * `assembled_of_gen`: **from `gen H I = .ok A` to `Generated`.**
 * `pointSetsFixed_mapG`: the key's condition on the point sets does not look at the commitments.
 * `pointSetsFixed_of_plan`: **the planner's keys have a fixed number of point sets.**
@@ -58,7 +54,7 @@ namespace Midfall.Proofs.Algebra.Stages
 
 open Midfall Midfall.Halo2 Midfall.Assumptions Midfall.Spec Midfall.Reference
 open Midfall.Ir (Region toACodeL)
-open Midfall.Gen (Plan QuotientSizes QuotientCode QuotientBlock MainPlan ShellPlan KeyPlan
+open Midfall.Gen (Plan QuotientSizes QuotientCode QuotientSection MainPlan ShellPlan KeyPlan
   partsCode partsFns)
 
 /-! ### What the last stage returns -/
@@ -155,53 +151,37 @@ theorem mainMap_regions (p : Midfall.Gen.LayoutPlan) :
 /-! ### From the generator to a plan -/
 
 /-- **What the generator's success gives the algebra proof**: a plan `p` of the input `I`, the
-    quotient's part `Q` of the main block with the steps to it, and the artifacts `A` as their
-    assembly. `z` are the sizes of the quotient's program, `c` its code in the key's payload,
-    `codehash` the pinned hash as a number, `H` the hash function. -/
+    quotient's part `Q` of the main block with its part `c` of the key's payload, and the artifacts
+    `A` as their assembly. `z` are the sizes of the quotient, `codehash` is the pinned hash as a
+    number, `H` the hash function. -/
 structure Generated (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (z : QuotientSizes)
-    (p : Plan) (c : QuotientCode) (Q : QuotientBlock) (codehash : ℕ) : Prop where
+    (p : Plan) (c : QuotientCode) (Q : QuotientSection) (codehash : ℕ) : Prop where
   /-- The artifacts are the assembly of the plan's main block. -/
   assembled : Assembled H I z p c Q codehash A
-  /-- The quotient's part is the planner's. -/
-  quot : ∃ D : QSteps, QuotOf p Q D
+  /-- **The quotient's two parts are the planner's**, for the option of the input: a program with
+      its interpreter, or Solidity code without one. -/
+  quot : QuotientOf H p c Q
   /-- No scalar of the accumulator is for a fixed base (`PlanError.accumulatorTail`). -/
   tail : p.accTail = 0
 
-/-- **`Generated`, with what it leaves out**: the steps `D` of the quotient's planner by name, and
-    the link between them and the code `c` in the payload. Nothing but `gen` gives this link: it is
-    not in `Generated`, whose `D` and `c` are only tied by their sizes. -/
-structure Built (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (z : QuotientSizes)
-    (p : Plan) (c : QuotientCode) (Q : QuotientBlock) (codehash : ℕ) (D : QSteps) : Prop where
-  /-- The artifacts are the assembly of the plan's main block. -/
-  assembled : Assembled H I z p c Q codehash A
-  /-- The quotient's part is the planner's, and `D` are the steps to it. -/
-  quot : QuotOf p Q D
-  /-- No scalar of the accumulator is for a fixed base. -/
-  tail : p.accTail = 0
-  /-- The code in the payload is that of the compiled program: its constants, its bytes and the hash
-      of its certificate. -/
-  payload : c = ⟨D.program.consts.map (·.toNat), ⟨D.program.bytes.toArray⟩, D.certHash⟩
-
-/-- **From `gen` to the plan, with all steps.**
+/-- **From `gen` to the plan.**
 
     In words: if the generator returns `A` for the hash `H` and the input `I`, there are a plan of
-    `I`, its quotient's code and part of the main block, and the steps of the quotient's planner,
-    such that `A` is their assembly. Used by `assembled_of_gen` and by `Generated.facts`
-    (`Glue/Facts.lean`).
+    `I` with its sizes, and its quotient's part of the key contract and of the main block, such that
+    `A` is their assembly. Hypothesis: `h`, the generator returned `A`. Used by `gen_algebraParts`
+    (`Midfall/Proofs/Algebra/Main.lean`).
 
-    Strategy: the planner's steps are `build_inv`, the quotient's are `exists_quotOf`; the last
+    Strategy: the planner's steps are `build_inv`, for both ways to compute the quotient; the last
     stage's result is `stageFacts_of_assemble`, for the records that the planner made. -/
-theorem built_of_gen {H : Halo2.Hash} {I : GenInput} {A : Artifacts}
-    (h : Midfall.gen H I = .ok A) : ∃ z p c Q codehash D, Built H I A z p c Q codehash D := by
+theorem assembled_of_gen {H : Halo2.Hash} {I : GenInput} {A : Artifacts}
+    (h : Midfall.gen H I = .ok A) :
+    ∃ z p c Q codehash, Generated H I A z p c Q codehash := by
   obtain ⟨R, hb, ha⟩ := gen_ok.mp h
-  obtain ⟨p₀, q, b, B⟩ := Midfall.Proofs.Coverage.build_inv hb
-  obtain ⟨D, hD, h1, h2⟩ := exists_quotOf B.compiled B.block
+  obtain ⟨p₀, c, Q, B⟩ := Midfall.Proofs.Coverage.build_inv hb
   have F := stageFacts_of_assemble ha
   rw [B.main, B.shell] at F
   obtain ⟨r1, r2, r3⟩ := mainMap_regions R.plan.layout
-  refine ⟨R.plan.quotient, R.plan,
-    ⟨q.program.consts.map (·.toNat), ⟨q.program.bytes.toArray⟩, q.certHash⟩, b,
-    Midfall.Gen.codehashOf H R.key, D,
+  refine ⟨R.plan.quotient, R.plan, c, Q, Midfall.Gen.codehashOf H R.key,
     { assembled :=
         { plan := B.plan_of
           key := ⟨_, R.key, B.key, F.payload⟩
@@ -213,22 +193,10 @@ theorem built_of_gen {H : Halo2.Hash} {I : GenInput} {A : Artifacts}
           inv := (F.region "inv").trans r2
           fmp := fun _ => (F.region "fmp").trans r3
           rom := F.rom }
-      quot := hD
-      tail := B.tail
-      payload := by rw [h1, h2] }⟩
+      quot := B.quot
+      tail := B.tail }⟩
   rw [F.payload]
   exact BitVec.ofNat_toNat 256 _ |>.trans (BitVec.setWidth_eq _)
-
-/-- **From `gen` to the plan.**
-
-    In words: if the generator succeeds, there are a plan, quotient sizes, the compiled quotient
-    and its part of the main block such that the artifacts are their assembly. Hypothesis: `h`, the
-    generator returned `A`. Used by `gen_algebraParts` (`Midfall/Proofs/Algebra/Main.lean`). -/
-theorem assembled_of_gen {H : Halo2.Hash} {I : GenInput} {A : Artifacts}
-    (h : Midfall.gen H I = .ok A) :
-    ∃ z p c Q codehash, Generated H I A z p c Q codehash :=
-  have ⟨z, p, c, Q, codehash, D, B⟩ := built_of_gen h
-  ⟨z, p, c, Q, codehash, B.assembled, ⟨D, B.quot⟩, B.tail⟩
 
 /-! ### The number of point sets is fixed -/
 

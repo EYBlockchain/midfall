@@ -71,16 +71,17 @@ Files are in `Midfall/Proofs/Coverage/Sections/`; lines count documentation.
 | the accumulator's early check | `acc_ok`, `AccFacts.of_plan` | `Acc`, `Acc/` | 1,340 |
 | the transcript, all phases | `tr_ok`, `TrFacts.of_plan` | `Transcript`, `Transcript/` | 1,850 |
 | the Lagrange section | `lag_ok`, `LagFacts.of_plan` | `BatchInvert`, `LagrangeParts`, `Lagrange` | 900 |
-| the quotient block | `quot_ok`, `QuotFacts.of_plan` | `Quotient`, `Quotient/`, `../Blocks/Quotient/` | 9,790 |
+| the quotient block, with the interpreter | `quot_ok`, `QuotFacts.of_plan` | `Quotient`, `Quotient/`, `../Blocks/Quotient/` | 10,930 |
+| the quotient block, direct; it uses the native bodies of `Quotient/` | `direct_accepted` | `Direct/` | 3,730 |
 | the linearization (**the smallest complete example**) | `lin_ok` | `Lin` | 260 |
 | the multi-open | `open_ok`, `OpenFacts.of_plan` | `Opening`, `Opening/` | 3,500 |
 | the pairings | `pair_ok`, `PairFacts.of_plan` | `PairingParts`, `Pairing` | 560 |
 | every precompile call is numbered | `sitesOk_build` | `Sites`, `Quiet`, `QuietQuotient`, `OfBuild` | 940 |
 | sizes: memory ends below `2^32` | `BuildOf.sized` | `Facts`, `Counts`, `QuotientSize` | 1,050 |
 | the tests of the records (§4) | `BuildOf.records` | `Records` | 150 |
-| the text can be read back | `Text.textOk_build` | `../Text/` | 3,250 |
+| the text can be read back | `Text.textOk_build` | `../Text/` | 5,440 |
 | C1 before the quotient | `plan_ok`, `openingSets_ok`, `pointSets_spec` | `PlanOk`, `PointSets`; `../../Planned`, `../../Grouping/` | 2,620 |
-| C1 for the quotient: both compilations succeed, and the second has the sizes of the first | `build_of_plan`, `compiled_total` | `QuotientPlan`, `QuotientPlan/` | 4,100 |
+| C1 for the quotient: both compilations succeed, and the second has the sizes of the first | `build_of_plan`, `compiled_total`, `directPlan_total` | `QuotientPlan`, `QuotientPlan/` | 4,790 |
 
 ## 4. The tests of `assemble`, one by one
 
@@ -94,7 +95,7 @@ Files are in `Midfall/Proofs/Coverage/Sections/`; lines count documentation.
 | the check of the main block | proved for every built plan of a supported key (`main_accepted`, `sectionsOk_plan`) |
 | layout modes agree; shell values fit; no trace, no gas | proved for every built plan (`BuildOf.modes`, `shell_ok`, `no_trace`) |
 | `KeyPlan.of` | proved for every built plan (`BuildOf.key_again`): the plan made the key contract with the same test |
-| `MainMap.ok` | proved (`mainMap_ok`), needs `2 ≤ quotientStateWords`: `rfl` on `Plan.addresses` |
+| `MainMap.ok` | proved for the plan of either quotient (`QuotientOf.map_ok`), from `mainMap_ok`: it needs `2 ≤ quotientStateWords`, and the gates' slots inside the stack region |
 | `OpeningSchedule.wf` | proved for every plan that `Plan.of` returns (`Checked.opening_wf`, `Midfall/Proofs/Grouping/Opening.lean`) |
 | `AbiOk`, `numInstanceC` | proved for every built plan of a supported key (`BuildOf.abi`, `numInstanceC`) |
 | `textOk` (it replaces `namesAgree`): every name, number format and comment of the text can be read back | proved for every built plan (`Text.textOk_build`); `gen_printedText` rests on it, so it stays in `gen` |
@@ -107,6 +108,10 @@ and once more with the real addresses (`Plan.compiled`). `compiled_total` proves
 addresses of the second compilation are those of the first plus one number, the compiler gives the same
 program with moved addresses (`quotientProgram_up`), and moved addresses have the same length as long
 as they stay below `0x10000`. That is the field `range` of `QuotientOk`.
+
+The direct quotient has no such problem: its program has no addresses in it. The planner still places
+the words twice, because the sizes of the areas come from the program (`Plan.completeDirect`). The two
+programs are equal, and so are the sizes (`directOf`).
 
 ## 6. The class `Supported`, condition by condition
 
@@ -124,7 +129,7 @@ outside (`counts`), and `public-words--acc-point-and-scalar-fixed-tail` is outsi
 | `lagrange` | the public inputs (counted as one if there are none) and the blinding factors are at most 173 together | `PlanError.lagrangeTable`: the Lagrange table must end before the window word 201 of `data` | 48 words of 175 | 19 public inputs, about 30 words | move the table, or size the window from the plan |
 | `firstRun` | at most 67 public inputs, or one advice phase, or a challenge right after the first phase | what the transcript absorbs before its first challenge must fit its buffer (`FirstRunFits`; finding F38) | 37 public inputs | 19 public inputs | size the buffer by the whole first run (another text than Rust's for such keys) |
 | `size` | the counts of the key add up to at most `2^15`: columns, queries, challenges, gate polynomials, permutation columns, lookups and their inputs, trash arguments, and the degree | memory ends below `2^32` (`Layout.bounded`, `Sized.top`); the calldata is shorter than `2^64` | 186; memory ends at 54240 | 171; 54240 | nothing: a layout needs a bound |
-| `gateReads` | if there is a gate polynomial, one of them reads an advice cell | bounds the quotient's program: it is before the evaluations, whose addresses have two bytes (`BuildOf.program_le`) | holds; 2 of 23 have no gate polynomial | holds | a bound on the length of the program by the size of the gates |
+| `gateReads` | if there is a gate polynomial, one of them reads an advice cell | bounds the quotient's program: it is before the evaluations, whose addresses have two bytes (`program_le`, for the interpreter) | holds; 2 of 23 have no gate polynomial | holds | a bound on the length of the program by the size of the gates |
 | `quotient` | the quotient compiler accepts the gates, lookups and trash arguments: six tests on the gates, one gate at a time (`QuotientOk`) | `compile_total`; the planner's tests in both compilations | holds; at most 178 constants of 256, 22 selectors of 256, 58 identities of 65536; the highest gate address is 35680 of 65535 (Rust prints a contract above that too, with addresses of four bytes) | holds | prove the refused instructions; two-byte operands for constants |
 | `keyShape`, `challengePhase`, `degree`, `lookups`, `blinding`, `counts`, `pointSetsFixed` | the key is well formed | the refusals of the same names | `counts` fails for `ethereum-signature`; the others hold | all hold | each has its own reason in `Supported.lean`: some are refusals of the Rust generator; `counts` refuses keys on which the Rust *verifier* panics (Rust still prints their contract); `pointSetsFixed` is not Rust's |
 | `domain` | `ω` has order `2^k`, `ω⁻¹` is its inverse, the barycentric weight is `1 / 2^k` | `PlanError.domain` | holds | holds | nothing: true of every key that Rust makes |

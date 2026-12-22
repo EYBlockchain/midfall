@@ -44,7 +44,7 @@ namespace Midfall.Proofs.Algebra.Stages
 open YulSemantics.EVM (U256 ExecEnv)
 open Midfall Midfall.Spec
 open Midfall.Ir (ACode Ctx Oracle Precompiles Res Store Vars semL blockRes restoreV vset fnEnv)
-open Midfall.Gen (Plan QuotientBlock)
+open Midfall.Gen (Plan QuotientSection)
 
 /-! ### Code without `return` -/
 
@@ -52,7 +52,7 @@ mutual
 /-- The statement has no `return` in it, in any branch or round. -/
 def RetFree : ACode → Prop
   | .ret .. => False
-  | .block b | .ifNZ _ b | .call _ _ _ _ b => RetFreeL b
+  | .block b | .ifNZ _ b | .call _ _ _ _ b | .withCall _ _ _ _ _ _ b => RetFreeL b
   | .forN n init _ post body => RetFreeL init ∧ ∀ j < n, RetFreeL (body j) ∧ RetFreeL (post j)
   | .switch _ n _ arm => ∀ j ≤ n, RetFreeL (arm j)
   | _ => True
@@ -100,8 +100,9 @@ mutual
 /-- A statement without `return` does not return. -/
 theorem retFree_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) :
     (c : ACode) → RetFree c → ∀ V σ, NotRet (c.sem C env ω V σ)
-  | .letE .., _, _, _ | .assign .., _, _, _ | .pop _, _, _, _ | .leave, _, _, _
-  | .revert0, _, _, _ | .store .., _, _, _ | .copyCd .., _, _, _ | .copyM .., _, _, _ => trivial
+  | .letE .., _, _, _ | .let0 _, _, _, _ | .assign .., _, _, _ | .pop _, _, _, _
+  | .leave, _, _, _ | .revert0, _, _, _ | .store .., _, _, _ | .copyCd .., _, _, _
+  | .copyM .., _, _, _ => trivial
   | .ret .., h, _, _ => h.elim
   | .block b, h, V, σ => (retFreeL_sem C env ω b h V σ).block
   | .ifNZ c b, h, V, σ => by
@@ -120,6 +121,20 @@ theorem retFree_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) :
           fun Vb σb => (retFreeL_sem C env ω (post j) hj'.2 Vb σb).block
       · exact hi.block
   | .call decl rets f args inst, h, V, σ => by
+      simp only [RetFree] at h
+      simp only [ACode.sem]
+      split
+      · trivial
+      · rename_i sig _
+        have hb := (retFreeL_sem C env ω inst h
+          (fnEnv sig (args.map (Midfall.Ir.AExpr.eval env V σ))) σ).block
+            (V := fnEnv sig (args.map (Midfall.Ir.AExpr.eval env V σ)))
+        split
+        · trivial
+        · trivial
+        · trivial
+        · rename_i he; rw [he] at hb; exact hb
+  | .withCall decl x hv e f args inst, h, V, σ => by
       simp only [RetFree] at h
       simp only [ACode.sem]
       split
@@ -195,8 +210,9 @@ attribute [irreducible] RetFree RetFreeL
 /-- The variables that the statement declares at its own level: a block, a loop and a condition
     declare none. -/
 def decls : ACode → List String
-  | .letE x _ => [x]
+  | .letE x _ | .let0 x => [x]
   | .call true rets _ _ _ => rets
+  | .withCall true x .. => [x]
   | _ => []
 
 /-- The variables that a list of statements declares at its own level. -/
@@ -303,7 +319,8 @@ mutual
 /-- **The names after a statement**: the old ones, behind those that it declares. -/
 theorem next_names1 (C : Ctx) (env : ExecEnv) (ω : Oracle) :
     (c : ACode) → ∀ V σ, ExtRes (decls c) V (c.sem C env ω V σ)
-  | .letE x e, V, σ => ⟨[(x, _)], V, rfl, rfl, fun y hy => by simpa [decls] using hy⟩
+  | .letE x _, V, σ | .let0 x, V, σ =>
+      ⟨[(x, _)], V, rfl, rfl, fun y hy => by simpa [decls] using hy⟩
   | .assign x e, V, σ => ExtendsBy.refl _ (Midfall.Ir.vset_names V x _)
   | .pop _, V, σ | .store .., V, σ | .copyCd .., V, σ | .copyM .., V, σ => ExtendsBy.refl _ rfl
   | .leave, _, _ | .revert0, _, _ | .ret .., _, _ => trivial
@@ -336,6 +353,21 @@ theorem next_names1 (C : Ctx) (env : ExecEnv) (ω : Oracle) :
               obtain ⟨⟨a, b⟩, hab, rfl⟩ := List.mem_map.mp hx
               exact (List.of_mem_zip hab).1
           | false => exact ExtendsBy.refl _ (vsetMany_names' V (rets.zip rvs))
+        split
+        · exact key _
+        · exact key _
+        · trivial
+        · trivial
+  | .withCall decl x hv e f args inst, V, σ => by
+      simp only [ACode.sem]
+      split
+      · trivial
+      · have key : ∀ v : U256, ExtendsBy (decls (.withCall decl x hv e f args inst)) V
+            (if decl then (x, v) :: V else vset V x v) := by
+          intro v
+          cases decl with
+          | true => exact ⟨[(x, v)], V, rfl, rfl, fun y hy => by simpa [decls] using hy⟩
+          | false => exact ExtendsBy.refl _ (Midfall.Ir.vset_names V x v)
         split
         · exact key _
         · exact key _
@@ -385,29 +417,27 @@ end
 /-- **`success` is not 0.** On garbage nothing says that it is 1; the code only tests it for 0. -/
 def Truthy (V : Vars) : Prop := (Midfall.Ir.look V "success").getD 0 ≠ 0
 
-/-- **What the garbage half needs of the quotient's part `Q` of the plan.** `QuotientBlock` holds
-    pieces of code; these two facts say that they are the planner's, not any code: no `return`, and
-    in the region `data`, where the points are, no write but to `QUOTIENT_EVAL_MPTR`.
+/-- **What the garbage half needs of the quotient's part `Q` of the plan.** `QuotientSection` holds
+    any code; these two facts say that it is a planner's: no `return`, and in the region `data`,
+    where the points are, no write but to `QUOTIENT_EVAL_MPTR`.
 
     It does not ask that all writes are in `quotW`, the frame of the quotient section: that is false
-    of the annotations. The interpreter's `switch` has an arm for `fold_selector` at every
+    of the annotations of the interpreter. Its `switch` has an arm for `fold_selector` at every
     instruction, and where the instruction is another one the arm names bucket 0 (`foldArgs`). In a
     plan without buckets that slot is not in `quotW`. The arm never runs there, but `slotsWL` counts
     every arm. -/
-structure QuotOk (p : Plan) (Q : QuotientBlock) : Prop where
+structure QuotOk (p : Plan) (Q : QuotientSection) : Prop where
   /-- The block has no `return`. -/
-  retFree : RetFreeL (Midfall.Ir.toACodeL [Midfall.Ir.Qvm.quotientBlockPC Q.cfg Q.prog Q.parts])
+  retFree : RetFreeL (Midfall.Ir.toACodeL [Q.code])
   /-- The only word of `data` that the block names as written is `QUOTIENT_EVAL_MPTR`. -/
-  writes : ∀ i, slotsWL
-    (Midfall.Ir.toACodeL [Midfall.Ir.Qvm.quotientBlockPC Q.cfg Q.prog Q.parts]) (.mem "data" i) →
-      i = slotIx p .quotientEval
+  writes : ∀ i, slotsWL (Midfall.Ir.toACodeL [Q.code]) (.mem "data" i) → i = slotIx p .quotientEval
 
 /-! ### The code before the sections -/
 
 /-- **What the code before the sections does on every calldata**: the statement of `entry_run`
     (`Stages/Entry/Run.lean`). On a calldata of the right shape, with the pointer in its place, the
     run is the run of the sections; on any other calldata it is rejected. -/
-def EntrySplit (H : Halo2.Hash) (I : GenInput) (p : Plan) (Q : QuotientBlock) (A : Artifacts)
+def EntrySplit (H : Halo2.Hash) (I : GenInput) (p : Plan) (Q : QuotientSection) (A : Artifacts)
     (W : ExecEnv) (Pc : Precompiles) : Prop :=
   ∀ (fmp v : U256) (cd : Bytes), cd.size < 2 ^ 256 →
     (ShapeOk cd.data.toList p → (I.render.layout = .raised → fmp.toNat ≤ I.layoutBase) →

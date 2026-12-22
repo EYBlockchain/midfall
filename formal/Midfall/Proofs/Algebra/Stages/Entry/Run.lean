@@ -48,7 +48,7 @@ namespace Midfall.Proofs.Algebra.Stages
 
 open YulSemantics.EVM (U256 ExecEnv wordFrom b2w)
 open Midfall Midfall.Halo2 Midfall.Spec Midfall.Ir Midfall.Proofs.Algebra
-open Midfall.Gen (Plan QuotientSizes QuotientCode QuotientBlock)
+open Midfall.Gen (Plan QuotientSizes QuotientCode QuotientSection)
 
 namespace Entry
 
@@ -215,7 +215,7 @@ end Entry
 open Entry
 
 variable {H : Halo2.Hash} {I : GenInput} {z : QuotientSizes} {p : Plan} {c : QuotientCode}
-  {Q : QuotientBlock} {codehash : ℕ} {A : Artifacts}
+  {Q : QuotientSection} {codehash : ℕ} {A : Artifacts}
 
 /-- **The code before the key's block, and the key's block**, from the variables that the shell
     leaves: it ends at the sections with the variables `entryV` and the key in memory, or rejects.

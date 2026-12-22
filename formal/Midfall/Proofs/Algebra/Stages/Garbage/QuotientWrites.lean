@@ -1,3 +1,4 @@
+import Midfall.Gen.Plan.Direct.Parts
 import Midfall.Proofs.Algebra.Stages.Garbage.Writes
 import Midfall.Proofs.Algebra.Stages.QuotientPlan
 
@@ -15,6 +16,8 @@ None.
 ## Main statements
 * `quotientParts_only`: the generated parts (gates, permutation, lookups, trash) write no word of
   `data`.
+* `families_only`: neither do the functions of the permutation argument, the lookups and the trash
+  arguments in the direct quotient.
 * `iter_only`: neither does an iteration of the interpreter, whatever its annotations.
 * `quotientBlock_only`: the block writes one word of `data`, the one where its result goes.
 * `quotOk_of_parts`: **the quotient's part returns not, and writes one word of `data`** (`QuotOk`).
@@ -27,7 +30,8 @@ for every `S`. The one store to `data` is in `qExpectedPC`. Its index is counted
 interpreter's base of the region, which `checkMap` compared with the map's.
 
 ## Assumptions
-None. The program, the configuration and the parts are arbitrary up to the last theorem.
+None. The program, the configuration and the parts are arbitrary up to the last theorem. The lemmas
+on the families hold for both ways to add up their identities.
 
 ## Not covered
 The other regions: see `QuotOk` (`GarbageCode.lean`) on the bucket that an arm that never runs
@@ -50,10 +54,12 @@ variable {S : ℕ → Prop}
 
 /-! ### Expressions and folds -/
 
-/-- A step of an expression is one `let`, at most with a call of an arithmetic helper. -/
-theorem step_only (D : ℕ) (q : QStep) : OnlyIn S (q.toPCode D).toACode := by
+/-- A step of an expression is one `let`, at most with a call of an arithmetic helper; with either
+    definition of `q_pow5`. -/
+theorem step_only (F : Folding) (m : MainMap) (D : ℕ) (q : QStep) :
+    OnlyIn S (q.toPCode D (F.pow5PF m)).toACode := by
   cases q <;> simp only [QStep.toPCode]
-  case pow5 => simp only [qPow5PF]; only_in
+  case pow5 => cases F <;> simp only [Folding.pow5PF, qPow5PF, qPow5DirectPF] <;> only_in
   case limb7 w _ _ _ _ _ _ _ _ => cases w <;> simp only [qLimb7PF] <;> only_in
   all_goals only_in
 
@@ -61,24 +67,33 @@ theorem step_only (D : ℕ) (q : QStep) : OnlyIn S (q.toPCode D).toACode := by
 theorem mainFold_only (m : MainMap) (v : PExpr) : Only S (mainFoldPC m v) := by
   simp only [mainFoldPC, advancePC]; only_in
 
+/-- The fold of an identity of a family, for both ways to fold. -/
+theorem familyFold_only (m : MainMap) (F : Folding) (s : FoldSite) (v : String) :
+    Only S (familyFoldPC m F s v) := by
+  cases F <;> simp only [familyFoldPC]
+  · exact mainFold_only m _
+  · only_in
+
 /-- An identity of a gate. -/
 theorem ident_only (m : MainMap) (i : QIdent) : Only S (identPC m i) := by
-  have := step_only (S := S)
+  have := step_only (S := S) .horner m
+  simp only [Folding.pow5PF] at this
   have := mainFold_only (S := S)
   simp only [identPC, identEvalPC]
   cases i.target <;> simp only [selFoldPC, advancePC] <;> only_in
 
 /-- A trash argument. -/
-theorem trashTerm_only (m : MainMap) (t : QTrash) : OnlyIn S (trashTermPC m t).toACode := by
-  have := step_only (S := S)
-  have := mainFold_only (S := S)
+theorem trashTerm_only (m : MainMap) (F : Folding) (t : QTrash) :
+    OnlyIn S (trashTermPC m F t).toACode := by
+  have := step_only (S := S) F m
+  have := familyFold_only (S := S)
   simp only [trashTermPC]
   only_in
 
 /-- The block of the trash arguments. -/
-theorem trash_only (m : MainMap) (tau : ℕ) (ts : List QTrash) :
-    OnlyIn S (trashPC m tau ts).toACode := by
-  have := trashTerm_only (S := S)
+theorem trash_only (m : MainMap) (F : Folding) (tau : ℕ) (ts : List QTrash) :
+    OnlyIn S (trashPC m F tau ts).toACode := by
+  have := trashTerm_only (S := S) m F
   simp only [trashPC]
   only_in
 
@@ -97,7 +112,7 @@ theorem copyRuns_only (d : ℕ) (dst : String) (k0 : ℕ) (pfx : String) :
 /-- **The body of the permutation argument.** -/
 theorem perm_only (P : NativePlan) (p : PermPlan) : Only S (permBodyPC P p) := by
   have := copyRuns_only (S := S)
-  have := mainFold_only (S := S)
+  have := familyFold_only (S := S)
   simp only [permBodyPC, permHeadPC, permTablesPC, permBoundaryPC, permContPC, permSetsPC,
     permColPC, cloopPC, foldPC]
   only_in
@@ -106,8 +121,8 @@ theorem perm_only (P : NativePlan) (p : PermPlan) : Only S (permBodyPC P p) := b
 
 /-- The lines of a scope. -/
 theorem code_only (P : NativePlan) (n : Names) : Only S (n.code P) := by
-  have := step_only (S := S)
-  simp only [Names.code]
+  have := step_only (S := S) P.fold P.toMainMap
+  simp only [Names.code, NativePlan.steps]
   only_in
 
 /-- The inputs of a chunk, one by one. -/
@@ -115,9 +130,9 @@ theorem inputList_only (P : NativePlan) : ∀ (es : List (List NExpr)) (i : ℕ)
     Only S (inputListPC P i es n)
   | [], _, _ => only_nil
   | e :: es, i, n => by
-      have h1 := step_only (S := S)
+      have h1 := step_only (S := S) P.fold P.toMainMap
       have h2 := inputList_only P es
-      simp only [inputListPC, only_append, only_map, only_cons]
+      simp only [inputListPC, NativePlan.steps, only_append, only_map, only_cons]
       exact ⟨fun _ _ => h1 _ _, by only_in, h2 _ _⟩
 
 /-- The inputs of a chunk, with a shared prefix or without. -/
@@ -130,18 +145,18 @@ theorem inputs_only (P : NativePlan) (es : List (List NExpr)) : Only S (inputsPC
   · only_in
 
 /-- The identity of a chunk. -/
-theorem lkChunk_only (P : NativePlan) (M : ℕ) (es : List (List NExpr)) (h : EvalWord) :
-    OnlyIn S (lkChunkPC P M es h).toACode := by
+theorem lkChunk_only (P : NativePlan) (M : ℕ) (es : List (List NExpr)) (h : EvalWord)
+    (j : ℕ) : OnlyIn S (lkChunkPC P M es h j).toACode := by
   have := inputs_only (S := S) P
   have := code_only (S := S) P
-  have := mainFold_only (S := S)
+  have := familyFold_only (S := S)
   simp only [lkChunkPC, foldPC, productsPC, cloopPC]
   split <;> only_in
 
 /-- The identity of the accumulator. -/
 theorem lkAcc_only (P : NativePlan) (l : LookupPlan) : OnlyIn S (lkAccPC P l).toACode := by
   have := code_only (S := S) P
-  have := mainFold_only (S := S)
+  have := familyFold_only (S := S)
   simp only [lkAccPC, foldPC]
   cases l.hs <;> only_in
 
@@ -150,7 +165,7 @@ theorem lookupOne_only (P : NativePlan) (M : ℕ) (l : LookupPlan) :
     OnlyIn S (lookupPC P M l).toACode := by
   have := lkChunk_only (S := S) P
   have := lkAcc_only (S := S) P
-  have := mainFold_only (S := S)
+  have := familyFold_only (S := S)
   simp only [lookupPC, lkBoundaryPC, foldPC]
   only_in
 
@@ -159,6 +174,28 @@ theorem lookup_only (P : NativePlan) (ls : List LookupPlan) : Only S (lookupBody
   have := lookupOne_only (S := S) P
   simp only [lookupBodyPC, lookupHeadPC]
   only_in
+
+/-- **The functions of the families in the direct quotient write no word of `data`**: each call of
+    one of them, with its body. For all plans and numbers. With `S := fun _ => False` it says that
+    they write no word of `data` at all and have no `return`. -/
+theorem families_only {q : ℕ} (D : Midfall.Gen.Direct.Placed q) (perm : PermPlan)
+    (ls : List LookupPlan) (ts : List QTrash) :
+    ∀ f ∈ Midfall.Gen.Direct.families D perm ls ts,
+      OnlyIn S (Midfall.Gen.Direct.callPC f).toACode := by
+  have h2 := perm_only (S := S)
+  have h3 := lookup_only (S := S)
+  have h4 := trash_only (S := S)
+  have h5 : OnlyIn S (Midfall.Gen.Direct.leavePC "family").toACode := by
+    simp only [Midfall.Gen.Direct.leavePC]; only_in
+  have h6 : ∀ (c : ℕ) (g : PFn), OnlyIn S (Midfall.Gen.Direct.callPC g).toACode →
+      ∀ f ∈ (if c = 0 then [] else [g]), OnlyIn S (Midfall.Gen.Direct.callPC f).toACode := by
+    intro c g hg f hf
+    split at hf
+    · simp at hf
+    · exact List.mem_singleton.1 hf ▸ hg
+  simp only [Midfall.Gen.Direct.families, List.forall_mem_append]
+  refine ⟨⟨h6 _ _ ?_, h6 _ _ ?_⟩, h6 _ _ ?_⟩ <;>
+    simp only [Midfall.Gen.Direct.callPC, Midfall.Gen.Direct.familyPF] <;> only_in
 
 /-- **The parts that the planner generates write no word of `data`**, for all gates, permutation
     plans, lookup plans, trash arguments and addresses. -/
@@ -262,7 +299,7 @@ theorem quotientBlock_only (cfg : QCfg) (prog : List QInstr) (q : QParts)
     of `data` with the map's. Used by `garbage_of_linked`, for the hypothesis `QuotOk` of
     `garbage`; `exists_quotOf` gives `QuotOf` from a successful run of the planner. -/
 theorem quotOk_of_parts {p : Plan} {Q' : QuotientBlock} {D : QSteps}
-    (hq : QuotOf p Q' D) : QuotOk p Q' := by
+    (hq : QuotOf p Q' D) : QuotOk p Q'.section := by
   -- The interpreter counts the words of `data` from the map's address.
   have hb : Q'.cfg.dataAddr (encodeProg Q'.prog).length = p.quotientMap.dataBase := by
     have hA := hq.map

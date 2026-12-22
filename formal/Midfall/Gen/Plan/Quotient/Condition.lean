@@ -135,18 +135,18 @@ end
     the key has before it knows the size of the program. It is the field `quotient` of the
     supported inputs. -/
 def Compilable (I : GenInput) : Prop :=
-  ∀ p, Plan.of I ⟨0, 0, 0, 0⟩ = .ok p → QuotientOk I.vk.cs I.vk.csDegree p.qWords
+  ∀ p, Plan.of I ⟨0, 0, 0, 0, 0⟩ = .ok p → QuotientOk I.vk.cs I.vk.csDegree p.qWords
 
 /-- The condition as a test. -/
 def compilableCheck (I : GenInput) : Bool :=
-  match Plan.of I ⟨0, 0, 0, 0⟩ with
+  match Plan.of I ⟨0, 0, 0, 0, 0⟩ with
   | .ok p => decide (QuotientOk I.vk.cs I.vk.csDegree p.qWords)
   | .error _ => true
 
 /-- The test is the condition. -/
 theorem compilableCheck_iff (I : GenInput) : compilableCheck I = true ↔ Compilable I := by
   unfold compilableCheck Compilable
-  cases Plan.of I ⟨0, 0, 0, 0⟩ with
+  cases Plan.of I ⟨0, 0, 0, 0, 0⟩ with
   | error e => exact ⟨fun _ _ h => (by cases h), fun _ => rfl⟩
   | ok p =>
     exact decide_eq_true_iff.trans ⟨fun h _ h' => (by cases h'; exact h), fun h => h p rfl⟩

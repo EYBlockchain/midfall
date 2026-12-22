@@ -72,11 +72,11 @@ def atLayout (m : LayoutMode) (I : GenInput) : GenInput :=
     interpreter's type cannot hold, with the stand-in. The hash function is an argument for the
     controls. -/
 def builtOf (H : Hash) (I : GenInput) : Except String Built := do
-  let some p₀ := uncheckedPlan I ⟨0, 0, 0, 0⟩ | throw "a polynomial is opened twice at one point"
+  let some p₀ := uncheckedPlan I ⟨0, 0, 0, 0, 0⟩ | throw "a polynomial is opened twice at one point"
   let (p, q) ← (p₀.compiled H).mapError fun e => s!"the quotient is refused: {repr e}"
   let b : QuotientBlock :=
     { helpers := q.helpers, cfg := q.cfg, parts := q.parts, prog := standIn q.program }
-  return { out := ← p.contracts H q b, quotient := q
+  return { out := ← p.contracts H q.code b.section, quotient := q
            real := (baseProg q.program.code).toOption.isSome }
 
 /-- **The circuits that `Plan.build` refuses**: the one that `Plan.of` refuses, and the one whose
@@ -198,7 +198,7 @@ def buildControls (I : GenInput) (low high : Built) : List Check :=
   let bump (l : List UInt8) := match l with | [] => [] | x :: xs => (x + 1) :: xs
   let changed : GenInput := { I with vk := { I.vk with
     fixedCommitments := I.vk.fixedCommitments.modify 0 fun c => ⟨(bump c.data.toList).toArray⟩ } }
-  let unfinished : Bool := match uncheckedPlan I ⟨0, 0, 0, 0⟩ with
+  let unfinished : Bool := match uncheckedPlan I ⟨0, 0, 0, 0, 0⟩ with
     | some p => match p.compile keccak256 with
         | .error (.memoryMap _) => true
         | _ => false
@@ -207,7 +207,7 @@ def buildControls (I : GenInput) (low high : Built) : List Check :=
   let stage := stageParts out.main out.shell out.key out.verifierLines
   let wrongDistance := ((raisedWhole 0xf60 low high).2.filter (·.2.isSome)).map (·.1)
   -- a circuit without a program has only one memory map; a program can be without addresses
-  let empty := low.out.plan.quotient = ⟨0, 0, 0, 0⟩
+  let empty := low.out.plan.quotient = ⟨0, 0, 0, 0, 0⟩
   let fixed := low.quotient.program.bytes = high.quotient.program.bytes
   List.map (fun c => holds ("found: " ++ c.1) c.2) <|
   [ ("a quotient for the first memory map", empty || unfinished),

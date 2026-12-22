@@ -26,7 +26,7 @@ set_option autoImplicit false
 
 namespace Midfall.Proofs.Coverage.Text
 open Midfall.Gen Midfall.Ir Midfall.Spec.Text
-variable {m : LayoutPlan} {code cert : Nat}
+variable {m : LayoutPlan} {code cert : Nat} {X : MoreConsts}
 
 /-- What the plan of `f_eval` has to agree on with the memory map. -/
 structure FEvalAgree (m : LayoutPlan) (P : FEvalPlan) : Prop where
@@ -52,24 +52,24 @@ theorem names (j : Nat) : (varOk (rotV j) = true ∧ varOk (dxV j) = true ∧ va
 
 /-- A point set with several rotations. -/
 theorem okL_setMany {P : FEvalPlan} (h : m.window .qEvalSet = P.evalsA) (s off site : Nat)
-    (ix : List Nat) : okL (tab m code cert) true (manyPC P s off site ix) = true := by
+    (ix : List Nat) : okL (tab m code cert X) true (manyPC P s off site ix) = true := by
   simp only [manyPC, dxPC, lbasisPC, lbasisStepsPC, prefixPC, backPC, backStepPC, denPC, termsPC,
     termPC, setEvalP, hornerPC, siCallPC, names, text_ok, h]
 
 /-- All point sets, by induction on their list. -/
 theorem okL_sets {P : FEvalPlan} (h : m.window .qEvalSet = P.evalsA) (site : Nat) :
     ∀ (ls : List (List Nat)) (s off : Nat),
-      okL (tab m code cert) true (setsPC P s off site ls) = true
+      okL (tab m code cert X) true (setsPC P s off site ls) = true
   | [], _, _ => rfl
   | ix :: rest, s, off => by
-      have h1 : okL (tab m code cert) true
+      have h1 : okL (tab m code cert X) true
           (onePC P s off (site + rest.length) (ix.getD 0 0)) = true := by
         simp only [onePC, siCallPC, hornerPC, setEvalP, names, text_ok, h]
       simp only [setsPC_cons, setPC, okL_sets h site rest, okL_setMany h, h1, text_ok, ite_self]
 
 /-- **The segment that computes `f_eval`.** -/
 theorem okL_fEval {P : FEvalPlan} (A : FEvalAgree m P) (site : Nat) :
-    okL (tab m code cert) true (fEvalBodyPC P site) = true := by
+    okL (tab m code cert X) true (fEvalBodyPC P site) = true := by
   simp only [fEvalBodyPC, fHeadPC, dataP, okL_sets A.evals, names, text_ok, A.x2, A.x3,
     A.qCptr, A.rot, A.fEval]
 

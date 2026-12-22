@@ -55,22 +55,8 @@ abbrev listsOf (I : GenInput) : ProtocolPlan := ProtocolPlan.ofKey I.vk (Feature
 /-- The queries in the lists are the opening queries of `Plain`. -/
 theorem listsOf_queries (I : GenInput) : (listsOf I).queries = openingQueries I := rfl
 
-/-- Removing repetitions leaves none. By induction on a bound for the length, because the recursion
-    is on a filtered list. -/
-theorem eraseDups_nodup : ∀ (n : Nat) (l : List Int), l.length ≤ n → l.eraseDups.Nodup
-  | 0, l, h => by
-      have : l = [] := List.length_eq_zero_iff.1 (by omega)
-      subst this; simp
-  | n + 1, [], _ => by simp
-  | n + 1, a :: l, h => by
-      rw [List.eraseDups_cons]
-      refine List.nodup_cons.2 ⟨by simp [List.mem_eraseDups], ?_⟩
-      refine eraseDups_nodup n _ ?_
-      have := List.length_filter_le (fun b => !b == a) l
-      simp only [List.length_cons] at h; omega
-
 /-- No rotation twice. -/
-theorem rotations_nodup (P : ProtocolPlan) : P.rotations.Nodup := eraseDups_nodup _ _ le_rfl
+theorem rotations_nodup (P : ProtocolPlan) : P.rotations.Nodup := nodup_eraseDups _
 
 /-- **The planner's test of the rotations is the plain condition**, in both directions. -/
 theorem rotationsDiffer_iff {P : ProtocolPlan} :

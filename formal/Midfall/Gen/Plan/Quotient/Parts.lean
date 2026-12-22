@@ -223,7 +223,7 @@ def partsOf (A : QuotientMap) (inl nat : List QIdent) (perm : PermPlan) (ls : Li
     | .perm => if perm.vals.isEmpty then [] else permBodyPC A.toNativePlan perm
     | .lookup => lookupBodyPC A.toNativePlan ls
     | .ident k => ((nat[k]?).map (identPC A.toMainMap)).getD []
-  trash := if ts.isEmpty then [] else [trashPC A.toMainMap A.tau ts]
+  trash := if ts.isEmpty then [] else [trashPC A.toMainMap A.fold A.tau ts]
   tails := tails.zipIdx.filterMap fun t => if t.1 = 0 then none else some ⟨t.2, t.1⟩
   quotEval := A.quotEval
 

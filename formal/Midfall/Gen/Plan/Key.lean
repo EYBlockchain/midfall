@@ -51,8 +51,11 @@ structure QuotientCode where
   consts : List Nat
   /-- The program. -/
   program : Bytes
-  /-- The hash of the certificate (`quotient_certificate_hash_for_plan`). -/
+  /-- The hash of the certificate (`quotient_certificate_hash_for_plan`); 0 without a program. -/
   certHash : Nat
+  /-- For each constant the comment lines before it and the comment after it (`KeyPlan.constNotes`).
+      -/
+  notes : List (List String × String) := []
 
 namespace Plan
 
@@ -83,7 +86,7 @@ def keyPlan (c : QuotientCode) (name : String := "Halo2VerifyingKey") : Except S
   if c.consts.length ≠ q.consts ∨ c.program.size ≠ q.len then
     throw "the quotient's program has not the sizes that the memory map was made for"
   KeyPlan.of name (p.keyWords c).toArray q.consts q.programWords
-    p.protocol.fixedColumns p.protocol.permColumns
+    p.protocol.fixedColumns p.protocol.permColumns c.notes
 
 end Plan
 

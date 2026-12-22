@@ -1,4 +1,5 @@
 import Midfall.Proofs.Algebra.Stages.Glue.OfGen
+import Midfall.Proofs.Algebra.Stages.Glue.Quotient
 import Midfall.Proofs.Algebra.Stages.Entry.Calldata
 import Midfall.Proofs.Algebra.Stages.Entry.Kinds
 import Midfall.Proofs.Algebra.Stages.TranscriptVKey
@@ -9,19 +10,20 @@ import Midfall.Proofs.Coverage.Sections.HelperTable
 
 ## Purpose
 The theorems about the sections of the contract have hypotheses that are true of every generated
-contract: the memory is small, a helper is in the table of functions, the interpreter's program is
-well-formed. This file collects them, one field each, and proves them from the generator's success.
+contract: the memory is small, a helper is in the table of functions, the quotient's block computes
+its typed value. This file collects them, one field each, and proves them from the generator's
+success. None of them says which of the two ways computes the quotient.
 The joining of the sections (`goodPath_gen`), the statement on garbage (`garbage_gen`) and the
 comparison with the Reference (`agrees_gen`) take them from here; the last two are in
 `Midfall/Proofs/Algebra/Main.lean`. Layer: algebra (SPEC §10); docs/STAGES.md §5.
 
 ## Main definitions
-* `RunFacts`: **the facts about the plan, the memory, the interpreter's program and the helpers.**
-  They do not speak of the typed key.
+* `RunFacts`: **the facts about the plan, the memory and the helpers.** They do not speak of the
+  typed key.
 * `TypedFacts`: **the facts about the typed key**, whose encoding the generator read.
 
 ## Main statements
-* `runFacts`: `RunFacts`, for an assembled contract and the steps of its quotient's planner.
+* `runFacts`: `RunFacts`, for an assembled contract with the quotient of its plan.
 * `Generated.facts`: `RunFacts` from `Generated`; this is what a proof with the hypothesis
   `Generated` uses.
 * `typedFacts`: `TypedFacts` from `RunFacts` and `Decodes`.
@@ -32,11 +34,12 @@ comparison with the Reference (`agrees_gen`) take them from here; the last two a
   (`Layout.bounded`). The region `inv` ends where the memory of the contract ends. The bounds on the
   calldata and on the Lagrange table are `calldata_bound` and `lagrange_bound`.
 * The planner's checks, one by one: `checked_of_plan`.
-* Program: `wf_of_plan`, with the bound on the memory and the planner's check that the key has a
-  commitment.
+* Quotient: `QuotientOf.refines` and `QuotientOf.common` (`Glue/Quotient.lean`), with the bound on
+  the memory and the planner's check that the key has a commitment.
 * Helpers. The table of the main block is a list: seven helpers, the accumulator's, the quotient's.
-  A name is looked up in it by computation, in each of the few cases: which kind of accumulator,
-  which of the quotient's three helpers (`accHelpers_table`, `Coverage.quot_lookup`).
+  A name of the first two groups is looked up by computation, in each of the few cases
+  (`accHelpers_table`). The quotient's functions have different names, none of them one of the
+  other two groups (`QuotientOf.names`), so each is found (`Coverage.fns_inTable`).
 * Typed key. `VerifyingKey.mapG` changes the commitments and nothing else.
 
 ## Assumptions
@@ -62,21 +65,16 @@ namespace Midfall.Proofs.Algebra.Stages
 
 open Midfall Midfall.Halo2 Midfall.Assumptions Midfall.Spec Midfall.Reference
 open Midfall.Ir (PFn siSig)
-open Midfall.Gen (Plan QuotientSizes QuotientCode QuotientBlock)
+open Midfall.Gen (Plan QuotientSizes QuotientCode QuotientSection)
 
 /-! ### The facts -/
 
 /-- **What a successful run of the generator guarantees**, one fact for each field: `A` are the
-    artifacts for the input `I`, `p` is their plan, `Q` the quotient's part of the main block and
-    `D` the steps of the quotient's planner to it.
+    artifacts for the input `I`, `p` is their plan, `Q` the quotient's part of the main block.
 
     A field names the theorem that has it as a hypothesis, and its file under
     `Midfall/Proofs/Algebra/Stages/`. -/
-structure RunFacts (I : GenInput) (A : Artifacts) (p : Plan) (Q : QuotientBlock) (D : QSteps) :
-    Prop where
-  /-- **The quotient's part is the planner's**, and `D` are the steps to it. For `QPlanned.parts`:
-      every statement about the quotient block (`Quotient/`). -/
-  quot : QuotOf p Q D
+structure RunFacts (I : GenInput) (A : Artifacts) (p : Plan) (Q : QuotientSection) : Prop where
   /-- The plan is about the input that was given to the generator. For the entry (`entry`,
       `Entry/Main.lean`) and wherever the key of the plan is compared with the typed key. -/
   input : p.input = I
@@ -94,11 +92,12 @@ structure RunFacts (I : GenInput) (A : Artifacts) (p : Plan) (Q : QuotientBlock)
   /-- **Each phase of the proof has its list of challenges.** For `transcript_refines`
       (`Transcript/Section.lean`) and `transcript_total` (`TranscriptV.lean`). -/
   phases : PhasesFit p
-  /-- **The key has a commitment** (`PlanError.keyShape`, "no commitment"). For `wf_of_plan`: the
-      interpreter reads whole words of its program, so a word must follow the program. -/
+  /-- **The key has a commitment** (`PlanError.keyShape`, "no commitment"). For
+      `QuotientOf.refines`: the interpreter reads whole words of its program, so a word must follow
+      the program. -/
   commitment : 0 < (p.input.vk.fixedCommitments ++ p.input.vk.permutation.commitments).size
   /-- **The contract's memory ends below `2^32`**, so the address of a word in it is far from
-      overflowing a machine word. For `wf_of_plan`. -/
+      overflowing a machine word. For `QuotientOf.refines`. -/
   memory : p.layout.traceMptr < 2 ^ 32
   /-- **The table of the Lagrange block fits in its room**: it ends below the word
       `Q_EVAL_CPTR_MPTR`, so it lies over no value that a later section reads. For `garbage`
@@ -113,9 +112,6 @@ structure RunFacts (I : GenInput) (A : Artifacts) (p : Plan) (Q : QuotientBlock)
   /-- The position of the number of public inputs, right after the proof. For `fEval_refines`,
       `finalMsm_refines` and `opening_refines` (`Opening/`, the hypothesis `hfit`). -/
   proofEnd : p.layout.numInstanceCptr < 2 ^ 256
-  /-- **The interpreter's memory and program are well-formed**: every instruction reads and writes
-      inside its regions. For `QSetting.wf`: `quotient_refines` (`Quotient/Block.lean`). -/
-  wf : Midfall.Ir.Qvm.wf Q.cfg Q.prog = true
   /-- **The four helpers of the transcript** are in the table of functions, with their bodies. For
       `transcript_refines` (`TrCtx.helpers`) and `transcript_words`
       (`Garbage/TranscriptWords.lean`). -/
@@ -130,25 +126,26 @@ structure RunFacts (I : GenInput) (A : Artifacts) (p : Plan) (Q : QuotientBlock)
   scalarInv : A.ctx.F.lookup "scalar_inv" = some (siSig p.invFrame).2
   /-- **`ec_pairing`.** For `verdict_refines` (`Opening/PairVerdict.lean`). -/
   ecPairing : A.ctx.F.lookup "ec_pairing" = some (Midfall.Ir.ecPairingPF p.pairing 0 0 0).sig.2
-  /-- **The helpers of the quotient block**, those of the three that it calls. For
-      `QSetting.helpers`: `quotient_refines`. -/
-  quotHelpers : ∀ f ∈ Q.helpers, A.ctx.F.lookup f.name = some (PFn.sig f).2
+  /-- **The functions of the quotient**: the interpreter's helpers, or all functions of the direct
+      quotient. For `QuotientOf.refines`. -/
+  quotFns : InTable A.ctx.F Q.fns
 
 /-! ### The memory -/
 
 section Facts
 variable {H : Halo2.Hash} {I : GenInput} {z : QuotientSizes} {p : Plan} {c : QuotientCode}
-  {Q : QuotientBlock} {codehash : ℕ} {A : Artifacts}
+  {Q : QuotientSection} {codehash : ℕ} {A : Artifacts}
 
 /-- **The contract's memory ends below `2^32`**, in every assembled contract.
 
     Strategy: the region `inv` ends there, except that a region is a number of whole words; both
-    its ends are multiples of 32 (`mainMap_ok`), so nothing is lost. A layout has every region below
-    `2^32`. -/
-theorem traceMptr_lt (hA : Assembled H I z p c Q codehash A) : p.layout.traceMptr < 2 ^ 32 := by
+    its ends are multiples of 32 (`QuotientOf.map_ok`), so nothing is lost. A layout has every
+    region below `2^32`. -/
+theorem traceMptr_lt (hA : Assembled H I z p c Q codehash A) (hQ : QuotientOf H p c Q) :
+    p.layout.traceMptr < 2 ^ 32 := by
   have hb := A.ctx.L.bounded "inv"
   rw [hA.inv] at hb
-  have hm := Midfall.Proofs.Lowering.mainMap_ok p.layout (Nat.le_add_right 2 _)
+  have hm := hQ.map_ok
   unfold Midfall.Ir.MainMap.ok at hm
   simp only [Bool.and_eq_true, List.all_cons, beq_iff_eq] at hm
   obtain ⟨-, -, -, -, -, h1, -, -, -, h2, -⟩ := hm
@@ -166,22 +163,18 @@ private theorem context_eq (hA : Assembled H I z p c Q codehash A) :
   rw [← hA.fns]
 
 /-- **An assembled contract has all facts of `RunFacts`.** Hypotheses: `hA`, the artifacts are the
-    assembly of the plan; `hQ`, the quotient's part is the planner's, with the steps `D`. -/
-theorem runFacts {D : QSteps} (hA : Assembled H I z p c Q codehash A) (hQ : QuotOf p Q D) :
-    RunFacts I A p Q D := by
+    assembly of the plan; `hQ`, the quotient's part is the planner's. -/
+theorem runFacts (hA : Assembled H I z p c Q codehash A) (hQ : QuotientOf H p c Q) :
+    RunFacts I A p Q := by
   have hc := checked_of_plan hA.plan
-  have hm := traceMptr_lt hA
+  have hm := traceMptr_lt hA hQ
   have hcd := calldata_bound hA
   have hn : p.ni = I.ni := by rw [← hc.input]; rfl
   have hcom : 0 < (p.input.vk.fixedCommitments ++ p.input.vk.permutation.commitments).size := by
     rw [hc.input]
     exact hc.key.commitment
-  have hw : Midfall.Ir.Qvm.wf Q.cfg Q.prog = true :=
-    wf_of_plan (vk := p.input.vk)
-      ⟨⟨I, z, hA.plan⟩, hQ, rfl, rfl, by rw [hc.input]; exact hc.permutation⟩ hm hcom
   exact
-    { quot := hQ
-      input := hc.input
+    { input := hc.input
       numInstances := hn
       ni := by
         have h1 : I.ni ≤ Midfall.Gen.lagrangeWords I.vk I.ni := by
@@ -199,26 +192,25 @@ theorem runFacts {D : QSteps} (hA : Assembled H I z p c Q codehash A) (hQ : Quot
       proofEnd := by
         have h : p.layout.instanceCptr = p.layout.numInstanceCptr + 32 := rfl
         omega
-      wf := hw
       transcriptHelpers := by
         rw [context_eq hA]; exact transcriptHelpers_main _ (p.main codehash c.certHash Q)
       accHelpers := by rw [context_eq hA]; exact accHelpers_table _ p codehash c.certHash Q
       batchInvert := by rw [hA.fns]; exact batchInvert_table p codehash c.certHash Q
       scalarInv := by rw [hA.fns]; rfl
       ecPairing := by rw [hA.fns]; rfl
-      quotHelpers := by
+      quotFns := by
         rw [hA.fns]
-        exact Midfall.Proofs.Coverage.quot_lookup (p.main codehash c.certHash Q) _ hQ.helpers }
+        exact Midfall.Proofs.Coverage.fns_inTable (p.main codehash c.certHash Q)
+          (hQ.names hA.plan) }
 
 end Facts
 
 /-- **The facts, from `Generated`**: the form for a proof that has the generator's success as the
     hypothesis `Generated`, as those of `Midfall/Proofs/Algebra/Main.lean` do. -/
 theorem Generated.facts {H : Halo2.Hash} {I : GenInput} {A : Artifacts} {z : QuotientSizes}
-    {p : Plan} {c : QuotientCode} {Q : QuotientBlock} {codehash : ℕ}
-    (hG : Generated H I A z p c Q codehash) : ∃ D : QSteps, RunFacts I A p Q D :=
-  have ⟨D, hQ⟩ := hG.quot
-  ⟨D, runFacts hG.assembled hQ⟩
+    {p : Plan} {c : QuotientCode} {Q : QuotientSection} {codehash : ℕ}
+    (hG : Generated H I A z p c Q codehash) : RunFacts I A p Q :=
+  runFacts hG.assembled hG.quot
 
 /-! ### The typed key -/
 
@@ -232,16 +224,22 @@ variable {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
     encodings it read. The other arguments are those of `RunFacts`; `E` has the codec of the points
     of the first group, `c₂` is that of the second. -/
 structure TypedFacts (E : VerifierEnv r G₁ G₂ Gₜ) (c₂ : G2Enc G₂) (I : GenInput) (A : Artifacts)
-    (p : Plan) (Q : QuotientBlock) (D : QSteps) (vk : VerifyingKey (Fr r) G₁)
+    (p : Plan) (Q : QuotientSection) (vk : VerifyingKey (Fr r) G₁)
     (params : ParamsVerifierKZG G₁ G₂) : Prop where
-  /-- **The setting of the quotient block**: the planner's results for the typed key, the
-      well-formed program, the helpers. For `quotient_refines` and all theorems of `Quotient/`. -/
-  setting : QSetting A.ctx p vk Q D
-  /-- The key of the plan is the typed key with every commitment encoded. For `QRef.encoded`
+  /-- **What the quotient's planner found for the typed key**, the same for both ways to compute
+      the quotient. For `QComp.planned` (`QuotientQueries.lean`), the comparison with the
+      Reference. -/
+  planned : ∃ pp ls ts, QCommon p vk pp ls ts
+  /-- **The quotient's block computes `quotientT`** (group W4). For the chain of the sections
+      (`OpenW.quotient`, `Glue/ChainGen.lean`). -/
+  quotient : ∀ (env : YulSemantics.EVM.ExecEnv) (ω : Midfall.Ir.Oracle),
+    RefinesIn (quotW p) (QuotIn p) (RepQuot p) (fun a => some (quotientT p vk frDelta a.1 a.2))
+      (Midfall.Ir.semL A.ctx env ω [Q.code.toACode])
+  /-- The key of the plan is the typed key with every commitment encoded. For `QRuns.encoded`
       (`QuotientQueries.lean`). -/
   encoded : p.input.vk = vk.mapG E.g1.toEip
   /-- **The facts of the key that the transcript needs.** For `run_ok` and `mirror`
-      (`TranscriptV.lean`), and `QRef.key`. -/
+      (`TranscriptV.lean`), and `QRuns.key`. -/
   trace : TraceKey vk (Features.of I.render) p.protocol
   /-- **The kinds of the plan's messages are the schedule of the Reference.** For
       `transcript_total` (`TranscriptV.lean`), the good path and garbage. -/
@@ -249,8 +247,8 @@ structure TypedFacts (E : VerifierEnv r G₁ G₂ Gₜ) (c₂ : G2Enc G₂) (I :
   /-- **The number of point sets does not depend on the challenge.** For `schedRead_schedule`
       (`Schedule/Facts.lean`). -/
   pointSets : PointSetsFixed vk (Features.of I.render)
-  /-- The key's barycentric weight is the inverse of its number of rows. For `QRef.weight`, and with
-      `p.lagrange.k = vk.domain.k` for `lagrange_values`. -/
+  /-- The key's barycentric weight is the inverse of its number of rows. For `QRuns.weight`, and
+      with `p.lagrange.k = vk.domain.k` for `lagrange_values`. -/
   weight : vk.domain.barycentricWeight = ((2 ^ vk.domain.k : ℕ) : Fr r)⁻¹
   /-- The key has the plan's number of fixed commitments (`PlanError.keyShape`). For the chain of
       the sections (`ChainFacts.fixed`): the relation on the key's commitments. -/
@@ -264,27 +262,26 @@ structure TypedFacts (E : VerifierEnv r G₁ G₂ Gₜ) (c₂ : G2Enc G₂) (I :
   sG2Size : (c₂.toEip params.sG2Prepared⁻¹).size = 256
 
 /-- **The facts about the typed key.** Hypotheses: `h`, the facts of the run; `hp`, the planner
-    accepted the input (`Assembled.plan`); `hd`, the input is the encoding of `vk` and `params`.
+    accepted the input (`Assembled.plan`); `hQ`, the quotient's part is the planner's; `hd`, the
+    input is the encoding of `vk` and `params`.
 
     Strategy: the planner checked the raw key. Encoding the commitments changes neither the
     constraint system, nor the domain, nor the number of commitments. -/
-theorem typedFacts {E : VerifierEnv r G₁ G₂ Gₜ} {c₂ : G2Enc G₂} {I : GenInput} {A : Artifacts}
-    {z : QuotientSizes} {p : Plan} {Q : QuotientBlock} {D : QSteps} {vk : VerifyingKey (Fr r) G₁}
-    {params : ParamsVerifierKZG G₁ G₂} (h : RunFacts I A p Q D) (hp : Plan.of I z = .ok p)
-    (hd : Decodes E c₂ I vk params) : TypedFacts E c₂ I A p Q D vk params := by
+theorem typedFacts {E : VerifierEnv r G₁ G₂ Gₜ} {c₂ : G2Enc G₂} {H : Halo2.Hash} {I : GenInput}
+    {A : Artifacts} {z : QuotientSizes} {p : Plan} {c : QuotientCode} {Q : QuotientSection}
+    {vk : VerifyingKey (Fr r) G₁} {params : ParamsVerifierKZG G₁ G₂} (h : RunFacts I A p Q)
+    (hp : Plan.of I z = .ok p) (hQ : QuotientOf H p c Q) (hd : Decodes E c₂ I vk params) :
+    TypedFacts E c₂ I A p Q vk params := by
   have hc := checked_of_plan hp
   have hv : p.input.vk = vk.mapG E.g1.toEip := by rw [h.input, hd.key]
+  have hcs : p.input.vk.cs = vk.cs := congrArg (·.cs) hv
+  have hdeg : p.input.vk.csDegree = vk.csDegree := congrArg (·.csDegree) hv
   have hsize := hc.key.srs
   have hfix := hc.key.fixed
   exact
-    { setting :=
-        { plan := ⟨I, z, hp⟩
-          parts := h.quot
-          cs := congrArg (·.cs) hv
-          deg := congrArg (·.csDegree) hv
-          queried := permQueried_of_plan hp hd.key
-          wf := h.wf
-          helpers := h.quotHelpers }
+    { planned := hQ.common hp hcs hdeg (permQueried_of_plan hp hd.key)
+      quotient := hQ.refines hp hcs hdeg (permQueried_of_plan hp hd.key) h.memory h.commitment
+        h.quotFns
       encoded := hv
       trace := traceKey_of hp hd.key
       kinds := planKinds_eq_schedule hp hd.key
@@ -305,16 +302,14 @@ theorem typedFacts {E : VerifierEnv r G₁ G₂ Gₜ} {c₂ : G2Enc G₂} {I : G
       g2Size := by rw [← hd.g2]; exact hsize.1
       sG2Size := by rw [← hd.negSG2, ← hd.sG2]; exact size_g2NegEip hsize.2 }
 
-/-- **All facts, from `Generated` and `Decodes`**: the two structures with the same steps `D`. The
-    form that `gen_algebraParts` (`Midfall/Proofs/Algebra/Main.lean`) uses. -/
+/-- **The facts about the typed key, from `Generated` and `Decodes`.** The form that
+    `gen_algebraParts` (`Midfall/Proofs/Algebra/Main.lean`) uses, with `Generated.facts`. -/
 theorem Generated.typedFacts {E : VerifierEnv r G₁ G₂ Gₜ} {c₂ : G2Enc G₂} {H : Halo2.Hash}
     {I : GenInput} {A : Artifacts} {z : QuotientSizes} {p : Plan} {c : QuotientCode}
-    {Q : QuotientBlock} {codehash : ℕ} {vk : VerifyingKey (Fr r) G₁}
+    {Q : QuotientSection} {codehash : ℕ} {vk : VerifyingKey (Fr r) G₁}
     {params : ParamsVerifierKZG G₁ G₂} (hG : Generated H I A z p c Q codehash)
-    (hd : Decodes E c₂ I vk params) :
-    ∃ D : QSteps, RunFacts I A p Q D ∧ TypedFacts E c₂ I A p Q D vk params :=
-  have ⟨D, h⟩ := hG.facts
-  ⟨D, h, Stages.typedFacts h hG.assembled.plan hd⟩
+    (hd : Decodes E c₂ I vk params) : TypedFacts E c₂ I A p Q vk params :=
+  Stages.typedFacts hG.facts hG.assembled.plan hG.quot hd
 
 end Typed
 

@@ -186,15 +186,19 @@ theorem QPlanned.compiled (S : QPlanned p vk Q D) :
   rw [← S.cs, ← S.deg]; exact S.parts.program
 
 /-- **The values of the gates are those of the lowered polynomials**, in a store with the
-    evaluations: the Reference's evaluator succeeds on every polynomial. -/
-theorem gate_values (S : QPlanned p vk Q D) {a : IdIn (Fr r)} {dat : Nat → U256}
-    (hE : EvalWords Q.cfg (qLen Q) vk.cs p.qWords.toQLayout a.advice a.fixed a.inst a.chal dat) :
+    evaluations: the Reference's evaluator succeeds on every polynomial.
+
+    `cfg` is any memory whose region `data` has the evaluations `a`; the statement is about the key
+    and the plan alone, and holds for both quotients. -/
+theorem gate_values {pp : PermPlan} {ls : List LookupPlan} {ts : List QTrash}
+    (S : QCommon p vk pp ls ts) {cfg : QCfg} {len : Nat} {a : IdIn (Fr r)} {dat : Nat → U256}
+    (hE : EvalWords cfg len vk.cs p.qWords.toQLayout a.advice a.fixed a.inst a.chal dat) :
     ∀ g ∈ vk.cs.gates.toList, (∃ t, targetOf (selectorCols vk.cs) g = .ok t) ∧
       ∀ e ∈ g.polynomials.toList, Expression.evaluate
         (Expression.verifierCallbacks a.advice a.fixed a.inst a.chal) e = .ok (exprT a e) := by
-  obtain ⟨n, code, K, -⟩ := Midfall.Proofs.Quotient.compiled S.compiled
-  intro g hg
-  obtain ⟨h1, h2⟩ := gate_lowered K.gate g hg
+  obtain ⟨gs, hg⟩ := S.gates
+  intro g hm
+  obtain ⟨h1, h2⟩ := gate_lowered hg g hm
   refine ⟨h1, fun e he => ?_⟩
   obtain ⟨x, hx⟩ := h2 e he
   have := (lower_correct (lt_word r_frMod) hE hx).1
@@ -266,7 +270,7 @@ theorem loop_adds (S : QSetting C p vk Q D) {In : Store → Prop} (hIn : Stable 
       rw [hnp]; unfold powerWords; split <;> omega)) pieceW_scratch
   -- the values are the typed ones
   have hvs : vs = (gateIdsT a vk.cs).map (·.2) := by
-    rw [gate_refs (gate_values S.toQPlanned (hE σ hin))] at v2
+    rw [gate_refs (gate_values S.toQPlanned.common (hE σ hin))] at v2
     have h := congrArg (List.map (·.2)) (Array.mk.inj (Except.ok.inj v2))
     rw [List.map_snd_zip (by simp [v1]), List.map_map] at h
     exact h.symm

@@ -300,32 +300,39 @@ def forLines (ind : Nat) (i p b : Nat → List String) (c : String) : ForLayout 
   | .tall => [sp ind ++ "for {"] ++ i (ind + 8) ++
       [sp (ind + 4) ++ "}", sp (ind + 4) ++ c] ++ tallPost ind (p 0) ++
         (b (ind + 4) ++ [sp ind ++ "}"])
+  | .flat => [sp ind ++ "for " ++ inlineBlk false (i 0) ++ " " ++ c ++ " " ++
+      inlineBlk false (p 0) ++ " " ++ inlineBlk false (b 0)]
 
-/-- **The lines of a loop**, given those of its parts. -/
+/-- **The lines of a loop**, given those of its parts. The layout `flat` prints the body on the line
+    of the loop, so there the body's lines must read without comments. -/
 theorem lines_for (hT : TableOk T) (ind : Nat) {i p b : Nat → List String} {c : String}
     {ti tc tp tb : List Tok} (lay : ForLayout) (hi : ∀ k, Lines T (cm && lay == .tall) (i k) ti)
-    (hc : Reads T c tc) (hp : Lines T false (p 0) tp) (hb : Lines T cm (b (ind + 4)) tb) :
+    (hc : Reads T c tc) (hp : Lines T false (p 0) tp)
+    (hb : ∀ k, Lines T (cm && lay != .flat) (b k) tb) :
     Lines T cm (forLines ind i p b c lay)
       (ident "for" :: braces ti ++ tc ++ braces tp ++ braces tb) := by
   obtain ⟨hf, hfe⟩ := reads_kw hT ind (x := "for") (y := "for ") rfl ⟨by decide, by decide⟩
   have hin : ∀ {s us}, Reads T s us → Reads T (sp (ind + 4) ++ s) us := fun hs =>
     (reads_sp (ind + 4)).append hs (.inr (ends_sp _))
-  have key : ∀ {hd us}, Lines T cm hd (us ++ [punct '{']) →
-      Lines T cm (hd ++ (b (ind + 4) ++ [sp ind ++ "}"])) (us ++ braces tb) := fun h => by
-    simpa using lines_block ind h hb
+  -- a head that ends with the body's brace, then the body on its own lines: every layout but `flat`
+  have key : (lay != .flat) = true → ∀ {hd us}, Lines T cm hd (us ++ [punct '{']) →
+      Lines T cm (hd ++ (b (ind + 4) ++ [sp ind ++ "}"])) (us ++ braces tb) := fun hl _ _ h => by
+    have := hb (ind + 4)
+    rw [hl, Bool.and_true] at this
+    simpa using lines_block ind h this
   cases lay with
   | line | lineSp =>
       have hi := hi 0
       change Lines T (cm && false) _ _ at hi
       rw [Bool.and_false] at hi
-      have := fun w => key (.one (((((hf.append (reads_inlineBlk w hi) (.inr hfe)).space hc).space
-        (reads_inlineBlk w hp)).brace).line))
+      have := fun w => key rfl (.one (((((hf.append (reads_inlineBlk w hi) (.inr hfe)).space
+        hc).space (reads_inlineBlk w hp)).brace).line))
       first | simpa [forLines] using this false | simpa [forLines] using this true
   | broken =>
       have hi := hi 0
       change Lines T (cm && false) _ _ at hi
       rw [Bool.and_false] at hi
-      have := key (us := ident "for" :: braces ti ++ tc ++ braces tp) (by
+      have := key rfl (us := ident "for" :: braces ti ++ tc ++ braces tp) (by
         simpa using ((Lines.one (hf.append (reads_inlineBlk false hi) (.inr hfe)).line).append
           (.one (hin hc).line)).append (.one (hin (reads_inlineBlk false hp)).brace.line))
       simpa [forLines] using this
@@ -335,10 +342,18 @@ theorem lines_for (hT : TableOk T) (ind : Nat) {i p b : Nat → List String} {c 
       have h0 : Reads T (sp ind ++ "for {") [ident "for", punct '{'] := by
         have := hf.append (b := "{") (us := [punct '{']) rfl (.inr hfe)
         rwa [String.append_assoc] at this
-      have := key (us := ident "for" :: braces ti ++ tc ++ braces tp) (by
+      have := key rfl (us := ident "for" :: braces ti ++ tc ++ braces tp) (by
         simpa [braces] using (((Lines.one h0.line).append hi).append ((Lines.one
           (reads_close (ind + 4)).line).append (.one (hin hc).line))).append
           (lines_tallPost ind hp))
+      simpa [forLines] using this
+  | flat =>
+      have hi := hi 0
+      have hb := hb 0
+      change Lines T (cm && false) _ _ at hi hb
+      rw [Bool.and_false] at hi hb
+      have := Lines.one (cm := cm) ((((hf.append (reads_inlineBlk false hi) (.inr hfe)).space
+        hc).space (reads_inlineBlk false hp)).space (reads_inlineBlk false hb)).line
       simpa [forLines] using this
 
 mutual
@@ -394,7 +409,8 @@ theorem lines_cst (hT : TableOk T) : ∀ (c : Cst) (cm : Bool) (ind : Nat), cstO
       simp only [cstOk, Bool.and_eq_true] at h
       have := lines_for hT ind (cm := cm) (i := fun k => linesL k i) (p := fun k => linesL k p)
         (b := fun k => linesL k b) lay (fun k => lines_csts hT i _ k h.1.1.1)
-        (reads_show hT c h.1.1.2) (lines_csts hT p false 0 h.1.2) (lines_csts hT b cm (ind + 4) h.2)
+        (reads_show hT c h.1.1.2) (lines_csts hT p false 0 h.1.2)
+        (fun k => lines_csts hT b _ k h.2)
       rw [show (Cst.forLoop i c p b lay).lines ind = forLines ind (fun k => linesL k i)
         (fun k => linesL k p) (fun k => linesL k b) c.show lay by cases lay <;> rfl]
       simpa [Cst.toAst, tokensOf, stmtToks] using this

@@ -18,6 +18,7 @@ and gives the trash arguments' identities as a closed form. No machine words. La
 * `evaluate_ok`: an expression that the generator lowered has the value `exprT`, with the closures
   of the gates, of the lookups and of the trash arguments.
 * `sized`: the values of the typed proof have the sizes of the key.
+* `trash_lowered`: the planner lowered every expression of the trash arguments.
 * `trash_ok`, `trashIds_eq`: the Reference's trash identities are `trashVal`.
 
 ## Proof strategy
@@ -40,7 +41,8 @@ set_option autoImplicit false
 
 namespace Midfall.Proofs.Algebra.Stages
 open Midfall Midfall.Halo2 Midfall.Assumptions Midfall.Spec Midfall.Reference
-open Midfall.Gen (Plan QuotientBlock)
+open Midfall.Gen (Plan)
+open Midfall.Ir.Qvm (PermPlan LookupPlan QTrash)
 open Midfall.Gen.Quotient hiding gateIds
 open Midfall.Proofs.Algebra Midfall.Proofs.Quotient
 
@@ -205,12 +207,13 @@ theorem lift_ok {cs : ConstraintSystem (Fr r)} {L : QLayout} {e : Expression (Fr
   exact ⟨_, (lowerN_lower r_frMod (by assumption)).1⟩
 
 section Planned
-variable {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {Q : QuotientBlock}
-  {D : QSteps} (S : QPlanned p vk Q D) (rd : Reads (Fr r) G) (lg : Lagr (Fr r))
+variable {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {pp : PermPlan}
+  {ls : List LookupPlan} {ts : List QTrash} (S : QCommon p vk pp ls ts) (rd : Reads (Fr r) G)
+  (lg : Lagr (Fr r))
 include S
 
 /-- The plan's lists are those of the typed key: the challenges, the number of trash arguments. -/
-theorem QPlanned.protocol_eq : ∃ (vk' : VerifyingKey (Fr r) Bytes) (F : Features),
+theorem QCommon.protocol_eq : ∃ (vk' : VerifyingKey (Fr r) Bytes) (F : Features),
     vk'.cs = vk.cs ∧ p.protocol = .ofKey vk' F := by
   obtain ⟨I, z, h⟩ := S.plan
   have hc : I.vk.cs = vk.cs := by rw [← plan_input h, S.cs]
@@ -239,10 +242,39 @@ theorem sized : Sized vk.cs p.qWords.toQLayout (idInOf p.protocol vk rd lg) := b
     simpa using (List.mem_filter.1 h2).1
   simpa [idInOf, ← hc] using h3
 
+omit rd lg in
+/-- **Every expression of a trash argument was lowered**: its selector, its constraints; because the
+    planner lowered them (`trashTerms`), or it would have failed. With `evaluate_ok` each has a
+    value. Used by `trashIds_eq`, and by the comparison with the Reference (`partially_ok`), which
+    needs the success of the evaluation and not only the value. -/
+theorem trash_lowered : ∀ t ∈ vk.cs.trashcans.toList,
+    ∀ e, e = t.selector ∨ e ∈ t.constraintExpressions →
+      ∃ x, lower vk.cs p.qWords.toQLayout e = .ok x := by
+  have ht := S.trash
+  unfold trashTerms at ht
+  dsimp only at ht
+  split at ht
+  · cases ht
+  next hlen =>
+  intro t hm e he
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hm
+  have hi2 : i < p.qWords.trash.length := (not_not.1 hlen).symm ▸ hi
+  have hz : (vk.cs.trashcans.toList[i], p.qWords.trash[i]) ∈
+      vk.cs.trashcans.toList.zip p.qWords.trash :=
+    List.mem_of_getElem? (i := i) (List.getElem?_zip_eq_some.2
+      ⟨List.getElem?_eq_getElem hi, List.getElem?_eq_getElem hi2⟩)
+  obtain ⟨w, -, h1⟩ := forall₂_mem (mapM_ok ht).flip _ hz
+  obtain ⟨es, h2, h1⟩ := bind_ok h1
+  obtain ⟨s, h3, -⟩ := bind_ok h1
+  rcases he with rfl | he
+  · exact lift_ok h3
+  · obtain ⟨n, -, h4⟩ := forall₂_mem (mapM_ok h2).flip e (Array.mem_toList_iff.2 he)
+    exact lift_ok h4
+
 /-- **The Reference's trash identities are the closed form.**
 
     In words: for a planned key there is one evaluation for each trash argument, and the identities
-    that the Reference computes from them are `trashVal`, in order. Used by `trash_adds` and
+    that the Reference computes from them are `trashVal`, in order. Used by `trashBody_folds` and
     `counts_eq`. -/
 theorem trashIds_eq :
     (idInOf p.protocol vk rd lg).trash.size = vk.cs.trashcans.size ∧
@@ -253,35 +285,11 @@ theorem trashIds_eq :
   refine ⟨by simp [idInOf, hP, Midfall.Gen.ProtocolPlan.ofKey, hc], ?_⟩
   have hs := sized S rd lg
   generalize idInOf p.protocol vk rd lg = a at hs ⊢
-  -- every expression was lowered
-  have hl : ∀ t ∈ vk.cs.trashcans.toList, ∀ e, e = t.selector ∨ e ∈ t.constraintExpressions →
-      ∃ x, lower vk.cs p.qWords.toQLayout e = .ok x := by
-    have ht := S.parts.trash
-    rw [S.cs] at ht
-    unfold trashTerms at ht
-    dsimp only at ht
-    split at ht
-    · cases ht
-    next hlen =>
-    intro t hm e he
-    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hm
-    have hi2 : i < p.qWords.trash.length := by simpa using (not_not.1 hlen).symm ▸ hi
-    have hz : (vk.cs.trashcans.toList[i], p.qWords.trash[i]) ∈
-        vk.cs.trashcans.toList.zip p.qWords.trash := by
-      rw [← List.getElem_zip (h := by simpa using ⟨by simpa using hi, hi2⟩)]
-      exact List.getElem_mem _
-    obtain ⟨w, -, h1⟩ := forall₂_mem (mapM_ok ht).flip _ hz
-    obtain ⟨es, h2, h1⟩ := bind_ok h1
-    obtain ⟨s, h3, -⟩ := bind_ok h1
-    rcases he with rfl | he
-    · exact lift_ok h3
-    · obtain ⟨n, -, h4⟩ := forall₂_mem (mapM_ok h2).flip e (Array.mem_toList_iff.2 he)
-      exact lift_ok h4
   rw [trashIds, ← List.flatMap_singleton' (List.map _ _), List.flatMap_map]
   refine List.flatMap_congr fun t ht => ?_
   rw [trash_ok fun e he => ?_]
   · rfl
-  · obtain ⟨x, hx⟩ := hl t.2 (List.of_mem_zip ht).2 e he
+  · obtain ⟨x, hx⟩ := trash_lowered S t.2 (List.of_mem_zip ht).2 e he
     exact (evaluate_ok hx hs).2.2
 
 end Planned

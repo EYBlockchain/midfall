@@ -179,6 +179,8 @@ attribute [local simp] codeOk PCode.toCst cstsOk cstOk exprOk argsOk fmtOk_dec f
 /-- A `let` is good if the name and the value are. -/
 @[text_ok] theorem codeOk_letE (x : String) (e : PExpr) :
     codeOk T cm (.letE x e) = (nameOk T x && pOk T cm e) := by simp [pOk]
+/-- A `let` without a value is good if the name is. -/
+@[text_ok] theorem codeOk_let0 (x : String) : codeOk T cm (.let0 x) = nameOk T x := by simp
 /-- An assignment is good if the name and the value are. -/
 @[text_ok] theorem codeOk_assign (x : String) (e : PExpr) :
     codeOk T cm (.assign x e) = (nameOk T x && pOk T cm e) := by simp [pOk]
@@ -200,17 +202,66 @@ attribute [local simp] codeOk PCode.toCst cstsOk cstOk exprOk argsOk fmtOk_dec f
 /-- An `if` is good if the condition and the body are. A body on one line has no comments. -/
 @[text_ok] theorem codeOk_ifNZ (c : PExpr) (b : List PCode) (fl : Bool) :
     codeOk T cm (.ifNZ c b fl) = (pOk T cm c && okL T (cm && !fl) b) := by simp [okL, pOk]
+/-- This layout is not `flat`, so it is no reason to refuse comments in the body. -/
+@[text_ok] theorem line_ne_flat : (ForLayout.line != .flat) = true := rfl
+@[text_ok, inherit_doc line_ne_flat] theorem lineSp_ne_flat :
+    (ForLayout.lineSp != .flat) = true := rfl
+@[text_ok, inherit_doc line_ne_flat] theorem broken_ne_flat :
+    (ForLayout.broken != .flat) = true := rfl
+@[text_ok, inherit_doc line_ne_flat] theorem tall_ne_flat :
+    (ForLayout.tall != .flat) = true := rfl
 /-- A loop is good if its four parts are. The builders write the step and the body the same way in
-    every iteration, so iteration 0 stands for all. -/
+    every iteration, so iteration 0 stands for all. The body has no comments if the loop is on one
+    line (`flat`). -/
 @[text_ok] theorem codeOk_forN (n : Nat) (init : List PCode) (c : PExpr)
     (post body : Nat → List PCode) (lay : ForLayout) :
     codeOk T cm (.forN n init c post body lay) = (okL T (cm && lay == .tall) init && pOk T true c &&
-      okL T false (post 0) && okL T cm (body 0)) := by simp [okL, pOk]
+      okL T false (post 0) && okL T (cm && lay != .flat) (body 0)) := by simp [okL, pOk]
 /-- A call is good if the names and the arguments are, and if a `let` has a name. -/
 @[text_ok] theorem codeOk_call (d : Bool) (rs : List String) (f : String) (as : List PExpr)
     (inst : List ACode) : codeOk T cm (.call d rs f as inst) =
       ((!d || !rs.isEmpty) && rs.all (nameOk T) && nameOk T f && as.all (pOk T cm)) := by
   cases d <;> cases rs <;> simp [argsOk_map, Bool.and_assoc]
+/-- An expression with a call in the place of a variable is good if the call is, and if it would be
+    good with the variable. -/
+theorem exprOk_at {h : String} {c : CExpr} (hc : exprOk T cm c = true) :
+    ∀ e : PExpr, pOk T cm e = true → exprOk T cm (e.toCExprAt h c) = true := by
+  intro e
+  induction e with
+  | lit | cdsize => exact id
+  | var x => intro he; simp only [PExpr.toCExprAt]; split; exacts [hc, he]
+  | brk e ih | pad _ e ih => simpa only [text_ok, PExpr.toCExprAt, exprOk] using ih
+  | note t e ih =>
+      intro he
+      simp only [text_ok, Bool.and_eq_true] at he
+      simp only [PExpr.toCExprAt, exprOk, Bool.and_eq_true]
+      exact ⟨he.1, ih he.2⟩
+  | rom o a _ ih =>
+      intro he
+      simp only [text_ok] at he
+      cases o <;> simp [PExpr.toCExprAt, RomOp.wrapC, exprOk, argsOk, fmtOk, ih he]
+  | load a _ _ ih | cd a ih | op1 _ a ih | ext _ a ih =>
+      intro he
+      simp only [text_ok] at he
+      simp [PExpr.toCExprAt, exprOk, argsOk, ih he]
+  | op2 _ a b iha ihb | keccak a b _ _ _ iha ihb =>
+      intro he
+      simp only [text_ok, Bool.and_eq_true] at he
+      simp [PExpr.toCExprAt, exprOk, argsOk, iha he.1, ihb he.2]
+  | op3 _ a b n iha ihb ihn =>
+      intro he
+      simp only [text_ok, Bool.and_eq_true] at he
+      simp [PExpr.toCExprAt, exprOk, argsOk, iha he.1, ihb he.2.1, ihn he.2.2]
+
+/-- An assignment with a call in its value is good if the names, the arguments and the value (with
+    the variable that stands for the call) are. -/
+theorem codeOk_withCall {d : Bool} {x h : String} {e : PExpr} {f : String} {as : List PExpr}
+    {inst : List ACode} (hx : nameOk T x = true) (hf : nameOk T f = true)
+    (ha : as.all (pOk T cm) = true) (he : pOk T cm e = true) :
+    codeOk T cm (.withCall d x h e f as inst) = true := by
+  have := exprOk_at (h := h) (c := .call f (as.map PExpr.toCExpr))
+    (by simp [exprOk, hf, argsOk_map, ha]) e he
+  cases d <;> simp [codeOk, PCode.toCst, cstsOk, cstOk, hx, this]
 /-- A `leave` is good. -/
 @[text_ok] theorem codeOk_leave : codeOk T cm .leave = true := rfl
 

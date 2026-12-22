@@ -73,7 +73,8 @@ open Midfall Midfall.Ir Midfall.Spec
 
 /-- **The memory map of the main block**, from the circuit's sizes. The interpreter's state is two
     words, of which only the first is used, then the powers of `y`; its stack follows, up to the end
-    of generated memory (`layout/memory.rs:782-796`). -/
+    of generated memory (`layout/memory.rs:782-796`). In the direct quotient the vectors and the
+    tables of the gates are between the powers and the stack. -/
 def LayoutPlan.mainMap (p : LayoutPlan) : MainMap where
   low := p.low
   frame := p.vkMptr - 8 * 32
@@ -84,7 +85,7 @@ def LayoutPlan.mainMap (p : LayoutPlan) : MainMap where
   numer := p.quotientTmp
   spow := p.quotientTmp + 2 * 32
   npow := p.quotientStateWords - 2
-  stack := p.quotientTmp + 32 * p.quotientStateWords
+  stack := p.quotientTmp + 32 * (p.quotientStateWords + p.quotientGateWords)
   top := p.traceMptr
 
 /-- **Regions in use at the same time do not overlap**, and every region starts at a word.

@@ -8,23 +8,30 @@ import Midfall.Proofs.Coverage.Text.Rules
 The assembly of the verifier refers to about sixty constants by name. The printer writes a name
 where its tree has a number, and the generator tests that the number is the constant's value
 (`fmtOk`, `Midfall.Gen.Printable`). This file lists the constants once, name and value, and shows
-that the section of the contract that declares them (`constLines`) declares this list. Layer:
-coverage (SPEC §3).
+that the section of the contract that declares them (`constLines`) declares this list. The direct
+quotient has constants of its own, some hundred, at the end of the same section. Layer: coverage
+(SPEC §3).
 
 ## Main definitions
-* `declared`: the names and values. `tab`: what the words of the assembly stand for.
+* `declared`: the names and values that every contract has.
+* `MoreConsts`: more names with their values, none of which is in the first list.
+* `tab m code cert X`: what the words of the assembly stand for, with the constants `X` at the end.
+  `X` is `MoreConsts.none` when it is left out: the contract with the interpreter.
+* `ConstsOk`: the constants of a quotient can be declared; `ConstsOk.more` makes `MoreConsts` of
+  them.
 * `nodupLit`: the simproc that compares literal names.
 
 ## Main statements
 * `constTable_constLines`: the section declares `declared`.
 * `nodup_scope`: no name is declared twice, nor is it a variable of `verifyProof`.
-* `fmtOk_const`, `fmtOk_at`: a number can be written as a name exactly if it is the value in the
-  list.
+* `fmtOk_const`, `fmtOk_at`: a number can be written as the name of a constant that every contract
+  has exactly if it is the value in the list; `fmtOk_more`: the same for the names of `X`.
 * `nameOk_tab`: a variable whose name starts with a small letter is no constant.
 
 ## Proof strategy
-The names do not depend on the plan, so every fact on names is a computation on fixed strings. All
-constants start with a capital letter, so a variable that starts with a small one is none of them.
+The names of the first list do not depend on the plan, so every fact on them is a computation on
+fixed strings. What is needed of the other names is in the record `MoreConsts`. All constants start
+with a capital letter, so a variable that starts with a small one is none of them.
 
 ## Assumptions
 None.
@@ -34,7 +41,8 @@ The case of a contract with the key's payload in it, or with a second contract f
 (`Pins.vkCodehash = none`, `Pins.quotient = some _`): `Plan.build` makes neither.
 
 ## References
-SPEC §9 ("Text"); `docs/COVERAGE.md` §3; `Midfall.Gen.Constants`, `Midfall.Gen.MemoryMap`.
+SPEC §9 ("Text"); `docs/COVERAGE.md` §3; `Midfall.Gen.Constants`, `Midfall.Gen.MemoryMap`; for the
+direct quotient PLAN §3, decision 107, and ADR 0009.
 -/
 set_option autoImplicit false
 
@@ -88,9 +96,6 @@ theorem constTable_constLines (m : LayoutPlan) (code cert : Nat) :
     windowLines, commsLines, modulusLines, addr, addr4, word64, decimal, remarks, cmtL, docL,
     blankLine, List.filterMap_cons, List.filterMap_nil, List.map_cons, List.map_nil,
     List.nil_append, List.cons_append]
-
-/-- What the words of the contract's assembly stand for. -/
-def tab (m : LayoutPlan) (code cert : Nat) : Table := asmTable (declared m code cert)
 
 /-! ### The names -/
 
@@ -162,13 +167,105 @@ theorem declared_cap (m : LayoutPlan) (code cert : Nat) :
   simp only [declared, List.forall_mem_cons, capLit, List.not_mem_nil, false_implies, implies_true,
     and_true]
 
+/-! ### More constants -/
+
+/-- **More constants for the end of the list**, name and value, with what a lookup needs of the
+    names. The direct quotient has them (`ConstsOk.more`); the interpreter has none. -/
+structure MoreConsts where
+  /-- The names and values, in the order of the declarations. -/
+  list : List (String × Nat)
+  /-- Each name can name a constant: it starts with a capital. -/
+  cap : ∀ q ∈ list, capOk q.1 = true
+  /-- None is the one variable in capitals. -/
+  cursor : ∀ q ∈ list, q.1 ≠ "Q_EVAL_CPTR"
+  /-- None is one of the contract's own. -/
+  fresh : ∀ q ∈ list, ∀ m code cert, q.1 ∉ (declared m code cert).map (·.1)
+  /-- None occurs twice. -/
+  nodup : (list.map (·.1)).Nodup
+
+/-- No more constants. -/
+def MoreConsts.none : MoreConsts where
+  list := []
+  cap _ h := absurd h List.not_mem_nil
+  cursor _ h := absurd h List.not_mem_nil
+  fresh _ h := absurd h List.not_mem_nil
+  nodup := List.nodup_nil
+
+/-- What the words of the contract's assembly stand for: the contract's own constants, then `X`. -/
+def tab (m : LayoutPlan) (code cert : Nat) (X : MoreConsts := .none) : Table :=
+  asmTable (declared m code cert ++ X.list)
+
+/-- **Every constant can name one.** -/
+theorem allConsts_cap (m : LayoutPlan) (code cert : Nat) (X : MoreConsts) :
+    ∀ q ∈ declared m code cert ++ X.list, capOk q.1 = true := fun q hq =>
+  (List.mem_append.1 hq).elim (declared_cap m code cert q) (X.cap q)
+
+/-- **No constant is declared twice**, and none is the name of a variable of `verifyProof`, with the
+    constants `X` at the end. -/
+theorem nodup_scope_more (m : LayoutPlan) (code cert : Nat) (X : MoreConsts) :
+    ("proof" :: "instances" :: "vk" ::
+      (declared m code cert ++ X.list).map (·.1)).Nodup := by
+  have hl : ∀ s : String, capOk s = false → s ∉ X.list.map (·.1) := fun s hs h => by
+    obtain ⟨q, hq, rfl⟩ := List.mem_map.1 h
+    rw [X.cap q hq] at hs; cases hs
+  have h := nodup_scope m code cert
+  rw [List.map_append]
+  change (("proof" :: "instances" :: "vk" :: (declared m code cert).map (·.1)) ++
+    X.list.map (·.1)).Nodup
+  refine List.nodup_append'.2 ⟨h, X.nodup, fun a ha hx => ?_⟩
+  simp only [List.mem_cons] at ha
+  rcases ha with rfl | rfl | rfl | ha
+  · exact hl _ (by decide) hx
+  · exact hl _ (by decide) hx
+  · exact hl _ (by decide) hx
+  · obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hx
+    exact X.fresh q hq m code cert ha
+
+/-- A constant as an entry of the table: its name and its value. -/
+def entryOf (c : SolConst) : String × Nat := (c.name, c.val)
+
+/-- **The constants `cs` of a quotient can be declared** after the contract's own: each line reads
+    back; each name is an identifier that starts with a capital; none is declared twice or by the
+    contract itself, or is the one variable in capitals. -/
+structure ConstsOk (cs : List SolConst) : Prop where
+  /-- Each declaration reads back. -/
+  line : ∀ c ∈ cs, constOk c = true
+  /-- Each name can name a constant. -/
+  cap : ∀ c ∈ cs, capOk c.name = true
+  /-- None is the variable `Q_EVAL_CPTR` of the opening. -/
+  cursor : ∀ c ∈ cs, c.name ≠ "Q_EVAL_CPTR"
+  /-- None is one of the contract's own. -/
+  fresh : ∀ c ∈ cs, ∀ m code cert, c.name ∉ (declared m code cert).map (·.1)
+  /-- None is declared twice. -/
+  nodup : (cs.map (·.name)).Nodup
+
+/-- The constants of a quotient as `MoreConsts`: `tab m code cert h.more` is the table of the
+    contract that declares them. -/
+def ConstsOk.more {cs : List SolConst} (h : ConstsOk cs) : MoreConsts where
+  list := cs.map entryOf
+  cap q hq := by obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hq; exact h.cap c hc
+  cursor q hq := by obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hq; exact h.cursor c hc
+  fresh q hq := by obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hq; exact h.fresh c hc
+  nodup := by rw [List.map_map]; exact h.nodup
+
+/-- A quotient without constants. -/
+theorem ConstsOk.nil : ConstsOk [] where
+  line _ h := absurd h List.not_mem_nil
+  cap _ h := absurd h List.not_mem_nil
+  cursor _ h := absurd h List.not_mem_nil
+  fresh _ h := absurd h List.not_mem_nil
+  nodup := List.nodup_nil
+
 /-! ### Looking up a word -/
+
+section
+variable {X : MoreConsts}
 
 /-- No constant has the name `x`: the table gives `x` the value it has with no constant. -/
 theorem lookup_tab {x : String} (m : LayoutPlan) (code cert : Nat)
-    (h : ∀ q ∈ declared m code cert, q.1 ≠ x) :
-    (tab m code cert).lookup x = (asmTable []).lookup x := by
-  have : (declared m code cert).lookup x = none := by
+    (h : ∀ q ∈ declared m code cert ++ X.list, q.1 ≠ x) :
+    (tab m code cert X).lookup x = (asmTable []).lookup x := by
+  have : (declared m code cert ++ X.list).lookup x = none := by
     rw [List.lookup_eq_none_iff]
     intro q hq
     rw [bne_iff_ne]
@@ -178,11 +275,11 @@ theorem lookup_tab {x : String} (m : LayoutPlan) (code cert : Nat)
 /-- **A variable** can be printed in the assembly of the contract, if its name starts with a small
     letter. -/
 @[text_ok] theorem nameOk_tab {x : String} (h : varOk x = true) (m : LayoutPlan)
-    (code cert : Nat) : nameOk (tab m code cert) x = true := by
+    (code cert : Nat) : nameOk (tab m code cert X) x = true := by
   obtain ⟨h1, h2⟩ := varOk_iff h
   rwa [nameOk, lookup_tab m code cert]
   rintro q hq rfl
-  have := (capOk_iff (declared_cap m code cert q hq)).2.2
+  have := (capOk_iff (allConsts_cap m code cert X q hq)).2.2
   rw [lower_upper h1] at this; exact absurd this (by decide)
 
 /-- The same where there is no constant, in the key contract. -/
@@ -200,31 +297,44 @@ theorem lookup_mem : ∀ {l : List (String × Nat)} {q : String × Nat}, (l.map 
           hn.1 (h ▸ List.mem_map_of_mem hq)
         simp only [List.lookup, this, lookup_mem hn.2 hq]
 
-/-- A constant's name stands for its value. -/
-theorem fmtOk_const (m : LayoutPlan) (code cert : Nat) : ∀ q ∈ declared m code cert, ∀ v,
-    fmtOk (tab m code cert) v (.name q.1) = (q.2 == v) := by
+/-- A constant's name stands for its value, for every constant of the contract. -/
+theorem fmtOk_all (m : LayoutPlan) (code cert : Nat) : ∀ q ∈ declared m code cert ++ X.list, ∀ v,
+    fmtOk (tab m code cert X) v (.name q.1) = (q.2 == v) := by
   intro q hq v
-  obtain ⟨h1, -, h2⟩ := capOk_iff (declared_cap m code cert q hq)
+  obtain ⟨h1, -, h2⟩ := capOk_iff (allConsts_cap m code cert X q hq)
   have hw : ∀ s : String, s.toList.head?.any Char.isUpper = false → (q.1 == s) = false := by
     rintro s hs; rw [beq_eq_false_iff_ne]; rintro h; rw [h, hs] at h2; exact absurd h2 (by decide)
   have hn := (List.nodup_cons.1 ((List.nodup_cons.1
-    (List.nodup_cons.1 (nodup_scope m code cert)).2).2)).2
+    (List.nodup_cons.1 (nodup_scope_more m code cert X)).2).2)).2
   simp only [fmtOk, h1, tab, asmTable, List.lookup, hw "true" (by decide), hw "false" (by decide),
     lookup_mem hn hq, Bool.true_and]
   rfl
 
-/-- The same, for the entry at place `i`. -/
-theorem fmtOk_at (m : LayoutPlan) (code cert v i : Nat) (s : String) (c : Nat)
-    (h : (declared m code cert)[i]? = some (s, c)) :
-    fmtOk (tab m code cert) v (.name s) = (c == v) :=
+/-- **The name of a constant that every contract has** stands for its value, whatever constants
+    follow. -/
+theorem fmtOk_const (m : LayoutPlan) (code cert : Nat) : ∀ q ∈ declared m code cert, ∀ v,
+    fmtOk (tab m code cert X) v (.name q.1) = (q.2 == v) := fun q hq =>
+  fmtOk_all m code cert q (List.mem_append_left _ hq)
+
+/-- **The name of one of the constants `X`** stands for the value that `X` gives it. -/
+theorem fmtOk_more (m : LayoutPlan) (code cert : Nat) : ∀ q ∈ X.list, ∀ v,
+    fmtOk (tab m code cert X) v (.name q.1) = (q.2 == v) := fun q hq =>
+  fmtOk_all m code cert q (List.mem_append_right _ hq)
+
+/-- The same as `fmtOk_const`, for the entry at place `i`. -/
+theorem fmtOk_at (m : LayoutPlan) (code cert : Nat) (X : MoreConsts) (v i : Nat) (s : String)
+    (c : Nat) (h : (declared m code cert)[i]? = some (s, c)) :
+    fmtOk (tab m code cert X) v (.name s) = (c == v) :=
   fmtOk_const m code cert (s, c) (List.mem_of_getElem? h) v
+
+end
 
 open Lean Meta in
 /-- **What each name must stand for**: `fmtOk (tab …) v (.name "…")` becomes `c == v`, for the value
     `c` that the list gives the name. -/
-simproc_decl nameLit (fmtOk (tab _ _ _) _ (.name _)) := fun e => do
+simproc_decl nameLit (fmtOk (tab _ _ _ _) _ (.name _)) := fun e => do
   let some s := getStringValue? e.appArg!.appArg! | return .continue
-  let #[m, code, cert] := e.appFn!.appFn!.appArg!.getAppArgs | return .continue
+  let #[m, code, cert, X] := e.appFn!.appFn!.appArg!.getAppArgs | return .continue
   let v := e.appFn!.appArg!
   let ls := mkApp3 (mkConst ``declared) m code cert
   let some l ← delta? ls | return .continue
@@ -234,16 +344,17 @@ simproc_decl nameLit (fmtOk (tab _ _ _) _ (.name _)) := fun e => do
   let some q := es[i]? | return .continue
   let h ← mkEqRefl (← mkAppM ``some #[q])
   let r ← mkAppM ``BEq.beq #[q.appArg!, v]
-  let p := mkAppN (mkConst ``fmtOk_at) #[m, code, cert, v, mkNatLit i, toExpr s, q.appArg!, h]
+  let p := mkAppN (mkConst ``fmtOk_at) #[m, code, cert, X, v, mkNatLit i, toExpr s, q.appArg!, h]
   return .visit { expr := r, proof? := p }
 
 /-- The one variable in capitals. It is no constant: `Q_EVAL_CPTR_MPTR` is one. -/
-@[text_ok] theorem nameOk_qEvalCptr (m : LayoutPlan) (code cert : Nat) :
-    nameOk (tab m code cert) "Q_EVAL_CPTR" = true := by
+@[text_ok] theorem nameOk_qEvalCptr {X : MoreConsts} (m : LayoutPlan) (code cert : Nat) :
+    nameOk (tab m code cert X) "Q_EVAL_CPTR" = true := by
   rw [nameOk, lookup_tab]
   · decide +kernel
   · have h : ("Q_EVAL_CPTR" :: (declared m code cert).map (·.1)).Nodup := by
       simp only [declared, List.map_cons, List.map_nil, nodupLit]
-    exact fun q hq hx => (List.nodup_cons.1 h).1 (hx ▸ List.mem_map_of_mem hq)
+    exact fun q hq hx => (List.mem_append.1 hq).elim
+      (fun hq => (List.nodup_cons.1 h).1 (hx ▸ List.mem_map_of_mem hq)) (fun hq => X.cursor q hq hx)
 
 end Midfall.Proofs.Coverage.Text

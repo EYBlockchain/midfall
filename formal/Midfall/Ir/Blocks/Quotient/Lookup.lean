@@ -101,6 +101,8 @@ structure LookupPlan where
   table : List NExpr
   /-- `chunked.selector_expression()`. -/
   selector : NExpr
+  /-- The number of its first identity among all (for `Folding.weighted`). -/
+  first : Nat := 0
   deriving Repr
 
 /-- **The largest number of inputs in a chunk**, over all lookups; 1 if there is no chunk
@@ -131,7 +133,7 @@ def sharedBase (inputs : List (List NExpr)) : Option Nat := do
   return base
 
 /-- The code of the lines of a scope. -/
-def Names.code (n : Names) : List PCode := n.lines.map (QStep.toPCode P.dataBase)
+def Names.code (n : Names) : List PCode := P.steps n.lines
 
 /-- **`f_i + β` for inputs with a shared prefix**: the prefix is compressed once, times θ, and a
     loop adds each input's last word, `mload(base + 32·i)` (`yul_emit.rs:159-182`). -/
@@ -156,7 +158,7 @@ def inputListPC : (i : Nat) → List (List NExpr) → Names → List PCode
   | _, [], _ => []
   | i, es :: rest, n =>
       let v := compress P.pow5 "q_lookup_theta" es none n
-      (v.2.lines.drop n.lines.length).map (QStep.toPCode P.dataBase) ++
+      P.steps (v.2.lines.drop n.lines.length) ++
         .store (padd (pv "q_lookup_f") (pm (32 * i))) "stack" i
           (.op3 .addmod (pv v.1) (pv "q_lookup_beta") (pv "r")) :: inputListPC (i + 1) rest v.2
 
@@ -203,11 +205,12 @@ def productsPC (M k : Nat) : List PCode :=
 /-- **Identity 1**, the boundary (`quotient.rs:1583-1590`). -/
 def lkBoundaryPC (l : LookupPlan) : PCode :=
   .block (.letE "q_lookup_eval" (pmulmod (pv "q_lookup_lsum") (l.z.loadPE P.dataBase) (pv "r")) ::
-    foldPC P "q_lookup_eval")
+    foldPC P ⟨l.first, none⟩ "q_lookup_eval")
 
 /-- **Identity 2** for one chunk with helper evaluation `h` (`quotient.rs:1592-1706`): 0 for an
-    empty chunk; `h · (f + β) - 1` for one input; else through the tables. -/
-def lkChunkPC (M : Nat) (inputs : List (List NExpr)) (h : EvalWord) : PCode :=
+    empty chunk; `h · (f + β) - 1` for one input; else through the tables. `j` is the number of the
+    identity. -/
+def lkChunkPC (M : Nat) (inputs : List (List NExpr)) (h : EvalWord) (j : Nat) : PCode :=
   let r := pv "r"
   let h' := h.loadPE P.dataBase
   let body := match inputs with
@@ -220,7 +223,7 @@ def lkChunkPC (M : Nat) (inputs : List (List NExpr)) (h : EvalWord) : PCode :=
         inputsPC P inputs ++ productsPC M inputs.length ++
         [.letE "q_lookup_eval" (.op3 .addmod (pmulmod h' (pv "q_lookup_product") r)
           (.op2 .sub r (pv "q_lookup_sum")) r)]
-  .block (body ++ foldPC P "q_lookup_eval")
+  .block (body ++ foldPC P ⟨j, none⟩ "q_lookup_eval")
 
 /-- **Identity 3**, the accumulator's step (`quotient.rs:1708-1748`): the sum of the helpers, the
     selector, the compressed table, then the identity. -/
@@ -243,11 +246,12 @@ def lkAccPC (l : LookupPlan) : PCode :=
      .letE "q_lookup_core" (.op3 .addmod (pmulmod (pv "q_lookup_diff") (pv "q_lookup_t_beta") r)
        (l.m.loadPE d) r),
      .letE "q_lookup_eval" (pmulmod (pv "q_lookup_active") (pv "q_lookup_core") r)] ++
-    foldPC P "q_lookup_eval")
+    foldPC P ⟨l.first + 1 + (l.chunks.zip l.hs).length, none⟩ "q_lookup_eval")
 
 /-- **One lookup**: its identities in order, in one block (`quotient.rs:1577-1751`). -/
 def lookupPC (M : Nat) (l : LookupPlan) : PCode :=
-  .block (lkBoundaryPC P l :: (l.chunks.zip l.hs).map (fun c => lkChunkPC P M c.1 c.2) ++
+  .block (lkBoundaryPC P l ::
+    (l.chunks.zip l.hs).zipIdx.map (fun c => lkChunkPC P M c.1.1 c.1.2 (l.first + 1 + c.2)) ++
     [lkAccPC P l])
 
 /-- **The constants of the body**: the tables' addresses, the Lagrange values and what is computed

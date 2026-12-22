@@ -63,6 +63,24 @@ def _root_.Midfall.Ir.PExpr.toCExpr : PExpr → CExpr
   | .pad k e => .pad k e.toCExpr
   | .note t e => .note t e.toCExpr
 
+/-- **The tree with a call in the place of a variable** (`AExpr.toYulAt`): the variable `h` is
+    printed as the expression `c`. -/
+def _root_.Midfall.Ir.PExpr.toCExprAt (h : String) (c : CExpr) : PExpr → CExpr
+  | .lit k f => .lit k f
+  | .var x => if x = h then c else .var x
+  | .load a _ _ => .builtin .mload [a.toCExprAt h c]
+  | .cd a => .builtin .calldataload [a.toCExprAt h c]
+  | .op1 o a => .builtin o.yul [a.toCExprAt h c]
+  | .op2 o a b => .builtin o.yul [a.toCExprAt h c, b.toCExprAt h c]
+  | .op3 o a b n => .builtin o.yul [a.toCExprAt h c, b.toCExprAt h c, n.toCExprAt h c]
+  | .keccak a n _ _ _ => .builtin .keccak256 [a.toCExprAt h c, n.toCExprAt h c]
+  | .rom o a _ => o.wrapC (.builtin .mload [a.toCExprAt h c])
+  | .ext o a => .builtin o.yul [a.toCExprAt h c]
+  | .cdsize => .builtin .calldatasize []
+  | .brk e => .brk (e.toCExprAt h c)
+  | .pad k e => .pad k (e.toCExprAt h c)
+  | .note t e => .note t (e.toCExprAt h c)
+
 /-- `revert(0, 0)`, with decimal zeros. -/
 def revertC : Cst := .expr (.builtin .revert [.lit 0 .dec, .lit 0 .dec])
 
@@ -102,6 +120,7 @@ mutual
     `flush` every item. -/
 def _root_.Midfall.Ir.PCode.toCst : PCode → List Cst
   | .letE x e => [.letDecl [x] (some e.toCExpr)]
+  | .let0 x => [.letDecl [x] none]
   | .assign x e => [.assign [x] e.toCExpr]
   | .store a _ _ e => [.expr (.builtin .mstore [a.toCExpr, e.toCExpr])]
   | .copyCd d _ _ s w f =>
@@ -116,6 +135,9 @@ def _root_.Midfall.Ir.PCode.toCst : PCode → List Cst
       if d then [.letDecl rs (some (.call f (as.map PExpr.toCExpr)))]
       else if rs = [] then [.expr (.call f (as.map PExpr.toCExpr))]
       else [.assign rs (.call f (as.map PExpr.toCExpr))]
+  | .withCall d x h e f as _ =>
+      let v := e.toCExprAt h (.call f (as.map PExpr.toCExpr))
+      if d then [.letDecl [x] (some v)] else [.assign [x] v]
   | .leave => [.leave]
   | .callRevert _ io => [.cond (.builtin .iszero [io.scC]) [revertC] true,
       .cond (.builtin .iszero [io.lenC]) [revertC] true]

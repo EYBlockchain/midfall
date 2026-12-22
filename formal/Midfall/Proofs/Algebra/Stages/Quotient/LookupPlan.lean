@@ -1,4 +1,5 @@
 import Midfall.Proofs.Algebra.Stages.Quotient.LookupEval
+import Midfall.Proofs.Quotient.Chunks
 
 /-!
 # Midfall.Proofs.Algebra.Stages.Quotient.LookupPlan: the planned lookups are the key's
@@ -13,22 +14,20 @@ the compiler counted. Layer: algebra (SPEC §10).
 * `LkPlanned`: what the planner computed for one lookup.
 
 ## Main statements
-* `rustChunks_go`, `chunkByDegree_ok`: the number of chunks is the one that `num_chunks` counts, and
-  no chunk is empty.
 * `lookupEvals_mem`: the proof has the evaluations of every lookup.
 * `QSetting.helpersIn`: the helpers that the block's lines call are in the table of functions.
 * `planHelpers_eq`, `lookups_get`: the planned lookups by number.
 * `LkPlanned.rel`: a planned lookup and the evaluations of its number are related by `LkRel`.
 * `lkRels`: **every planned lookup is one of the Reference's.**
-* `lk_sizes`: the tables have room for every chunk, and the helpers are declared.
-  `lookupIds_length`: the number of identities.
+* `lk_sizes`: the tables have room for every chunk. `lookupIds_length`: the number of
+  identities.
 
 ## Proof strategy
 Everything goes by the number `i` of a lookup. The planner's list is a `mapM` over the key's lookups
 with their words, so its entry `i` comes from lookup `i` (`mapM_ok`); so do the evaluations, whose
 names carry the number `i`. The number of helpers is the same on all sides because all sides call
-`chunkByDegree`. An address is that of the evaluation by the evaluation's name, which the plan lists
-(`lookupEvals_mem`).
+`chunkByDegree` (`chunkByDegree_ok`, `Proofs/Quotient/Chunks.lean`). An address is that of the
+evaluation by the evaluation's name, which the plan lists (`lookupEvals_mem`).
 
 ## Assumptions
 None.
@@ -50,62 +49,6 @@ open Midfall.Reference.Schedule (helperCount helperCounts)
 open Midfall.Gen (Plan QuotientBlock ProtocolPlan)
 open Midfall.Gen.Quotient hiding gateIds
 open Midfall.Proofs.Algebra Midfall.Proofs.Algebra.Qvm Midfall.Proofs.Quotient
-
-/-! ### How the inputs of a lookup are cut -/
-
-/-- **Rust's `chunks(n)`**: as many pieces as the rounded-up quotient, and none is empty. -/
-theorem rustChunks_go {α : Type} {n : Nat} (hn : 0 < n) : ∀ (fuel : Nat) (xs : Array α)
-    (acc : Array (Array α)), xs.size ≤ n * fuel → (∀ c ∈ acc, c.size ≠ 0) →
-    (rustChunks.go fuel n xs acc).size = acc.size + divCeil xs.size n ∧
-      ∀ c ∈ rustChunks.go fuel n xs acc, c.size ≠ 0
-  | 0, xs, acc, h, ha => by
-      have h0 : xs.size = 0 := by simpa using h
-      rw [rustChunks.go, h0, divCeil, Nat.zero_add, Nat.div_eq_of_lt (by omega)]
-      exact ⟨rfl, ha⟩
-  | fuel + 1, xs, acc, h, ha => by
-      rw [rustChunks.go]
-      split
-      · next h0 =>
-        rw [h0, divCeil, Nat.zero_add, Nat.div_eq_of_lt (by omega)]
-        exact ⟨rfl, ha⟩
-      · next h0 =>
-        have h1 : (xs.drop n).size = xs.size - n := by simp
-        have h2 : (xs.take n).size = min n xs.size := by simp
-        obtain ⟨h3, h4⟩ := rustChunks_go hn fuel (xs.drop n) (acc.push (xs.take n))
-          (by rw [h1]; rw [Nat.mul_succ] at h; omega) fun c hc => by
-            rcases Array.mem_push.1 hc with hc | rfl
-            · exact ha c hc
-            · omega
-        refine ⟨?_, h4⟩
-        rw [h3, h1, Array.size_push, Nat.add_assoc, divCeil, divCeil]
-        congr 1
-        by_cases h5 : n ≤ xs.size
-        · rw [show xs.size + n - 1 = xs.size - n + n - 1 + n by omega, Nat.add_div_right _ hn,
-            Nat.add_comm]
-        · rw [show xs.size - n + n - 1 = n - 1 by omega, Nat.div_eq_of_lt (by omega),
-            show xs.size + n - 1 = xs.size - 1 + n by omega, Nat.add_div_right _ hn,
-            Nat.div_eq_of_lt (by omega)]
-
-/-- **A lookup that is cut into chunks**: the number of chunks is the one that Rust's `num_chunks`
-    counts, no chunk is empty, and the table and the selector are the lookup's. -/
-theorem chunkByDegree_ok {F : Type} {l : LogupBatchedArgument F} {deg : Nat}
-    {c : LogupChunkedArgument F} (h : l.chunkByDegree deg = .ok c) :
-    l.numChunks deg = .ok c.inputExpressionChunks.size ∧
-      ∀ x ∈ c.inputExpressionChunks, x.size ≠ 0 := by
-  obtain ⟨n, h1, h⟩ := bind_ok h
-  obtain ⟨cs, h2, h⟩ := bind_ok h
-  cases h
-  unfold rustChunks at h2
-  split at h2
-  · cases h2
-  · next hn =>
-    cases h2
-    obtain ⟨h3, h4⟩ := rustChunks_go (by omega) _ l.inputExpressions #[]
-      (Nat.lt_mul_div_succ _ (by omega : 0 < n)).le (by simp)
-    refine ⟨?_, h4⟩
-    rw [LogupBatchedArgument.numChunks, h1]
-    simp only [bind, Except.bind, hn, ite_false, pure, Except.pure, h3]
-    simp
 
 /-! ### The names of a lookup's evaluations -/
 
@@ -129,8 +72,8 @@ theorem lookupEvals_mem : ∀ (ns : List Nat) (l i : Nat) (h : i < ns.length),
       exact ⟨.inr h1, fun j hj => .inr (h2 j hj), .inr h3, .inr h4⟩
 
 section Planned
-variable {G : Type} {C : Ctx} {p : Plan} {vk : VerifyingKey (Fr r) G} {Q : QuotientBlock}
-  {D : QSteps} {rd : Reads (Fr r) G} {lg : Lagr (Fr r)}
+variable {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {pp : PermPlan}
+  {ls : List LookupPlan} {ts : List QTrash} {rd : Reads (Fr r) G} {lg : Lagr (Fr r)}
 
 /-- The values that the identities read. -/
 local notation "vals" => idInOf p.protocol vk rd lg
@@ -138,18 +81,15 @@ local notation "vals" => idInOf p.protocol vk rd lg
 /-- The inputs of the block. -/
 local notation "inputs" => QuotIn p (rd, lg)
 
-/-- The plan of the generated bodies. -/
-local notation "natP" => Midfall.Gen.Quotient.QuotientMap.toNativePlan (Plan.quotientMap p)
-
 /-- **The helpers that the block's generated lines call are in the table of functions.** -/
-theorem QSetting.helpersIn (S : QSetting C p vk Q D) :
-    HelpersIn C (QParts.lines Q.parts D.program.natives) := by
+theorem QSetting.helpersIn {C : Ctx} {Q : QuotientBlock} {D : QSteps} (S : QSetting C p vk Q D) :
+    HelpersIn C qPow5PF (QParts.lines Q.parts D.program.natives) := by
   have h := S.helpers
   rw [S.parts.helpers] at h
-  exact h
+  exact fun f hf hc => h f (List.mem_filter.2 ⟨hf, by simpa using hc⟩)
 
 /-- The number of helpers that the plan has for each lookup. -/
-theorem planHelpers_eq (S : QPlanned p vk Q D) :
+theorem planHelpers_eq (S : QCommon p vk pp ls ts) :
     p.protocol.helpers = vk.cs.lookups.toList.map (helperCount vk.csDegree) := by
   obtain ⟨I, z, h⟩ := S.plan
   have hc : I.vk.cs = vk.cs := by rw [← plan_input h, S.cs]
@@ -204,17 +144,16 @@ theorem lookupPlan_ok {cs : ConstraintSystem (Fr r)} {deg i : Nat}
 
 /-- **The planned lookups, by number**: as many as the key has, each with its words and with the
     chunks that the Reference works with. -/
-theorem lookups_get (S : QPlanned p vk Q D) :
+theorem lookups_get (S : QCommon p vk pp ls ts) :
     ∃ cs : List (LogupChunkedArgument (Fr r)), chunkedT vk.cs vk.csDegree = cs ∧
-      D.lookups.length = vk.cs.lookups.toList.length ∧ cs.length = vk.cs.lookups.toList.length ∧
+      ls.length = vk.cs.lookups.toList.length ∧ cs.length = vk.cs.lookups.toList.length ∧
       p.lookupPtrs.length = vk.cs.lookups.toList.length ∧
-      ∀ i (h : i < vk.cs.lookups.toList.length) (h1 : i < D.lookups.length) (h2 : i < cs.length)
+      ∀ i (h : i < vk.cs.lookups.toList.length) (h1 : i < ls.length) (h2 : i < cs.length)
         (h3 : i < p.lookupPtrs.length),
-        LkPlanned p vk.cs vk.csDegree vk.cs.lookups.toList[i] p.lookupPtrs[i] D.lookups[i]
+        LkPlanned p vk.cs vk.csDegree vk.cs.lookups.toList[i] p.lookupPtrs[i] ls[i]
           cs[i] := by
   -- Strategy: entry `i` of a successful `mapM` comes from entry `i` of its argument.
-  have hD := S.parts.lookups
-  rw [S.cs, S.deg] at hD
+  have hD := S.lookups
   unfold lookupPlans at hD
   dsimp only at hD
   split at hD
@@ -222,10 +161,10 @@ theorem lookups_get (S : QPlanned p vk Q D) :
   next hlen =>
   have hlen : p.lookupPtrs.length = vk.cs.lookups.toList.length := not_not.1 hlen
   have hF := mapM_ok hD
-  have hl : D.lookups.length = vk.cs.lookups.toList.length := by
+  have hl : ls.length = vk.cs.lookups.toList.length := by
     rw [← hF.length_eq]; simp [Plan.qWords, hlen]
   have hg : ∀ i (h : i < vk.cs.lookups.toList.length), ∃ c, LkPlanned p vk.cs vk.csDegree
-      vk.cs.lookups.toList[i] (p.lookupPtrs[i]'(hlen ▸ h)) (D.lookups[i]'(hl ▸ h)) c := by
+      vk.cs.lookups.toList[i] (p.lookupPtrs[i]'(hlen ▸ h)) (ls[i]'(hl ▸ h)) c := by
     intro i h
     have h1 := (List.forall₂_iff_get.1 hF).2 i (by simp [Plan.qWords, hlen]; simpa using h)
       (hl ▸ h)
@@ -242,7 +181,7 @@ theorem lookups_get (S : QPlanned p vk Q D) :
     simpa [cs] using hc i h⟩
 
 /-- **The evaluations of lookup `i`** in the values of the identities. -/
-theorem lookups_vals (S : QPlanned p vk Q D) {i : Nat}
+theorem lookups_vals (S : QCommon p vk pp ls ts) {i : Nat}
     (h : i < vk.cs.lookups.toList.length) : (vals).lookups.toList[i]? =
       some (lookupEvalsOf p.protocol rd i (helperCount vk.csDegree vk.cs.lookups.toList[i])) := by
   have h1 : p.protocol.helpers[i]? = some (helperCount vk.csDegree vk.cs.lookups.toList[i]) := by
@@ -250,13 +189,13 @@ theorem lookups_vals (S : QPlanned p vk Q D) {i : Nat}
   simp only [idInOf, List.toList_toArray, List.getElem?_mapIdx, h1, Option.map_some]
 
 /-- The number of the lookups' evaluations. -/
-theorem lookups_vals_length (S : QPlanned p vk Q D) :
+theorem lookups_vals_length (S : QCommon p vk pp ls ts) :
     (vals).lookups.toList.length = vk.cs.lookups.toList.length := by
   simp [idInOf, planHelpers_eq S]
 
 /-- **A planned lookup, in a store with the inputs**: its words are the evaluations of lookup `i`.
     -/
-theorem LkPlanned.rel (S : QPlanned p vk Q D) {i : Nat} (h : i < vk.cs.lookups.toList.length)
+theorem LkPlanned.rel (S : QCommon p vk pp ls ts) {i : Nat} (h : i < vk.cs.lookups.toList.length)
     (h3 : i < p.lookupPtrs.length) {q : LookupPlan} {c : LogupChunkedArgument (Fr r)}
     (L : LkPlanned p vk.cs vk.csDegree vk.cs.lookups.toList[i] p.lookupPtrs[i] q c) {σ : Store}
     (hi : inputs σ) : LkRel p vk.cs q c
@@ -301,10 +240,10 @@ theorem LkPlanned.rel (S : QPlanned p vk Q D) {i : Nat} (h : i < vk.cs.lookups.t
     What it does not say: anything about the code. That both lists have the length of the key's list
     is part of it: the planner refuses a plan where they differ.
 
-    Used by `lookups_adds` (`Block.lean`). -/
-theorem lkRels (S : QPlanned p vk Q D) :
+    Used by `lookupBody_folds` (`Families.lean`). -/
+theorem lkRels (S : QCommon p vk pp ls ts) :
     ∃ zs : List (LookupPlan × Logup.Evals (Fr r) × LogupChunkedArgument (Fr r)),
-      zs.map (·.1) = D.lookups ∧
+      zs.map (·.1) = ls ∧
       zs.map (·.2) = (vals).lookups.toList.zip (chunkedT vk.cs vk.csDegree) ∧
       ∀ z ∈ zs, ∀ σ, inputs σ → LkRel p vk.cs z.1 z.2.2 z.2.1 σ := by
   -- Strategy: the list is the three lists side by side; entry `i` is `LkPlanned.rel`.
@@ -312,7 +251,7 @@ theorem lkRels (S : QPlanned p vk Q D) :
   have h4 := lookups_vals_length (rd := rd) (lg := lg) S
   have h5 : ((vals).lookups.toList.zip cs).length = vk.cs.lookups.toList.length := by
     rw [List.length_zip, h4, h2, Nat.min_self]
-  refine ⟨D.lookups.zip ((vals).lookups.toList.zip cs), List.map_fst_zip (by omega), by
+  refine ⟨ls.zip ((vals).lookups.toList.zip cs), List.map_fst_zip (by omega), by
     rw [h0]; exact List.map_snd_zip (by omega), fun z hz σ hσ => ?_⟩
   obtain ⟨i, hi', rfl⟩ := List.getElem_of_mem hz
   have hi : i < vk.cs.lookups.toList.length := by
@@ -331,14 +270,14 @@ theorem lkRels (S : QPlanned p vk Q D) :
     `chunk_by_degree`.
 
     Used by `counts_eq`. -/
-theorem lookupIds_length (S : QPlanned p vk Q D)
+theorem lookupIds_length (S : QCommon p vk pp ls ts)
     {n : Midfall.Gen.Quotient.Counts} (hn : countsOf vk.cs vk.csDegree = .ok n) :
     (lookupIds vals vk.cs vk.csDegree).length = n.lookup := by
   -- Strategy: both lists of numbers have one entry for each lookup; compare entry `i`.
   obtain ⟨cs, h0, h1, h2, h3, hg⟩ := lookups_get S
   have h4 := lookups_vals_length (rd := rd) (lg := lg) S
   obtain ⟨m, -, h⟩ := bind_ok hn
-  obtain ⟨ls, h5, h⟩ := bind_ok h
+  obtain ⟨ks, h5, h⟩ := bind_ok h
   cases h
   have hF := mapM_ok h5
   rw [lookupIds, h0, List.length_flatMap]
@@ -360,49 +299,31 @@ theorem lookupIds_length (S : QPlanned p vk Q D)
     rw [List.getElem_map, List.getElem_zip, Option.some.inj hv, ← Except.ok.inj h6, h7]
     simp [lookupVals, lookupEvalsOf]
 
-/-- **The size of the tables, and the helpers.**
-
-    In words: every chunk of a planned lookup has at most `maxParallel` inputs, the size that the
-    body gives its tables; and the helpers that the lookup's lines call are in the table of
-    functions, because the lookup is part of the block, whose helpers are declared
-    (`QSetting.helpers`).
-
-    Used by `lookups_adds`. -/
-theorem lk_sizes (S : QSetting C p vk Q D) {l : LookupPlan}
-    (hl : l ∈ D.lookups) : (∀ c ∈ l.chunks, c.length ≤ maxParallel D.lookups) ∧
-      ∀ f ∈ Midfall.Gen.Quotient.helpersOf [lookupPC natP (maxParallel D.lookups) l],
-        C.F.lookup f.name = some (PFn.sig f).2 := by
-  -- Strategy: `maxParallel` is a maximum; the calls of a part are calls of the whole.
-  constructor
-  · intro c hc
-    have h1 : c.length ∈ D.lookups.flatMap fun l => l.chunks.map List.length :=
-      List.mem_flatMap.2 ⟨l, hl, List.mem_map_of_mem hc⟩
-    rw [maxParallel]
-    split
-    · next h => rw [h] at h1; cases h1
-    · next k ks h =>
-      rw [h] at h1
-      have hm : ∀ (l : List Nat) (a : Nat), a ≤ l.foldl max a ∧ ∀ x ∈ l, x ≤ l.foldl max a := by
-        intro l
-        induction l with
-        | nil => simp
-        | cons b l ih =>
-          intro a
-          obtain ⟨h1, h2⟩ := ih (max a b)
-          exact ⟨by simp only [List.foldl_cons]; omega,
-            List.forall_mem_cons.2 ⟨by simp only [List.foldl_cons]; omega, h2⟩⟩
-      rcases List.mem_cons.1 h1 with h2 | h2
-      · rw [h2]; exact (hm ks k).1
-      · exact (hm ks k).2 _ h2
-  · have hh := (S.helpersIn).left.left.right
-    have hn : Q.parts.native .lookup = lookupBodyPC natP D.lookups := by rw [S.parts.parts]; rfl
-    have h6 : D.lookups.isEmpty = false := by
-      cases h : D.lookups with
-      | nil => rw [h] at hl; cases hl
-      | cons _ _ => rfl
-    rw [hn, lookupBodyPC, h6] at hh
-    exact (HelpersIn.block hh).single (List.mem_append_right _ (List.mem_map_of_mem hl))
-
 end Planned
+
+/-- **The tables have room for every chunk**: every chunk of a planned lookup has at most
+    `maxParallel` inputs, the size that the body gives its tables. Used by `lookupBody_folds`. -/
+theorem lk_sizes {ls : List LookupPlan} {l : LookupPlan} (hl : l ∈ ls)
+    {c : List (List NExpr)} (hc : c ∈ l.chunks) : c.length ≤ maxParallel ls := by
+  -- Strategy: `maxParallel` is a maximum.
+  have h1 : c.length ∈ ls.flatMap fun l => l.chunks.map List.length :=
+    List.mem_flatMap.2 ⟨l, hl, List.mem_map_of_mem hc⟩
+  rw [maxParallel]
+  split
+  · next h => rw [h] at h1; cases h1
+  · next k ks h =>
+    rw [h] at h1
+    have hm : ∀ (l : List Nat) (a : Nat), a ≤ l.foldl max a ∧ ∀ x ∈ l, x ≤ l.foldl max a := by
+      intro l
+      induction l with
+      | nil => simp
+      | cons b l ih =>
+        intro a
+        obtain ⟨h1, h2⟩ := ih (max a b)
+        exact ⟨by simp only [List.foldl_cons]; omega,
+          List.forall_mem_cons.2 ⟨by simp only [List.foldl_cons]; omega, h2⟩⟩
+    rcases List.mem_cons.1 h1 with h2 | h2
+    · rw [h2]; exact (hm ks k).1
+    · exact (hm ks k).2 _ h2
 
 end Midfall.Proofs.Algebra.Stages

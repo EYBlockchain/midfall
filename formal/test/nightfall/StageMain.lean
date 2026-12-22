@@ -102,7 +102,8 @@ def controls (R : Records) : List (String × String × Records) :=
       shell := { S with layout := { L with mode := .raised } } }),
    ("the pairing's section twice", "the precompile calls", { R with change := fun p =>
       { p with main := p.main ++ [.code (finalPairingPC M.pairing true M.pairingSite)] } }),
-   ("no q_pow5", "the main block: ", { R with main := { M with qHelpers := [] } }),
+   ("no q_pow5", "the main block: ", { R with main := { M with
+      quotient := { M.quotient with helpers := [] } } }),
    ("a changed word of the program", "the main block: ", { R with key := { R.key with
       words := R.key.words.modify (R.key.quotientConsts + 32 + 3) (· ^^^ 1) } }),
    ("the fixed tables not declared", "the main block: ", { R with change := fun p =>

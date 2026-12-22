@@ -258,7 +258,7 @@ def identitiesCase (c : Case) (rec : Recorded) : List String × IdVerdict :=
   let deg := c.input.vk.csDegree
   let fail (s : String) : List String × IdVerdict :=
     ([s!"FAIL: {s}"], ⟨false, false, false, [], false, false, [], []⟩)
-  match uncheckedPlan c.input ⟨0, 0, 0, 0⟩ with
+  match uncheckedPlan c.input ⟨0, 0, 0, 0, 0⟩ with
   | none => fail "a polynomial is opened twice at one point"
   | some p₀ =>
   match p₀.withSizes with

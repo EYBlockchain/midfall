@@ -57,14 +57,14 @@ def bodyNames : List String :=
 
 /-- **A scope with the constants of the body**, in which the names of the rest are new. -/
 structure Head (P : NativePlan) (p : PermPlan) (ns : List String) (K : List (String × U256)) :
-    Prop extends Around ns K where
+    Prop extends Around P.fold ns K where
   /-- The constants. -/
   vals : ∀ t ∈ headVals P p, (t.1, BitVec.ofNat 256 t.2) ∈ K
   /-- The other names. -/
   fresh : ∀ x ∈ bodyNames, x ∉ ns
 
 section
-variable {L : Layout} {cfg : QCfg} {prog : List QInstr} {F : Fns} {S0 : SState}
+variable {L : Layout} {R : Room} {X : DSet} {F : Fns} {fs : Option (List String)}
   {ns : List String} {K : List (String × U256)} {d : Nat} {P : NativePlan} {p : PermPlan}
 
 /-- The tables' addresses and the sizes are known. -/
@@ -91,21 +91,21 @@ theorem Head.new (H : Head P p ns K) {x : String} (xs : List String)
 
 /-- **A word of a table**: the load at `t + 32 e`, for a table's address `t` in the head and an
     index expression `e` known to be `i`, is of scratch word `k + i`. -/
-theorem tab_ok (h : Fit L cfg prog) (hm : MapFits cfg prog P.toMainMap) (hS : Around ns K)
+theorem tab_ok (E : Env L P.toMainMap R X P.fold) (hS : Around P.fold ns K)
     {t : String} {k i : Nat} {e : PExpr} (ht : (t, BitVec.ofNat 256 (P.stack + 32 * k)) ∈ K)
-    (he : e.toAExpr.ok L (GS L cfg prog S0 ns K d) = true) (hi : Holds K e.toAExpr i)
-    (hd : k + i < d) (hs : d ≤ cfg.nstack) :
-    (PExpr.load (tabAt t e) "stack" (k + i)).toAExpr.ok L (GS L cfg prog S0 ns K d) = true := by
-  refine stack_at h hm (ok_op2 (ok_var (hS.keys _ ht).1) (ok_op2 rfl he)) ?_ hd hs
+    (he : e.toAExpr.ok L (GS L R X ns K d) = true) (hi : Holds K e.toAExpr i)
+    (hd : k + i < d) (hs : d ≤ R.nst) :
+    (PExpr.load (tabAt t e) "stack" (k + i)).toAExpr.ok L (GS L R X ns K d) = true := by
+  refine stack_at E (ok_op2 (ok_var (hS.keys _ ht).1) (ok_op2 rfl he)) ?_ hd hs
   rw [Nat.mul_add, ← Nat.add_assoc]
   exact stat_add' (holds_var hS ht) (stat_shl5 hi)
 
 /-- **Identities 1 and 2 are accepted**: the names `q_perm_eval` and `q_perm_zn` stay in scope. -/
-theorem boundary_ok (h : Fit L cfg prog) (hP : QPre L cfg S0)
-    (hm : MapFits cfg prog P.toMainMap) (H : Head P p ns K) (hN : NamedWf cfg prog P)
-    (h1 : 0 < p.m) (hd : p.kDelta ≤ d) (hs : d ≤ cfg.nstack) :
-    Acc (qC L F) none (GS L cfg prog S0 ns K d) (toACodeL (permBoundaryPC P p))
-      (GS L cfg prog S0 ("q_perm_zn" :: "q_perm_eval" :: ns) K d) := by
+theorem boundary_ok (E : Env L P.toMainMap R X P.fold) (H : Head P p ns K) (hN : NamedWf R P)
+    (h1 : 0 < p.m) (hn : Folding.Has P.fold (p.first + 1 + 2 * p.m)) (hd : p.kDelta ≤ d)
+    (hs : d ≤ R.nst) :
+    Acc (qC L F) fs (GS L R X ns K d) (toACodeL (permBoundaryPC P p))
+      (GS L R X ("q_perm_zn" :: "q_perm_eval" :: ns) K d) := by
   -- Strategy: line by line; the two loads are of the first and of the last word of the table
   -- `z_cur`.
   have f1 := H.fresh "q_perm_eval" (by decide)
@@ -116,36 +116,37 @@ theorem boundary_ok (h : Fit L cfg prog) (hP : QPre L cfg S0)
   have f2' : "q_perm_zn" ∉ "q_perm_eval" :: ns := by simp [f2]
   have S2 := S1.cons "q_perm_zn"
   have n1 := H.look_none f1
-  have v1 : L.varFree "q_perm_eval" = true := H.free h f1
+  have v1 : L.varFree "q_perm_eval" = true := E.free (by decide)
   obtain ⟨⟨-, -, -, hz⟩, -⟩ := H.known
   have hzn : "q_perm_z_cur" ∈ ns := (H.keys _ hz).1
-  have r1 := ok_var (L := L) (S := GS L cfg prog S0 _ K d) S1.hr
-  have r2 := ok_var (L := L) (S := GS L cfg prog S0 _ K d) S2.hr
-  have z2 := ok_var (L := L) (S := GS L cfg prog S0 ("q_perm_zn" :: "q_perm_eval" :: ns) K d)
+  have r1 := ok_var (L := L) (S := GS L R X _ K d) S1.hr
+  have r2 := ok_var (L := L) (S := GS L R X _ K d) S2.hr
+  have z2 := ok_var (L := L) (S := GS L R X ("q_perm_zn" :: "q_perm_eval" :: ns) K d)
     (x := "q_perm_zn") List.mem_cons_self
   rw [permBoundaryPC, toACodeL_append, toACodeL_append, toACodeL_append]
   refine Acc.append (Acc.append (Acc.append
-    (Acc.cons (Acc1.letE_new H.toAround rfl f1 (H.free h f1))
+    (Acc.cons (Acc1.letE_new H.toAround rfl f1 (E.free (by decide)))
       (Acc.cons (Acc1.assign_keep ?_ List.mem_cons_self n1 v1) (Acc.nil (SLe.refl _ _))))
-    (mainFold_ok h hm S1 (ok_var List.mem_cons_self)))
-    (Acc.cons (Acc1.letE_new S1 ?_ f2' (S1.free h f2'))
+    (familyFold_ok E S1 (s := ⟨p.first, none⟩) (hn.site (by omega)) (fun _ h => by cases h)
+      List.mem_cons_self hs))
+    (Acc.cons (Acc1.letE_new S1 ?_ f2' (E.free (by decide)))
       (Acc.cons (Acc1.assign_keep ?_ (List.mem_cons_of_mem _ List.mem_cons_self) n1 v1)
         (Acc.nil (SLe.refl _ _)))))
-    (mainFold_ok h hm S2 (ok_var (List.mem_cons_of_mem _ List.mem_cons_self)))
-  · exact ok_op3 (data_ok h hP hm hN.l0) (ok_op3 rfl (ok_op2 r1 (stack_at h hm
+    (familyFold_ok E S2 (s := ⟨p.first + 1, none⟩) (hn.site (by omega)) (fun _ h => by cases h)
+      (List.mem_cons_of_mem _ List.mem_cons_self) hs)
+  · exact ok_op3 (data_ok E hN.l0 hs) (ok_op3 rfl (ok_op2 r1 (stack_at E
       (ok_var (List.mem_cons_of_mem _ hzn)) (holds_var S1 hz) (by omega) hs)) r1) r1
-  · refine stack_at h hm (ok_op2 (ok_var (List.mem_cons_of_mem _ hzn)) rfl) ?_ hk hs
+  · refine stack_at E (ok_op2 (ok_var (List.mem_cons_of_mem _ hzn)) rfl) ?_ hk hs
     rw [Nat.mul_add, ← Nat.add_assoc]
     exact stat_add' (holds_var S1 hz) (stat_lit _)
-  · exact ok_op3 (data_ok h hP hm hN.lLast) (ok_op3 (ok_op3 z2 z2 r2) (ok_op2 r2 z2) r2) r2
+  · exact ok_op3 (data_ok E hN.lLast hs) (ok_op3 (ok_op3 z2 z2 r2) (ok_op2 r2 z2) r2) r2
 
 /-- **Identity 3 is accepted**, and keeps the state. -/
-theorem cont_ok (h : Fit L cfg prog) (hP : QPre L cfg S0)
-    (hm : MapFits cfg prog P.toMainMap) (H : Head P p ns K) (hN : NamedWf cfg prog P)
-    (hd : p.kDelta ≤ d) (hs : d ≤ cfg.nstack) :
-    Acc (qC L F) none (GS L cfg prog S0 ("q_perm_zn" :: "q_perm_eval" :: ns) K d)
+theorem cont_ok (E : Env L P.toMainMap R X P.fold) (H : Head P p ns K) (hN : NamedWf R P)
+    (hn : Folding.Has P.fold (p.first + 1 + 2 * p.m)) (hd : p.kDelta ≤ d) (hs : d ≤ R.nst) :
+    Acc (qC L F) fs (GS L R X ("q_perm_zn" :: "q_perm_eval" :: ns) K d)
       (toACodeL (permContPC P p))
-      (GS L cfg prog S0 ("q_perm_zn" :: "q_perm_eval" :: ns) K d) := by
+      (GS L R X ("q_perm_zn" :: "q_perm_eval" :: ns) K d) := by
   -- Strategy: a loop from 1 to `m`; in iteration `t` the counter is `t + 1`, and the two loads are
   -- of word `t + 1` of the table `z_cur` and of word `t` of the table `z_last`.
   rw [permContPC]
@@ -153,7 +154,7 @@ theorem cont_ok (h : Fit L cfg prog) (hP : QPre L cfg S0)
   · exact Acc.nil (SLe.refl _ _)
   next h1 =>
   simp only [PermPlan.kDelta, PermPlan.kLast, PermPlan.kNext] at hd
-  have hsm := stack_small h hs
+  have hsm := stack_small E hs
   have hf : ∀ x ∈ bodyNames, x ∉ ns := H.fresh
   have fi := hf "q_perm_i" (by decide)
   have fc := hf "q_perm_cur" (by decide)
@@ -161,9 +162,13 @@ theorem cont_ok (h : Fit L cfg prog) (hP : QPre L cfg S0)
   have S2 := (H.toAround.cons "q_perm_eval").cons "q_perm_zn"
   have gi : "q_perm_i" ∉ "q_perm_zn" :: "q_perm_eval" :: ns := by simp [fi]
   obtain ⟨⟨-, -, -, hz⟩, ⟨-, hl, -⟩, -⟩ := H.known
-  refine Acc.cons (upLoop_ok (a := 1) h S2 (fun _ => d) gi rfl rfl (fun _ _ => rfl)
+  refine Acc.cons (upLoop_ok (a := 1) E S2 (fun _ => d) gi (by decide) rfl rfl (fun _ _ => rfl)
     (fun _ _ => congrArg (some ∘ BitVec.ofNat 256) (by omega)) (by omega)
-    (fun _ => erase_same rfl) fun t ht => ?_) (Acc.nil (SLe.refl _ _))
+    (fun t => ?_) fun t ht => ?_) (Acc.nil (SLe.refl _ _))
+  · refine erase_same ?_
+    rw [toACodeL_append, toACodeL_append, Midfall.Proofs.Lowering.emitL_append,
+      Midfall.Proofs.Lowering.emitL_append]
+    exact congrArg₂ _ rfl (fold_erase _ _ _ _ _ _ _)
   have S3 := S2.known gi (BitVec.ofNat 256 (1 + t))
   have gc : "q_perm_cur" ∉ "q_perm_i" :: "q_perm_zn" :: "q_perm_eval" :: ns := by simp [fc]
   have S4 := S3.cons "q_perm_cur"
@@ -172,37 +177,41 @@ theorem cont_ok (h : Fit L cfg prog) (hP : QPre L cfg S0)
   have S5 := S4.cons "q_perm_prev"
   have hi := List.mem_cons_self (a := ("q_perm_i", BitVec.ofNat 256 (1 + t))) (l := K)
   have hr := ok_var (L := L)
-    (S := GS L cfg prog S0 _ (("q_perm_i", BitVec.ofNat 256 (1 + t)) :: K) d) S5.hr
+    (S := GS L R X _ (("q_perm_i", BitVec.ofNat 256 (1 + t)) :: K) d) S5.hr
   have he : look (("q_perm_i", BitVec.ofNat 256 (1 + t)) :: K) "q_perm_eval" = none := by
     rw [look_cons, ite_eq_right (by decide)]; exact H.look_none (hf _ (by decide))
-  refine block_up h S3 (xs := ["q_perm_prev", "q_perm_cur"]) (Nat.le_refl _) hs
+  refine block_up E S3 (xs := ["q_perm_prev", "q_perm_cur"]) (Nat.le_refl _) hs
     (fun q hq => (S3.keys q hq).2) ?_
   rw [toACodeL_append]
-  refine Acc.append (Acc.cons (Acc1.letE_new S3 ?_ gc (S3.free h gc))
-    (Acc.cons (Acc1.letE_new S4 ?_ gp (S4.free h gp)) (Acc.cons (Acc1.assign_keep ?_ (by simp) he
-      (h.varFree (by decide))) (Acc.nil (SLe.refl _ _))))) (mainFold_ok h hm S5 (ok_var (by simp)))
+  refine Acc.append (Acc.cons (Acc1.letE_new S3 ?_ gc (E.free (by decide)))
+    (Acc.cons (Acc1.letE_new S4 ?_ gp (E.free (by decide)))
+    (Acc.cons (Acc1.assign_keep ?_ (by simp) he (E.free (by decide))) (Acc.nil (SLe.refl _ _)))))
+    (familyFold_ok E S5 (s := ⟨p.first + 1, some ("q_perm_i", t + 1)⟩) (hn.loop (by omega))
+      (fun i h => ?_) (by simp) hs)
   · rw [Nat.add_comm t 1]
-    exact tab_ok h hm S3 (List.mem_cons_of_mem _ hz) (ok_var (by simp)) (holds_var S3 hi)
+    exact tab_ok E S3 (List.mem_cons_of_mem _ hz) (ok_var (by simp)) (holds_var S3 hi)
       (by omega) hs
   · have := stat_sub (holds_var S4 hi) (stat_lit 1) (Nat.le_add_right 1 t)
     rw [Nat.add_sub_cancel_left] at this
-    exact tab_ok h hm S4 (List.mem_cons_of_mem _ hl) (ok_op2 (ok_var (by simp)) rfl) this
+    exact tab_ok E S4 (List.mem_cons_of_mem _ hl) (ok_op2 (ok_var (by simp)) rfl) this
       (by simp only [PermPlan.kLast, PermPlan.kNext]; omega) hs
-  · exact ok_op3 (data_ok h hP hm hN.l0)
+  · exact ok_op3 (data_ok E hN.l0 hs)
       (ok_op3 (ok_var (by simp)) (ok_op2 hr (ok_var (by simp))) hr) hr
+  · cases h
+    exact ⟨by simp, by rw [Nat.add_comm t 1]; exact holds_var S5 hi⟩
 
 /-- **One column of a set is accepted**, in a scope where the loop's counter is known to be `j` and
     the two products and the power of `δ` are declared. -/
-theorem col_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog P.toMainMap)
-    (hS : Around ns K) (hN : NamedWf cfg prog P) {j : Nat}
+theorem col_ok (E : Env L P.toMainMap R X P.fold)
+    (hS : Around P.fold ns K) (hN : NamedWf R P) {j : Nat}
     (hj : ("q_perm_j", BitVec.ofNat 256 j) ∈ K)
     (hv : ("q_perm_vals", BitVec.ofNat 256 (P.stack + 32 * 0)) ∈ K)
     (hg : ("q_perm_sigmas", BitVec.ofNat 256 (P.stack + 32 * p.n)) ∈ K) (hδ : "delta" ∈ ns)
     (hfr : ∀ x ∈ ["q_perm_off", "q_perm_v", "q_perm_s"], x ∉ ns)
     (hl : ∀ x ∈ ["q_perm_left", "q_perm_right", "q_perm_delta_pow"], x ∈ ns ∧ look K x = none)
-    (hjn : j < p.n) (hd : 2 * p.n ≤ d) (hs : d ≤ cfg.nstack) :
-    Acc1 (qC L F) none (GS L cfg prog S0 ns K d) (.block (toACodeL (permColPC P p j)))
-      (GS L cfg prog S0 ns K d) := by
+    (hjn : j < p.n) (hd : 2 * p.n ≤ d) (hs : d ≤ R.nst) :
+    Acc1 (qC L F) fs (GS L R X ns K d) (.block (toACodeL (permColPC P p j)))
+      (GS L R X ns K d) := by
   -- Strategy: the offset is known, the two values are read from their tables; the three
   -- assignments are to names without a known value.
   simp only [List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true, and_true]
@@ -214,7 +223,7 @@ theorem col_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog 
   have S2 := S1.cons "q_perm_v"
   have g3 : "q_perm_s" ∉ "q_perm_v" :: "q_perm_off" :: ns := by simp [f3]
   have S3 := S2.cons "q_perm_s"
-  set S : SState := GS L cfg prog S0 ("q_perm_s" :: "q_perm_v" :: "q_perm_off" :: ns)
+  set S : SState := GS L R X ("q_perm_s" :: "q_perm_v" :: "q_perm_off" :: ns)
     (("q_perm_off", BitVec.ofNat 256 (32 * j)) :: K) d with hSd
   have hr : (AExpr.var "r").ok L S = true := ok_var S3.hr
   have oo : ∀ x ∈ ns, (AExpr.var x).ok L S = true := fun x hx => ok_var (by simp [hSd, hx])
@@ -224,25 +233,25 @@ theorem col_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog 
       look (("q_perm_off", BitVec.ofNat 256 (32 * j)) :: K) x = none := fun x hx hn => by
     rw [look_cons, ite_eq_right hx.symm]; exact hn
   have ho := List.mem_cons_self (a := ("q_perm_off", BitVec.ofNat 256 (32 * j))) (l := K)
-  refine block_up h hS (xs := ["q_perm_s", "q_perm_v", "q_perm_off"]) (Nat.le_refl _) hs
+  refine block_up E hS (xs := ["q_perm_s", "q_perm_v", "q_perm_off"]) (Nat.le_refl _) hs
     (fun q hq => (S1.keys q (List.mem_cons_of_mem _ hq)).2) ?_
   refine Acc.cons (known_ok (ok_op2 rfl (ok_var (hS.keys _ hj).1)) (stat_shl5 (holds_var hS hj)) f1
-      (hS.free h f1))
-    (Acc.cons (Acc1.letE_new S1 ?_ g2 (S1.free h g2))
-    (Acc.cons (Acc1.letE_new S2 ?_ g3 (S2.free h g3))
+      (E.free (by decide)))
+    (Acc.cons (Acc1.letE_new S1 ?_ g2 (E.free (by decide)))
+    (Acc.cons (Acc1.letE_new S2 ?_ g3 (E.free (by decide)))
     (Acc.cons (Acc1.assign_keep (e := (pmulmod _ _ _).toAExpr) (ok_op3 (oo _ l1) (ok_op3 (ok_op3 ov
-        (ok_op3 (data_ok h hP hm hN.beta) os hr) hr) (data_ok h hP hm hN.gamma) hr) hr)
-      (by simp [l1]) (hK _ (by decide) k1) (h.varFree (by decide)))
+        (ok_op3 (data_ok E hN.beta hs) os hr) hr) (data_ok E hN.gamma hs) hr) hr)
+      (by simp [l1]) (hK _ (by decide) k1) (E.free (by decide)))
     (Acc.cons (Acc1.assign_keep (e := (pmulmod _ _ _).toAExpr) (ok_op3 (oo _ l2) (ok_op3 (ok_op3 ov
-        (oo _ l3) hr) (data_ok h hP hm hN.gamma) hr) hr)
-      (by simp [l2]) (hK _ (by decide) k2) (h.varFree (by decide)))
+        (oo _ l3) hr) (data_ok E hN.gamma hs) hr) hr)
+      (by simp [l2]) (hK _ (by decide) k2) (E.free (by decide)))
     (Acc.cons (Acc1.assign_keep (e := (pmulmod _ _ _).toAExpr) (ok_op3 (oo _ l3) (oo _ hδ) hr)
-      (by simp [l3]) (hK _ (by decide) k3) (h.varFree (by decide)))
+      (by simp [l3]) (hK _ (by decide) k3) (E.free (by decide)))
     (Acc.nil (SLe.refl _ _)))))))
-  · refine stack_at h hm (ok_op2 (ok_var (by simp [(hS.keys _ hv).1])) (ok_var (by simp))) ?_
+  · refine stack_at E (ok_op2 (ok_var (by simp [(hS.keys _ hv).1])) (ok_var (by simp))) ?_
       (by omega) hs
     exact stat_add' (holds_var S1 (List.mem_cons_of_mem _ hv)) (holds_var S1 ho)
-  · refine stack_at h hm (ok_op2 (ok_var (by simp [(hS.keys _ hg).1])) (ok_var (by simp))) ?_
+  · refine stack_at E (ok_op2 (ok_var (by simp [(hS.keys _ hg).1])) (ok_var (by simp))) ?_
       (by omega) hs
     rw [Nat.mul_add, ← Nat.add_assoc]
     exact stat_add' (holds_var S2 (List.mem_cons_of_mem _ hg)) (holds_var S2 ho)
@@ -250,29 +259,29 @@ theorem col_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog 
 /-- **The loop over the columns of a set is accepted**, and keeps the state: from `lo`, the known
     value of `q_perm_start`, to `hi`, that of `q_perm_end`, which is at most the number of
     columns. -/
-theorem cols_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog P.toMainMap)
-    (hS : Around ns K) (hN : NamedWf cfg prog P) {lo hi : Nat}
+theorem cols_ok (E : Env L P.toMainMap R X P.fold)
+    (hS : Around P.fold ns K) (hN : NamedWf R P) {lo hi : Nat}
     (hlo : ("q_perm_start", BitVec.ofNat 256 lo) ∈ K)
     (hhi : ("q_perm_end", BitVec.ofNat 256 hi) ∈ K)
     (hv : ("q_perm_vals", BitVec.ofNat 256 (P.stack + 32 * 0)) ∈ K)
     (hg : ("q_perm_sigmas", BitVec.ofNat 256 (P.stack + 32 * p.n)) ∈ K) (hδ : "delta" ∈ ns)
     (hfr : ∀ x ∈ ["q_perm_j", "q_perm_off", "q_perm_v", "q_perm_s"], x ∉ ns)
     (hl : ∀ x ∈ ["q_perm_left", "q_perm_right", "q_perm_delta_pow"], x ∈ ns ∧ look K x = none)
-    (h1 : lo ≤ hi) (h2 : hi ≤ p.n) (hd : 2 * p.n ≤ d) (hs : d ≤ cfg.nstack) :
-    Acc1 (qC L F) none (GS L cfg prog S0 ns K d)
+    (h1 : lo ≤ hi) (h2 : hi ≤ p.n) (hd : 2 * p.n ≤ d) (hs : d ≤ R.nst) :
+    Acc1 (qC L F) fs (GS L R X ns K d)
       (PCode.forN (hi - lo) [.letE "q_perm_j" (pv "q_perm_start")]
         (.op2 .lt (pv "q_perm_j") (pv "q_perm_end"))
         (fun _ => [.assign "q_perm_j" (padd (pv "q_perm_j") (pd 1))])
         (fun t => permColPC P p (lo + t)) .line).toACode
-      (GS L cfg prog S0 ns K d) := by
+      (GS L R X ns K d) := by
   have fj := hfr "q_perm_j" (by decide)
-  have hsm := stack_small h hs
-  refine upLoop_ok h hS (fun _ => d) fj (ok_var (hS.keys _ hlo).1) (holds_var hS hlo)
+  have hsm := stack_small E hs
+  refine upLoop_ok E hS (fun _ => d) fj (by decide) (ok_var (hS.keys _ hlo).1) (holds_var hS hlo)
     (fun _ _ => ok_var (List.mem_cons_of_mem _ (hS.keys _ hhi).1)) (fun j _ => ?_) (by omega)
     (fun _ => erase_same rfl) fun j hj => ?_
   · rw [Nat.add_sub_cancel' h1]
     exact holds_var (hS.known fj _) (List.mem_cons_of_mem _ hhi)
-  · refine col_ok h hP hm (hS.known fj _) hN List.mem_cons_self (List.mem_cons_of_mem _ hv)
+  · refine col_ok E (hS.known fj _) hN List.mem_cons_self (List.mem_cons_of_mem _ hv)
       (List.mem_cons_of_mem _ hg) (List.mem_cons_of_mem _ hδ) (fun x hx => ?_) (fun x hx => ?_)
       (by omega) hd hs
     · refine fun hc => (List.mem_cons.mp hc).elim (fun e => ?_) (hfr x (List.mem_cons_of_mem _ hx))
@@ -288,21 +297,28 @@ def setPC (P : NativePlan) (p : PermPlan) (s : Nat) : List PCode :=
   | [_, .forN _ _ _ _ body _] => body s
   | _ => []
 
+/-- It has the same text for every set. -/
+theorem set_erase (P : NativePlan) (p : PermPlan) (s : Nat) :
+    emitL (toACodeL (setPC P p s)) = emitL (toACodeL (setPC P p 0)) := by
+  obtain ⟨m, a, b, c, d, e, f, g, h, G⟩ := P
+  cases G <;> rfl
+
 /-- **One set of identity 4 is accepted**, and keeps the state: `q_perm_set` is known to be `s`. -/
-theorem set_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog P.toMainMap)
-    (H : Head P p ns K) (hN : NamedWf cfg prog P) (hp : PermWf cfg prog p) {s : Nat}
+theorem set_ok (E : Env L P.toMainMap R X P.fold)
+    (H : Head P p ns K) (hN : NamedWf R P) (hp : PermWf R p)
+    (hn : Folding.Has P.fold (p.first + 1 + 2 * p.m)) {s : Nat}
     (hsn : s < p.m) (hlo : s * p.chunk < p.n) :
-    Acc1 (qC L F) none (GS L cfg prog S0 ("q_perm_set" :: "q_perm_zn" :: "q_perm_eval" :: ns)
+    Acc1 (qC L F) fs (GS L R X ("q_perm_set" :: "q_perm_zn" :: "q_perm_eval" :: ns)
         (("q_perm_set", BitVec.ofNat 256 s) :: K) (p.kDelta + 1))
       (.block (toACodeL (setPC P p s)))
-      (GS L cfg prog S0 ("q_perm_set" :: "q_perm_zn" :: "q_perm_eval" :: ns)
+      (GS L R X ("q_perm_set" :: "q_perm_zn" :: "q_perm_eval" :: ns)
         (("q_perm_set", BitVec.ofNat 256 s) :: K) (p.kDelta + 1)) := by
   -- Strategy: the set's first column and the end of its range are known, before and after the cut;
   -- the three values are read from their tables; then the columns' loop, the fold, and the next
   -- power of `δ`. `X` is the scope up to the end of the range, `Y` that with the three values.
-  have hs : p.kDelta + 1 ≤ cfg.nstack := hp.room
+  have hs : p.kDelta + 1 ≤ R.nst := hp.room
   have hkd : p.kDelta = 2 * p.n + p.m + p.m + (p.m - 1) := rfl
-  have hsm := stack_small h hs
+  have hsm := stack_small E hs
   have hch := hp.chunk.2
   obtain ⟨⟨hde, hv, hg, hz⟩, ⟨hzn, -, hb⟩, hnc, -, hcl, hdc⟩ := H.known
   have S2 := (H.toAround.cons "q_perm_eval").cons "q_perm_zn"
@@ -333,43 +349,48 @@ theorem set_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog 
     List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hq))
   have inN : ∀ {x v}, (x, v) ∈ K → x ∈ ns := fun hq => (H.keys _ hq).1
   have hset := holds_var S6 (x := "q_perm_set") (n := s) (by simp)
-  have hr := ok_var (L := L) (S := GS L cfg prog S0 _ (("q_perm_end", BitVec.ofNat 256
+  have hr := ok_var (L := L) (S := GS L R X _ (("q_perm_end", BitVec.ofNat 256
     (min (s * p.chunk + p.chunk) p.n)) :: ("q_perm_start", BitVec.ofNat 256 (s * p.chunk)) ::
     ("q_perm_set", BitVec.ofNat 256 s) :: K) (p.kDelta + 1)) S9.hr
-  have hold := stack_at (S0 := S0) (d := p.kDelta + 1) h hm
+  have hold := stack_at (d := p.kDelta + 1) E
     (ok_var (List.mem_append_right ["q_perm_delta_pow", "q_perm_right", "q_perm_left",
       "q_perm_end", "q_perm_start", "q_perm_set", "q_perm_zn", "q_perm_eval"] (inN hb)))
     (holds_var S9 (up hb)) (Nat.lt_succ_self _) hs
-  refine block_up h S3 (xs := ["q_perm_delta_pow", "q_perm_right", "q_perm_left", "q_perm_end",
+  refine block_up E S3 (xs := ["q_perm_delta_pow", "q_perm_right", "q_perm_left", "q_perm_end",
     "q_perm_start"]) (Nat.le_refl _) hs
     (fun q hq => (S6.keys q (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hq))).2) ?_
-  refine Acc.cons (known_ok (ok_op2 (ok_var (by simp)) (ok_var (by simp [inN hcl]))) (stat_mul
-      (holds_var S3 (List.mem_cons_self ..)) (holds_var S3 (List.mem_cons_of_mem _ hcl))) f1
-      (S3.free h f1))
+  rw [show setPC P p s =
+    _ ++ foldPC P ⟨p.first + 1 + p.m, some ("q_perm_set", s)⟩ "q_perm_eval" ++ _ from rfl,
+    toACodeL_append, toACodeL_append, List.append_assoc]
+  refine Acc.append (Acc.cons (known_ok (ok_op2 (ok_var (by simp)) (ok_var (by simp [inN hcl])))
+      (stat_mul (holds_var S3 (List.mem_cons_self ..))
+        (holds_var S3 (List.mem_cons_of_mem _ hcl))) f1 (E.free (by decide)))
     (Acc.cons (known_ok (ok_op2 (ok_var (by simp)) (ok_var (by simp [inN hcl]))) (stat_add'
       (holds_var S4 (List.mem_cons_self ..)) (holds_var S4 (List.mem_cons_of_mem _
-        (List.mem_cons_of_mem _ hcl)))) f2 (S4.free h f2))
-    (Acc.cons (cut_ok S5 (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hnc)) (S4.free h f2)
+        (List.mem_cons_of_mem _ hcl)))) f2 (E.free (by decide)))
+    (Acc.cons (cut_ok S5 (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hnc)) (E.free (by decide))
       (by omega) (by omega))
-    (Acc.cons (Acc1.letE_new S6 (tab_ok h hm S6 (up hzn) (ok_var (by simp)) hset ?_ hs) fl
-      (S6.free h fl))
-    (Acc.cons (Acc1.letE_new S7 (tab_ok h hm S7 (up hz) (ok_var (by simp)) hset ?_ hs) fr
-      (S7.free h fr))
-    (Acc.cons (Acc1.letE_new S8 (stack_at h hm (ok_var (by simp [inN hb])) (holds_var S8 (up hb))
-      (Nat.lt_succ_self _) hs) fd (S8.free h fd))
-    (Acc.cons (cols_ok h hP hm S9 hN (by simp) (List.mem_cons_self ..) (up hv) (up hg)
+    (Acc.cons (Acc1.letE_new S6 (tab_ok E S6 (e := pv "q_perm_set") (up hzn) (ok_var (by simp)) hset
+      ?_ hs) fl (E.free (by decide)))
+    (Acc.cons (Acc1.letE_new S7 (tab_ok E S7 (e := pv "q_perm_set") (up hz) (ok_var (by simp)) hset
+      ?_ hs) fr (E.free (by decide)))
+    (Acc.cons (Acc1.letE_new S8 (stack_at E (ok_var (by simp [inN hb])) (holds_var S8 (up hb))
+      (Nat.lt_succ_self _) hs) fd (E.free (by decide)))
+    (Acc.cons (cols_ok E S9 hN (by simp) (List.mem_cons_self ..) (up hv) (up hg)
       (by simp [inN hde]) ?_ (fun x hx => ⟨?_, nx x hx⟩) (by omega) (by omega) (by omega) hs)
-    (Acc.cons (Acc1.assign_keep (x := "q_perm_eval") ?_ (by simp) ?_ (h.varFree (by decide)))
-    (Acc.append (mainFold_ok h hm S9 (ok_var (by simp)))
-      (Acc.cons (stack_reput h hm ?_ ?_ ?_ (Nat.lt_succ_self _) hs)
-        (Acc.nil (SLe.refl _ _)))))))))))
+    (Acc.cons (Acc1.assign_keep (x := "q_perm_eval") ?_ (by simp) ?_ (E.free (by decide)))
+    (Acc.nil (SLe.refl _ _))))))))))
+    (Acc.append (familyFold_ok E S9 (s := ⟨p.first + 1 + p.m, some ("q_perm_set", s)⟩)
+        (hn.loop (by omega)) (fun i h => by cases h; exact ⟨by simp, holds_var S9 (by simp)⟩)
+        (by simp) hs)
+      (Acc.cons (stack_reput E ?_ ?_ ?_ (Nat.lt_succ_self _) hs) (Acc.nil (SLe.refl _ _))))
   · simp only [PermPlan.kNext, PermPlan.kCur]; omega
   · simp only [PermPlan.kCur]; omega
   · exact fun x hx => H.new ["q_perm_delta_pow", "q_perm_right", "q_perm_left", "q_perm_end",
       "q_perm_start", "q_perm_set", "q_perm_zn", "q_perm_eval"] (by revert x; decide)
   · revert x; simp
-  · exact ok_op3 (ok_op3 rfl (ok_op2 hr (ok_op3 (data_ok h hP hm hN.lLast)
-      (data_ok h hP hm hN.lBlind) hr)) hr)
+  · exact ok_op3 (ok_op3 rfl (ok_op2 hr (ok_op3 (data_ok E hN.lLast hs)
+      (data_ok E hN.lBlind hs) hr)) hr)
       (ok_op3 (ok_var (by simp)) (ok_op2 hr (ok_var (by simp))) hr) hr
   · simp only [look_cons, String.reduceEq, ite_false]
     exact H.look_none (H.fresh _ (by decide))
@@ -379,27 +400,28 @@ theorem set_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog 
 
 /-- **Identity 4 is accepted**: the word of `β δ^(chunk·s) x` is written, then the loop over the
     sets keeps the state. -/
-theorem sets_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog P.toMainMap)
-    (H : Head P p ns K) (hN : NamedWf cfg prog P) (hp : PermWf cfg prog p) :
-    Acc (qC L F) none (GS L cfg prog S0 ("q_perm_zn" :: "q_perm_eval" :: ns) K p.kDelta)
+theorem sets_ok (E : Env L P.toMainMap R X P.fold)
+    (H : Head P p ns K) (hN : NamedWf R P) (hp : PermWf R p)
+    (hn : Folding.Has P.fold (p.first + 1 + 2 * p.m)) :
+    Acc (qC L F) fs (GS L R X ("q_perm_zn" :: "q_perm_eval" :: ns) K p.kDelta)
       (toACodeL (permSetsPC P p))
-      (GS L cfg prog S0 ("q_perm_zn" :: "q_perm_eval" :: ns) K (p.kDelta + 1)) := by
+      (GS L R X ("q_perm_zn" :: "q_perm_eval" :: ns) K (p.kDelta + 1)) := by
   -- Strategy: the store makes the last word of the scratch meaningful; the loop is `set_ok`. Set
   -- `s` starts below `n` because there are `⌈n / chunk⌉` sets.
-  have hs : p.kDelta + 1 ≤ cfg.nstack := hp.room
+  have hs : p.kDelta + 1 ≤ R.nst := hp.room
   have hkd : p.kDelta = 2 * p.n + p.m + p.m + (p.m - 1) := rfl
-  have hsm := stack_small h hs
+  have hsm := stack_small E hs
   obtain ⟨-, ⟨-, -, hb⟩, -⟩ := H.known
   have hbn := (H.keys _ hb).1
   have S2 := (H.toAround.cons "q_perm_eval").cons "q_perm_zn"
   have fs := H.new (x := "q_perm_set") ["q_perm_zn", "q_perm_eval"] (by decide)
-  refine Acc.cons (stack_put h hm (ok_var (by simp [hbn])) (holds_var S2 hb)
-      (ok_op3 (data_ok h hP hm hN.beta) (data_ok h hP hm hN.x) (ok_var S2.hr)) hs)
-    (Acc.cons (upLoop_ok (a := 0) (body := setPC P p) h S2 (fun _ => p.kDelta + 1) fs rfl rfl
-      (fun _ _ => rfl) (fun _ _ => congrArg (some ∘ BitVec.ofNat 256) (Nat.zero_add _).symm)
-      (by omega) (fun _ => erase_same rfl) fun s hsn => ?_) (Acc.nil (SLe.refl _ _)))
+  refine Acc.cons (stack_put E (ok_var (by simp [hbn])) (holds_var S2 hb)
+      (ok_op3 (data_ok E hN.beta (by omega)) (data_ok E hN.x (by omega)) (ok_var S2.hr)) hs)
+    (Acc.cons (upLoop_ok (a := 0) (body := setPC P p) E S2 (fun _ => p.kDelta + 1) fs (by decide)
+      rfl rfl (fun _ _ => rfl) (fun _ _ => congrArg (some ∘ BitVec.ofNat 256) (Nat.zero_add _).symm)
+      (by omega) (fun s => erase_same (set_erase P p s)) fun s hsn => ?_) (Acc.nil (SLe.refl _ _)))
   rw [Nat.zero_add]
-  refine set_ok h hP hm H hN hp hsn ?_
+  refine set_ok E H hN hp hn hsn ?_
   have h1 : p.m * p.chunk ≤ p.n + p.chunk - 1 := by
     rw [PermPlan.m, hp.sets]; exact Nat.div_mul_le_self _ _
   have h2 : (s + 1) * p.chunk ≤ p.m * p.chunk := Nat.mul_le_mul_right _ hsn

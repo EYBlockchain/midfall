@@ -8,6 +8,7 @@ import Certificate
 import QuotientIdentities
 import BuildCheck
 import Cuts
+import DirectProgram
 
 /-!
 # CorpusMain: the recorded circuits, run through the Lean generator
@@ -26,6 +27,7 @@ generator is there, it also compares the printed contracts byte for byte.
     .lake/build/bin/midfall-corpus --certificate corpus/pin-outputs [name …]
     .lake/build/bin/midfall-corpus --identities corpus/pin-outputs [name …]
     .lake/build/bin/midfall-corpus --build corpus/pin-outputs [name …]
+    .lake/build/bin/midfall-corpus --direct corpus/direct-outputs corpus/pin-outputs [name …]
 
 With `--plan`, the plan of everything outside the quotient block is computed, both contracts are
 printed from it and compared with the recorded ones (`PlanCheck.lean`). With `--stage`, the whole
@@ -37,7 +39,8 @@ program, compared with the recorded text and checked (`InterpreterText.lean`); w
 the hash of the quotient's certificate is computed and compared (`Certificate.lean`). With
 `--identities`, the quotient block is computed and compared part by part
 (`QuotientIdentities.lean`). With `--build`, the test of the last stage is completed: the circuits
-that are refused, and the raised layout against `pin` (`BuildCheck.lean`).
+that are refused, and the raised layout against `pin` (`BuildCheck.lean`). With `--direct`, the
+program of the direct quotient is computed and compared part by part (`DirectProgram.lean`).
 
 ## Main definitions
 * `main`: the run. Exit code 0 when every circuit was read and every fact holds. A directory
@@ -70,6 +73,7 @@ def main (args : List String) : IO UInt32 := do
   if let "--certificate" :: root :: only := args then return ← certificateMain root only
   if let "--identities" :: root :: only := args then return ← identitiesMain root only
   if let "--build" :: root :: only := args then return ← buildMain root only
+  if let "--direct" :: root :: keys :: only := args then return ← directMain root keys only
   let root :: only := args
     | IO.eprintln "usage: midfall-corpus [--plan | --stage | --quotient | --quotient-values | \
         --interpreter | --certificate | --identities | --build] \

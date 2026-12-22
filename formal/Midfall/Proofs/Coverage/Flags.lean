@@ -167,6 +167,11 @@ theorem check_clean (C : Ctx) : (x : ACode) → Cl1 C x
       split at h
       · cases h; exact ⟨ClO.some hS, ClO.none⟩
       · split at h <;> (try split at h) <;> cases h
+  | .let0 _ => fun _ S R _ hS h => by
+      simp only [ACode.check] at h
+      split at h
+      · cases h; exact ⟨ClO.some hS, ClO.none⟩
+      · cases h
   | .store .. | .copyCd .. | .copyM .. | .callRevert .. => fun _ S R _ hS h => by
       simp only [ACode.check] at h
       iterate 4 all_goals (try split at h)
@@ -254,6 +259,13 @@ theorem check_clean (C : Ctx) : (x : ACode) → Cl1 C x
       iterate 4 all_goals (try split at h)
       all_goals (cases h; try exact ⟨ClO.none, ClO.none⟩)
       all_goals exact ⟨ClO.some (hc _), ClO.none⟩
+  | .withCall decl x hv e f args inst => fun fs S R _ hS h => by
+      simp only [ACode.check] at h
+      iterate 7 (split at h; · cases h)
+      cases decl <;> simp only [Bool.false_eq_true, ↓reduceIte] at h <;> split at h
+      all_goals first
+        | (cases h; exact ⟨ClO.some hS, ClO.none⟩)
+        | cases h
 /-- **Flag frame, a list.** -/
 theorem checkL_clean (C : Ctx) : (cs : List ACode) → ClL C cs
   -- Strategy: the head by `check_clean`, the rest by recursion from its clean exit; the leave

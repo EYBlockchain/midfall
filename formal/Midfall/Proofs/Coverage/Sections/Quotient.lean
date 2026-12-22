@@ -1,4 +1,4 @@
-import Midfall.Proofs.Coverage.Sections.Common
+import Midfall.Proofs.Coverage.Sections.Lin
 import Midfall.Proofs.Coverage.Blocks.Quotient.Block
 import Midfall.Proofs.Coverage.Sections.Quotient.Finish
 
@@ -52,15 +52,15 @@ open Midfall.Ir Midfall.Ir.Qvm Midfall.Gen Midfall.Proofs.Coverage.Qvm
 
 /-- **A main block's layout has the interpreter's memory**: the regions are the map's (`IsMain`),
     and the map has them where the interpreter's configuration does. -/
-theorem fit_main {L : Layout} {m : MainMap} {M : MainPlan} (h : IsMain L m)
-    (hQ : QuotFacts L m M) : Fit L M.qCfg M.prog := by
+theorem fit_main {L : Layout} {m : MainMap} {b : QuotientBlock} (h : IsMain L m)
+    (hQ : QuotFacts L m b) : Fit L b.cfg b.prog := by
   -- Strategy: each region by its two equations; the bound below `2^32` is in `wf`; the fixed
   -- tables have the names `ptr0 … ptr7`.
   obtain ⟨b1, b2, b3⟩ := hQ.room
   obtain ⟨m1, m2, m3, m4, m5⟩ := hQ.map
   have hw := hQ.wf
   simp only [Qvm.wf, Bool.and_eq_true, QCfg.ok, decide_eq_true_eq] at hw
-  have e : M.qCfg.dataAddr (qlen M.prog) = M.qCfg.base + 32 * M.qCfg.nrom (qlen M.prog) := rfl
+  have e : b.cfg.dataAddr (qlen b.prog) = b.cfg.base + 32 * b.cfg.nrom (qlen b.prog) := rfl
   have ht : ∀ r, r ∉ ["ptr0", "ptr1", "ptr2", "ptr3", "ptr4", "ptr5", "ptr6", "ptr7"] →
       L.isTab r = false := by
     intro r hr
@@ -83,8 +83,10 @@ theorem fit_main {L : Layout} {m : MainMap} {M : MainPlan} (h : IsMain L m)
     rw [qRom, ← this]
 
 /-- **The cut before the block is a start for it.** -/
-theorem start_main {L : Layout} {m : MainMap} {M : MainPlan} (h : IsMain L m) (hm : m.ok = true)
-    (hf : Fit L M.qCfg M.prog) : Start L M.qCfg M.prog (tNames M.transcript) (persD L false) where
+theorem start_main {L : Layout} {m : MainMap} {b : QuotientBlock} (h : IsMain L m)
+    (hm : m.ok = true)
+    (T : TranscriptPlan)
+    (hf : Fit L b.cfg b.prog) : Start L b.cfg b.prog (tNames T) (persD L false) where
   names := fun _ hx => mem_allNames hx
   hr := List.mem_append_right _ (by decide)
   hvk := List.mem_append_right _ (by decide)
@@ -108,7 +110,8 @@ theorem dh_far {L : Layout} {cfg : QCfg} {prog : List QInstr} {ns : List String}
   obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
   have hsm := h.small
   simp only [Layout.addr] at ha
-  simp only [Dh, S0q, Dq, DSet.has_write_iff, DSet.has_kill_iff, h.vk, h.sel, h.numer, h.stack,
+  simp only [Dh, Dg, Xq, room, S0q, Dq, DSet.has_write_iff, DSet.has_kill_iff, h.vk, h.sel, h.numer,
+    h.stack,
     h.spow]
   exact .inr ⟨⟨.inr ⟨.inr ⟨.inr ⟨.inr ⟨.inr ⟨.inr ⟨hD, by omega⟩, by omega⟩, by omega⟩, by omega⟩,
     by omega⟩, by omega⟩, by omega⟩, by omega⟩
@@ -116,21 +119,21 @@ theorem dh_far {L : Layout} {cfg : QCfg} {prog : List QInstr} {ns : List String}
 /-! ### The block's lines -/
 
 /-- The slots at the block's end. -/
-abbrev Dend (L : Layout) (M : MainPlan) (ns : List String) : DSet :=
-  (Dh L M.qCfg M.prog (S0q L M.qCfg ns (persD L false)) 0).write L "data"
-    (dataIx (M.qCfg.dataAddr (qlen M.prog)) M.quotient.quotEval) 1
+abbrev Dend (L : Layout) (b : QuotientBlock) (ns : List String) : DSet :=
+  (Dh L b.cfg b.prog (S0q L b.cfg ns (persD L false)) 0).write L "data"
+    (dataIx (b.cfg.dataAddr (qlen b.prog)) b.parts.quotEval) 1
 
 /-- **The block's lines are accepted**, from the cut's names and slots; at the end the names around
     the block are the last ones in scope. -/
-theorem block_parts {L : Layout} {F : Fns} {m : MainMap} {M : MainPlan} {ns : List String}
-    (h : Fit L M.qCfg M.prog) (hs : Start L M.qCfg M.prog ns (persD L false))
-    (hQ : QuotFacts L m M) (hF : ∀ f ∈ M.qHelpers, F.lookup f.name = some (PFn.sig f).2) :
+theorem block_parts {L : Layout} {F : Fns} {m : MainMap} {b : QuotientBlock} {ns : List String}
+    (h : Fit L b.cfg b.prog) (hs : Start L b.cfg b.prog ns (persD L false))
+    (hQ : QuotFacts L m b) (hF : ∀ f ∈ b.helpers, F.lookup f.name = some (PFn.sig f).2) :
     ∃ xs K, Acc (qC L F) none (lb ns [] (persD L false))
-      (toACodeL (qProloguePC M.qCfg (qlen M.prog) (M.quotient.inline.map .flush) ++
-        [.pre qLoopTrivia (qLoopPC M.qCfg M.prog fun k => (M.quotient.native k).map .flush)] ++
-        qEpiloguePC ++ qSuffixPC M.qCfg (qlen M.prog) (M.quotient.trash.map .flush)
-          M.quotient.tails M.quotient.quotEval))
-      (lb (xs ++ ns) K (Dend L M ns)) := by
+      (toACodeL (qProloguePC b.cfg (qlen b.prog) (b.parts.inline.map .flush) ++
+        [.pre qLoopTrivia (qLoopPC b.cfg b.prog fun k => (b.parts.native k).map .flush)] ++
+        qEpiloguePC ++ qSuffixPC b.cfg (qlen b.prog) (b.parts.trash.map .flush)
+          b.parts.tails b.parts.quotEval))
+      (lb (xs ++ ns) K (Dend L b ns)) := by
   -- Strategy: the module docstring's step 1.
   have hwf := hQ.wf
   have hwf' := hwf
@@ -139,20 +142,20 @@ theorem block_parts {L : Layout} {F : Fns} {m : MainMap} {M : MainPlan} {ns : Li
   have hP := hs.pre h
   have hnat := nat_ok h hwf hs hQ.map hQ.stack hF hQ.parts
   have hl := loop_ok h hwf _ hP hnat
-  have hd := depth_le ((wfFrom_iff _ _ M.prog).mp hw).1 M.prog.length (Nat.le_refl _)
-  have hend := ((wfFrom_iff _ _ M.prog).mp hw).2
-  have hfin : absAt M.prog M.prog.length = QAbs.fin M.prog := by
+  have hd := depth_le ((wfFrom_iff _ _ b.prog).mp hw).1 b.prog.length (Nat.le_refl _)
+  have hend := ((wfFrom_iff _ _ b.prog).mp hw).2
+  have hfin : absAt b.prog b.prog.length = QAbs.fin b.prog := by
     simp only [Bool.not_eq_true'] at hend
-    have ho := off_end (prog := M.prog)
-    cases e : absAt M.prog M.prog.length
+    have ho := off_end (prog := b.prog)
+    cases e : absAt b.prog b.prog.length
     simp_all [QAbs.fin, qlen]
   rw [hfin] at hl hd
   have hin : ∀ x ∈ regs ++ ns, x ∈ inNames := fun x hx => by
     simp only [inNames, List.mem_cons, List.mem_append] at hx ⊢
     exact hx.elim (fun h => .inr (.inr (.inl h))) fun h => .inr (.inr (.inr (hs.names x h)))
-  have hA : Around (regs ++ ns) (Kq M.qCfg M.prog (QAbs.fin M.prog)) := by
-    refine ⟨List.mem_append_right _ hs.hr, List.mem_append_left _ (by decide),
-      List.mem_append_right _ hs.hvk, fun p hp => ?_⟩
+  have hA : Around .horner (regs ++ ns) (Kq b.cfg b.prog (QAbs.fin b.prog)) := by
+    refine ⟨List.mem_append_right _ hs.hr, fun _ => List.mem_append_left _ (by decide),
+      fun p hp => ?_⟩
     simp only [Kq, List.mem_cons, List.not_mem_nil, or_false] at hp
     rcases hp with rfl | rfl | rfl | rfl | rfl | rfl <;> simp [Kq, regs, look_cons]
   obtain ⟨is, hi, hiw⟩ := hQ.parts.inline
@@ -161,15 +164,17 @@ theorem block_parts {L : Layout} {F : Fns} {m : MainMap} {M : MainPlan} {ns : Li
     refine this x (hin x ?_)
     simp only [ns1, regs, List.mem_cons, List.mem_append, List.not_mem_nil, or_false] at hx ⊢
     tauto
-  have hinl := idents_ok (F := F) h hP hQ.map hs.around hF hno hQ.stack (hs.fresh1 (by decide))
+  have hinl := idents_ok (F := F) (fs := none) h hP hQ.map hs.around hF hno hQ.stack
+    (hs.fresh1 (by decide))
     (hs.fresh1 (by decide)) is hiw
   rw [← hi] at hinl
-  refine ⟨"linearization_expected_eval" :: regs, Kq M.qCfg M.prog (QAbs.fin M.prog), ?_⟩
+  refine ⟨"linearization_expected_eval" :: regs, Kq b.cfg b.prog (QAbs.fin b.prog), ?_⟩
   simp only [qProloguePC, toACodeL_append, toACodeL_prePC, toACodeL_flush]
   have hst := start_ok (F := F) h hs hy hQ.powers
   simp only [toACodeL_append] at hst
   refine Acc.append (Acc.append (Acc.append (Acc.append hst (Acc.append hinl (vmRegs_ok h hs)))
-    (Acc.cons hl (Acc.nil (SLe.refl _ _)))) (Acc.weaken (epi_ok _) (gs_le h (Nat.zero_le _) hd)))
+    (Acc.cons hl (Acc.nil (SLe.refl _ _))))
+    (Acc.weaken (epi_ok _) (gs_le (Env.of_fit h hP hQ.map) (Nat.zero_le _) hd)))
     (finish_ok h hP hQ.map hA hin hF hQ.parts)
 
 /-! ### What the block leaves alone -/
@@ -177,40 +182,19 @@ theorem block_parts {L : Layout} {F : Fns} {m : MainMap} {M : MainPlan} {ns : Li
 /-- **A quiet statement keeps the value of `r` and a clean flag state** (`quiet_toACode`). -/
 theorem Acc1.keep_r {C : Ctx} {ns : List String} {D D' : DSet} {v : U256} {x : PCode}
     (hq : Quiet x) (hr : "r" ∈ ns) (h : Acc1 C none (lb ns [] D) x.toACode (lb ns [] D')) :
-    Acc1 C none ⟨ns, [("r", v)], D, true, []⟩ x.toACode ⟨ns, [("r", v)], D', true, []⟩ := by
-  -- Strategy: the triple gives the result; its end state is clean by `check_clean` and knows `r`
-  -- by `check_frame`.
-  obtain ⟨q1, q2⟩ := quiet_toACode hq
-  intro S hS
-  have hc : S.clean = true := hS.fl.clean rfl
-  obtain ⟨R, h1, h2, h3⟩ := h S ⟨hS.ns, fun _ _ h => by simp at h, hS.D, .of_bot rfl rfl⟩
-  refine ⟨R, h1, h2, ?_⟩
-  have hcl := (check_clean C _ none S R q1 hc h1).1
-  have hfr := check_frame C _ none S R h1
-  cases hn : R.nx with
-  | none => trivial
-  | some T =>
-    rw [hn] at h3
-    have hT : SLe C.L (lb ns [] D') T := h3
-    refine ⟨hT.ns, fun y w hy => ?_, hT.D, .inl (hcl T hn)⟩
-    have hy' : "r" = y ∧ v = w := by
-      by_cases e : "r" = y
-      · subst e; simpa [look_cons] using hy
-      · simp [look, e] at hy
-    obtain ⟨rfl, rfl⟩ := hy'
-    rw [(hfr T hn).2 "r" q2 (by rw [hS.ns]; exact hr)]
-    exact hS.K _ _ (by simp [look_cons])
+    Acc1 C none ⟨ns, [("r", v)], D, true, []⟩ x.toACode ⟨ns, [("r", v)], D', true, []⟩ :=
+  Acc1.keep_r_of (quiet_toACode hq).1 (quiet_toACode hq).2 hr h
 
 /-! ### The section -/
 
 /-- **S7: the check accepts the quotient block**, from the cut after the Lagrange section to the one
     with the selector sums.
 
-    In words: for every layout `C.L` of a main block with the map `m`, and every record `M` whose
-    quotient's part satisfies `QuotFacts`, every access of the block is to a word that the layout
-    has and that was written before, every counted loop ends, and after the block the payload, the
-    words of `data` and the selector sums are meaningful, `r` still holds the modulus, and no failed
-    call is untested.
+    In words: for every layout `C.L` of a main block with the map `m`, and every record `b` of
+    an interpreter's block that satisfies `QuotFacts`, every access of the block is to a word
+    that the layout has and that was written before, every counted loop ends, and after the
+    block the payload, the words of `data` and the selector sums are meaningful, `r` still holds
+    the modulus, and no failed call is untested.
 
     Hypotheses: `h`, `hm`, the layout and the map of a main block; `hQ`, the facts of the plan
     (`QuotFacts.of_plan`); `hF`, the helpers that the generated lines call are in the helper table.
@@ -218,17 +202,18 @@ theorem Acc1.keep_r {C : Ctx} {ns : List String} {D D' : DSet} {v : U256} {x : P
     What it does not say: which values the block computes.
 
     Used by `sectionsOk_plan` (`Midfall/Proofs/Coverage/Main.lean`). -/
-theorem quot_ok {C : Ctx} {m : MainMap} (h : IsMain C.L m) (hm : m.ok = true) (M : MainPlan)
-    (hQ : QuotFacts C.L m M) (hF : ∀ f ∈ M.qHelpers, C.F.lookup f.sig.1 = some f.sig.2) :
-    Acc C none (cutS C.L (tNames M.transcript) false true)
-      [(quotientBlockPC M.qCfg M.prog M.quotient).toACode]
-      (cutS C.L (tNames M.transcript) true true) := by
+theorem quot_ok {C : Ctx} {m : MainMap} (h : IsMain C.L m) (hm : m.ok = true)
+    (T : TranscriptPlan) (b : QuotientBlock) (hQ : QuotFacts C.L m b)
+    (hF : ∀ f ∈ b.helpers, C.F.lookup f.sig.1 = some f.sig.2) :
+    Acc C none (cutS C.L (tNames T) false true)
+      [b.section.code.toACode]
+      (cutS C.L (tNames T) true true) := by
   obtain ⟨L, F⟩ := C
   have hf := fit_main h hQ
-  have hs := start_main h hm hf
+  have hs := start_main h hm T hf
   have hP := hs.pre hf
   obtain ⟨xs, K, hb⟩ := block_parts (F := F) hf hs hQ hF
-  have hD : DLe L (persD L true) (Dend L M (tNames M.transcript)) := by
+  have hD : DLe L (persD L true) (Dend L b (tNames T)) := by
     refine persD_write h hm (fun r i hr => ?_) _ _ _ (.inl ⟨rfl, ?_⟩)
     · rcases persD_elim true hr with ⟨rfl, hi⟩ | ⟨rfl, hi⟩ | ⟨-, rfl, hi⟩ | hi
       · exact hasQ_data hf hP 0 i (by rw [hf.dat] at hi; exact hi)
@@ -238,7 +223,7 @@ theorem quot_ok {C : Ctx} {m : MainMap} (h : IsMain C.L m) (hm : m.ok = true) (M
     · rw [hf.dat]; exact hQ.parts.quotEval.1
   have hq := quiet_block hQ.parts
   exact Acc.cons (Acc1.keep_r (D' := persD L true) hq hs.hr (Acc1.block_to
-    (U := lb (tNames M.transcript) [] (persD L true)) xs hb rfl rfl rfl rfl
+    (U := lb (tNames T) [] (persD L true)) xs hb rfl rfl rfl rfl
     (fun p hp => by simp at hp) hD)) (Acc.nil (SLe.refl _ _))
 
 end Midfall.Proofs.Coverage

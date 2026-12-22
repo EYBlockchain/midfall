@@ -70,7 +70,7 @@ structure LagFacts (m : MainMap) (P : LagrangePlan) : Prop where
     regions below the end of memory. Hypotheses, the size conditions: `hl`, the table ends before
     the window word of the evaluations' positions; `hc`, the calldata is short; `hk`, the domain's
     logarithm is small (`domainOk_le`). -/
-theorem LagFacts.of_plan (p : Plan) (codehash certHash : Nat) (b : QuotientBlock)
+theorem LagFacts.of_plan (p : Plan) (codehash certHash : Nat) (b : QuotientSection)
     (hl : max p.ni 1 + p.protocol.rotationLast + 1 ≤ 175)
     (hc : 0x84 + p.layout.proofLen + 32 * p.ni < 2 ^ 64) (hk : p.protocol.k < 256) :
     LagFacts p.layout.mainMap (p.main codehash certHash b).lagrange := by

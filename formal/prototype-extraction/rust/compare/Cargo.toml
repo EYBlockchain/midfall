@@ -1,0 +1,8 @@
+[package]
+name = "cmp"
+version = "0.0.0"
+edition = "2021"
+[dependencies]
+midnight-proofs = { path = "../proofs", features = ["truncated-challenges", "keccak-transcript"] }
+midnight-curves = { path = "../curves" }
+ff = "0.13"

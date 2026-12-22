@@ -17,7 +17,7 @@ or `Midfall.Proofs`.
 | `World.lean` | The call relations of the two worlds (`ordinaryCalls`, `mayFail`), named by the statements and the proofs |
 | `Check.lean` | The static state `SState` (scope, known values, meaningful slots, `clean`, flags) and the check `check`/`checkL` |
 | `Lint.lean` | The reads-before-writes lint (diagnostics only, unproved) |
-| `Deco.lean` | What the printed bytes depend on beyond the Yul: number formats (`NumFmt`), trivia lines (`Trivia`), the four `for` layouts (`ForLayout`), how a `switch` case is written (`CaseFmt`) |
+| `Deco.lean` | What the printed bytes depend on beyond the Yul: number formats (`NumFmt`), trivia lines (`Trivia`), the five `for` layouts (`ForLayout`), how a `switch` case is written (`CaseFmt`) |
 | `Cst.lean` | The decorated Yul tree the printer prints (`CExpr`, `Cst`) and its erasure to the vendored Yul syntax (`Cst.toAst`, `toAstL`) |
 | `PCode.lean` | The code type with decorations, the type builders write (`PExpr`, `PCallIO`, `PCode`, `PFn`); dropping the decorations (`PCode.toACode`, `toACodeL`, with its list lemmas `toACodeL_append`, `toACodeL_map`, `toACodeL_flatMap`); a helper's table entry (`PFn.sig`); builder shorthands |
 | `Helpers.lean` | The Yul helpers from `scalar_inv` to `squeeze_to` as decorated definitions (`scalarInvPF`, …) next to their call instances (`siI`, `tiI`, `cwI`, `g1I`, `squeezeI`), with `rfl` links; the helper-table entries the block triples use (`siSig`, `g1Sig`, `sqSig`); the annotated-code shorthands (`av`, `al`, `aadd`, `cio`) and the contract's constants (`frMod`, `bPHi`, `bPLo`, `mask128`) |

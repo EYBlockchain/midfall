@@ -13,7 +13,7 @@ and compares the sizes. Layer: algebra (SPEC §10).
 None.
 
 ## Main statements
-* `QPlanned.perm_eq`: **the plan of the permutation, field by field**: which address is the word of
+* `QCommon.perm_eq`: **the plan of the permutation, field by field**: which address is the word of
   what.
 * `permArg_z`: the values of product number `s`, by name.
 * `permSizes`: **the sizes of the plan are those of the argument.**
@@ -41,8 +41,8 @@ namespace Midfall.Proofs.Algebra.Stages
 open YulSemantics.EVM (U256)
 open Midfall Midfall.Halo2 Midfall.Assumptions Midfall.Spec Midfall.Reference
 open Midfall.Ir (Store Slot)
-open Midfall.Ir.Qvm (EvalWord PermPlan)
-open Midfall.Gen (Plan QuotientBlock ProtocolPlan)
+open Midfall.Ir.Qvm (EvalWord PermPlan LookupPlan QTrash)
+open Midfall.Gen (Plan ProtocolPlan)
 open Midfall.Gen.Quotient hiding frDelta
 open Midfall.Proofs.Algebra Midfall.Proofs.Quotient
 
@@ -51,30 +51,30 @@ open Midfall.Proofs.Algebra Midfall.Proofs.Quotient
 theorem frDelta_nat : Midfall.Gen.Quotient.frDelta = (frDelta : Fr r).val := by decide +kernel
 
 section
-variable {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {Q : QuotientBlock} {D : QSteps}
+variable {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {pp : PermPlan}
+  {ls : List LookupPlan} {ts : List QTrash}
 
 /-- **The permutation's plan, read off the key.**
 
     In words: when the planner succeeded, the evaluation of every column has a word (`vals`, in the
     order of the columns; none for a simple selector); a set has `deg - 2` columns, and this is not
     0; the plan of the proof has one permutation evaluation for each column, and as many products as
-    sets are needed for the columns; and the plan `D.perm` has these numbers, with the addresses
+    sets are needed for the columns; and the plan `pp` has these numbers, with the addresses
     that the plan `p` gives to the evaluations.
 
     What it does not say: which values the words have.
 
     Used by `permSizes`, `perm_ok`, and for the words by `permTables_sem`. -/
-theorem QPlanned.perm_eq (S : QPlanned p vk Q D) :
+theorem QCommon.perm_eq (S : QCommon p vk pp ls ts) :
     ∃ vals, vk.cs.permutation.columns.toList.mapM (fun c =>
         liftQ (evalWord vk.cs p.qLayout (colKind c) c.index 0)) = .ok vals ∧
       vk.csDegree - 2 ≠ 0 ∧ p.protocol.permColumns = vk.cs.permutation.columns.size ∧
       p.protocol.permSets =
         (vk.cs.permutation.columns.size + (vk.csDegree - 2) - 1) / (vk.csDegree - 2) ∧
-      D.perm = { vals, chunk := vk.csDegree - 2, delta := Midfall.Gen.Quotient.frDelta
-                 sigmas := p.sigmaPtrs.map .at
-                 zs := p.productPtrs.map fun z => (.at z.1, .at z.2.1, z.2.2.map .at) } := by
-  have h := S.parts.perm
-  rw [S.cs, S.deg] at h
+      pp = { vals, chunk := vk.csDegree - 2, delta := Midfall.Gen.Quotient.frDelta
+             sigmas := p.sigmaPtrs.map .at
+             zs := p.productPtrs.map fun z => (.at z.1, .at z.2.1, z.2.2.map .at) } := by
+  have h := S.perm
   obtain ⟨vals, h1, h⟩ := bind_ok h
   simp only [bind, Except.bind] at h
   split at h
@@ -93,7 +93,8 @@ theorem QPlanned.perm_eq (S : QPlanned p vk Q D) :
 end
 
 section
-variable {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {Q : QuotientBlock} {D : QSteps}
+variable {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {pp : PermPlan}
+  {ls : List LookupPlan} {ts : List QTrash}
   {rd : Reads (Fr r) G} {lg : Lagr (Fr r)}
 
 /-- The values that the identities read. -/
@@ -119,13 +120,13 @@ theorem permArg_z {s : Nat} (hs : s < p.protocol.permSets) :
     has a value at `ω^last x`.
 
     Used by every proof on the permutation, and by `counts_eq`. -/
-theorem permSizes (S : QPlanned p vk Q D) :
-    PermSizes D.perm permA := by
+theorem permSizes (S : QCommon p vk pp ls ts) :
+    PermSizes pp permA := by
   obtain ⟨vs, h1, h2, h3, h4, h5⟩ := S.perm_eq
   have hl : vk.cs.permutation.columns.size = vs.length := by
     simpa using (mapM_ok h1).length_eq
-  have hm : D.perm.m = p.protocol.permSets := by simp [h5, PermPlan.m, Plan.productPtrs]
-  have hn : D.perm.n = vs.length := by rw [h5]; rfl
+  have hm : pp.m = p.protocol.permSets := by simp [h5, PermPlan.m, Plan.productPtrs]
+  have hn : pp.n = vs.length := by rw [h5]; rfl
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, fun s hs => ?_⟩
   · simp [permArgOf, hn, hl]
   · simp [permArgOf, idInOf, hn, h3, hl]

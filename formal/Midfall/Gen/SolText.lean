@@ -93,6 +93,7 @@ structure SolConst where
   /-- What follows the semicolon on the line: a trailing comment with the spaces before it, or
       nothing. -/
   trail : String := ""
+  deriving Repr
 
 /-- The fixed text before a constant's value; four spaces in, as every constant is. -/
 def SolConst.before (c : SolConst) : String :=

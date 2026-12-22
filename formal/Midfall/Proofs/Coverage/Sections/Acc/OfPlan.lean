@@ -19,9 +19,9 @@ records the planner makes, if no scalar for a fixed base follows the accumulator
 
 ## Proof strategy
 The addresses are the same expressions in the record and in the memory map (`rfl`). The scratch
-starts at `max SELECTOR_ACC_MPTR 0x7000`; both are multiples of 32, the first by `mainMap_ok`. Its
-end is in the list whose maximum is the end of generated memory (`LayoutPlan.traceMptr`), with one
-pair when there is an accumulator without tail.
+starts at `max SELECTOR_ACC_MPTR 0x7000`; both are multiples of 32, the first when the regions are
+in order (`MainMap.ok`). Its end is in the list whose maximum is the end of generated memory
+(`LayoutPlan.traceMptr`), with one pair when there is an accumulator without tail.
 
 ## Assumptions
 None (kernel axioms only).
@@ -72,14 +72,13 @@ theorem AccLimbs.of_ok {I : GenInput} {q : QuotientSizes} {p : Plan} (h : Plan.o
   all_goals cases hc
 
 /-- **The facts of the accumulator hold for a plan.**
+    * `hm`: the regions of memory do not overlap (`QuotientOf.map_ok`).
     * `hl`: the coordinates have 7 limbs (`AccLimbs.of_ok`).
     * `ht`: no scalar for a fixed base follows the accumulator; `Plan.build` refuses the others. -/
-theorem AccFacts.of_plan (p : Plan) (hl : AccLimbs p) (ht : p.accTail = 0) {A : AccPlan}
-    (hA : p.acc = some A) : AccFacts p.layout.mainMap A := by
+theorem AccFacts.of_plan (p : Plan) (hm : p.layout.mainMap.ok = true) (hl : AccLimbs p)
+    (ht : p.accTail = 0) {A : AccPlan} (hA : p.acc = some A) : AccFacts p.layout.mainMap A := by
   simp only [Plan.acc, Option.map_eq_some_iff] at hA
   obtain ⟨e, he, rfl⟩ := hA
-  have hm : p.layout.mainMap.ok = true :=
-    mainMap_ok p.layout (by show 2 ≤ 2 + p.quotient.powers; omega)
   have hal : p.layout.selectorAccMptr % 32 = 0 := ((MainMap.ok_iff _).mp hm).2.2.2.2.2.1
   have hterms : p.layout.accMsmTerms = 1 := by
     show (if p.input.config.accumulator.isSome then p.accTail + 1 else 0) = 1

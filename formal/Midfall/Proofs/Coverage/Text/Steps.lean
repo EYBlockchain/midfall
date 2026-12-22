@@ -38,7 +38,7 @@ set_option autoImplicit false
 
 namespace Midfall.Proofs.Coverage.Text
 open Midfall.Gen Midfall.Ir Midfall.Ir.Qvm Midfall.Spec.Text Midfall.Gen.Quotient
-variable {m : LayoutPlan} {code cert : Nat}
+variable {m : LayoutPlan} {code cert : Nat} {X : MoreConsts}
 
 /-! ### Names -/
 
@@ -100,15 +100,16 @@ def StepOk (T : Table) (s : QStep) : Prop :=
 
 /-- A factor made of good names. -/
 theorem pOk_arg {a : QArg} (h : ∀ x ∈ a.reads, varOk x = true) :
-    pOk (tab m code cert) true a.px = true := by
+    pOk (tab m code cert X) true a.px = true := by
   cases a with
   | nm x => simp only [QArg.px, text_ok, h x (by simp [QArg.reads])]
   | prod x y => simp only [QArg.px, text_ok, h x (by simp [QArg.reads]),
       h y (by simp [QArg.reads])]
 
-/-- A good step can be printed. -/
-theorem codeOk_step (D : Nat) {s : QStep} (h : StepOk (tab m code cert) s) :
-    codeOk (tab m code cert) true (s.toPCode D) = true := by
+/-- A good step can be printed. `f` is the definition of `q_pow5`; only its name matters here. -/
+theorem codeOk_step (D : Nat) {f : PFn} (hf : varOk f.name = true) {s : QStep}
+    (h : StepOk (tab m code cert X) s) :
+    codeOk (tab m code cert X) true (s.toPCode D f) = true := by
   obtain ⟨h1, h2, h3⟩ := h
   cases s with
   | const x c f => simp only [QStep.dst] at h1; simp only [QStep.toPCode, text_ok, h1, h3]
@@ -119,7 +120,7 @@ theorem codeOk_step (D : Nat) {s : QStep} (h : StepOk (tab m code cert) s) :
         h2 b (by simp [QStep.reads])]
   | mul x a b =>
       simp only [QStep.dst] at h1
-      have := pOk_arg (m := m) (code := code) (cert := cert) (a := a) fun x hx =>
+      have := pOk_arg (m := m) (code := code) (cert := cert) (X := X) (a := a) fun x hx =>
         h2 x (by simp [QStep.reads, hx])
       simp only [QStep.toPCode, text_ok, h1, this, h2 b (by simp [QStep.reads])]
   | neg x a =>
@@ -127,14 +128,14 @@ theorem codeOk_step (D : Nat) {s : QStep} (h : StepOk (tab m code cert) s) :
       simp only [QStep.toPCode, text_ok, h1, h2 a (by simp [QStep.reads])]
   | pow5 x a =>
       simp only [QStep.dst] at h1
-      simp only [QStep.toPCode, qPow5PF, text_ok, h1, h2 a (by simp [QStep.reads])]
+      simp only [QStep.toPCode, text_ok, h1, hf, h2 a (by simp [QStep.reads])]
   | limb7 w x a0 a1 a2 a3 a4 a5 a6 =>
       simp only [QStep.dst] at h1
-      have ha : ∀ a ∈ [a1, a2, a3, a4, a5, a6], pOk (tab m code cert) true a.px = true :=
+      have ha : ∀ a ∈ [a1, a2, a3, a4, a5, a6], pOk (tab m code cert X) true a.px = true :=
         fun a ha => pOk_arg fun x hx => h2 x (List.mem_cons_of_mem _
           (List.mem_flatMap.2 ⟨a, ha, hx⟩))
       simp only [List.forall_mem_cons] at ha
-      have hn : nameOk (tab m code cert) (qLimb7PF w).name = true := by
+      have hn : nameOk (tab m code cert X) (qLimb7PF w).name = true := by
         cases w <;> simp only [qLimb7PF, ite_true, Bool.false_eq_true, ite_false, text_ok]
       simp only [QStep.toPCode, text_ok, h1, h2 a0 (by simp [QStep.reads]), hn, ha]
   | fold x acc t e =>
@@ -146,9 +147,11 @@ theorem codeOk_step (D : Nat) {s : QStep} (h : StepOk (tab m code cert) s) :
       | some a => simp only [QStep.toPCode, text_ok, h1, ht, he, h2 a (by simp [QStep.reads])]
 
 /-- A list of good steps can be printed. -/
-theorem okL_steps (D : Nat) {ss : List QStep} (h : ∀ s ∈ ss, StepOk (tab m code cert) s) :
-    okL (tab m code cert) true (ss.map (QStep.toPCode D)) = true :=
-  (okL_map _ _).2 fun s hs => codeOk_step D (h s hs)
+theorem okL_steps (D : Nat) {f : PFn} (hf : varOk f.name = true) {ss : List QStep}
+    (h : ∀ s ∈ ss, StepOk (tab m code cert X) s) :
+    okL (tab m code cert X) true (ss.map (QStep.toPCode D f)) = true :=
+  (okL_map _ _).2 fun s hs => codeOk_step D hf (h s hs)
+
 /-! ### The lines of an expression -/
 
 variable {T : Table}

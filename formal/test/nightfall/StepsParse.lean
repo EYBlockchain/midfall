@@ -232,7 +232,7 @@ def parseTrash (cs : List (String × Nat)) (m : MainMap) (ls : List Line) :
       "r", ")", ")"]) :: ls' := ls | errAt "the main fold" ls
   need (isNum m.numer a && isNum m.numer b) "the main fold" ls
   let ls ← expectLine ["}"] ls'
-  return (⟨ss, comp, sel, ev⟩, ls)
+  return ({ steps := ss, comp, sel, evalP := ev }, ls)
 
 /-! ### The three places -/
 

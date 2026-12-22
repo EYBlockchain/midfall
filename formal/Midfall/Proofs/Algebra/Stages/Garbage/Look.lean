@@ -56,7 +56,12 @@ theorem declsL_sub : ∀ (cs : List ACode) {x : String}, x ∈ declsL cs → x �
       · refine .inl ?_
         cases c with
         | letE y e => exact h
+        | let0 y => exact h
         | call d rets f args inst =>
+            cases d with
+            | true => exact h
+            | false => cases h
+        | withCall d y hv e f args inst =>
             cases d with
             | true => exact h
             | false => cases h
@@ -120,7 +125,7 @@ mutual
 /-- **A statement keeps every variable that it does not name as assigned.** -/
 theorem sameLook1 (C : Ctx) (env : ExecEnv) (ω : Oracle) (x : String) :
     (c : ACode) → x ∉ c.assigns → ∀ V σ, SameLook x V (c.sem C env ω V σ)
-  | .letE y e, h, V, σ => by
+  | .letE y _, h, V, σ | .let0 y, h, V, σ => by
       simp only [ACode.assigns, List.mem_singleton] at h
       simp only [ACode.sem, SameLook]
       rw [Midfall.Ir.look_cons, ite_eq_right (Ne.symm h)]
@@ -178,6 +183,23 @@ theorem sameLook1 (C : Ctx) (env : ExecEnv) (ω : Oracle) (x : String) :
               obtain ⟨⟨a, b⟩, hab, rfl⟩ := List.mem_map.mp hm
               exact (List.of_mem_zip hab).1
           | false => exact Midfall.Proofs.Lowering.look_vsetMany_not_mem V rets rvs x h
+        split
+        · exact key _
+        · exact key _
+        · trivial
+        · trivial
+  | .withCall decl y hv e f args inst, h, V, σ => by
+      simp only [ACode.assigns, List.mem_singleton] at h
+      simp only [ACode.sem]
+      split
+      · trivial
+      · have key : ∀ v : U256, look (if decl then (y, v) :: V else vset V y v) x = look V x := by
+          intro v
+          cases decl with
+          | true =>
+              simp only [ite_true]
+              rw [Midfall.Ir.look_cons, ite_eq_right (Ne.symm h)]
+          | false => exact Midfall.Ir.look_vset_ne V y x v (Ne.symm h)
         split
         · exact key _
         · exact key _

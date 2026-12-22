@@ -66,11 +66,11 @@ theorem size_keyRest {I : GenInput} {q : QuotientSizes} {p : Plan} (h : Checked 
   rw [Plan.keyRest, h.input, h1, h2, size_flatMap h.key.comSize, Array.size_append]
 
 /-- **The interpreter's memory is where the memory map has it**, once the plan has the sizes of its
-    program. -/
+    program. `h4`: an interpreter has no words between its powers and its stack (`gate`). -/
 theorem checkMap_plan {I : GenInput} {q : QuotientSizes} {p : Plan} (h : Checked I q p)
     {P : Program r} {s : QuotientSizes} (c : Nat)
     (ht : P.tails.length = (selectorCols I.vk.cs).length) (h1 : P.consts.length = s.consts)
-    (h2 : P.bytes.length = s.len) (h3 : powerWords P.maxPower = s.powers) :
+    (h2 : P.bytes.length = s.len) (h3 : powerWords P.maxPower = s.powers) (h4 : s.gate = 0) :
     checkMap (interpCfg P (resize p s).quotientMap ((resize p s).keyRest c)) P.bytes.length s
       (resize p s).quotientMap = .ok () := by
   -- Strategy: each region's address is the sum of the words before it on both sides.
@@ -83,6 +83,7 @@ theorem checkMap_plan {I : GenInput} {q : QuotientSizes} {p : Plan} (h : Checked
     4 * p.protocol.permColumns := by rw [← hm]; rfl
   have hstate : m.quotientStateWords = 2 + s.powers := by rw [← hm]; rfl
   have hstack : m.quotientStackWords = s.stack := by rw [← hm]; rfl
+  have hgate : m.quotientGateWords = 0 := by rw [← hm]; exact h4
   have hns : m.numSimpleSelectors = (selectorCols I.vk.cs).length := by rw [← hm, ← hsel]; rfl
   have hge : ∃ k, m.selectorAccMptr = m.challengeMptr + 32 * k := by
     simp only [LayoutPlan.selectorAccMptr, LayoutPlan.commsBase, LayoutPlan.evalsMptr,
@@ -133,7 +134,7 @@ theorem checkMap_plan {I : GenInput} {q : QuotientSizes} {p : Plan} (h : Checked
   have hA : (resize p s).quotientMap.toMainMap = m.mainMap := by rw [← hm]; rfl
   unfold checkMap
   rw [hA, hdata, hs, hn, hsp, hst]
-  simp [LayoutPlan.mainMap, htop]
+  simp [LayoutPlan.mainMap, hgate, htop]
 
 /-! ### The words of the key -/
 
@@ -227,18 +228,18 @@ theorem keyPlan_total {I : GenInput} {q : QuotientSizes} {p : Plan} (h : Checked
     · exact h3 w hw
     all_goals exact wordsOf_lt _ w hw
   refine ⟨⟨"Halo2VerifyingKey", (p.keyWords c).toArray, q.consts, q.programWords,
-    p.protocol.fixedColumns, p.protocol.permColumns⟩, ?_⟩
+    p.protocol.fixedColumns, p.protocol.permColumns, c.notes⟩, ?_⟩
   have hany : ¬ (p.keyWords c).toArray.any (fun w => decide (w ≥ 2 ^ 256)) = true := by
     simp only [List.any_toArray, List.any_eq_true, decide_eq_true_eq, not_exists, not_and]
     exact fun w hw => by have := hlt w hw; omega
   have hid : ¬ (!solIdent "Halo2VerifyingKey") = true := by decide
   have hs : ¬ (KeyPlan.size ⟨"Halo2VerifyingKey", (p.keyWords c).toArray, q.consts,
-      q.programWords, p.protocol.fixedColumns, p.protocol.permColumns⟩ ≠
+      q.programWords, p.protocol.fixedColumns, p.protocol.permColumns, c.notes⟩ ≠
       (p.keyWords c).toArray.size) := by
     rw [List.size_toArray, hlen]; exact fun h => h rfl
   unfold Plan.keyPlan
   simp only [h.quotient, h1, h2, ne_eq, not_true_eq_false, or_self, ite_false]
-  change KeyPlan.of _ _ _ _ _ _ = _
+  change KeyPlan.of _ _ _ _ _ _ _ = _
   unfold KeyPlan.of
   dsimp only
   rw [ite_eq_right hs, ite_eq_right hid, ite_eq_right hany]

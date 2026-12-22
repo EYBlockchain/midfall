@@ -14,10 +14,10 @@ values as closed forms, the variables and the tables between two parts. Layer: a
   `permArgOf`: from the values of the identities.
 * `permHead`, `PermV`: the variables of the permutation body. `PermTabs`: its five
   tables. `PermSizes`: the plan's sizes are the argument's. `permColsPC`: its inner loop.
-* `lkHead`, `lkNames`: the variables of the lookup body. `LkRel`: a planned lookup, the lookup of
-  the key and the evaluations. `FactorTab`: the table of factors.
+* `lkHead`: the variables of the lookup body. `LkRel`: a planned lookup, the lookup of the key and
+  the evaluations. `FactorTab`: the table of factors.
 * `trashVal`: the value of a trash argument.
-* `stackPW`, `numerW`: slots.
+* `famPlan`: what the bodies know of the memory map, with one of the two ways to fold.
 
 ## Main statements
 * `permHead_sem`, `lkHead_sem`: the first lines of the two bodies declare `permHead`, `lkHead`.
@@ -133,13 +133,13 @@ def trashVal {q : ℕ} [Fact (Nat.Prime q)] (a : IdIn (Fr q)) (ev : Fr q)
     (t : TrashArgument (Fr q)) : Fr q :=
   compT a a.tau t.constraintExpressions - (1 - exprT a t.selector) * ev
 
-/-! ### Slots -/
+/-! ### The addresses for the families' code -/
 
-/-- The first `n` words of the stack region. -/
-def stackPW (n : Nat) (k : Slot) : Prop := ∃ i < n, k = .mem "stack" i
-
-/-- The main accumulator. -/
-def numerW (k : Slot) : Prop := k = .mem "numer" 0
+/-- **What the families' emitters are given**: the addresses of the plan's memory map, and the way
+    `F` to add up the identities. For `horner` it is what the interpreter's block takes, for
+    `weighted m` what the direct quotient takes. -/
+abbrev famPlan (p : Plan) (F : Folding) : NativePlan :=
+  { p.quotientMap.toNativePlan with fold := F }
 
 /-! ### Inside the permutation body -/
 
@@ -228,10 +228,10 @@ def lkHead (P : NativePlan) (M : Nat) (a : IdIn (Fr r)) : Vars :=
 
 /-- **The first lines of the lookup body** declare these variables, from the inputs. -/
 theorem lkHead_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) {p : Plan} {G : Type}
-    {rd : Reads (Fr r) G} {lg : Lagr (Fr r)} {vk : VerifyingKey (Fr r) G} (M : Nat) {V0 : Vars}
-    (hr : look V0 "r" = some rW) {σ : Store} (h : QuotIn p (rd, lg) σ) :
-    semL C env ω (toACodeL (lookupHeadPC p.quotientMap.toNativePlan M)) V0 σ =
-      .next (lkHead p.quotientMap.toNativePlan M (idInOf p.protocol vk rd lg) ++ V0) σ := by
+    {rd : Reads (Fr r) G} {lg : Lagr (Fr r)} {vk : VerifyingKey (Fr r) G} (F : Folding) (M : Nat)
+    {V0 : Vars} (hr : look V0 "r" = some rW) {σ : Store} (h : QuotIn p (rd, lg) σ) :
+    semL C env ω (toACodeL (lookupHeadPC (famPlan p F) M)) V0 σ =
+      .next (lkHead (famPlan p F) M (idInOf p.protocol vk rd lg) ++ V0) σ := by
   have h1 : (1#256 : U256) = wd 1 := by rw [wd, ZMod.val_one]
   have e : ∀ s : ThetaSlot, dataIx p.quotientMap.dataBase (p.layout.slot s) = slotIx p s :=
     fun _ => rfl
@@ -244,12 +244,6 @@ theorem lkHead_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) {p : Plan} {G : Type}
     show p.quotientMap.lBlind = p.layout.slot .lBlind from rfl, e, h.theta, h.beta, h.l0, h.lLast,
     h.lBlind, h1, wd_add, wd_sub]
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-/-- The names of `lkHead`, and `r` and `y`: what the lines of a lookup read from outside. -/
-def lkNames : List String :=
-  ["q_lookup_f", "q_lookup_prefix", "q_lookup_suffix", "q_lookup_l0", "q_lookup_llast",
-    "q_lookup_lblind", "q_lookup_lsum", "q_lookup_active", "q_lookup_beta", "q_lookup_theta",
-    "r", "y"]
 
 /-- **The word `w` of an evaluation is in the store**: the word of the region `data` at its
     address. -/

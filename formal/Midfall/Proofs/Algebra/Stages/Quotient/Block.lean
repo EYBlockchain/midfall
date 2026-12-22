@@ -1,14 +1,7 @@
+import Midfall.Proofs.Algebra.Stages.Quotient.Families
 import Midfall.Proofs.Algebra.Stages.Quotient.Finish
 import Midfall.Proofs.Algebra.Stages.Quotient.Gates
-import Midfall.Proofs.Algebra.Stages.Quotient.GatesWords
-import Midfall.Proofs.Algebra.Stages.Quotient.Lookup
-import Midfall.Proofs.Algebra.Stages.Quotient.LookupPlan
-import Midfall.Proofs.Algebra.Stages.Quotient.PermLoops
-import Midfall.Proofs.Algebra.Stages.Quotient.PermRef
-import Midfall.Proofs.Algebra.Stages.Quotient.PermSets
-import Midfall.Proofs.Algebra.Stages.Quotient.PermTables
 import Midfall.Proofs.Algebra.Stages.Quotient.Prologue
-import Midfall.Proofs.Algebra.Stages.Quotient.Trash
 
 /-!
 # Midfall.Proofs.Algebra.Stages.Quotient.Block: the quotient block computes `quotientT` (W4)
@@ -19,9 +12,8 @@ interpreter's loop with the two native bodies, the trash arguments, and the end.
 statement of the section, `quotient_refines`. Layer: algebra (SPEC §10), part 1.
 
 ## Main statements
-* `permBody_adds`, `lookups_adds`: the two native bodies add the permutation's and the lookups'
-  identities.
-* `counts_eq`: the three families have as many identities as the compiler counted.
+* `permBody_adds`, `lookups_adds`, `trash_adds`: the bodies of the three families add their
+  identities to the accumulators of the block.
 * `quotient_sem`: the block, for given inputs.
 * `quotient_refines`: **the block computes `quotientT`.**
 
@@ -29,21 +21,21 @@ statement of the section, `quotient_refines`. Layer: algebra (SPEC §10), part 1
 Every part "adds" a list of identities to the accumulators (`AddsTerms`), and two parts in sequence
 add the two lists one after the other. So the block adds all identities, in the compiler's order;
 the compiler's theorem `program_closed` says that the accumulators then hold the batched sums, with
-the powers of `y` that `quotientT` has.
+the powers of `y` that `quotientT` has. The bodies of the three families are proved for both ways
+to add up identities; here the fold is `A := A · y + v` (`FoldsPiece.onAccs`).
 
     planner facts     evalWords_of_quotIn                                (GatesWords)
     prologue          prologue_sem                                       (Prologue)
     generated gates   ident_adds -> inline_adds, native_adds             (Gates)
     bytecode          loop_adds                                          (QuotientGates)
-    permutation       permTables_sem, permBoundary_adds, permLinks_adds, permSets_adds
-                                                                         => permBody_adds
-    lookups           lkRels, lookup_adds                                => lookups_adds
-    trash             trash_adds                                         (Trash)
+    permutation       permBody_folds                (Families)           => permBody_adds
+    lookups           lookupBody_folds              (Families)           => lookups_adds
+    trash             trashBody_folds               (Trash)              => trash_adds
     end               finish_sem                                         (Finish)
     all                                                                  => quotient_refines
 
 ## Assumptions
-None: the setting `QSetting` holds for every plan of a successful `gen` (`TypedFacts.setting`).
+None: the setting `QSetting` holds for every plan of a successful `gen` (`QuotientOf.refines`).
 
 ## Not covered
 That `quotientT` is what the Reference computes: `Stages/QuotientV/`.
@@ -61,16 +53,12 @@ namespace Midfall.Proofs.Algebra.Stages
 open YulSemantics.EVM (U256 ExecEnv)
 open Midfall Midfall.Halo2 Midfall.Assumptions Midfall.Spec Midfall.Reference
 open Midfall.Ir (Ctx Oracle Store Slot Vars ACode PCode PFn semL look toACodeL)
-open Midfall.Ir.Qvm (EvalWord NExpr QIdent QTrash PermPlan LookupPlan NK identPC quotientBlockPC
-  qRegsPC qVmRegsPC qBucketsPC qPowersPC qLoopPC qEpiloguePC qFinishPC permHeadPC permTablesPC
-  permBoundaryPC permContPC permSetsPC lookupHeadPC lkBoundaryPC lkChunkPC lkAccPC lookupPC
-  inputsPC productsPC maxParallel trashTermPC trashPC)
+open Midfall.Ir.Qvm (PermPlan quotientBlockPC qRegsPC qVmRegsPC qBucketsPC qPowersPC qLoopPC
+  qEpiloguePC qFinishPC permBodyPC lookupBodyPC trashPC)
 open Midfall.Gen (Plan ThetaSlot QuotientBlock)
-open Midfall.Gen.Quotient (Target Form selectorCols lowerN lowerAll gateIdent boundIdent
-  countsOf)
+open Midfall.Gen.Quotient (Target Form selectorCols)
 open Midfall.Proofs.Algebra Midfall.Proofs.Algebra.Qvm Midfall.Proofs.Algebra.Stages
-open Midfall.Proofs.Quotient (EvalWords InMap Places Accs Item onMain nativeItems foldAll_append
-  foldAll_split program_closed)
+open Midfall.Proofs.Quotient (Accs Item onMain foldAll_append foldAll_split program_closed)
 
 section
 variable {G : Type} {C : Ctx} {env : ExecEnv} {ω : Oracle} {p : Plan}
@@ -83,198 +71,61 @@ local notation "vals" => idInOf p.protocol vk rd lg
 /-- The inputs of the block, in the store. -/
 local notation "inputs" => QuotIn p (rd, lg)
 
-/-- The permutation argument on these values. -/
-local notation "permA" => permArgOf vals vk.cs vk.csDegree frDelta
-
 /-- The addresses for the native bodies. -/
 local notation "natP" => Midfall.Gen.Quotient.QuotientMap.toNativePlan (Plan.quotientMap p)
 
-/-- The slots of the permutation's body are among those of a piece. -/
-private theorem permW {n : Nat} (k : Slot) :
-    stackPW n k ∨ numerW k → pieceW k := by
-  rintro (⟨i, hi, rfl⟩ | h')
-  · exact ⟨i, .inr (.inr rfl)⟩
-  · exact ⟨0, .inl h'⟩
-
-/-- **The permutation's body adds the permutation's identities.**  -/
+/-- **The permutation's body adds the permutation's identities** to the accumulators of the block.
+    This is `permBody_folds` for the fold `A := A · y + v`; without a column the planner prints no
+    body. -/
 theorem permBody_adds (S : QSetting C p vk Q D) :
     AddsTerms Q.cfg inputs rd.y (onMain (permIds vals vk.cs vk.csDegree frDelta))
       (semL C env ω (toACodeL (Q.parts.native .perm))) := by
-  have hz := permSizes (rd := rd) (lg := lg) S.toQPlanned
-  rw [permVals_eq S.toQPlanned]
-  have hn : Q.parts.native .perm =
-      if D.perm.vals.isEmpty then [] else Midfall.Ir.Qvm.permBodyPC natP D.perm := by
-    rw [S.parts.parts]; rfl
-  by_cases hm : D.perm.m = 0
-  · have h0 : (permA).zs = [] := List.length_eq_zero_iff.mp (hz.m.trans hm)
-    have h1 : permVals permA = [] := by simp [permVals, permBoundary, permLinks, h0]
-    have h2 : Q.parts.native .perm = [] := by
-      rw [hn]; split <;> simp [Midfall.Ir.Qvm.permBodyPC, hm]
-    rw [h1, h2]
-    exact .nil C env ω
-  · have hv : D.perm.vals.isEmpty = false := by
-      cases hv : D.perm.vals with
-      | cons a l => rfl
-      | nil =>
-          have h3 := hz.sets
-          have h4 := hz.pos
-          rw [show D.perm.n = 0 by simp [PermPlan.n, hv], Nat.zero_add,
-            Nat.div_eq_of_lt (by omega)] at h3
-          exact absurd h3 hm
-    have hb : toACodeL (Q.parts.native .perm) = [.block (toACodeL (permHeadPC natP D.perm) ++
-        (toACodeL (permTablesPC natP D.perm) ++ (toACodeL (permBoundaryPC natP D.perm) ++
-          (toACodeL (permContPC natP D.perm) ++ toACodeL (permSetsPC natP D.perm)))))] := by
-      rw [hn, hv]
-      simp [Midfall.Ir.Qvm.permBodyPC, hm, toACodeL, PCode.toACode,
-        Midfall.Ir.toACodeL_append, List.append_assoc]
-    rw [hb]
-    refine AddsBetween.block (Out := fun _ => True)
-      (W := fun k => stackPW (D.perm.kDelta + 1) k ∨ numerW k) C env ω permW fun V0 hr hy => ?_
-    -- what each part writes is not what the later ones read
-    have hd : ∀ {W : Slot → Prop}, (∀ i, ¬ W (.mem "data" i)) → Stable W inputs :=
-      fun h => quotIn_stable' p _ h
-    have ht : ∀ {W : Slot → Prop}, (∀ i < D.perm.kDelta, ¬ W (.mem "stack" i)) →
-        Stable W (PermTabs D.perm permA) := by
-      intro W h σ σ' e t
-      have h1 : D.perm.kCur = 2 * D.perm.n := rfl
-      have h2 : D.perm.kNext = D.perm.kCur + D.perm.m := rfl
-      have h3 : D.perm.kLast = D.perm.kNext + D.perm.m := rfl
-      have h4 : D.perm.kDelta = D.perm.kLast + (D.perm.m - 1) := rfl
-      exact ⟨fun j hj => (e _ (h _ (by omega))).trans (t.vals j hj),
-        fun j hj => (e _ (h _ (by omega))).trans (t.sigmas j hj),
-        fun j hj => (e _ (h _ (by omega))).trans (t.cur j hj),
-        fun j hj => (e _ (h _ (by omega))).trans (t.next j hj),
-        fun j hj => (e _ (h _ (by omega))).trans (t.last j hj)⟩
-    have hs : ∀ {W : Slot → Prop}, (∀ i, ¬ W (.mem "data" i)) →
-        (∀ i < D.perm.kDelta, ¬ W (.mem "stack" i)) →
-        Stable W (fun σ => inputs σ ∧ PermTabs D.perm permA σ) :=
-      fun h h' σ σ' e t => ⟨hd h σ σ' e t.1, ht h' σ σ' e t.2⟩
-    have hN : Stable numerW (fun σ => inputs σ ∧ PermTabs D.perm permA σ) :=
-      hs (fun i h => by simp [numerW] at h) fun i _ h => by simp [numerW] at h
-    have a3 := (permSets_adds (C := C) (env := env) (ω := ω) (rd := rd) (lg := lg) S hr hy)
-    have a2 := (permLinks_adds (C := C) (env := env) (ω := ω) (rd := rd) (lg := lg) S hr
-      hy).append a3 hN fun _ h _ => h
-    have a1 := (permBoundary_adds (C := C) (env := env) (ω := ω) (rd := rd) (lg := lg) S hm hr
-      hy).append a2 hN fun _ h _ => h
-    have a0 := (permTables_sem (C := C) (env := env) (ω := ω) (rd := rd) (lg := lg) S).append a1
-      (hd fun i h => by obtain ⟨j, -, h⟩ := h; simp at h) fun _ h h' => ⟨h, h'⟩
-    have a := a0.mono (W' := fun k => stackPW (D.perm.kDelta + 1) k ∨ numerW k)
-      (Out' := fun _ => True) (I' := (· = permHead natP D.perm ++ V0))
-      (O' := fun V => ∃ A, V = A ++ V0) (by
-        rintro k (⟨i, hi, rfl⟩ | h | h | h | rfl)
-        · exact .inl ⟨i, by omega, rfl⟩
-        · exact .inr h
-        · exact .inr h
-        · exact .inr h
-        · exact .inl ⟨D.perm.kDelta, by omega, rfl⟩) (fun _ h => h)
-      (by
-        rintro V ⟨v, z, rfl⟩
-        exact ⟨("q_perm_zn", z) :: ("q_perm_eval", v) :: permHead natP D.perm, rfl⟩) fun _ h => h
-    intro acc V σ hV hin ha
-    subst hV
-    obtain ⟨V', σ', e, h1, h2, h3, h4⟩ := a acc _ σ rfl hin ha
-    refine ⟨V', σ', ?_, h1, h2, ?_, h4⟩
-    · rw [semL_seqM, seqM, permHead_sem]
-      simpa only [← semL_seqM] using e
-    · simpa [onMain, permVals, List.append_assoc] using h3
+  have hn : Q.parts.native .perm = permBodyPC natP D.perm := by
+    rw [S.parts.parts]
+    change (if D.perm.vals.isEmpty then [] else permBodyPC natP D.perm) = _
+    split
+    · next hv =>
+      have hz := permSizes (rd := rd) (lg := lg) S.common
+      have h3 := hz.sets
+      have h4 := hz.pos
+      rw [show D.perm.n = 0 by simpa [PermPlan.n] using hv, Nat.zero_add,
+        Nat.div_eq_of_lt (by omega)] at h3
+      simp [permBodyPC, h3]
+    · rfl
+  rw [hn]
+  exact (permBody_folds (F := .horner) (a := D.perm.first) S.common trivial).onAccs
 
-/-- **The lookups' body adds the lookups' identities.**  -/
+/-- **The lookups' body adds the lookups' identities** to the accumulators of the block. This is
+    `lookupBody_folds` for the fold `A := A · y + v`. -/
 theorem lookups_adds (S : QSetting C p vk Q D) :
     AddsTerms Q.cfg inputs rd.y (onMain (lookupIds vals vk.cs vk.csDegree))
       (semL C env ω (toACodeL (Q.parts.native .lookup))) := by
-  obtain ⟨zs, h1, h2, h3⟩ := lkRels (rd := rd) (lg := lg) S.toQPlanned
-  have hn : Q.parts.native .lookup = Midfall.Ir.Qvm.lookupBodyPC natP D.lookups := by
-    rw [S.parts.parts]; rfl
-  have ht : onMain (lookupIds vals vk.cs vk.csDegree) =
-      zs.flatMap fun z => onMain (lookupVals vals z.2.1 z.2.2) := by
-    rw [lookupIds, ← h2, List.flatMap_map]
-    simp [onMain, List.map_flatMap]
-  by_cases hl : D.lookups = []
-  · have h0 : zs = [] := by simpa [hl] using h1
-    rw [ht, hn, h0, hl]
-    exact .nil C env ω
-  · have hw : 3 * maxParallel D.lookups ≤ Q.cfg.nstack := by
-      have h5 := (quotFacts S.toQPlanned).scratch
-      have h6 : D.lookups.isEmpty = false := by simpa using hl
-      simp only [Midfall.Gen.Quotient.scratchWords, h6, Bool.false_eq_true, ite_false] at h5
-      exact (Nat.le_max_right ..).trans h5
-    have hb : toACodeL (Q.parts.native .lookup) =
-        [.block (toACodeL (lookupHeadPC natP (maxParallel D.lookups)) ++
-          zs.flatMap fun z => toACodeL [lookupPC natP (maxParallel D.lookups) z.1])] := by
-      have h6 : D.lookups.isEmpty = false := by simpa using hl
-      have h7 : ∀ l : List LookupPlan, toACodeL (l.map (lookupPC natP (maxParallel D.lookups))) =
-          l.flatMap fun z => toACodeL [lookupPC natP (maxParallel D.lookups) z] := by
-        intro l
-        induction l with
-        | nil => rfl
-        | cons a l ih => rw [List.flatMap_cons, ← ih]; rfl
-      rw [hn, Midfall.Ir.Qvm.lookupBodyPC, h6]
-      simp only [Bool.false_eq_true, ite_false, toACodeL, PCode.toACode,
-        Midfall.Ir.toACodeL_append, h7]
-      rw [← h1, List.flatMap_map]
-    rw [hb, ht]
-    refine AddsBetween.block (Out := fun _ => True)
-      (W := fun k => stackPW (3 * maxParallel D.lookups) k ∨ numerW k) C env ω permW
-      fun V0 hr hy => ?_
-    have a := AddsBetween.flatMap (cfg := Q.cfg) (In := inputs) (y := rd.y)
-      (W := fun k => stackPW (3 * maxParallel D.lookups) k ∨ numerW k)
-      (I := (· = lkHead natP (maxParallel D.lookups) vals ++ V0))
-      (quotIn_stable' p _ fun i h => by
-        rcases h with ⟨j, -, h⟩ | h
-        · simp at h
-        · simp [numerW] at h) C env ω
-      (fun z => toACodeL [lookupPC natP (maxParallel D.lookups) z.1])
-      (fun z => onMain (lookupVals vals z.2.1 z.2.2)) zs fun z hz => by
-        have hs := lk_sizes S (l := z.1) (h1 ▸ List.mem_map_of_mem hz)
-        exact lookup_adds S hr hy hw (h3 z hz) hs.1 hs.2
-    intro acc V σ hV hin ha
-    subst hV
-    obtain ⟨V', σ', e, h4, h5, h6, h7⟩ := a acc _ σ rfl hin ha
-    refine ⟨V', σ', ?_, ⟨_, h4⟩, h5, h6, h7⟩
-    rw [semL_seqM, seqM, lkHead_sem (vk := vk) C env ω _ hr hin]
-    exact e
+  have hn : Q.parts.native .lookup = lookupBodyPC natP D.lookups := by rw [S.parts.parts]; rfl
+  have hh := (S.helpersIn).left.left.right
+  rw [hn] at hh ⊢
+  exact (lookupBody_folds (F := .horner) (a := 0) S.common (List.forall₂_same.2 fun _ _ => rfl)
+    (.of_all (fun _ _ => trivial) _ _) trivial hh).onAccs
 
-/-- **The three families have as many identities as the compiler counted.** The compiler does not
-    look at these identities; it counts them (`countsOf`) to know the powers of `y`. With `s > 0`
-    products the permutation has `2 + (s - 1) + s` identities. -/
-theorem counts_eq (S : QPlanned p vk Q D) {n : Midfall.Gen.Quotient.Counts}
-    (hn : countsOf vk.cs vk.csDegree = .ok n) :
-    (permIds vals vk.cs vk.csDegree frDelta).length = n.perm ∧
-      (lookupIds vals vk.cs vk.csDegree).length = n.lookup ∧
-      (trashIds vals vk.cs).length = n.trash := by
-  refine ⟨?_, lookupIds_length S hn, ?_⟩
-  · have hz := permSizes (rd := rd) (lg := lg) S
-    obtain ⟨m, h1, h⟩ := bind_ok hn
-    obtain ⟨l, -, h⟩ := bind_ok h
-    cases h
-    have hc : vk.cs.permutation.columns.size = D.perm.n := by rw [← hz.n]; simp [permArgOf]
-    have hd : vk.csDegree - 2 = D.perm.chunk := hz.chunk
-    have h2 := hz.sets
-    have h3 := hz.pos
-    rw [← hz.m] at h2
-    have hl : (permVals permA).length =
-        if (permA).zs.length = 0 then 0 else 2 + ((permA).zs.length - 1) + (permA).zs.length := by
-      cases h : (permA).zs with
-      | nil => simp [permVals, permBoundary, permLinks, h]
-      | cons z zs => simp [permVals, permBoundary, permLinks, h]; omega
-    rw [permVals_eq S, hl, h2]
-    unfold Midfall.Gen.Quotient.permCount at h1
-    rw [hc, hd] at h1
-    split at h1
-    · cases h1
-    split at h1
-    · next h0 =>
-      cases h1
-      rw [h0, Nat.zero_add, Nat.div_eq_of_lt (by omega)]; rfl
-    · next h0 =>
-      cases h1
-      have : 0 < (D.perm.n + D.perm.chunk - 1) / D.perm.chunk := Nat.div_pos (by omega) h3
-      rw [ite_eq_right (by omega)]
-  · obtain ⟨h1, h2⟩ := trashIds_eq S rd lg
-    obtain ⟨m, -, h⟩ := bind_ok hn
-    obtain ⟨l, -, h⟩ := bind_ok h
-    cases h
-    simp [h2, h1]
+/-- **The trash block adds the identities of the trash arguments** to the accumulators of the block.
+    This is `trashBody_folds` for the fold `A := A · y + v`; a circuit without a trash argument has
+    no lines. -/
+theorem trash_adds (S : QSetting C p vk Q D) :
+    AddsTerms Q.cfg inputs rd.y (onMain (trashIds vals vk.cs))
+      (semL C env ω (toACodeL Q.parts.trash)) := by
+  have hn : Q.parts.trash = if D.trash.isEmpty then [] else
+      [trashPC (natP).toMainMap .horner p.quotientMap.tau D.trash] := by rw [S.parts.parts]; rfl
+  have hh := S.helpersIn.right
+  rw [hn] at hh ⊢
+  by_cases h0 : D.trash.isEmpty
+  · obtain ⟨n1, n2⟩ := trashIds_eq S.common rd lg
+    have h1 : D.trash.length = vk.cs.trashcans.toList.length := trash_length S.common
+    have h2 : vk.cs.trashcans.toList = [] := by
+      rw [← List.length_eq_zero_iff, ← h1]; simpa using h0
+    rw [ite_eq_left h0, n2, h2]
+    simpa [onMain, toACodeL] using AddsTerms.nil C env ω
+  · rw [ite_eq_right h0] at hh ⊢
+    exact (trashBody_folds (F := .horner) (a := 0) S.common (List.forall₂_same.2 fun _ _ => rfl)
+      (.of_all (fun _ _ => trivial) _ _) trivial hh).onAccs
 
 /-- **The block, for given inputs** `rd` and `lg`: see `quotient_refines`.  -/
 theorem quotient_sem (S : QSetting C p vk Q D) {V : Vars}
@@ -283,7 +134,7 @@ theorem quotient_sem (S : QSetting C p vk Q D) {V : Vars}
       RepQuot p (quotientT p vk frDelta rd lg) σ' ∧ ∀ k, ¬ quotW p k → σ' k = σ k := by
   have hf := quotFacts S.toQPlanned
   obtain ⟨n, code, K, -⟩ := Midfall.Proofs.Quotient.compiled S.compiled
-  obtain ⟨c₁, c₂, c₃⟩ := counts_eq S.toQPlanned K.count
+  obtain ⟨c₁, c₂, c₃⟩ := counts_eq S.common K.count
   -- the block in five parts
   have hb : (quotientBlockPC Q.cfg Q.prog Q.parts).toACode =
       .block (toACodeL (qRegsPC Q.cfg (qLen Q) ++ qBucketsPC Q.cfg (qLen Q) ++
@@ -306,8 +157,8 @@ theorem quotient_sem (S : QSetting C p vk Q D) {V : Vars}
   have hst := quotIn_stable p (rd, lg)
   have b₁ := (inline_adds (C := C) (env := env) (ω := ω) (rd := rd) (lg := lg) S).at hr hy
   have b₂ := loop_adds (env := env) (ω := ω) S hst
-    (fun _ h => evalWords_of_quotIn S.toQPlanned h) K.count c₁ c₂ (native_adds S) (permBody_adds S)
-    (lookups_adds S) hV.2
+    (fun _ h => evalWords_of_quotIn S.common S.dataAt h) K.count c₁ c₂ (native_adds S)
+    (permBody_adds S) (lookups_adds S) hV.2
   have b₃ := (trash_adds (C := C) (env := env) (ω := ω) (rd := rd) (lg := lg) S).inner V
   obtain ⟨V₂, σ₂, e₂, h₂, -, a₂, f₂⟩ :=
     b₁.append (b₂.append b₃ hst fun _ h _ => h) hst (fun _ h _ => h) _ _ σ₁ rfl i₁ a₁

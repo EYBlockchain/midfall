@@ -75,6 +75,9 @@ structure KeyPlan where
   /-- The number of permutation columns' commitments (`permutation_comms.len()`,
       `vk.rs:152-156`). -/
   permutationComms : Nat
+  /-- For each constant the comment lines before it and the comment after it. A constant without an
+      entry has the comment `quotient_const`; the interpreter's constants have no entries. -/
+  constNotes : List (List String × String) := []
 
 /-- The number of words the sections have together (`VkPayloadLayout::for_vk`,
     `vk_payload.rs:76-94`). -/
@@ -85,9 +88,10 @@ def KeyPlan.size (P : KeyPlan) : Nat :=
     below `2^256` and the name is an identifier (`solIdent`). Rust makes the first check at
     `vk.rs:249-253`. -/
 def KeyPlan.of (name : String) (words : Array Nat) (quotientConsts quotientProgram fixedComms
-    permutationComms : Nat) : Except String KeyPlan :=
+    permutationComms : Nat) (constNotes : List (List String × String) := []) :
+    Except String KeyPlan :=
   let P : KeyPlan :=
-    { name, words, quotientConsts, quotientProgram, fixedComms, permutationComms }
+    { name, words, quotientConsts, quotientProgram, fixedComms, permutationComms, constNotes }
   if P.size ≠ words.size then
     .error s!"key payload of {words.size} words, but the sections have {P.size}"
   else if !solIdent name then .error s!"{repr name} cannot be a contract's name"
@@ -119,11 +123,12 @@ def headerLabels : List String :=
    "quotient_manifest_hash"] ++
   g1Parts.map ("g1_" ++ ·) ++ g2Labels "g2" ++ g2Labels "neg_s_g2"
 
-/-- The names of the words before the commitments (the names in `constants`, `vk.rs:80-139`,
-    `:266-271`). -/
-def KeyPlan.labels (P : KeyPlan) : List String :=
-  headerLabels ++ List.replicate P.quotientConsts "quotient_const" ++
-    List.replicate P.quotientProgram "quotient_program"
+/-- The comments of the words before the commitments: for each word the lines before it and the
+    comment after it, its name (the names in `constants`, `vk.rs:80-139`, `:266-271`). -/
+def KeyPlan.labels (P : KeyPlan) : List (List String × String) :=
+  headerLabels.map (fun s => ([], s)) ++
+    (List.range P.quotientConsts).map (fun i => P.constNotes.getD i ([], "quotient_const")) ++
+    List.replicate P.quotientProgram ([], "quotient_program")
 
 /-! ### The constructor -/
 
@@ -132,6 +137,10 @@ def KeyPlan.labels (P : KeyPlan) : List String :=
 def KeyPlan.wordC (P : KeyPlan) (i : Nat) (label : String) : Cst :=
   .post 1 label (.expr (.builtin .mstore
     [.builtin .add [.var "payload", padded 4 (32 * i)], padded 64 (P.words.getD i 0)]))
+
+/-- Word `i` with its comments. -/
+def KeyPlan.labelC (P : KeyPlan) (i : Nat) (l : List String × String) : List Cst :=
+  l.1.map (fun s => .trivia (.comment s)) ++ [P.wordC i l.2]
 
 /-- The commitments of a section that starts at word `first`: for each, two comment lines that name
     it by its number, then its four words (`Halo2VerifyingKey.sol:72-89`). -/
@@ -161,7 +170,7 @@ def keyCode (P : KeyPlan) : List Cst :=
     ["Header, base-point, and quotient-program words generated from",
      "VkPayloadLayout. The inline names on each mstore identify the",
      "exact slot in the rendered source."] ++
-  P.labels.mapIdx P.wordC ++
+  (P.labels.mapIdx P.labelC).flatten ++
   P.commsC fixed P.fixedComms "fixed_comms" (fun j =>
     [s!"Fixed-column commitment {j}, stored as one",
      "EIP-2537 padded uncompressed G1 slot."]) ++

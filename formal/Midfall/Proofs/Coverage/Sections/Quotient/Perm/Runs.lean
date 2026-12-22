@@ -83,26 +83,28 @@ structure RunNames (pfx : String) (ns : List String) : Prop where
   /-- They are distinct. -/
   ne : pfx ++ "_dst_off" ≠ pfx ++ "_i" ∧ pfx ++ "_src_off" ≠ pfx ++ "_i" ∧
     pfx ++ "_src_off" ≠ pfx ++ "_dst_off"
+  /-- They may be declared. -/
+  free : pfx ++ "_i" ≠ "vk" ∧ pfx ++ "_dst_off" ≠ "vk" ∧ pfx ++ "_src_off" ≠ "vk"
 
 section
-variable {L : Layout} {cfg : QCfg} {prog : List QInstr} {F : Fns} {S0 : SState}
-  {ns : List String} {K : List (String × U256)} {d : Nat} {m : MainMap}
+variable {L : Layout} {m : MainMap} {R : Room} {X : DSet} {G : Folding} {F : Fns}
+  {fs : Option (List String)} {ns : List String} {K : List (String × U256)} {d : Nat}
 
 /-- **One copy loop is accepted**: `n` words from `src`, `src + stride`, … to the scratch from word
     `k0 + k` on; the variable `dst` holds the address of word `k0`. -/
-theorem copyRun_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog m)
-    (hS : Around ns K) {dst pfx : String} {k0 k src stride n : Nat} (hN : RunNames pfx ns)
+theorem copyRun_ok (E : Env L m R X G)
+    (hS : Around G ns K) {dst pfx : String} {k0 k src stride n : Nat} (hN : RunNames pfx ns)
     (hdst : dst ∈ ns) (hK : look K dst = some (BitVec.ofNat 256 (m.stack + 32 * k0)))
-    (hsrc : ∀ i < n, DataAt cfg prog (src + i * stride)) (hn : k0 + k + n ≤ cfg.nstack) :
-    Acc1 (qC L F) none (GS L cfg prog S0 ns K (k0 + k))
+    (hsrc : ∀ i < n, DataAt R (src + i * stride)) (hn : k0 + k + n ≤ R.nst) :
+    Acc1 (qC L F) fs (GS L R X ns K (k0 + k))
       (copyRunPC m.dataBase dst k0 k pfx src stride n).toACode
-      (GS L cfg prog S0 ns K (k0 + k + n)) := by
+      (GS L R X ns K (k0 + k + n)) := by
   -- Strategy: one loop in a block. In iteration `j` the counter and both offsets are known, so the
   -- load is of data word `src + j · stride` and the store is into scratch word `k0 + k + j`.
-  obtain ⟨hi, hd, hs, ne1, ne2, ne3⟩ := hN
-  have hsm := stack_small h (Nat.le_trans (Nat.le_add_left n (k0 + k)) hn)
-  refine block_up h hS (xs := []) (Nat.le_refl _) hn (fun p hp => (hS.keys p hp).2) (Acc.cons
-    (upLoop_ok (a := 0) h hS (fun j => k0 + k + j) hi rfl rfl (fun _ _ => rfl)
+  obtain ⟨hi, hd, hs, ⟨ne1, ne2, ne3⟩, v1, v2, v3⟩ := hN
+  have hsm := stack_small E (Nat.le_trans (Nat.le_add_left n (k0 + k)) hn)
+  refine block_up E hS (xs := []) (Nat.le_refl _) hn (fun p hp => (hS.keys p hp).2) (Acc.cons
+    (upLoop_ok (a := 0) E hS (fun j => k0 + k + j) hi v1 rfl rfl (fun _ _ => rfl)
       (fun _ _ => congrArg (some ∘ BitVec.ofNat 256) (Nat.zero_add n).symm) (by omega)
       (fun j => ?_) (fun j hj => ?_))
     (Acc.nil (SLe.refl _ _)))
@@ -117,11 +119,11 @@ theorem copyRun_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg p
     simp only [List.mem_cons, not_or]; exact ⟨ne3, ne2, hs⟩
   have S3 := S2.known hs1 (BitVec.ofNat 256 (j * stride))
   have hKm := look_mem hK
-  refine block_up h S1 (xs := [pfx ++ "_src_off", pfx ++ "_dst_off"]) (Nat.le_refl _) (by omega)
+  refine block_up E S1 (xs := [pfx ++ "_src_off", pfx ++ "_dst_off"]) (Nat.le_refl _) (by omega)
     (fun p hp => (S3.keys p (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hp))).2) ?_
-  refine Acc.cons (known_ok ?_ (stat_shl5 (holds_var S1 (by simp))) hd1 (S1.free h hd1))
-    (Acc.cons (known_ok (n := j * stride) ?_ ?_ hs1 (S2.free h hs1)) (Acc.cons
-      (stack_put h hm ?_ ?_ (data_at h hP hm ?_ ?_ (hsrc j hj)) (by omega))
+  refine Acc.cons (known_ok ?_ (stat_shl5 (holds_var S1 (by simp))) hd1 (E.free v2))
+    (Acc.cons (known_ok (n := j * stride) ?_ ?_ hs1 (E.free v3)) (Acc.cons
+      (stack_put E ?_ ?_ (data_at E ?_ ?_ (hsrc j hj) (by omega)) (by omega))
       (Acc.nil (SLe.refl _ _))))
   · simp [PExpr.toAExpr, AExpr.ok]
   · split <;> simp [PExpr.toAExpr, AExpr.ok]
@@ -136,14 +138,14 @@ theorem copyRun_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg p
   · exact stat_add' (stat_lit src) (holds_var S3 (by simp))
 
 /-- **A table is accepted**: entry `k` of `es` goes to scratch word `k0 + k`. -/
-theorem copyRuns_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog m)
-    (hS : Around ns K) {dst pfx : String} {k0 : Nat} (hN : RunNames pfx ns)
+theorem copyRuns_ok (E : Env L m R X G)
+    (hS : Around G ns K) {dst pfx : String} {k0 : Nat} (hN : RunNames pfx ns)
     (hdst : dst ∈ ns) (hK : look K dst = some (BitVec.ofNat 256 (m.stack + 32 * k0))) :
     ∀ (fuel k : Nat) (es : List CopyEntry), es.length ≤ fuel →
-      (∀ w, some w ∈ es → DataAt cfg prog w.addr) → k0 + k + es.length ≤ cfg.nstack →
-      Acc (qC L F) none (GS L cfg prog S0 ns K (k0 + k))
+      (∀ w, some w ∈ es → DataAt R w.addr) → k0 + k + es.length ≤ R.nst →
+      Acc (qC L F) fs (GS L R X ns K (k0 + k))
         (toACodeL (copyRunsPC m.dataBase dst k0 pfx fuel k es))
-        (GS L cfg prog S0 ns K (k0 + k + es.length))
+        (GS L R X ns K (k0 + k + es.length))
   | 0, k, es, hl, _, _ => by
       rw [List.length_eq_zero_iff.mp (Nat.le_zero.mp hl)]; exact Acc.nil (SLe.refl _ _)
   | _ + 1, k, [], _, _, _ => Acc.nil (SLe.refl _ _)
@@ -151,18 +153,18 @@ theorem copyRuns_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg 
       -- Strategy: the first entry alone, or a run of `n ≥ 3` entries in one loop; the rest by
       -- induction.
       rw [List.length_cons] at hl hr ⊢
-      have hone : Acc (qC L F) none (GS L cfg prog S0 ns K (k0 + k))
+      have hone : Acc (qC L F) fs (GS L R X ns K (k0 + k))
           (toACodeL (PCode.store (padd (pv dst) (pm (32 * k))) "stack" (k0 + k)
             (e.valPE m.dataBase) :: copyRunsPC m.dataBase dst k0 pfx fuel (k + 1) es))
-          (GS L cfg prog S0 ns K (k0 + k + (es.length + 1))) := by
+          (GS L R X ns K (k0 + k + (es.length + 1))) := by
         rw [show k0 + k + (es.length + 1) = k0 + (k + 1) + es.length by ring]
-        refine Acc.cons (stack_put h hm (by simp [PExpr.toAExpr, AExpr.ok, hdst]) ?_ ?_ (by omega))
-          (copyRuns_ok h hP hm hS hN hdst hK fuel (k + 1) es (by omega)
+        refine Acc.cons (stack_put E (by simp [PExpr.toAExpr, AExpr.ok, hdst]) ?_ ?_ (by omega))
+          (copyRuns_ok E hS hN hdst hK fuel (k + 1) es (by omega)
             (fun w hw' => hw w (List.mem_cons_of_mem _ hw')) (by omega))
         · rw [Nat.mul_add, ← Nat.add_assoc]; exact stat_add' (stat_var hK) (stat_lit _)
         · cases e with
           | none => rfl
-          | some w => exact data_ok h hP hm (hw w List.mem_cons_self)
+          | some w => exact data_ok E (hw w List.mem_cons_self) (by omega)
       rw [copyRunsPC]
       split
       · next a b ha hb =>
@@ -178,11 +180,11 @@ theorem copyRuns_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg 
           generalize runLength (b - a) a (e :: es) = n
           intro hn hle hrun
           have hlen : (es.drop (n - 1)).length = es.length - (n - 1) := List.length_drop
-          have := copyRuns_ok h hP hm hS hN hdst hK fuel (k + n) (es.drop (n - 1)) (by omega)
+          have := copyRuns_ok E hS hN hdst hK fuel (k + n) (es.drop (n - 1)) (by omega)
             (fun w hw' => hw w (List.mem_cons_of_mem _ (List.mem_of_mem_drop hw'))) (by omega)
           rw [hlen, show k0 + (k + n) + (es.length - (n - 1)) = k0 + k + (es.length + 1) by omega,
             ← Nat.add_assoc] at this
-          exact Acc.cons (copyRun_ok h hP hm hS hN hdst hK
+          exact Acc.cons (copyRun_ok E hS hN hdst hK
             (fun i hi => hw _ (hrun i hi)) (by omega)) this
       · exact hone
 

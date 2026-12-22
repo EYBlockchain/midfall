@@ -71,9 +71,35 @@ theorem requirePinned_vk : requirePinned "authorizedVk" "VK" "invalid vk" = fixe
      "            \"invalid vk\"", "        );"] := rfl
 
 
-/-- The constants of the contract are those of its section. -/
+/-- **The lines of the direct quotient's constants** are comments and declarations, if there are
+    any. -/
+theorem Decls_quotientConst (cs : List SolConst) : Decls (quotientConstLines cs) := by
+  unfold quotientConstLines whenL
+  split
+  · rw [Decls_append]
+    refine ⟨decl_cmtL, fun l hl => ?_⟩
+    obtain ⟨c, -, rfl⟩ := List.mem_map.1 hl
+    exact decl_const _
+  · exact Decls_nil
+
+/-- They declare these constants. -/
+theorem constTable_quotientConst (cs : List SolConst) :
+    constTable (quotientConstLines cs) = cs.map fun c => (c.name, c.val) := by
+  unfold quotientConstLines whenL
+  split
+  · rw [constTable_append]
+    change constTable (cs.map .const) = _
+    rw [constTable, List.filterMap_map]
+    exact congrFun List.filterMap_eq_map cs
+  · next h =>
+      have : cs = [] := by simpa using h
+      rw [this]; rfl
+
+/-- **The constants of the contract** are those of its section, then those of the direct
+    quotient. -/
 theorem constTable_shellLines (P : ShellPlan) (main : List Cst) :
-    constTable (shellLines P main) = constTable (constLines P.layout P.pins) := by
+    constTable (shellLines P main) = constTable (constLines P.layout P.pins) ++
+      P.quotientConsts.map fun c => (c.name, c.val) := by
   have hc : ∀ a b, constTable (constructorLines a b) = [] := fun a b => by
     cases a <;> cases b <;> rfl
   have h1 : constTable (bannerLines P.name) = [] := rfl
@@ -83,7 +109,8 @@ theorem constTable_shellLines (P : ShellPlan) (main : List Cst) :
     split <;> split <;> split <;> rfl
   have h4 : ∀ n, constTable (verifyDocLines n) = [] := fun _ => rfl
   have h5 : ∀ k s ls, constTable (includeAt k s ls) = constTable ls := fun _ _ _ => rfl
-  simp only [shellLines, shellHead, constTable_append, h1, h2, h3, h4, h5, hc, List.nil_append]
+  simp only [shellLines, shellHead, constTable_append, h1, h2, h3, h4, h5, hc, List.nil_append,
+    constTable_quotientConst]
   simp [constTable, asmBlock, shellTail, fixedL, blankLine]
 
 /-- The comment before the main block is no statement. -/
@@ -242,11 +269,13 @@ theorem code_shellLines {P : ShellPlan} {main : List Cst} {A B C : List SolLine}
     (hA : Decls A) (hA' : constTable A = [])
     (hv : P.pins.vkCodehash.isSome) (hq : P.pins.quotient = none) (ht : P.trace = false)
     (hg : P.gasCheckpoints = false) (h : Ok T (shellLines P main)) :
-    solIdent P.name = true ∧ Ok T B ∧ Ok T C ∧ code (shellLines P main) =
+    solIdent P.name = true ∧ Ok T B ∧ Ok T (C ++ quotientConstLines P.quotientConsts) ∧
+      code (shellLines P main) =
       "pragma solidity ^0.8.24;".toList :: ("contract " ++ P.name ++ " {").toList ::
       (["    address public immutable AUTHORIZED_VK;"].map String.toList ++ (code B ++
       (["    bytes32 internal constant EXPECTED_VK_CODEHASH = \
-          bytes32(EXPECTED_VK_CODEHASH_WORD);"].map String.toList ++ (code C ++
+          bytes32(EXPECTED_VK_CODEHASH_WORD);"].map String.toList ++
+        (code (C ++ quotientConstLines P.quotientConsts) ++
       (["    function require_eip2537_precompiles() private view {",
         "        assembly (\"memory-safe\") {"].map String.toList ++
       (code [.asm 12 (probeCst P.layout)] ++ "        }".toList ::
@@ -277,8 +306,9 @@ theorem code_shellLines {P : ShellPlan} {main : List Cst} {A B C : List SolLine}
   have e4 : code shellTail = ["    }", "}"].map String.toList := by rfl
   simp only [shellLines, shellHead, hs, hv, hq, hi, Option.isSome_none, asmBlock_eq, verifyDocLines,
     Ok_append] at h ⊢
-  obtain ⟨hb, -, oA, -, oB, -, oC⟩ := h.1.1.1.1.1.1.1.1.1
-  refine ⟨hb (.header P.name) (by simp [bannerLines]), oB, oC, ?_⟩
+  obtain ⟨hb, -, oA, -, oB, -, oC⟩ := h.1.1.1.1.1.1.1.1.1.1
+  have oQ := h.1.1.1.1.1.1.1.1.1.2
+  refine ⟨hb (.header P.name) (by simp [bannerLines]), oB, ⟨oC, oQ⟩, ?_⟩
   have ha : code A = [] := code_comments hA hA' oA
   simp only [code_append, code_banner (T := T), code_probe (T := T), code_ctor (T := T),
     code_verifyHead (T := T) hv hq ht hg, code_docL (T := T), h, ha, e1, e2, e3, e4,
@@ -299,10 +329,13 @@ theorem readVerifier_shell {P : ShellPlan} {main : List Cst}
     codeLines_solText (one_line hT hok)
       (by simp [shellLines, solLines, shellTail, fixedL, SolLine.lines])
   obtain ⟨A, B, C, hs, hA, hA', hB, hC⟩ := constLines_split P.layout hv hq
-  have hc : constTable (shellLines P main) = constTable B ++ constTable C := by
-    rw [constTable_shellLines, hs, constTable_append, hA']
-    change constTable (B ++ _) = _
-    rw [constTable_append]; rfl
+  have hC : Decls (C ++ quotientConstLines P.quotientConsts) :=
+    Decls_append.2 ⟨hC, Decls_quotientConst _⟩
+  have hc : constTable (shellLines P main) =
+      constTable B ++ constTable (C ++ quotientConstLines P.quotientConsts) := by
+    have h1 : ∀ s ls, constTable (fixedL [s] ++ ls) = constTable ls := fun _ _ => rfl
+    rw [constTable_shellLines, hs, constTable_append, hA', constTable_append C,
+      constTable_quotientConst, h1, constTable_append, h1, List.nil_append, List.append_assoc]
   obtain ⟨hname, hB', hC', hL⟩ := code_shellLines hs hA hA' hv hq ht hg hok
   have hm : ∀ body, body = probeCst P.layout ∨
       body = toCstL (abiGuardPC P.layout.numInstanceCptr) ∨ body = mainIntro P.layout.low ++ main →

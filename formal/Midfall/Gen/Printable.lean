@@ -94,7 +94,7 @@ def cstOk (T : Table) (cm : Bool) : Cst → Bool
   | .block b => cstsOk T cm b
   | .cond c b fl => exprOk T cm c && cstsOk T (cm && !fl) b
   | .forLoop i c p b lay => cstsOk T (cm && lay == .tall) i && exprOk T true c &&
-      cstsOk T false p && cstsOk T cm b
+      cstsOk T false p && cstsOk T (cm && lay != .flat) b
   | .funDef f ps rs b => nameOk T f && ps.all (nameOk T) && rs.all (nameOk T) && cstsOk T cm b
   | .switch e n key arm fmt => exprOk T cm e && ((List.range n).all fun j =>
       (fmt j).pre.all (triviaOk cm) && fmtOk T (key j) (fmt j).key &&

@@ -49,8 +49,8 @@ open Midfall.Proofs.Algebra Midfall.Proofs.Quotient
 /-! ### The words of the evaluations -/
 
 section Words
-variable {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {Q : QuotientBlock} {D : QSteps}
-  {rd : Reads (Fr r) G} {lg : Lagr (Fr r)} {σ : Store}
+variable {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {pp : PermPlan}
+  {ls : List LookupPlan} {ts : List QTrash} {rd : Reads (Fr r) G} {lg : Lagr (Fr r)} {σ : Store}
 
 /-- The number that the plan finds for an evaluation is its place in the list. Used by
     `evalPtr_word` and `evalPtr_of_mem`. -/
@@ -140,8 +140,8 @@ theorem sigma_mem {i : Nat} (h : i < p.protocol.permColumns) :
     entry where an address is found; for the last product none is, because the rotation of the last
     usable row is negative. So this table ends below word `kDelta`, which another part of the body
     uses. Used by `permTables_sem`. -/
-theorem last_entries (S : QPlanned p vk Q D) :
-    (D.perm.zs.filterMap fun z => z.2.2.map some) =
+theorem last_entries (S : QCommon p vk pp ls ts) :
+    (pp.zs.filterMap fun z => z.2.2.map some) =
       (List.range (p.protocol.permSets - 1)).map fun i => some (EvalWord.at
         (p.evalAt (.permProduct 0 i) (-(p.protocol.rotationLast : Int)))) := by
   have hr : 0 < p.protocol.rotationLast := by
@@ -177,7 +177,8 @@ end Words
 
 section Tables
 variable {G : Type} {C : Ctx} {env : ExecEnv} {ω : Oracle} {p : Plan} {vk : VerifyingKey (Fr r) G}
-  {Q : QuotientBlock} {D : QSteps} {rd : Reads (Fr r) G} {lg : Lagr (Fr r)}
+  {pp : PermPlan} {ls : List LookupPlan} {ts : List QTrash} {rd : Reads (Fr r) G}
+  {lg : Lagr (Fr r)}
 
 /-- The values that the identities read. -/
 local notation "vals" => idInOf p.protocol vk rd lg
@@ -188,32 +189,28 @@ local notation "inputs" => QuotIn p (rd, lg)
 /-- The permutation argument on these values. -/
 local notation "permA" => permArgOf vals vk.cs vk.csDegree frDelta
 
-/-- The addresses for the native bodies. -/
-local notation "natP" => Midfall.Gen.Quotient.QuotientMap.toNativePlan (Plan.quotientMap p)
-
 /-- **The five tables.**
 
     In words: from the variables of the head and a store with the inputs, the lines that fill the
     tables end normally with the same variables; the five tables hold the values of the typed
     argument (`PermTabs`); only words of the stack region below `kDelta` have changed; and no
-    identity is added. Used by `permBody_adds`.
+    identity is added. Used by `permBody_folds`.
 
     Strategy: `tables_copied` for the code; then each table by name, with `Copied.part`. -/
-theorem permTables_sem (S : QSetting C p vk Q D) {V0 : Vars} :
-    AddsBetween Q.cfg (stackPW D.perm.kDelta) inputs (PermTabs D.perm permA) rd.y []
-      (· = permHead natP D.perm ++ V0) (· = permHead natP D.perm ++ V0)
-      (semL C env ω (toACodeL (permTablesPC natP D.perm))) := by
-  intro acc V σ hV hi ha
+theorem permTables_sem (S : QCommon p vk pp ls ts) (F : Folding) (n : Nat) {V0 : Vars} :
+    Folds F rd.y (stackPW pp.kDelta) inputs (PermTabs pp permA) n []
+      (· = permHead (famPlan p F) pp ++ V0) (· = permHead (famPlan p F) pp ++ V0)
+      (semL C env ω (toACodeL (permTablesPC (famPlan p F) pp))) := by
+  refine .of_run (fun k ⟨i, _, h⟩ => ⟨i, h⟩) fun V σ hV hi _ => ?_
   subst hV
   obtain ⟨vs, h1, -, h3, -, h5⟩ := S.perm_eq
-  have hz := permSizes (rd := rd) (lg := lg) S.toQPlanned
-  have hl := last_entries S.toQPlanned
-  have hzs : D.perm.zs = p.productPtrs.map fun z =>
+  have hz := permSizes (rd := rd) (lg := lg) S
+  have hl := last_entries S
+  have hzs : pp.zs = p.productPtrs.map fun z =>
       (.at z.1, .at z.2.1, z.2.2.map .at) := by rw [h5]
-  have hss : D.perm.sigmas = p.sigmaPtrs.map .at := by rw [h5]
-  have hvs : D.perm.vals = vs := by rw [h5]
+  have hss : pp.sigmas = p.sigmaPtrs.map .at := by rw [h5]
+  have hvs : pp.vals = vs := by rw [h5]
   clear h5
-  generalize D.perm = pp at *
   have hn : pp.n = p.protocol.permColumns := by rw [← hz.n]; simp [permArgOf, h3]
   have hs : pp.sigmas.length = pp.n := by rw [hn, hss]; simp [Plan.sigmaPtrs]
   have hm : pp.m = p.protocol.permSets := by rw [← hz.m]; simp [permArgOf, idInOf]
@@ -227,16 +224,17 @@ theorem permTables_sem (S : QSetting C p vk Q D) {V0 : Vars} :
   have hlen : (tableEntries pp).length = pp.kDelta := by
     simp only [tableEntries, hl, List.length_append, List.length_map, List.length_range]
     omega
-  obtain ⟨σ', e, c⟩ := tables_copied C env ω natP hs (permHead natP pp ++ V0) σ
+  obtain ⟨σ', e, c⟩ := tables_copied C env ω (famPlan p F) hs
+    (permHead (famPlan p F) pp ++ V0) σ
   have hf : ∀ k, ¬ stackPW pp.kDelta k → σ' k = σ k := fun k hk =>
     c.2 k fun j hj h => hk ⟨j, by omega, by simpa using h⟩
   have word : ∀ {e : CopyEntry} {s : CommitSlot} {rot : Int} {v : Fr r},
       e = some (.at (p.evalAt s rot)) → (s, rot) ∈ p.protocol.evals →
-      v = rd.evalNamed p.protocol s rot → entryW (natP).dataBase σ e = wd v := by
+      v = rd.evalNamed p.protocol s rot → entryW p.quotientMap.dataBase σ e = wd v := by
     rintro _ s rot _ rfl hm rfl
     exact evalAt_read hi hm
   refine ⟨_, σ', e, rfl, ⟨fun j hj => ?_, fun j hj => ?_, fun s hs' => ?_, fun s hs' => ?_,
-    fun s hs' => ?_⟩, ⟨⟨?_, fun s hs' => ?_⟩, fun i h1 h2 => ?_⟩, hf⟩
+    fun s hs' => ?_⟩, hf⟩
   · have := c.part [] (fs := pp.vals) _ rfl (k := 0) rfl hj
     rw [Nat.zero_add] at this
     rw [this]
@@ -284,9 +282,6 @@ theorem permTables_sem (S : QSetting C p vk Q D) {V0 : Vars} :
     · rw [hl]; simpa [hm] using hs'
     · simp [hl]
     · rw [permArg_z (by omega)]; simp [hs2]
-  · rw [hf _ (by simp [stackPW])]; exact ha.main
-  · rw [hf _ (by simp [stackPW])]; exact ha.bucket s hs'
-  · rw [hf _ (by simp [stackPW])]; exact ha.pow i h1 h2
 
 end Tables
 

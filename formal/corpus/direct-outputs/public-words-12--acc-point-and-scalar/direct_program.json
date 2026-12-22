@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "m": 1,
+  "gates": {"base":0,"count":1},
+  "permutation": {"base":1,"count":0},
+  "lookup": {"base":1,"count":0},
+  "trash": {"base":1,"count":0},
+  "simple_selector_cols": [0],
+  "vectors": [],
+  "runs": [],
+  "tables": [],
+  "pool": [],
+  "small_constants": [],
+  "constant_table": {"words":0,"run_offsets":[],"pool_offset":0},
+  "helper_shapes": {"linear":[],"by_degree":[],"products":[]},
+  "layout": {
+    "state_mptr": 11616,
+    "state_words": 3,
+    "main_acc": 11616,
+    "r_mptr": 11648,
+    "y_pow_mptr": 11680,
+    "buckets": [11584],
+    "stack_mptr": 11712,
+    "stack_words": 0,
+    "views": [],
+    "shifted_views": [],
+    "tables": [],
+    "family_scratch_mptr": 11712,
+    "family_scratch_words": 0,
+    "total_words": 3,
+    "const_table_mptr": 3968,
+    "runs": [],
+    "pool": [],
+    "slots": [[["advice",0,0],11168],[["instance",0,0],11136],[["instance",1,0],5088]],
+    "schedule": [["identity",0]]
+  },
+  "identities": [
+    {"j":0,"gate_index":0,"gate_name":"bind public accumulator","polynomial_index":0,"constraint_name":"accumulator word","target":{"bucket":0,"fixed_column":0},"y_exponent":0,"expr":["mul",["selector",0],["add",["add",["advice",0,0],["neg",["instance",1,0]]],["neg",["instance",0,0]]]]}
+  ]
+}

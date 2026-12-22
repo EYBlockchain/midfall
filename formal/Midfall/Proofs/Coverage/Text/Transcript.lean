@@ -26,7 +26,7 @@ set_option autoImplicit false
 
 namespace Midfall.Proofs.Coverage.Text
 open Midfall.Gen Midfall.Ir Midfall.Spec.Text
-variable {m : LayoutPlan} {code cert : Nat}
+variable {m : LayoutPlan} {code cert : Nat} {X : MoreConsts}
 
 /-- What the transcript's plan has to agree on with the memory map. -/
 structure TranscriptAgree (m : LayoutPlan) (p : TranscriptPlan) : Prop where
@@ -57,7 +57,7 @@ structure TranscriptAgree (m : LayoutPlan) (p : TranscriptPlan) : Prop where
 /-- The phases of the user, by induction on their list. -/
 theorem okL_phases {p : TranscriptPlan} (h : m.challengeMptr = p.challengeMptr) :
     ∀ (us : List UserPhase) (k tw a : Nat),
-      okL (tab m code cert) true (phasesPC p k tw a us) = true
+      okL (tab m code cert X) true (phasesPC p k tw a us) = true
   | [], _, _, _ => rfl
   | u :: us, k, tw, a => by
       simp only [phasesPC, okL_append, okL_cons, okL_phases h us, advLoopPC, g1LoopPC, g1ReadPC,
@@ -65,14 +65,14 @@ theorem okL_phases {p : TranscriptPlan} (h : m.challengeMptr = p.challengeMptr) 
 
 /-- The helper commitments of the lookups, by induction on their list. -/
 theorem okL_lookups : ∀ (ns : List Nat) (i tw h z : Nat),
-    okL (tab m code cert) true (lookupsPC i tw h z ns) = true
+    okL (tab m code cert X) true (lookupsPC i tw h z ns) = true
   | [], _, _, _, _ => rfl
   | n :: ns, i, tw, h, z => by
       simp only [lookupsPC, okL_cons, okL_lookups ns, g1LoopPC, g1ReadPC, text_ok]
 
 /-- **The transcript block**, for every plan with the memory map's addresses. -/
 theorem okL_transcript {p : TranscriptPlan} (A : TranscriptAgree m p) :
-    okL (tab m code cert) true (transcriptPC p) = true := by
+    okL (tab m code cert X) true (transcriptPC p) = true := by
   have hf := A.fCom
   have hp := A.pi
   simp only [LayoutPlan.slot, ThetaSlot.word, A.theta] at hf hp

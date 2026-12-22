@@ -455,6 +455,9 @@ theorem emitL_noFun : ∀ cs : List ACode, ∀ s ∈ emitL cs, notFunDef s = tru
             split at hs
             · simp at hs; subst hs; rfl
             · split at hs <;> (simp at hs; subst hs; rfl)
+        | withCall decl x h e f args inst =>
+            simp only [ACode.emit] at hs
+            split at hs <;> (simp at hs; subst hs; rfl)
         | callRevert _ _ => simp [ACode.emit] at hs; rcases hs with rfl | rfl <;> rfl
         | callFlag _ _ _ => simp [ACode.emit] at hs; rcases hs with rfl | rfl <;> rfl
         | _ => simp [ACode.emit, revertYul] at hs <;> (subst hs; rfl)
@@ -735,6 +738,9 @@ theorem sites_local (C : Ctx) : (x : ACode) → ∀ lo hi, x.sites lo = some hi 
   | .call decl rets f args inst, lo, hi, h => by
       obtain ⟨hl, he⟩ := sitesL_local C inst lo hi h
       exact ⟨hl, fun ω ω' hag env V σ => by simp only [ACode.sem, he ω ω' hag env]⟩
+  | .withCall decl x hv e f args inst, lo, hi, h => by
+      obtain ⟨hl, he⟩ := sitesL_local C inst lo hi h
+      exact ⟨hl, fun ω ω' hag env V σ => by simp only [ACode.sem, he ω ω' hag env]⟩
   | .switch e k key arm, lo, hi, h => by
       simp only [ACode.sites] at h
       obtain ⟨hl, ha⟩ := loopSites_arm _ (fun j a b h' => (sitesL_local C (arm j) a b h').1)
@@ -744,8 +750,8 @@ theorem sites_local (C : Ctx) : (x : ACode) → ∀ lo hi, x.sites lo = some hi 
         (by have := selSw_le k key (e.eval env V σ); omega)
       simp only [ACode.sem]
       rw [(sitesL_local C (arm (selSw k key (e.eval env V σ))) a b h3).2 ω ω' (hag.sub h1 h2)]
-  | .letE .., lo, hi, h | .assign .., lo, hi, h | .store .., lo, hi, h | .copyCd .., lo, hi, h
-  | .copyM .., lo, hi, h | .revert0, lo, hi, h | .leave, lo, hi, h
+  | .letE .., lo, hi, h | .let0 _, lo, hi, h | .assign .., lo, hi, h | .store .., lo, hi, h
+  | .copyCd .., lo, hi, h | .copyM .., lo, hi, h | .revert0, lo, hi, h | .leave, lo, hi, h
   | .ret .., lo, hi, h | .codeCopy .., lo, hi, h | .pop .., lo, hi, h => by
       simp only [ACode.sites, Option.some.injEq] at h
       exact ⟨h ▸ Nat.le_refl _, fun _ _ _ _ _ _ => rfl⟩
@@ -843,7 +849,7 @@ theorem ghost_noFlag (C : Ctx) (env : ExecEnv) (ω : Oracle) :
     (x : ACode) → x.noFlag = true → ∀ V σ, GhostKeep (σ ghost) (x.sem C env ω V σ)
   -- Strategy: structural recursion on the code, as `sem`; each memory write misses the ghost
   -- (a `var` slot); loops by `GhostKeep.forIter` over the iterations that run.
-  | .letE _ _, _, _, _ | .assign _ _, _, _, _ => rfl
+  | .letE _ _, _, _, _ | .let0 _, _, _, _ | .assign _ _, _, _, _ => rfl
   | .store _ r i _, _, _, σ => by
       show Store.set σ (.mem r i) _ ghost = σ ghost
       simp [Store.set, ghost]
@@ -871,6 +877,19 @@ theorem ghost_noFlag (C : Ctx) (env : ExecEnv) (ω : Oracle) :
       · rename_i r _
         exact hi.block
   | .call decl rets f args inst, h, V, σ => by
+      simp only [ACode.sem]
+      split
+      · trivial
+      · rename_i sig _
+        have hb := (ghost_noFlagL C env ω inst h (fnEnv sig (args.map (AExpr.eval env V σ)))
+            σ).block
+          (V := fnEnv sig (args.map (AExpr.eval env V σ)))
+        split
+        · rename_i Ve σ' he; rw [he] at hb; exact hb
+        · rename_i Ve σ' he; rw [he] at hb; exact hb
+        · trivial
+        · trivial
+  | .withCall decl x hv e f args inst, h, V, σ => by
       simp only [ACode.sem]
       split
       · trivial

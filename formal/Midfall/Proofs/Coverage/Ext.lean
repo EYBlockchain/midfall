@@ -120,7 +120,7 @@ theorem check_ext (C : Ctx) (F' : Fns) (hF : FSub C.F F') : (x : ACode) → Ext1
   -- not read the table. (2) Blocks, `if`: the body by `checkL_ext`. (3) Loops: `init` by
   -- `checkL_ext`, the iterations by `loopChk_ext`. (4) Helper calls: the lookup is the same in
   -- `F'` (`hF`), the instance by `checkL_ext`.
-  | .letE _ _ | .assign _ _ | .store .. | .copyCd .. | .copyM .. | .revert0 | .leave
+  | .letE _ _ | .let0 _ | .assign _ _ | .store .. | .copyCd .. | .copyM .. | .revert0 | .leave
   | .callRevert .. | .callFlag .. | .ret .. | .codeCopy .. | .pop .. => fun _ _ _ h => h
   | .switch e n key arm => fun fs S R h => by
       simp only [ACode.check] at h ⊢
@@ -206,6 +206,14 @@ theorem check_ext (C : Ctx) (F' : Fns) (hF : FSub C.F F') : (x : ACode) → Ext1
               obtain ⟨Rf, h1, h⟩ := bindE_ok h
               rw [atE_ext (fun b hb => checkL_ext C F' hF inst _ _ 0 b hb) h1, bindE_ok_eq]
               exact h
+  | .withCall decl x hv e f args inst => fun fs S R h => by
+      -- The table is used only to look up `f`.
+      simp only [ACode.check] at h ⊢
+      split at h
+      · exact absurd h fail_ne
+      · rename_i sig hs
+        rw [hF f sig hs]
+        exact h
 /-- **A larger helper table keeps every acceptance** (a list, from any index). Used by
     `check_ext` and `Acc.ext`. -/
 theorem checkL_ext (C : Ctx) (F' : Fns) (hF : FSub C.F F') : (cs : List ACode) → ExtL C F' cs

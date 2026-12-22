@@ -46,9 +46,10 @@ def lkLocal : List String :=
 
 /-- **The scope of a lookup's block**: that of the body, with the addresses of the three tables of
     `M` words. -/
-structure Tabs (m : MainMap) (M : Nat) (ns : List String) (K : List (String × U256)) : Prop where
+structure Tabs (G : Folding) (m : MainMap) (M : Nat) (ns : List String)
+    (K : List (String × U256)) : Prop where
   /-- The registers, and what is known. -/
-  around : Around ns K
+  around : Around G ns K
   /-- The table of factors. -/
   f : look K "q_lookup_f" = some (BitVec.ofNat 256 (m.stack + 32 * 0))
   /-- The table of prefix products. -/
@@ -57,16 +58,12 @@ structure Tabs (m : MainMap) (M : Nat) (ns : List String) (K : List (String × U
   suf : look K "q_lookup_suffix" = some (BitVec.ofNat 256 (m.stack + 32 * (2 * M)))
 
 section
-variable {L : Layout} {cfg : QCfg} {prog : List QInstr} {F : Fns} {S0 : SState}
-  {ns : List String} {K : List (String × U256)} {m : MainMap} {M k : Nat}
+variable {L : Layout} {m : MainMap} {R : Room} {X : DSet} {G : Folding} {F : Fns}
+  {fs : Option (List String)} {ns : List String} {K : List (String × U256)} {M k : Nat}
 
 /-- One more name, whose value is not known. -/
-theorem Tabs.cons (T : Tabs m M ns K) (x : String) : Tabs m M (x :: ns) K :=
+theorem Tabs.cons (T : Tabs G m M ns K) (x : String) : Tabs G m M (x :: ns) K :=
   ⟨T.around.cons x, T.f, T.pre, T.suf⟩
-
-/-- A local name may be declared. -/
-theorem Fit.lkFree (h : Fit L cfg prog) {x : String} (hx : x ∈ lkLocal) : L.varFree x = true :=
-  h.varFree fun e => absurd (e ▸ hx : "vk" ∈ lkLocal) (by decide)
 
 /-- Two different names: a known value is not hidden by that of the other. -/
 theorem look_skip {x y : String} {v : U256} {o : Option U256} (hxy : x ≠ y)
@@ -78,20 +75,19 @@ theorem look_head (x : String) (v : U256) : look ((x, v) :: K) x = some v := by
   simp only [look_cons, ite_true]
 
 /-- **The product of all factors.** -/
-theorem prodLoop_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) (T : Tabs m M ns K)
-    (hf : ∀ x ∈ lkLocal, x ∉ ns) (hk : k ≤ cfg.nstack) :
-    Acc1 (qC L F) none (lb ("q_lookup_product" :: ns) K (Ds L cfg prog S0 [(0, k)]))
+theorem prodLoop_ok (E : Env L m R X G) (T : Tabs G m M ns K)
+    (hf : ∀ x ∈ lkLocal, x ∉ ns) (hk : k ≤ R.nst) :
+    Acc1 (qC L F) fs (lb ("q_lookup_product" :: ns) K (Ds L R X [(0, k)]))
       (cloopPC k "q_lookup_prod_i" (pd k) fun n =>
         [.assign "q_lookup_product" (pmulmod (pv "q_lookup_product")
           (.load (lkAt "q_lookup_f" "q_lookup_prod_i") "stack" n) (pv "r"))]).toACode
-      (lb ("q_lookup_product" :: ns) K (Ds L cfg prog S0 [(0, k)])) := by
-  have hsm := h.small
-  have e8 : cfg.endAddr (qlen prog) = cfg.stackAddr (qlen prog) + 32 * cfg.nstack := rfl
+      (lb ("q_lookup_product" :: ns) K (Ds L R X [(0, k)])) := by
+  have hsm := E.small
   have S1 := T.around.cons "q_lookup_product"
   have hi : "q_lookup_prod_i" ∉ "q_lookup_product" :: ns := by
     simpa using hf "q_lookup_prod_i" (by decide)
-  refine count_ok (v := fun j => j) (fun _ => Ds L cfg prog S0 [(0, k)]) S1 hi
-    (h.lkFree (by decide)) ⟨rfl, rfl⟩ (fun j hj => ⟨?_, ?_⟩) (fun j hj => ⟨?_, ?_⟩) (fun _ => rfl)
+  refine count_ok (v := fun j => j) (fun _ => Ds L R X [(0, k)]) S1 hi
+    (E.free (by decide)) ⟨rfl, rfl⟩ (fun j hj => ⟨?_, ?_⟩) (fun j hj => ⟨?_, ?_⟩) (fun _ => rfl)
     fun j hj => ?_
   · simp [PExpr.toAExpr, AExpr.ok]
   · simp only [PExpr.toAExpr, AExpr.stat, look_head]
@@ -100,19 +96,19 @@ theorem prodLoop_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) (T : Tabs m M
   · simp only [PExpr.toAExpr, AExpr.stat, look_head, Op2.eval, bv_add]
   · have S2 := S1.known hi (BitVec.ofNat 256 j)
     refine Acc1.block_to [] (Acc.cons (Acc1.assign_keep ?_ (by simp)
-      (look_skip (by decide) (T.around.look_none (hf _ (by decide)))) (h.lkFree (by decide)))
+      (look_skip (by decide) (T.around.look_none (hf _ (by decide)))) (E.free (by decide)))
       (Acc.nil (SLe.refl _ _))) rfl rfl rfl rfl S2.keys (DLe.refl _ _)
-    have := tab_load (S0 := S0) (ws := [(0, k)]) (n := j) h hm S2 (look_skip (by decide) T.f)
+    have := tab_load (ws := [(0, k)]) (n := j) E S2 (look_skip (by decide) T.f)
       (look_head _ _) (by omega) (by simpa using hk) ⟨_, List.mem_cons_self, by omega⟩
     simp only [PExpr.toAExpr, AExpr.ok] at this ⊢
     simp [this, S2.hr]
 
 /-- **The prefix products**: word `i` of the second table is the product of the factors below `i`.
     Before iteration `n` the words up to `n` are written. -/
-theorem prefLoop_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) (T : Tabs m M ns K)
+theorem prefLoop_ok (E : Env L m R X G) (T : Tabs G m M ns K)
     (hf : ∀ x ∈ ["q_lookup_pref_i", "q_lookup_pref_prev"], x ∉ ns)
-    (hk2 : 2 ≤ k) (hkM : k ≤ M) (hM : 3 * M ≤ cfg.nstack) :
-    Acc1 (qC L F) none (lb ns K (Ds L cfg prog S0 [(M, 0 + 1), (0, k)]))
+    (hk2 : 2 ≤ k) (hkM : k ≤ M) (hM : 3 * M ≤ R.nst) :
+    Acc1 (qC L F) fs (lb ns K (Ds L R X [(M, 0 + 1), (0, k)]))
       (PCode.forN (k - 1) [.letE "q_lookup_pref_i" (pd 1)]
         (.op2 .lt (pv "q_lookup_pref_i") (pd k))
         (fun _ => [.assign "q_lookup_pref_i" (padd (pv "q_lookup_pref_i") (pd 1))])
@@ -121,17 +117,16 @@ theorem prefLoop_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) (T : Tabs m M
            .store (lkAt "q_lookup_prefix" "q_lookup_pref_i") "stack" (M + (n + 1))
             (pmulmod (.load (lkAt "q_lookup_prefix" "q_lookup_pref_prev") "stack" (M + n))
               (.load (lkAt "q_lookup_f" "q_lookup_pref_prev") "stack" n) (pv "r"))]) .line).toACode
-      (lb ns K (Ds L cfg prog S0 [(M, k - 1 + 1), (0, k)])) := by
+      (lb ns K (Ds L R X [(M, k - 1 + 1), (0, k)])) := by
   -- Strategy: `count_ok` with the counter `1 + n`; in the body the index before it is known.
-  have hsm := h.small
-  have e8 : cfg.endAddr (qlen prog) = cfg.stackAddr (qlen prog) + 32 * cfg.nstack := rfl
+  have hsm := E.small
   have hi := hf "q_lookup_pref_i" (by decide)
-  have hw : ∀ j < k, ∀ w ∈ [(M, j + 1), (0, k)], w.1 + w.2 ≤ cfg.nstack := by
+  have hw : ∀ j < k, ∀ w ∈ [(M, j + 1), (0, k)], w.1 + w.2 ≤ R.nst := by
     intro j hj w hw
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
     rcases hw with rfl | rfl <;> simp only <;> omega
-  refine count_ok (v := fun j => 1 + j) (fun j => Ds L cfg prog S0 [(M, j + 1), (0, k)]) T.around hi
-    (h.lkFree (by decide)) ⟨rfl, rfl⟩ (fun j hj => ⟨?_, ?_⟩) (fun j hj => ⟨?_, ?_⟩) (fun _ => rfl)
+  refine count_ok (v := fun j => 1 + j) (fun j => Ds L R X [(M, j + 1), (0, k)]) T.around hi
+    (E.free (by decide)) ⟨rfl, rfl⟩ (fun j hj => ⟨?_, ?_⟩) (fun j hj => ⟨?_, ?_⟩) (fun _ => rfl)
     fun j hj => ?_
   · simp [PExpr.toAExpr, AExpr.ok]
   · simp only [PExpr.toAExpr, AExpr.stat, look_head]
@@ -143,10 +138,10 @@ theorem prefLoop_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) (T : Tabs m M
     have hp : "q_lookup_pref_prev" ∉ "q_lookup_pref_i" :: ns := by
       simpa using hf "q_lookup_pref_prev" (by decide)
     have S2 := S1.known hp (BitVec.ofNat 256 j)
-    have c1 := tab_load (S0 := S0) (n := M + j) h hm S2 (look_skip (by decide)
+    have c1 := tab_load (n := M + j) E S2 (look_skip (by decide)
       (look_skip (by decide) T.pre)) (look_head _ _) rfl (hw j (by omega))
       ⟨_, List.mem_cons_self, by simp only; omega⟩
-    have c2 := tab_load (S0 := S0) (n := j) h hm S2 (look_skip (by decide)
+    have c2 := tab_load (n := j) E S2 (look_skip (by decide)
       (look_skip (by decide) T.f)) (look_head _ _) (by omega) (hw j (by omega))
       ⟨(0, k), by simp, by simp only; omega⟩
     have hi2 : look (("q_lookup_pref_prev", BitVec.ofNat 256 j) ::
@@ -155,8 +150,8 @@ theorem prefLoop_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) (T : Tabs m M
     have hpre := look_skip (x := "q_lookup_pref_prev") (v := BitVec.ofNat 256 j) (by decide)
       (look_skip (x := "q_lookup_pref_i") (v := BitVec.ofNat 256 (1 + j)) (by decide) T.pre)
     refine Acc1.block_to ["q_lookup_pref_prev"] (Acc.cons (Acc1.letE_known
-      (v := BitVec.ofNat 256 j) (by simp [PExpr.toAExpr, AExpr.ok]) ?_ hp (h.lkFree (by decide)))
-      (Acc.cons (word_store (ws' := [(M, j + 1 + 1), (0, k)]) h hm (lkAt_ok S2 hpre hi2) ?_ ?_
+      (v := BitVec.ofNat 256 j) (by simp [PExpr.toAExpr, AExpr.ok]) ?_ hp (E.free (by decide)))
+      (Acc.cons (word_store (ws' := [(M, j + 1 + 1), (0, k)]) E (lkAt_ok S2 hpre hi2) ?_ ?_
         (hw j (by omega)) (hw (j + 1) (by omega)) (by omega) ?_) (Acc.nil (SLe.refl _ _))))
       rfl rfl rfl rfl (fun p hp' => ⟨(S1.keys p hp').1, ?_⟩) (DLe.refl _ _)
     · simp only [PExpr.toAExpr, AExpr.stat, look_head, Op2.eval]
@@ -176,11 +171,11 @@ theorem prefLoop_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) (T : Tabs m M
 
 /-- **The suffix products**: word `i` of the third table is the product of the factors above `i`.
     Before iteration `n` the last `n + 1` words are written. -/
-theorem sufLoop_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) (T : Tabs m M ns K)
+theorem sufLoop_ok (E : Env L m R X G) (T : Tabs G m M ns K)
     (hf : ∀ x ∈ ["q_lookup_suf_i", "q_lookup_suf_prev"], x ∉ ns)
-    (hk2 : 2 ≤ k) (hkM : k ≤ M) (hM : 3 * M ≤ cfg.nstack) :
-    Acc1 (qC L F) none
-      (lb ns K (Ds L cfg prog S0 [(2 * M + (k - 1 - 0), 0 + 1), (M, k), (0, k)]))
+    (hk2 : 2 ≤ k) (hkM : k ≤ M) (hM : 3 * M ≤ R.nst) :
+    Acc1 (qC L F) fs
+      (lb ns K (Ds L R X [(2 * M + (k - 1 - 0), 0 + 1), (M, k), (0, k)]))
       (PCode.forN (k - 1) [.letE "q_lookup_suf_i" (.op2 .sub (pd k) (pd 1))]
         (.op2 .gt (pv "q_lookup_suf_i") (pd 0))
         (fun _ => [.assign "q_lookup_suf_i" (.op2 .sub (pv "q_lookup_suf_i") (pd 1))])
@@ -191,20 +186,19 @@ theorem sufLoop_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) (T : Tabs m M 
               (.load (lkAt "q_lookup_suffix" "q_lookup_suf_i") "stack" (2 * M + (k - 1 - n)))
               (.load (lkAt "q_lookup_f" "q_lookup_suf_i") "stack" (k - 1 - n)) (pv "r"))])
         .line).toACode
-      (lb ns K (Ds L cfg prog S0
+      (lb ns K (Ds L R X
         [(2 * M + (k - 1 - (k - 1)), k - 1 + 1), (M, k), (0, k)])) := by
   -- Strategy: as `prefLoop_ok`, with the counter `k - 1 - n`, which does not wrap.
-  have hsm := h.small
-  have e8 : cfg.endAddr (qlen prog) = cfg.stackAddr (qlen prog) + 32 * cfg.nstack := rfl
+  have hsm := E.small
   have hi := hf "q_lookup_suf_i" (by decide)
   have hw : ∀ j < k, ∀ w ∈ [(2 * M + (k - 1 - j), j + 1), (M, k), (0, k)],
-      w.1 + w.2 ≤ cfg.nstack := by
+      w.1 + w.2 ≤ R.nst := by
     intro j hj w hw
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
     rcases hw with rfl | rfl | rfl <;> simp only <;> omega
   refine count_ok (v := fun j => k - 1 - j)
-    (fun j => Ds L cfg prog S0 [(2 * M + (k - 1 - j), j + 1), (M, k), (0, k)]) T.around hi
-    (h.lkFree (by decide)) ⟨rfl, ?_⟩ (fun j hj => ⟨?_, ?_⟩) (fun j hj => ⟨?_, ?_⟩) (fun _ => rfl)
+    (fun j => Ds L R X [(2 * M + (k - 1 - j), j + 1), (M, k), (0, k)]) T.around hi
+    (E.free (by decide)) ⟨rfl, ?_⟩ (fun j hj => ⟨?_, ?_⟩) (fun j hj => ⟨?_, ?_⟩) (fun _ => rfl)
     fun j hj => ?_
   · simp only [PExpr.toAExpr, AExpr.stat, Op2.eval]
     rw [bv_sub (by omega), Nat.sub_zero]
@@ -226,15 +220,15 @@ theorem sufLoop_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) (T : Tabs m M 
     have hsuf := look_skip (x := "q_lookup_suf_prev") (v := BitVec.ofNat 256 (k - 2 - j))
       (by decide)
       (look_skip (x := "q_lookup_suf_i") (v := BitVec.ofNat 256 (k - 1 - j)) (by decide) T.suf)
-    have c1 := tab_load (S0 := S0) (n := 2 * M + (k - 1 - j)) h hm S2 hsuf hi2 rfl
+    have c1 := tab_load (n := 2 * M + (k - 1 - j)) E S2 hsuf hi2 rfl
       (hw j (by omega)) ⟨_, List.mem_cons_self, by simp only; omega⟩
-    have c2 := tab_load (S0 := S0) (n := k - 1 - j) h hm S2 (look_skip (by decide)
+    have c2 := tab_load (n := k - 1 - j) E S2 (look_skip (by decide)
       (look_skip (by decide) T.f)) hi2 (by omega) (hw j (by omega))
       ⟨(0, k), by simp, by simp only; omega⟩
     refine Acc1.block_to ["q_lookup_suf_prev"] (Acc.cons (Acc1.letE_known
       (v := BitVec.ofNat 256 (k - 2 - j)) (by simp [PExpr.toAExpr, AExpr.ok]) ?_ hp
-      (h.lkFree (by decide)))
-      (Acc.cons (word_store (ws' := [(2 * M + (k - 1 - (j + 1)), j + 1 + 1), (M, k), (0, k)]) h hm
+      (E.free (by decide)))
+      (Acc.cons (word_store (ws' := [(2 * M + (k - 1 - (j + 1)), j + 1 + 1), (M, k), (0, k)]) E
         (lkAt_ok S2 hsuf (look_head _ _)) ?_ ?_
         (hw j (by omega)) (hw (j + 1) (by omega)) (by omega) ?_) (Acc.nil (SLe.refl _ _))))
       rfl rfl rfl rfl (fun p hp' => ⟨(S1.keys p hp').1, ?_⟩) (DLe.refl _ _)
@@ -254,27 +248,28 @@ theorem sufLoop_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) (T : Tabs m M 
     · exact look_skip (fun e => hp (e ▸ (S1.keys p hp').1)) (S1.keys p hp').2
 
 /-- **The sum of the products of two words**, one of each table of products. -/
-theorem sumLoop_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) (T : Tabs m M ns K)
+theorem sumLoop_ok (E : Env L m R X G) (T : Tabs G m M ns K)
     (hf : ∀ x ∈ ["q_lookup_sum", "q_lookup_sum_i"], x ∉ ns)
-    (hkM : k ≤ M) (hM : 3 * M ≤ cfg.nstack) :
-    Acc1 (qC L F) none (lb ("q_lookup_sum" :: ns) K (Ds L cfg prog S0 [(2 * M, k), (M, k)]))
+    (hkM : k ≤ M) (hM : 3 * M ≤ R.nst) :
+    Acc1 (qC L F) fs (lb ("q_lookup_sum" :: ns) K (Ds L R X [(2 * M, k), (M, k)]))
       (cloopPC k "q_lookup_sum_i" (pd k) fun n =>
         [.assign "q_lookup_sum" (.op3 .addmod (pv "q_lookup_sum")
           (pmulmod (.load (lkAt "q_lookup_prefix" "q_lookup_sum_i") "stack" (M + n))
             (.load (lkAt "q_lookup_suffix" "q_lookup_sum_i") "stack" (2 * M + n)) (pv "r"))
           (pv "r"))]).toACode
-      (lb ("q_lookup_sum" :: ns) K (Ds L cfg prog S0 [(2 * M, k), (M, k)])) := by
-  have hsm := h.small
-  have e8 : cfg.endAddr (qlen prog) = cfg.stackAddr (qlen prog) + 32 * cfg.nstack := rfl
+      (lb ("q_lookup_sum" :: ns) K (Ds L R X [(2 * M, k), (M, k)])) := by
+  -- Strategy: the rule of a counted loop, with the same state before and after each turn: the body
+  -- only reads the two tables.
+  have hsm := E.small
   have S1 := T.around.cons "q_lookup_sum"
   have hi : "q_lookup_sum_i" ∉ "q_lookup_sum" :: ns := by
     simpa using hf "q_lookup_sum_i" (by decide)
-  have hw : ∀ w ∈ [(2 * M, k), (M, k)], w.1 + w.2 ≤ cfg.nstack := by
+  have hw : ∀ w ∈ [(2 * M, k), (M, k)], w.1 + w.2 ≤ R.nst := by
     intro w hw
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
     rcases hw with rfl | rfl <;> simp only <;> omega
-  refine count_ok (v := fun j => j) (fun _ => Ds L cfg prog S0 [(2 * M, k), (M, k)]) S1 hi
-    (h.lkFree (by decide)) ⟨rfl, rfl⟩ (fun j hj => ⟨?_, ?_⟩) (fun j hj => ⟨?_, ?_⟩) (fun _ => rfl)
+  refine count_ok (v := fun j => j) (fun _ => Ds L R X [(2 * M, k), (M, k)]) S1 hi
+    (E.free (by decide)) ⟨rfl, rfl⟩ (fun j hj => ⟨?_, ?_⟩) (fun j hj => ⟨?_, ?_⟩) (fun _ => rfl)
     fun j hj => ?_
   · simp [PExpr.toAExpr, AExpr.ok]
   · simp only [PExpr.toAExpr, AExpr.stat, look_head]
@@ -283,21 +278,21 @@ theorem sumLoop_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) (T : Tabs m M 
   · simp only [PExpr.toAExpr, AExpr.stat, look_head, Op2.eval, bv_add]
   · have S2 := S1.known hi (BitVec.ofNat 256 j)
     refine Acc1.block_to [] (Acc.cons (Acc1.assign_keep ?_ (by simp)
-      (look_skip (by decide) (T.around.look_none (hf _ (by decide)))) (h.lkFree (by decide)))
+      (look_skip (by decide) (T.around.look_none (hf _ (by decide)))) (E.free (by decide)))
       (Acc.nil (SLe.refl _ _))) rfl rfl rfl rfl S2.keys (DLe.refl _ _)
-    have c1 := tab_load (S0 := S0) (n := M + j) h hm S2 (look_skip (by decide) T.pre)
+    have c1 := tab_load (n := M + j) E S2 (look_skip (by decide) T.pre)
       (look_head _ _) rfl hw ⟨(M, k), by simp, by simp only; omega⟩
-    have c2 := tab_load (S0 := S0) (n := 2 * M + j) h hm S2 (look_skip (by decide) T.suf)
+    have c2 := tab_load (n := 2 * M + j) E S2 (look_skip (by decide) T.suf)
       (look_head _ _) rfl hw ⟨(2 * M, k), by simp, by simp only; omega⟩
     simp only [PExpr.toAExpr, AExpr.ok] at c1 c2 ⊢
     simp [c1, c2, S2.hr]
 
 /-- **The product and the sum are accepted**: from the table of the `k` factors, to a scope with
     `q_lookup_product` and `q_lookup_sum`. -/
-theorem products_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) (T : Tabs m M ns K)
-    (hf : ∀ x ∈ lkLocal, x ∉ ns) (hk2 : 2 ≤ k) (hkM : k ≤ M) (hM : 3 * M ≤ cfg.nstack) :
-    Acc (qC L F) none (GS L cfg prog S0 ns K k) (toACodeL (productsPC M k))
-      (GS L cfg prog S0 ("q_lookup_sum" :: "q_lookup_product" :: ns) K 0) := by
+theorem products_ok (E : Env L m R X G) (T : Tabs G m M ns K)
+    (hf : ∀ x ∈ lkLocal, x ∉ ns) (hk2 : 2 ≤ k) (hkM : k ≤ M) (hM : 3 * M ≤ R.nst) :
+    Acc (qC L F) fs (GS L R X ns K k) (toACodeL (productsPC M k))
+      (GS L R X ("q_lookup_sum" :: "q_lookup_product" :: ns) K 0) := by
   -- Strategy: the ranges written are, in turn: the factors; then the first prefix product, all
   -- prefix products; then the last suffix product, all suffix products. The factors are forgotten
   -- before the sum, and everything at the end.
@@ -306,24 +301,24 @@ theorem products_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) (T : Tabs m M
   have hsum : "q_lookup_sum" ∉ "q_lookup_product" :: ns := by
     simpa using hf "q_lookup_sum" (by decide)
   have hsl : ∀ {ws ws' : List (Nat × Nat)} {N : List String}, ws ⊆ ws' →
-      (∀ w ∈ ws', w.1 + w.2 ≤ cfg.nstack) →
-      SLe L (lb N K (Ds L cfg prog S0 ws)) (lb N K (Ds L cfg prog S0 ws')) := by
+      (∀ w ∈ ws', w.1 + w.2 ≤ R.nst) →
+      SLe L (lb N K (Ds L R X ws)) (lb N K (Ds L R X ws')) := by
     intro ws ws' N hs hw
-    exact ⟨rfl, KLe.refl _, ds_le h (fun w hm => hw w (hs hm)) hw
+    exact ⟨rfl, KLe.refl _, ds_le E (fun w hm => hw w (hs hm)) hw
       fun i ⟨w, hm, hi⟩ => ⟨w, hs hm, hi⟩, .of_bot rfl rfl⟩
-  have w0 : ∀ w ∈ [(0, k)], w.1 + w.2 ≤ cfg.nstack := by simp; omega
-  have w1 : ∀ a ≤ k, ∀ w ∈ [(M, a), (0, k)], w.1 + w.2 ≤ cfg.nstack := by simp; omega
-  have w2 : ∀ w ∈ [(2 * M + (k - 1 - 0), 0 + 1), (M, k), (0, k)], w.1 + w.2 ≤ cfg.nstack := by
+  have w0 : ∀ w ∈ [(0, k)], w.1 + w.2 ≤ R.nst := by simp; omega
+  have w1 : ∀ a ≤ k, ∀ w ∈ [(M, a), (0, k)], w.1 + w.2 ≤ R.nst := by simp; omega
+  have w2 : ∀ w ∈ [(2 * M + (k - 1 - 0), 0 + 1), (M, k), (0, k)], w.1 + w.2 ≤ R.nst := by
     simp; omega
   have hpre := (T1.around.keys _ (look_mem T.pre)).1
   have hsuf := (T1.around.keys _ (look_mem T.suf)).1
   rw [productsPC]
   simp only [toACodeL]
-  refine Acc.strengthen (S0 := lb ns K (Ds L cfg prog S0 [(0, k)])) ?_
-    ⟨rfl, KLe.refl _, ds_dh h (by omega), .of_bot rfl rfl⟩
-  refine Acc.cons (Acc1.letE_new T.around rfl n1 (h.lkFree (by decide))) ?_
-  refine Acc.cons (prodLoop_ok h hm T hf (by omega)) ?_
-  refine Acc.cons (word_store (ws' := [(M, 0 + 1), (0, k)]) h hm
+  refine Acc.strengthen (S0 := lb ns K (Ds L R X [(0, k)])) ?_
+    ⟨rfl, KLe.refl _, ds_dh E (by omega), .of_bot rfl rfl⟩
+  refine Acc.cons (Acc1.letE_new T.around rfl n1 (E.free (by decide))) ?_
+  refine Acc.cons (prodLoop_ok E T hf (by omega)) ?_
+  refine Acc.cons (word_store (ws' := [(M, 0 + 1), (0, k)]) E
     (by simpa only [PExpr.toAExpr, AExpr.ok, decide_eq_true_eq] using hpre) T.pre rfl w0
     (w1 1 (by omega)) (by omega) ?_) ?_
   · rintro i ⟨w, hw', h1⟩
@@ -331,11 +326,11 @@ theorem products_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) (T : Tabs m M
     rcases hw' with rfl | rfl
     · exact .inl (by simp only at h1; omega)
     · exact .inr ⟨(0, k), by simp, h1⟩
-  refine Acc.cons (prefLoop_ok h hm T1 (by simpa using ⟨hf "q_lookup_pref_i" (by decide),
+  refine Acc.cons (prefLoop_ok E T1 (by simpa using ⟨hf "q_lookup_pref_i" (by decide),
     hf "q_lookup_pref_prev" (by decide)⟩) hk2 hkM hM) ?_
   rw [show k - 1 + 1 = k by omega]
   refine Acc.cons (word_store (ws' := [(2 * M + (k - 1 - 0), 0 + 1), (M, k), (0, k)])
-    (n := 2 * M + (k - 1)) h hm
+    (n := 2 * M + (k - 1)) E
     (by simpa only [PExpr.toAExpr, AExpr.ok, Bool.and_true, decide_eq_true_eq] using hsuf) ?_ rfl
     (w1 k (Nat.le_refl k)) w2 (by omega) ?_) ?_
   · simp only [PExpr.toAExpr, AExpr.stat, T.suf, Op2.eval, bv_add]
@@ -345,15 +340,15 @@ theorem products_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) (T : Tabs m M
     rcases hw' with rfl | hw'
     · exact .inl (by simp only at h1; omega)
     · exact .inr ⟨w, by simpa using hw', h1⟩
-  refine Acc.cons (sufLoop_ok h hm T1 (by simpa using ⟨hf "q_lookup_suf_i" (by decide),
+  refine Acc.cons (sufLoop_ok E T1 (by simpa using ⟨hf "q_lookup_suf_i" (by decide),
     hf "q_lookup_suf_prev" (by decide)⟩) hk2 hkM hM) ?_
   rw [show k - 1 - (k - 1) = 0 by omega, show k - 1 + 1 = k by omega]
-  refine Acc.cons (Acc1.letE_new T1.around rfl hsum (h.lkFree (by decide))) ?_
-  have w3 : ∀ w ∈ [(2 * M + 0, k), (M, k), (0, k)], w.1 + w.2 ≤ cfg.nstack := by simp; omega
+  refine Acc.cons (Acc1.letE_new T1.around rfl hsum (E.free (by decide))) ?_
+  have w3 : ∀ w ∈ [(2 * M + 0, k), (M, k), (0, k)], w.1 + w.2 ≤ R.nst := by simp; omega
   refine Acc.strengthen ?_ (hsl (ws := [(2 * M, k), (M, k)]) (by simp) w3)
-  refine Acc.cons (sumLoop_ok h hm T1 (by simpa using ⟨hf "q_lookup_sum" (by decide),
+  refine Acc.cons (sumLoop_ok E T1 (by simpa using ⟨hf "q_lookup_sum" (by decide),
     hf "q_lookup_sum_i" (by decide)⟩) hkM hM) (Acc.nil ?_)
-  exact ⟨rfl, KLe.refl _, dh_ds h (by simp; omega), .of_bot rfl rfl⟩
+  exact ⟨rfl, KLe.refl _, dh_ds E (by simp; omega), .of_bot rfl rfl⟩
 
 end
 

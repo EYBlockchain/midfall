@@ -1,4 +1,5 @@
 import Midfall.Gen.Shell
+import Midfall.Proofs.MainParts
 import Midfall.Proofs.Algebra.Stages.EarlyRel
 import Midfall.Proofs.Algebra.Stages.Garbage
 import Midfall.Proofs.Algebra.Stages.OpeningRel
@@ -54,7 +55,7 @@ namespace Midfall.Proofs.Algebra.Stages
 open YulSemantics.EVM (U256 ExecEnv)
 open Midfall Midfall.Halo2 Midfall.Spec Midfall.Assumptions Midfall.Reference
 open Midfall.Ir (ACode Ctx Fns PFn Slot Store toACodeL semL)
-open Midfall.Gen (Plan QuotientSizes QuotientCode QuotientBlock guardPC partsCode partsFns)
+open Midfall.Gen (Plan QuotientSizes QuotientCode QuotientSection guardPC partsCode partsFns)
 
 /-! ### The assembled contract -/
 
@@ -65,7 +66,7 @@ open Midfall.Gen (Plan QuotientSizes QuotientCode QuotientBlock guardPC partsCod
     is the hash function of the statement: the generator must compute `codehash` with it, not with
     a fixed Keccak, because `Statements.Algebra` is for every `H`. -/
 structure Assembled (H : Halo2.Hash) (I : GenInput) (z : QuotientSizes) (p : Plan)
-    (c : QuotientCode) (Q : QuotientBlock) (codehash : ℕ) (A : Artifacts) : Prop where
+    (c : QuotientCode) (Q : QuotientSection) (codehash : ℕ) (A : Artifacts) : Prop where
   /-- The planner accepted the input. -/
   plan : Plan.of I z = .ok p
   /-- The payload is the key contract's code after its first byte. -/
@@ -135,17 +136,17 @@ def entryC (p : Plan) (codehash certHash : ℕ) : List ACode :=
 def lagrangeSite (p : Plan) : ℕ := if p.acc.isSome then 2 else 0
 
 /-- **The main block after the key load**, section by section. -/
-def restC (p : Plan) (Q : QuotientBlock) : List ACode :=
+def restC (p : Plan) (Q : QuotientSection) : List ACode :=
   let s := lagrangeSite p
   accC p ++ (toACodeL (Midfall.Ir.transcriptPC p.transcript) ++
     (toACodeL (Midfall.Ir.lagrangePC p.lagrange s) ++
-      (toACodeL [Midfall.Ir.Qvm.quotientBlockPC Q.cfg Q.prog Q.parts] ++
+      (toACodeL [Q.code] ++
         (toACodeL [Midfall.Ir.linearizationPC p.lin] ++
           (openingC p (s + 2) ++ (batchC p (s + 2 + p.fEval.sets.length + 5) ++
             verdictC p (s + 2 + p.fEval.sets.length + 5)))))))
 
 /-- The accumulator's part of the main block. -/
-theorem accPart_code (p : Plan) (codehash certHash : ℕ) (Q : QuotientBlock) :
+theorem accPart_code (p : Plan) (codehash certHash : ℕ) (Q : QuotientSection) :
     toACodeL (p.main codehash certHash Q).accPart = accC p := by
   unfold accC
   show toACodeL (Midfall.Gen.MainPlan.accPart _) = _
@@ -155,8 +156,8 @@ theorem accPart_code (p : Plan) (codehash certHash : ℕ) (Q : QuotientBlock) :
 
 /-- **The main block is its sections in order**: up to the key load, then the rest.
 
-    Proved by unfolding the list of parts: helpers and blank lines have no code. -/
-theorem main_code (p : Plan) (codehash certHash : ℕ) (Q : QuotientBlock) :
+    Proved by `mainCode_eq`: functions and blank lines have no code. -/
+theorem main_code (p : Plan) (codehash certHash : ℕ) (Q : QuotientSection) :
     partsCode (p.main codehash certHash Q).parts = entryC p codehash certHash ++ restC p Q := by
   have hb := finalPairing_split p (lagrangeSite p + 2 + p.fEval.sets.length + 5)
   have hm : partsCode (p.main codehash certHash Q).parts =
@@ -164,16 +165,13 @@ theorem main_code (p : Plan) (codehash certHash : ℕ) (Q : QuotientBlock) :
         ((Midfall.Ir.vkLoadPC (p.keyLoad codehash certHash)).toACode :: (accC p ++
           (toACodeL (Midfall.Ir.transcriptPC p.transcript) ++
             (toACodeL (Midfall.Ir.lagrangePC p.lagrange (lagrangeSite p)) ++
-              ((Midfall.Ir.Qvm.quotientBlockPC Q.cfg Q.prog Q.parts).toACode ::
+              (Q.code.toACode ::
                 ((Midfall.Ir.linearizationPC p.lin).toACode ::
                   (openingC p (lagrangeSite p + 2) ++
                     (toACodeL (Midfall.Ir.finalPairingPC p.pairing p.acc.isSome
                         (lagrangeSite p + 2 + p.fEval.sets.length + 5)) ++
                       toACodeL (Midfall.Ir.finalPC p.pairing.lowMptr)))))))))) := by
-    rw [← accPart_code p codehash certHash Q]
-    simp only [partsCode, Midfall.Gen.MainPlan.parts, Midfall.Gen.MainPlan.helperParts,
-      List.flatMap_cons, List.flatMap_nil, Midfall.Gen.MainPart.acode, List.nil_append,
-      List.append_nil, List.cons_append, toACodeL, openingC]
+    rw [← accPart_code p codehash certHash Q, mainCode_eq]
     rfl
   rw [hm, hb]
   simp only [entryC, restC, toACodeL, List.append_assoc, List.cons_append, List.nil_append]
@@ -181,7 +179,7 @@ theorem main_code (p : Plan) (codehash certHash : ℕ) (Q : QuotientBlock) :
 /-! ### The helpers -/
 
 /-- The helper `batch_invert` is in the table of the main block. -/
-theorem batchInvert_table (p : Plan) (codehash certHash : ℕ) (Q : QuotientBlock) :
+theorem batchInvert_table (p : Plan) (codehash certHash : ℕ) (Q : QuotientSection) :
     (partsFns (p.main codehash certHash Q).parts).lookup "batch_invert" =
       some (PFn.sig (Midfall.Ir.batchInvertPF (p.lagrange.batchAt 0))).2 := rfl
 
@@ -194,12 +192,12 @@ def firstHelpers (p : Plan) : Fns :=
     Midfall.Ir.ecPairingPF p.pairing 0 0 0].map PFn.sig
 
 /-- The table of the main block: seven helpers, the accumulator's, the quotient's. -/
-theorem table_eq (p : Plan) (codehash certHash : ℕ) (Q : QuotientBlock) :
+theorem table_eq (p : Plan) (codehash certHash : ℕ) (Q : QuotientSection) :
     partsFns (p.main codehash certHash Q).parts = firstHelpers p ++
-      ((Midfall.Ir.accHelpersPF p.acc).map PFn.sig ++ Q.helpers.map PFn.sig) := by
-  simp only [partsFns, Midfall.Gen.MainPlan.parts, Midfall.Gen.MainPlan.helperParts,
-    List.flatMap_cons, List.flatMap_nil, Midfall.Gen.MainPart.table, List.nil_append,
-    List.append_nil, List.cons_append]
+      ((Midfall.Ir.accHelpersPF p.acc).map PFn.sig ++ Q.fns.map PFn.sig) := by
+  rw [mainFns_eq]
+  simp only [partsFns, Midfall.Gen.MainPlan.helperParts, List.flatMap_cons, List.flatMap_nil,
+    Midfall.Gen.MainPart.table, List.nil_append, List.append_nil, List.map_append]
   rfl
 
 /-- A decoder is found in every table that starts with other names and goes on with the decoders:
@@ -213,7 +211,7 @@ theorem decoder_lookup (kind : Midfall.Ir.AccKind) (n i : ℕ) (f : PFn)
 
 /-- The helpers of the accumulator's check are in the table of the main block. -/
 theorem accHelpers_table (L : Midfall.Ir.Layout) (p : Plan) (codehash certHash : ℕ)
-    (Q : QuotientBlock) : AccHelpers ⟨L, partsFns (p.main codehash certHash Q).parts⟩ p := by
+    (Q : QuotientSection) : AccHelpers ⟨L, partsFns (p.main codehash certHash Q).parts⟩ p := by
   intro f hf
   show (partsFns (p.main codehash certHash Q).parts).lookup f.name = _
   rw [table_eq]

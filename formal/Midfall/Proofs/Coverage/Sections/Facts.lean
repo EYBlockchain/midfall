@@ -1,5 +1,6 @@
 import Midfall.Proofs.Coverage.Sections.Counts
 import Midfall.Proofs.Coverage.Sections.Lin
+import Midfall.Proofs.Coverage.Sections.QuotientPlan.DirectBounds
 import Midfall.Proofs.Coverage.Sections.Records
 import Midfall.Proofs.Coverage.Sections.Transcript.OfPlan
 
@@ -12,18 +13,21 @@ that some tables fit, and that the calldata is short. This file proves it for ev
 generator builds, from bounds on the key that a reader can check. Layer: coverage (SPEC §3, §11).
 
 ## Main definitions
-* `MapSizes l`: the sizes that bound a memory map.
+* `MapSizes l`: the sizes that bound a memory map; `QuotientSmall q`: those of the quotient.
 * `Sized p`: **what the sections need of the sizes of a plan.**
 
 ## Main statements
 * `traceMptr_lt`: memory ends below `2^32` in a map with bounded sizes.
-* `BuildOf.evals_lt`: **the evaluations start below `2^16`.**
-* `BuildOf.sized`: **the sizes of a built plan**, from four plain conditions on the key.
+* `evals_lt`: with the interpreter **the evaluations start below `2^16`.**
+* `BuildOf.small`: **the sizes of the quotient of a built plan**, for either option.
+* `BuildOf.sized`: **the sizes of a built plan**, from four plain conditions on the key and the
+  condition on the quotient.
 * `LinFacts.of_plan`: the facts of the section on the linearization, for every plan.
 
 ## Proof strategy
-The counts of the key bound everything that the proof and the key put in memory, except the
-quotient's program. The program is bounded by its own addresses: it has two bytes for each, and a
+The counts of the key bound everything that the proof and the key put in memory, except what the
+quotient needs. With the direct quotient its condition `DirectOk` bounds that (`direct_small`). The
+interpreter's program is bounded by its own addresses: it has two bytes for each, and a
 gate that reads an advice cell needs the address of an evaluation. The evaluations are after the
 program, so the program ends below `2^16`. A key without gate polynomials has a program of at most
 two instructions. The regions after the evaluations have sizes of their own: the interpreter's state
@@ -60,9 +64,9 @@ structure MapSizes (l : LayoutPlan) : Prop where
   lin : l.numQuotients + l.numSimpleSelectors ≤ 2 ^ 15 + 1
   /-- The table of the Lagrange section has room. -/
   inputs : max l.numInstances 1 + l.rotationLast + 1 ≤ 175
-  /-- The interpreter's state, with the powers of `y`. -/
+  /-- The quotient's state, with the powers of `y`. -/
   state : l.quotientStateWords ≤ 2 ^ 20
-  /-- The interpreter's stack. -/
+  /-- The interpreter's stack, or the scratch of the direct quotient. -/
   stack : l.quotientStackWords ≤ 2 ^ 20
   /-- The largest fixed table of the opening: 65 polynomials at 56 points. -/
   table : l.qEvalSourceWords ≤ 65 * 56
@@ -73,6 +77,15 @@ structure MapSizes (l : LayoutPlan) : Prop where
   msmTerms : l.finalMsmTerms ≤ 520 * (l.numQuotients + l.numSimpleSelectors + 1) + 1
   /-- The multiplication of the accumulator: no scalar for a fixed base. -/
   accTerms : l.accMsmTerms ≤ 1
+
+/-- **The sizes of a quotient that fits**, for either way to compute it. -/
+structure QuotientSmall (q : QuotientSizes) : Prop where
+  /-- The constants and the program, in the key's payload. -/
+  words : q.consts + q.programWords ≤ 2 ^ 16
+  /-- The powers of `y`. -/
+  powers : q.powers ≤ 2 ^ 16 + 2
+  /-- The stack or the scratch. -/
+  stack : q.stack ≤ 2 ^ 18
 
 /-- **What is before the evaluations**: the transcript, the selectors' returns, the payload, the
     challenges and the 220 named words. -/
@@ -256,17 +269,13 @@ theorem plan_counts {S : Nat} (hS : keySize I.vk ≤ S) :
 /-- **A plan's memory map has bounded sizes.** Hypotheses:
     * `hS`: the key has at most `2^15` parts (`keySize`).
     * `h8`: at most eight point sets; `ht`: no scalar for a fixed base.
-    * `hc`: the program and its constants have at most `2^12` words.
-    * `hq`, `hs`: the powers of `y` and the stack, as in `sizes_le`. -/
+    * `hz`: the quotient has bounded sizes. -/
 theorem MapSizes.of_plan (hS : keySize I.vk ≤ 2 ^ 15) (h8 : p.sets.length ≤ 8)
-    (ht : p.accTail = 0) (hc : p.quotient.consts + p.quotient.programWords ≤ 2 ^ 12)
-    (hq : p.quotient.powers ≤ 2 ^ 16 + 2)
-    (hs : p.quotient.stack ≤ max p.quotient.len (5 * 2 ^ 15 + 3)) : MapSizes p.layout := by
+    (ht : p.accTail = 0) (hz : QuotientSmall p.quotient) : MapSizes p.layout := by
+  obtain ⟨hc, hq, hs⟩ := hz
   obtain ⟨c1, c2, c3, c4, c5, c6⟩ := plan_counts hp hS
   obtain ⟨t1, t2, t3⟩ := plan_tables hp h8
   have hl := plan_lagrange hp
-  have hlen : p.quotient.len ≤ 32 * p.quotient.programWords := by
-    simp only [QuotientSizes.programWords]; omega
   have hv : p.layout.vkMptr ≤ 2 ^ 24 := by
     have hlow : p.layout.low ≤ 0x1000 := by
       show lowBase _ ≤ _
@@ -326,54 +335,95 @@ structure Sized (p : Plan) : Prop where
   /-- The domain's logarithm is below 256. -/
   k : p.protocol.k < 256
 
-section
-variable {H : Hash} {I : GenInput} {R : Contracts} {p₀ : Plan} {q : CompiledQuotient}
-  {b : QuotientBlock} (h : BuildOf H I R p₀ q b)
-include h
+/-! ### The interpreter's program -/
 
-/-- **The evaluations of a built plan start below `2^16`**, if some gate reads an advice cell: the
-    quotient's program has two bytes for the address of that evaluation, and the planner compiled
-    it. -/
-theorem BuildOf.evals_lt (ha : gatesReadAdvice I.vk.cs = true) :
-    R.plan.layout.evalsMptr < 2 ^ 16 := by
-  obtain ⟨c, hc, -⟩ := bind_ok h.compiled
-  rw [h.input] at hc
+section
+variable {H : Hash} {p₀ p : Plan} {q : CompiledQuotient} (hq : p.compile H = .ok q)
+include hq
+
+/-- **With the interpreter the evaluations of a plan start below `2^16`**, if some gate reads an
+    advice cell: the quotient's program has two bytes for the address of that evaluation, and the
+    planner compiled it. -/
+theorem evals_lt (ha : gatesReadAdvice p.input.vk.cs = true) : p.layout.evalsMptr < 2 ^ 16 := by
+  obtain ⟨c, hc, -⟩ := bind_ok hq
   obtain ⟨col, rot, a, h1, h2⟩ := advice_addr hc ha
   obtain ⟨i, -, rfl⟩ := Option.map_eq_some_iff.1
-    (h1 : (R.plan.protocol.evalIndex (.advice 0 col) rot).map R.plan.evalPtr = some a)
-  have h3 : R.plan.layout.evalsMptr + 32 * i < 65536 := h2
+    (h1 : (p.protocol.evalIndex (.advice 0 col) rot).map p.evalPtr = some a)
+  have h3 : p.layout.evalsMptr + 32 * i < 65536 := h2
   omega
 
-/-- **The program of a built plan and its constants have at most `2^12` words**, if there is no gate
+/-- **The program of a plan and its constants have at most `2^12` words**, if there is no gate
     polynomial or one of them reads an advice cell. In the second case they are in memory before the
-    evaluations, which start below `2^16`. -/
-theorem BuildOf.program_le (hg : GatesRead I.vk.cs) :
-    R.plan.quotient.consts + R.plan.quotient.programWords ≤ 2 ^ 12 := by
+    evaluations, which start below `2^16`. `hs`: the plan has the sizes of its program. -/
+theorem program_le (hs : p₀.withSizes = .ok p) (hg : GatesRead p.input.vk.cs) :
+    p.quotient.consts + p.quotient.programWords ≤ 2 ^ 12 := by
   rcases hg with h0 | ha
-  · obtain ⟨h1, h2⟩ := sizes_empty h.sizes_eq h0
+  · obtain ⟨h1, h2⟩ := sizes_of_withSizes hs
+    have hi : p.input = p₀.input := by rw [h2]
+    rw [hi] at h0
+    obtain ⟨h1, h2⟩ := sizes_empty h1 h0
     simp only [QuotientSizes.programWords]; omega
-  · have hE := h.evals_lt ha
-    obtain ⟨-, -, b3⟩ := before_evals R.plan.layout
-    have : R.plan.layout.payloadWords = vkHeaderWords + R.plan.quotient.consts +
-      R.plan.quotient.programWords + 4 * R.plan.protocol.fixedColumns +
-      4 * R.plan.protocol.permColumns := rfl
+  · have hE := evals_lt hq ha
+    obtain ⟨-, -, b3⟩ := before_evals p.layout
+    have : p.layout.payloadWords = vkHeaderWords + p.quotient.consts + p.quotient.programWords +
+      4 * p.protocol.fixedColumns + 4 * p.protocol.permColumns := rfl
     omega
+end
 
-/-- **F1. The sizes of a built plan.** Hypotheses, all plain conditions on the key:
+/-! ### The sizes of a built plan -/
+
+section
+variable {H : Hash} {I : GenInput} {R : Contracts} {p₀ : Plan} {c : QuotientCode}
+  {Q : QuotientSection} (h : BuildOf H I R p₀ c Q)
+include h
+
+/-- **The quotient of a built plan has bounded sizes**, for either option. Hypotheses:
+    * `hQ`: the condition of the option on the key. The direct quotient needs its bounds on the
+      constants and the vectors; the interpreter does not use it.
+    * `hg`: if there is a gate polynomial, one of them reads an advice cell. Only the interpreter
+      needs it.
+    * `hk`: the counts of the key add up to at most `2^15`. -/
+theorem BuildOf.small (hQ : QuotientSupported I) (hg : GatesRead I.vk.cs)
+    (hk : keyTerms I.vk.cs ≤ 2 ^ 15) : QuotientSmall R.plan.quotient := by
+  cases h.quot with
+  | vm hs hq _ _ =>
+      have h1 := program_le hq hs (h.input ▸ hg)
+      obtain ⟨h2, h3⟩ := sizes_of_withSizes hs
+      have hi : R.plan.input = _ := congrArg Plan.input h3
+      obtain ⟨s1, s2⟩ := sizes_le h2
+      rw [← show R.plan.input = _ from hi, h.input] at s1 s2
+      have hlen : R.plan.quotient.len ≤ 32 * R.plan.quotient.programWords := by
+        simp only [QuotientSizes.programWords]; omega
+      exact ⟨by omega, by omega, by omega⟩
+  | @direct d hd ho =>
+      obtain ⟨s, hs⟩ := h.plan_eq
+      have hC := checked_of_plan h.plan₀
+      rw [h.input] at ho
+      simp only [QuotientSupported, ho] at hQ
+      rw [hs] at hd
+      obtain ⟨d1, d2, d3, d4⟩ := QuotientPlan.direct_small hC (hQ _ h.plan₀) hd
+      rw [hs]
+      have hw : (0 + 31) / 32 = 0 := rfl
+      refine ⟨?_, ?_, ?_⟩
+      · change s.consts + (s.len + 31) / 32 ≤ _
+        rw [d2]; omega
+      · change s.powers ≤ _; omega
+      · change s.stack ≤ _; omega
+
+/-- **F1. The sizes of a built plan.** Hypotheses, all conditions on the key:
+    * `hQ`: the condition on the quotient, for the option of the input.
     * `hg`: if there is a gate polynomial, one of them reads an advice cell.
     * `hk`: the counts of the key add up to at most `2^15` (`keySize`).
     * `hs`: the queries fall in at most eight sets of rotations.
     * `hf`: at most 67 public inputs, or one advice phase, or a challenge after the first phase.
     * Used for `sectionsOk_plan`, for the calldata positions and for the end of memory. -/
-theorem BuildOf.sized (hg : GatesRead I.vk.cs) (hk : keySize I.vk ≤ 2 ^ 15)
-    (hs : (rotationSets (openingQueries I)).card ≤ 8)
+theorem BuildOf.sized (hQ : QuotientSupported I) (hg : GatesRead I.vk.cs)
+    (hk : keySize I.vk ≤ 2 ^ 15) (hs : (rotationSets (openingQueries I)).card ≤ 8)
     (hf : I.ni ≤ 67 ∨ I.vk.cs.phases.length ≤ 1 ∨ phaseChallenges I.vk.cs ⟨0⟩ ≠ []) :
     Sized R.plan := by
   have h8 : R.plan.sets.length ≤ 8 := (plan_setsOf h.plan_of).length.trans_le hs
-  obtain ⟨s1, s2⟩ := sizes_le h.sizes_eq
   have hk' : keyTerms I.vk.cs ≤ 2 ^ 15 := by simp only [keySize] at hk; omega
-  have hm : MapSizes R.plan.layout :=
-    .of_plan h.plan_of hk h8 h.tail (h.program_le hg) (by omega) (by omega)
+  have hm : MapSizes R.plan.layout := .of_plan h.plan_of hk h8 h.tail (h.small hQ hg hk')
   have hl := plan_lagrange h.plan_of
   refine ⟨traceMptr_lt hm, hl, h8, ?_, FirstRunFits.of_input _ h.plan_of hf,
     (plan_domain h.plan_of).trans_lt (by decide)⟩

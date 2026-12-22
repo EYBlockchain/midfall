@@ -1,6 +1,7 @@
 import Midfall.Proofs.Lowering.Call
 import Midfall.Proofs.Lowering.Precompile
 import Midfall.Proofs.Lowering.Rom
+import Midfall.Proofs.Lowering.WithCall
 
 /-!
 # Midfall.Proofs.Lowering.Sound: the soundness theorem and its corollaries
@@ -67,6 +68,7 @@ mutual
     Used by `holds_of_check` and the excerpts. -/
 theorem sound (W : World) (C : Ctx) : (x : ACode) → Sound1 W C x
   | .letE x e => sound_letE W C x e
+  | .let0 x => sound_let0 W C x
   | .assign x e => sound_assign W C x e
   | .store a r i e => sound_store W C a r i e
   | .copyCd d r i s w => sound_copyCd W C d r i s w
@@ -78,6 +80,7 @@ theorem sound (W : World) (C : Ctx) : (x : ACode) → Sound1 W C x
       sound_forN W C n init ce post body (soundL W C init) (fun i => soundL W C (post i))
         (fun i => soundL W C (body i))
   | .call decl rets f args inst => sound_call W C decl rets f args inst (soundL W C inst)
+  | .withCall decl x h e f args inst => sound_withCall W C decl x h e f args inst
   | .leave => sound_leave W C
   | .callRevert s io => sound_callRevert W C s io
   | .callFlag s x io => sound_callFlag W C s x io

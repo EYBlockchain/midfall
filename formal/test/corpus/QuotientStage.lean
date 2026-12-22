@@ -93,7 +93,7 @@ def publicInputs (n : Nat) : Array (Fr r) := (Array.range n).map fun i => (i * i
 def qPlan (I : GenInput) : Except String (Plan × QuotientBlock × QSteps) := do
   let err {A : Type} (x : Except Gen.Quotient.CError A) :=
     x.mapError fun e => s!"no quotient plan, {repr e}"
-  let p₀ ← (Plan.of I ⟨0, 0, 0, 0⟩).mapError fun e => s!"no plan, {repr e}"
+  let p₀ ← (Plan.of I ⟨0, 0, 0, 0, 0⟩).mapError fun e => s!"no plan, {repr e}"
   let (p, q) ← err (p₀.compiled keccak256)
   let Q ← err q.block
   let cs := p.input.vk.cs

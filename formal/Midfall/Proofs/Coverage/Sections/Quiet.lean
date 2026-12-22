@@ -54,7 +54,7 @@ mutual
     number), in any arm of a switch, in the instance of a helper it calls. -/
 def _root_.Midfall.Ir.ACode.Quiet : ACode → Prop
   | .callRevert .. | .callFlag .. => False
-  | .block b | .ifNZ _ b | .call _ _ _ _ b => QuietL b
+  | .block b | .ifNZ _ b | .call _ _ _ _ b | .withCall _ _ _ _ _ _ b => QuietL b
   | .forN _ init _ post body => QuietL init ∧ (∀ i, QuietL (body i)) ∧ ∀ i, QuietL (post i)
   | .switch _ _ _ arm => ∀ j, QuietL (arm j)
   | _ => True
@@ -69,7 +69,8 @@ mutual
     `n` it ends at `n`. -/
 theorem ACode.Quiet.sites : ∀ {c : ACode}, c.Quiet → ∀ n, c.sites n = some n
   | .callRevert .., h, _ | .callFlag .., h, _ => by simp [ACode.Quiet] at h
-  | .block _, h, n | .ifNZ _ _, h, n | .call .., h, n => by
+  | .block _, h, n | .ifNZ _ _, h, n | .call .., h, n
+  | .withCall .., h, n => by
       simp only [ACode.Quiet] at h; simpa only [ACode.sites] using QuietL.sites h n
   | .forN k init _ post body, h, n => by
       simp only [ACode.Quiet] at h
@@ -80,8 +81,9 @@ theorem ACode.Quiet.sites : ∀ {c : ACode}, c.Quiet → ∀ n, c.sites n = some
       simp only [ACode.Quiet] at h
       simp only [ACode.sites]
       exact loopSites_id _ _ (fun i m => QuietL.sites (h i) m) (fun _ _ => rfl) _ _ _
-  | .letE .., _, _ | .assign .., _, _ | .store .., _, _ | .copyCd .., _, _ | .copyM .., _, _
-  | .revert0, _, _ | .leave, _, _ | .ret .., _, _ | .codeCopy .., _, _ | .pop .., _, _ => rfl
+  | .letE .., _, _ | .let0 _, _, _ | .assign .., _, _ | .store .., _, _ | .copyCd .., _, _
+  | .copyM .., _, _ | .revert0, _, _ | .leave, _, _ | .ret .., _, _ | .codeCopy .., _, _
+  | .pop .., _, _ => rfl
 /-- The count goes through a list that makes no call. -/
 theorem QuietL.sites : ∀ {cs : List ACode}, QuietL cs → ∀ n, sitesL cs n = some n
   | [], _, _ => rfl

@@ -39,7 +39,7 @@ open Midfall.Spec Midfall.Assumptions
 open Midfall.Proofs.Quotient (mapM_ok forall₂_mem InMap EvalName)
 
 section
-variable {I : GenInput} {s : QuotientSizes} {p : Plan} {cfg : QCfg} {prog : List QInstr}
+variable {I : GenInput} {s : QuotientSizes} {p : Plan} {R : Room}
 
 /-- Every polynomial of a list that the planner read has its columns' words. -/
 theorem lowerAll_plan {cs : ConstraintSystem (Fr r)} {es : Array (Expression (Fr r))}
@@ -55,8 +55,8 @@ theorem lowerAll_plan {cs : ConstraintSystem (Fr r)} {es : Array (Expression (Fr
     the planner made the records `ls`. `hm`, `hroom`: the planner's test of the memory map. -/
 theorem lookupsWf_plan (hpos : 0 < p.layout.commitmentG1s) {cs : ConstraintSystem (Fr r)}
     {deg : Nat} {ls : List LookupPlan} (hl : lookupPlans cs deg p.qWords = .ok ls)
-    (hm : MapFits cfg prog p.quotientMap.toMainMap) (hroom : lookupScratchWords ls ≤ cfg.nstack) :
-    LookupsWf cfg prog ls := by
+    (hm : DataFits p.quotientMap.toMainMap R) (hroom : lookupScratchWords ls ≤ R.nst) :
+    LookupsWf R ls := by
   -- Strategy: each record comes from one lookup and its entry of the table of addresses.
   have hw : ∀ w ∈ p.qWords.lookups, InMap p.quotientMap w.1 ∧
       InMap p.quotientMap w.2.2.1 ∧ InMap p.quotientMap w.2.2.2 ∧
@@ -125,16 +125,14 @@ theorem compress_live (h : Bool) (ch : String) : ∀ (es : List NExpr) (acc : Op
 
 /-- The name is still bound after the lines of another tree. -/
 theorem emit_keep {b : List String} {N : String → EvalWord → Prop} {v : VExpr} {n : Names}
-    (h : Gave cfg prog N b n (v.emit n)) {x : String} (hx : x ∈ n.lines.map QStep.dst) :
+    (h : Gave R N b n (v.emit n)) {x : String} (hx : x ∈ n.lines.map QStep.dst) :
     x ∈ (v.emit n).2.lines.map QStep.dst := (h.pre.map _).subset hx
 
-/-- **Every planned trash argument is well formed**, with the helpers `hs` of the contract. `hpos`:
-    the proof has a commitment. `hc`: the contract has the helpers that the trash block calls. -/
+/-- **Every planned trash argument is well formed**; the only helper that its lines call is
+    `q_pow5`. `hpos`: the proof has a commitment. `hm`: the data words are the plan's. -/
 theorem trashWf_plan (hpos : 0 < p.layout.commitmentG1s) {cs : ConstraintSystem (Fr r)}
     {ts : List QTrash} (hts : trashTerms cs p.qWords = .ok ts)
-    (hm : MapFits cfg prog p.quotientMap.toMainMap) {hs : List PFn} (m : MainMap) (tau : Nat)
-    (hc : ∀ f ∈ optHelpers, f.name ∈ callsL [trashPC m tau ts] → f ∈ hs) :
-    ∀ t ∈ ts, TrashWf cfg prog hs t := by
+    (hm : DataFits p.quotientMap.toMainMap R) : ∀ t ∈ ts, TrashWf R [qPow5PF] t := by
   intro t ht
   unfold trashTerms at hts
   dsimp only at hts
@@ -151,16 +149,9 @@ theorem trashWf_plan (hpos : 0 < p.layout.commitmentG1s) {cs : ConstraintSystem 
     (.empty _) (by simp) fun e he => eval_words true (lowerAll_plan h1 e he)
   have G2 := emit_wf H hb (sel.eval true) G1.next
     (eval_words true (all_plan r_frMod (mapError_ok h2)))
-  have hcalls : ∀ s ∈ t.steps, ∀ f, s.helper = some f → f.name ∈ callsL [trashPC m tau ts] := by
-    intro s hs' f hf
-    refine callsL_mem List.mem_cons_self ?_
-    rw [trashPC, callsP]
-    refine callsL_mem (List.mem_cons_of_mem _ (List.mem_map_of_mem ht)) ?_
-    rw [trashTermPC, callsP, callsL_append, callsL_append, List.mem_append, List.mem_append]
-    exact .inl (.inl (mem_calls hs' hf _))
   cases h
-  exact ⟨G2.next.wf.sub fun s hs' f hf ho => hc f ho (hcalls s hs' f hf),
-    emit_keep G2 (compress_live _ _ es _ _ (by simp)), emit_live _ _, hev.dataAt hm⟩
+  exact ⟨G2.next.wf, emit_keep G2 (compress_live _ _ es _ _ (by simp)), emit_live _ _,
+    hev.dataAt hm⟩
 
 end
 

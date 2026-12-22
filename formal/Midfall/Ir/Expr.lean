@@ -209,6 +209,21 @@ def AExpr.toYul : AExpr → Expr EVM.Op
   | .ext o a => .builtin o.yul [a.toYul]
   | .cdsize => .builtin .calldatasize []
 
+/-- **Erasure with a call in the place of a variable**: `toYul`, but the variable `h` is printed as
+    the expression `c`. Used for a helper call inside an expression (`ACode.withCall`). -/
+def AExpr.toYulAt (h : String) (c : Expr EVM.Op) : AExpr → Expr EVM.Op
+  | .lit k => .lit (.number k)
+  | .var x => if x = h then c else .var x
+  | .load a _ _ => .builtin .mload [a.toYulAt h c]
+  | .cd a => .builtin .calldataload [a.toYulAt h c]
+  | .op1 o a => .builtin o.yul [a.toYulAt h c]
+  | .op2 o a b => .builtin o.yul [a.toYulAt h c, b.toYulAt h c]
+  | .op3 o a b n => .builtin o.yul [a.toYulAt h c, b.toYulAt h c, n.toYulAt h c]
+  | .keccak a n _ _ _ => .builtin .keccak256 [a.toYulAt h c, n.toYulAt h c]
+  | .rom o a _ => o.wrap (.builtin .mload [a.toYulAt h c])
+  | .ext o a => .builtin o.yul [a.toYulAt h c]
+  | .cdsize => .builtin .calldatasize []
+
 /-- **Meaning** on the call environment, variables and store. A `load` reads the slot its annotation
     names; the address expression is not looked at. An unbound variable reads 0 (`ok` excludes it).
     `keccak256` hashes the bytes of the named words with the call environment's hash function

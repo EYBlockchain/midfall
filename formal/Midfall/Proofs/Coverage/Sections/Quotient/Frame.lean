@@ -1,45 +1,51 @@
 import Midfall.Proofs.Coverage.Blocks.Quotient.Native
-import Midfall.Proofs.Coverage.Sections.Lin
+import Midfall.Proofs.Coverage.Sections.Quotient.Known
 import Midfall.Ir.Blocks.Quotient.Steps
 
 /-!
-# Midfall.Proofs.Coverage.Sections.Quotient.Frame: generated code next to the interpreter
+# Midfall.Proofs.Coverage.Sections.Quotient.Frame: the state of the families' code
 
 ## Purpose
-The quotient block has generated lines before, inside and after the interpreter's loop. They all
-start in the same kind of state: nothing is spilled, the data words, the powers and the buckets are
-meaningful, and the interpreter's stack is free scratch. This file describes that state, and proves
-the triples of the statements that all the generated lines share. Layer: coverage (SPEC §3).
+The permutation argument, the lookups and the trash arguments are printed by the same emitters next
+to the interpreter and in the functions of the direct quotient. In both places the code starts in
+the same kind of state: the data words are meaningful, the scratch is free, and the identities are
+added to the accumulator. This file describes that state for both ways to add the identities up
+(`Folding`), and proves the triples of the statements that all these lines share. Layer: coverage
+(SPEC §3).
 
 ## Main definitions
-* `GS`: the state of generated code: the names, the known values, and `d` scratch words written.
-* `Around`: what the names and the known values around generated code satisfy.
-* `MapFits`: the main block's memory map has the regions where the interpreter's configuration has
-  them.
+* `GS`: the state: the names, the known values, and `d` scratch words written.
+* `Around G`: what the names and the known values around the code satisfy.
+* `Weights`: the table of powers of `y` and the modulus's word are where the map has them, and
+  written.
+* `Env L m R X G`: what the layout `L` and the start slots `X` must give, for the fold `G`.
 * `DataAt`: an address is that of a data word.
+* `Folding.Has G k`: with the fold `G` there are at least `k` identities.
 
 ## Main statements
-* `data_ok`, `stack_ok`, `spow_ok`, `numer_ok`, `sel_ok`: the loads are accepted.
+* `Env.of_main`: the layout of a main block gives an `Env`.
+* `data_ok`, `stack_ok`, `numer_ok`: the loads are accepted.
 * `Acc1.store_to`: a store of any accepted expression. `stack_put`: into the next scratch word.
 * `Acc1.assign_keep`: an assignment to a name without a known value.
-* `advance_ok`, `mainFold_ok`, `selFold_ok`: **the folds keep the state.**
+* `advance_ok`, `mainFold_ok`: the fold of the interpreter keeps the state.
+* `familyFold_ok`: **the fold of an identity keeps the state**, for both ways to add up.
 
 ## Proof strategy
-The slots are those of the bound `Dh` of the interpreter's loop (`Setup.lean`), with the prefix
-`stack[0, d)` written. A store to the accumulator or to a bucket keeps them (`dle_rewrite`), a store
-to `stack[d]` adds a word (`dle_spill`). Values that code computes are not known to the check, so a
-triple only has to say which names are in scope.
+The slots are `Dg L R X d` (`Blocks/Quotient/Scratch.lean`): a store to the accumulator keeps them,
+a store to `stack[d]` adds a word. Values that code computes are not known to the check, so a triple
+only has to say which names are in scope. The address of a power of `y` is known to the check: the
+address of the first identity's power, minus the offset that the loop's variable gives.
 
 ## Assumptions
-`Fit` and `QPre` (`Setup.lean`): the layout has the interpreter's memory, and the block starts with
-the data words, the powers and the buckets meaningful.
+`Env`.
 
 ## Not covered
-The lines themselves: `Steps.lean`, `Perm.lean`, `Lookup.lean`.
+The lines themselves: `Steps.lean`, `Perm.lean`, `Lookup.lean`. The gates, which only the
+interpreter's block has: `Gates.lean`.
 
 ## References
 `Midfall/Ir/Blocks/Quotient/Steps.lean` (the folds); Rust `src/lowering/quotient.rs` 957-1054,
-1277-1286.
+1277-1286; PLAN §3, decision 107; ADR 0009.
 -/
 set_option autoImplicit false
 
@@ -50,74 +56,174 @@ open Midfall.Ir Midfall.Ir.Qvm
 
 /-! ### The state -/
 
+/-- **The fold `G` has at least `k` identities**: the table of powers has a word for each of the
+    first `k`. The interpreter's fold has no table, so it says nothing there. -/
+def Folding.Has (G : Folding) (k : Nat) : Prop := ∀ n, G = .weighted n → k ≤ n
+
+/-- Fewer identities. -/
+theorem Folding.Has.le {G : Folding} {k k' : Nat} (h : Folding.Has G k) (hk : k' ≤ k) :
+    Folding.Has G k' := fun n hn => Nat.le_trans hk (h n hn)
+
+/-- With Horner's rule there is no table, hence no condition. -/
+theorem Folding.has_horner (k : Nat) : Folding.Has .horner k := fun _ h => by cases h
+
+/-- The number of an identity outside a loop is among the first `k`. -/
+theorem Folding.Has.site {G : Folding} {k b : Nat} (h : Folding.Has G k) (hb : b < k) :
+    Folding.Has G ((⟨b, none⟩ : FoldSite).ix + 1) := h.le hb
+
+/-- The number of an identity in a loop is among the first `k`; `v` is the value of the loop's
+    variable. -/
+theorem Folding.Has.loop {G : Folding} {k b v : Nat} {x : String} (h : Folding.Has G k)
+    (hb : b + v < k) : Folding.Has G ((⟨b, some (x, v)⟩ : FoldSite).ix + 1) := h.le hb
+
 section
-variable (L : Layout) (cfg : QCfg) (prog : List QInstr)
+variable (L : Layout) (m : MainMap) (R : Room) (X : DSet) (G : Folding)
 
-/-- **The state of generated code**: the names `ns`, the known values `K`, and of the memory what
-    the interpreter's loop keeps, with the first `d` words of its stack written as scratch. -/
-abbrev GS (S0 : SState) (ns : List String) (K : List (String × U256)) (d : Nat) : SState :=
-  lb ns K (Dh L cfg prog S0 d)
+/-- **The state of the code**: the names `ns`, the known values `K`, and of the memory the slots
+    `X` with the accumulator, and the first `d` words of the scratch. -/
+abbrev GS (ns : List String) (K : List (String × U256)) (d : Nat) : SState :=
+  lb ns K (Dg L R X d)
 
-/-- **The names and the known values around generated code**: the modulus `r`, the challenge `y` and
-    the key's address `vk` are bound, and every known value is that of a name in scope. -/
+/-- **The names and the known values around the code**: the modulus `r` is bound, for the
+    interpreter's fold also the challenge `y`, and every known value is that of a name in scope. -/
 structure Around (ns : List String) (K : List (String × U256)) : Prop where
   /-- The modulus. -/
   hr : "r" ∈ ns
   /-- The batching challenge. -/
-  hy : "y" ∈ ns
-  /-- The key's address variable. -/
-  hvk : "vk" ∈ ns
+  hy : G = .horner → "y" ∈ ns
   /-- The known values. -/
   keys : ∀ p ∈ K, p.1 ∈ ns ∧ look K p.1 = some p.2
 
-/-- **The memory map has the regions where the interpreter has them** (the planner's test
-    `checkMap`). -/
-structure MapFits (m : MainMap) : Prop where
+/-- **The words that the weighted sum of `n` identities reads**: the powers `y^0, …, y^(n-1)` and
+    the modulus, the word after the accumulator. They are where the map has them, between the
+    accumulator and the scratch, and they are written. -/
+structure Weights (n : Nat) : Prop where
+  /-- The modulus's word is between the accumulator and the powers. -/
+  below : m.numer + 64 ≤ m.spow
+  /-- The powers end below the scratch. -/
+  above : m.spow + 32 * n ≤ m.stack
+  /-- The powers' region. -/
+  spow : (L.region "spow").base = m.spow ∧ n ≤ (L.region "spow").words
+  /-- The modulus's region starts at the accumulator. -/
+  msm : (L.region "msm").base = m.numer ∧ 2 ≤ (L.region "msm").words
+  /-- The powers are written. -/
+  pow : ∀ k < n, X.has L "spow" k = true
+  /-- So is the modulus. -/
+  modulus : X.has L "msm" 1 = true
+
+/-- **What the families' code needs of the layout and of the slots `X` it starts with**: names may
+    be declared; the data words, the accumulator and the scratch are where the map has them, in this
+    order; code may write the last two; the data words are written; and for the weighted sum, its
+    words are (`Weights`). -/
+structure Env : Prop where
+  /-- The data words start where the map has them. -/
+  base : R.base = m.dataBase
+  /-- So does the scratch. -/
+  base' : R.stack = m.stack
+  /-- The scratch ends below `2^32`. -/
+  small : m.stack + 32 * R.nst < 2 ^ 32
+  /-- A name other than the key's address variable may be declared. -/
+  free : ∀ {x : String}, x ≠ "vk" → L.varFree x = true
   /-- The data words. -/
-  dat : m.dataBase = cfg.dataAddr (qlen prog)
-  /-- The buckets. -/
-  sel : m.sel = cfg.selAddr (qlen prog)
+  dat : L.region "data" = ⟨m.dataBase, R.nd⟩
   /-- The accumulator. -/
-  numer : m.numer = cfg.numerAddr (qlen prog)
-  /-- The powers. -/
-  spow : m.spow = cfg.spowAddr (qlen prog)
+  numer : L.region "numer" = ⟨m.numer, 1⟩
   /-- The scratch. -/
-  stack : m.stack = cfg.stackAddr (qlen prog)
+  stack : L.region "stack" = ⟨m.stack, R.nst⟩
+  /-- The data words are below the accumulator. -/
+  under : m.dataBase + 32 * R.nd ≤ m.numer
+  /-- The accumulator is below the scratch. -/
+  above : m.numer + 32 ≤ m.stack
+  /-- Code may write both. -/
+  noRom : L.isRom "numer" = false ∧ L.isRom "stack" = false
+  /-- The data words are written. -/
+  words : ∀ i < R.nd, X.has L "data" i = true
+  /-- The words of the weighted sum. -/
+  weights : ∀ n, G = .weighted n → Weights L m X n
 
 /-- **`p` is the address of a data word**: of a word of the region, and not between two words. -/
 def DataAt (p : Nat) : Prop :=
-  dataIx (cfg.dataAddr (qlen prog)) p < cfg.ndata ∧
-    cfg.dataAddr (qlen prog) + 32 * dataIx (cfg.dataAddr (qlen prog)) p = p
+  dataIx R.base p < R.nd ∧ R.base + 32 * dataIx R.base p = p
 
-instance (p : Nat) : Decidable (DataAt cfg prog p) := by unfold DataAt; infer_instance
+/-- `DataAt` is a comparison of numbers, so it can be decided. -/
+instance (p : Nat) : Decidable (DataAt R p) := by unfold DataAt; infer_instance
+
+/-- The data words and the scratch of a main block's map. -/
+def mainRoom (m : MainMap) : Room :=
+  ⟨m.dataBase, (m.sel - m.dataBase) / 32, m.stack, (m.top - m.stack) / 32⟩
 
 end
 
 section
-variable {L : Layout} {cfg : QCfg} {prog : List QInstr} {F : Fns} {S0 : SState}
-  {ns : List String} {K : List (String × U256)} {d : Nat} {m : MainMap}
+variable {L : Layout} {m : MainMap} {R : Room} {X : DSet} {G : Folding} {F : Fns}
+  {fs : Option (List String)} {ns : List String} {K : List (String × U256)} {d : Nat}
+
+open Midfall.Proofs.Coverage in
+/-- **The layout of a main block is an environment**, when the data words are written, and for the
+    weighted sum of `n` identities the map has `n` powers after the two words of the accumulator and
+    the modulus, and all these are written. -/
+theorem Env.of_main (h : IsMain L m) (hm : m.ok = true) (ht : m.top < 2 ^ 32)
+    (hd : ∀ i < (mainRoom m).nd, X.has L "data" i = true)
+    (hw : ∀ n, G = .weighted n → m.numer + 64 ≤ m.spow ∧ n ≤ m.npow ∧
+      (∀ k < n, X.has L "spow" k = true) ∧ X.has L "msm" 1 = true) :
+    Env L m (mainRoom m) X G := by
+  obtain ⟨⟨_, _, _, _, h1, h2, h3, h4, h5⟩, -⟩ := (MainMap.ok_iff m).mp hm
+  refine ⟨rfl, rfl, ?_, h.varFree, h.dat, h.numer, h.stack, ?_, by omega,
+    ⟨h.isRom (by decide), h.isRom (by decide)⟩, hd, fun n hn => ?_⟩
+  · simp only [mainRoom]; omega
+  · simp only [mainRoom]; omega
+  · obtain ⟨w1, w2, w3, w4⟩ := hw n hn
+    exact ⟨w1, by omega, by rw [h.spow]; exact ⟨rfl, w2⟩, by
+      rw [h.msm]; exact ⟨rfl, by simp only; omega⟩, w3, w4⟩
+
+/-- The layout has the accumulator, and above it the scratch. -/
+theorem Env.scratch (E : Env L m R X G) : Scratch L R :=
+  ⟨by rw [E.numer], by rw [E.numer, E.base']; exact E.above, by rw [E.stack, E.base']⟩
+
+/-- A data word stays meaningful. -/
+theorem Env.has_data (E : Env L m R X G) {i : Nat} (hi : i < R.nd) (hd : d ≤ R.nst) :
+    (Dg L R X d).has L "data" i = true := by
+  have h1 := E.under; have h2 := E.above
+  refine E.scratch.has_keep (E.words i hi) ?_ ?_ d hd
+  · rw [E.dat, E.numer]; simp only; omega
+  · rw [E.dat, E.base']; simp only; omega
+
+/-- A power of `y` stays meaningful. -/
+theorem Weights.has_pow (E : Env L m R X G) {n : Nat} (W : Weights L m X n) {k : Nat} (hk : k < n)
+    (hd : d ≤ R.nst) : (Dg L R X d).has L "spow" k = true := by
+  have h1 := W.below; have h2 := W.above
+  refine E.scratch.has_keep (W.pow k hk) ?_ ?_ d hd
+  · rw [W.spow.1, E.numer]; simp only; omega
+  · rw [W.spow.1, E.base']; omega
+
+/-- The modulus's word stays meaningful. -/
+theorem Weights.has_modulus (E : Env L m R X G) {n : Nat} (W : Weights L m X n) (hd : d ≤ R.nst) :
+    (Dg L R X d).has L "msm" 1 = true := by
+  have h1 := W.below; have h2 := W.above
+  refine E.scratch.has_keep W.modulus ?_ ?_ d hd
+  · rw [W.msm.1, E.numer]; simp only; omega
+  · rw [W.msm.1, E.base']; omega
 
 /-- One more name, whose value is not known. -/
-theorem Around.cons (h : Around ns K) (x : String) : Around (x :: ns) K :=
-  ⟨List.mem_cons_of_mem _ h.hr, List.mem_cons_of_mem _ h.hy, List.mem_cons_of_mem _ h.hvk,
+theorem Around.cons (h : Around G ns K) (x : String) : Around G (x :: ns) K :=
+  ⟨List.mem_cons_of_mem _ h.hr, fun e => List.mem_cons_of_mem _ (h.hy e),
     fun p hp => ⟨List.mem_cons_of_mem _ (h.keys p hp).1, (h.keys p hp).2⟩⟩
 
 /-- More names, whose values are not known. -/
-theorem Around.append (h : Around ns K) : ∀ xs : List String, Around (xs ++ ns) K
+theorem Around.append (h : Around G ns K) : ∀ xs : List String, Around G (xs ++ ns) K
   | [] => h
   | x :: xs => (h.append xs).cons x
 
 /-- A name that is not in scope has no known value. -/
-theorem Around.look_none (h : Around ns K) {x : String} (hx : x ∉ ns) : look K x = none := by
+theorem Around.look_none (h : Around G ns K) {x : String} (hx : x ∉ ns) : look K x = none := by
   cases e : look K x with
   | none => rfl
   | some v => exact absurd (h.keys _ (look_mem e)).1 hx
 
 /-- **One more name with a known value.** -/
-theorem Around.known (h : Around ns K) {x : String} (hx : x ∉ ns) (v : U256) :
-    Around (x :: ns) ((x, v) :: K) := by
-  refine ⟨List.mem_cons_of_mem _ h.hr, List.mem_cons_of_mem _ h.hy, List.mem_cons_of_mem _ h.hvk,
-    fun p hp => ?_⟩
+theorem Around.known (h : Around G ns K) {x : String} (hx : x ∉ ns) (v : U256) :
+    Around G (x :: ns) ((x, v) :: K) := by
+  refine ⟨List.mem_cons_of_mem _ h.hr, fun e => List.mem_cons_of_mem _ (h.hy e), fun p hp => ?_⟩
   rcases List.mem_cons.mp hp with rfl | hp
   · exact ⟨List.mem_cons_self, by simp [look_cons]⟩
   · obtain ⟨h1, h2⟩ := h.keys p hp
@@ -126,40 +232,51 @@ theorem Around.known (h : Around ns K) {x : String} (hx : x ∉ ns) (v : U256) :
 
 /-! ### Loads -/
 
-/-- **A load from a literal address is accepted** when the address is that of the word and the word
+/-- **A load is accepted** when the check knows that the address is that of the word, and the word
     is meaningful. -/
-theorem load_lit_ok {T : SState} {r : RegionName} {i a : Nat} (ha : a = L.addr r i)
-    (hs : i < (L.region r).words) (hD : T.D.has L r i = true) :
-    (AExpr.load (.lit a) r i).ok L T = true := by
-  simp [AExpr.ok, AExpr.stat, slotOk, ha, hs, hD]
+theorem load_at {T : SState} {r : RegionName} {i n : Nat} {a : AExpr} (ha : a.ok L T = true)
+    (hs : Holds T.K a n) (hn : n = L.addr r i) (hw : i < (L.region r).words)
+    (hD : T.D.has L r i = true) : (AExpr.load a r i).ok L T = true := by
+  rw [Holds, hn] at hs
+  simp only [AExpr.ok, ha, hs, slotOk, hD, hw, decide_true, Bool.and_self]
 
-/-- A data word can be read. -/
-theorem data_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog m) {p : Nat}
-    (hp : DataAt cfg prog p) :
-    (AExpr.load (.lit p) "data" (dataIx m.dataBase p)).ok L (GS L cfg prog S0 ns K d) = true := by
-  rw [hm.dat]
-  exact load_lit_ok (by rw [Layout.addr, h.dat]; exact hp.2.symm) (by rw [h.dat]; exact hp.1)
-    (hasQ_data h hP d _ hp.1)
+/-- **A data word can be read** at an address whose value is known. -/
+theorem data_at (E : Env L m R X G) {a : AExpr} {p : Nat} (ha : a.ok L (GS L R X ns K d) = true)
+    (hs : Holds K a p) (hp : DataAt R p) (hd : d ≤ R.nst) :
+    (AExpr.load a "data" (dataIx m.dataBase p)).ok L (GS L R X ns K d) = true := by
+  rw [← E.base]
+  exact load_at ha hs (by rw [Layout.addr, E.dat, ← E.base]; exact hp.2.symm)
+    (by rw [E.dat]; exact hp.1) (E.has_data hp.1 hd)
 
-/-- A scratch word that was written can be read. -/
-theorem stack_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) {i a : Nat} (hi : i < d)
-    (hd : d ≤ cfg.nstack) (ha : a = m.stack + 32 * i) :
-    (AExpr.load (.lit a) "stack" i).ok L (GS L cfg prog S0 ns K d) = true :=
-  load_lit_ok (by rw [Layout.addr, h.stack, ha, hm.stack])
-    (by rw [h.stack]; exact Nat.lt_of_lt_of_le hi hd)
-    (hasQ_stack S0 d i hi)
+/-- A data word can be read at its address. -/
+theorem data_ok (E : Env L m R X G) {p : Nat} (hp : DataAt R p) (hd : d ≤ R.nst) :
+    (AExpr.load (.lit p) "data" (dataIx m.dataBase p)).ok L (GS L R X ns K d) = true :=
+  data_at E rfl (stat_lit p) hp hd
+
+/-- **A scratch word that was written can be read** at an address whose value is known. -/
+theorem stack_at (E : Env L m R X G) {i : Nat} {a : AExpr} (ha : a.ok L (GS L R X ns K d) = true)
+    (hs : Holds K a (m.stack + 32 * i)) (hi : i < d) (hd : d ≤ R.nst) :
+    (AExpr.load a "stack" i).ok L (GS L R X ns K d) = true :=
+  load_at ha hs (by rw [Layout.addr, E.stack]) (by rw [E.stack]; exact Nat.lt_of_lt_of_le hi hd)
+    (Scratch.has_stack hi)
+
+/-- A scratch word that was written can be read at its address. -/
+theorem stack_ok (E : Env L m R X G) {i a : Nat} (hi : i < d) (hd : d ≤ R.nst)
+    (ha : a = m.stack + 32 * i) :
+    (AExpr.load (.lit a) "stack" i).ok L (GS L R X ns K d) = true :=
+  stack_at E rfl (ha ▸ stat_lit a) hi hd
 
 /-- The accumulator can be read. -/
-theorem numer_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) :
-    (AExpr.load (.lit m.numer) "numer" 0).ok L (GS L cfg prog S0 ns K d) = true :=
-  load_lit_ok (by rw [Layout.addr, h.numer, hm.numer]; rfl) (by rw [h.numer]; exact Nat.one_pos)
-    (hasQ_numer h S0 d)
+theorem numer_ok (E : Env L m R X G) :
+    (AExpr.load (.lit m.numer) "numer" 0).ok L (GS L R X ns K d) = true :=
+  load_at rfl (stat_lit _) (by rw [Layout.addr, E.numer]; rfl)
+    (by rw [E.numer]; exact Nat.one_pos) (E.scratch.has_numer d)
 
 /-! ### Stores -/
 
 /-- **A store of any accepted expression**, at an address the check knows, into a region that code
     may write; `D'` is any set of slots that the write keeps or makes. -/
-theorem Acc1.store_to {C : Ctx} {fs : Option (List String)} {D D' : DSet} {r : RegionName}
+theorem Acc1.store_to {C : Ctx} {D D' : DSet} {r : RegionName}
     {i : Nat} {a e : AExpr} (ha : a.ok C.L (lb ns K D) = true)
     (hs : a.stat K = some (BitVec.ofNat 256 (C.L.addr r i))) (he : e.ok C.L (lb ns K D) = true)
     (hw : i < (C.L.region r).words) (hro : C.L.isRom r = false)
@@ -170,153 +287,132 @@ theorem Acc1.store_to {C : Ctx} {fs : Option (List String)} {D D' : DSet} {r : R
     ⟨rfl, fun _ _ hx => hx, hD, .of_bot rfl rfl⟩⟩
 
 /-- **`x := e`** for a name whose value is not known before nor after. -/
-theorem Acc1.assign_keep {C : Ctx} {fs : Option (List String)} {D : DSet} {x : String} {e : AExpr}
+theorem Acc1.assign_keep {C : Ctx} {D : DSet} {x : String} {e : AExpr}
     (he : e.ok C.L (lb ns K D) = true) (hx : x ∈ ns) (hk : look K x = none)
     (hv : C.L.varFree x = true) : Acc1 C fs (lb ns K D) (.assign x e) (lb ns K D) :=
   Acc1.assign_low he hx hv (KLe.kset_fresh _ hk)
 
 /-- A store into the accumulator keeps the state. -/
-theorem numer_store (h : Fit L cfg prog) (hm : MapFits cfg prog m) {e : AExpr}
-    (he : e.ok L (GS L cfg prog S0 ns K d) = true) :
-    Acc1 (qC L F) none (GS L cfg prog S0 ns K d) (.store (.lit m.numer) "numer" 0 e)
-      (GS L cfg prog S0 ns K d) :=
-  Acc1.store_to rfl (by rw [AExpr.stat, Layout.addr, h.numer, hm.numer]; rfl) he
-    (by rw [h.numer]; exact Nat.one_pos) h.isRom.2.2.1 (dle_rewrite h S0 d _ _ (.inr ⟨rfl, rfl⟩))
-
-/-- A store into the next scratch word makes it meaningful. -/
-theorem stack_store (h : Fit L cfg prog) (hm : MapFits cfg prog m) {e : AExpr} {a : Nat}
-    (he : e.ok L (GS L cfg prog S0 ns K d) = true) (hd : d < cfg.nstack)
-    (ha : a = m.stack + 32 * d) :
-    Acc1 (qC L F) none (GS L cfg prog S0 ns K d) (.store (.lit a) "stack" d e)
-      (GS L cfg prog S0 ns K (d + 1)) :=
-  Acc1.store_to rfl (by rw [AExpr.stat, Layout.addr, h.stack, ha, hm.stack]) he
-    (by rw [h.stack]; exact hd) h.isRom.2.2.2.2 (dle_spill h S0 d)
+theorem numer_store (E : Env L m R X G) {e : AExpr} (he : e.ok L (GS L R X ns K d) = true) :
+    Acc1 (qC L F) fs (GS L R X ns K d) (.store (.lit m.numer) "numer" 0 e) (GS L R X ns K d) :=
+  Acc1.store_to rfl (by rw [AExpr.stat, Layout.addr, E.numer]; rfl) he
+    (by rw [E.numer]; exact Nat.one_pos) E.noRom.1 (E.scratch.renumer d)
 
 /-- **A store into the next scratch word makes it meaningful**, at an address `a` that is known. -/
-theorem stack_put (h : Fit L cfg prog) (hm : MapFits cfg prog m) {a e : AExpr}
-    (ha : a.ok L (GS L cfg prog S0 ns K d) = true)
-    (hs : a.stat K = some (BitVec.ofNat 256 (m.stack + 32 * d)))
-    (he : e.ok L (GS L cfg prog S0 ns K d) = true) (hd : d < cfg.nstack) :
-    Acc1 (qC L F) none (GS L cfg prog S0 ns K d) (.store a "stack" d e)
-      (GS L cfg prog S0 ns K (d + 1)) :=
-  Acc1.store_to ha (by rw [hs, Layout.addr, h.stack, hm.stack]) he
-    (by rw [h.stack]; exact hd) h.isRom.2.2.2.2 (dle_spill h S0 d)
+theorem stack_put (E : Env L m R X G) {a e : AExpr} (ha : a.ok L (GS L R X ns K d) = true)
+    (hs : Holds K a (m.stack + 32 * d)) (he : e.ok L (GS L R X ns K d) = true) (hd : d < R.nst) :
+    Acc1 (qC L F) fs (GS L R X ns K d) (.store a "stack" d e) (GS L R X ns K (d + 1)) :=
+  Acc1.store_to ha (by rw [hs, Layout.addr, E.stack]) he
+    (by rw [E.stack]; exact hd) E.noRom.2 (E.scratch.spill d)
+
+/-- A store into the next scratch word, at its address. -/
+theorem stack_store (E : Env L m R X G) {e : AExpr} {a : Nat}
+    (he : e.ok L (GS L R X ns K d) = true) (hd : d < R.nst) (ha : a = m.stack + 32 * d) :
+    Acc1 (qC L F) fs (GS L R X ns K d) (.store (.lit a) "stack" d e) (GS L R X ns K (d + 1)) :=
+  stack_put E rfl (ha ▸ stat_lit a) he hd
+
+/-- **A store into a scratch word that was written** keeps the state. -/
+theorem stack_reput (E : Env L m R X G) {i : Nat} {a e : AExpr}
+    (ha : a.ok L (GS L R X ns K d) = true) (hs : Holds K a (m.stack + 32 * i))
+    (he : e.ok L (GS L R X ns K d) = true) (hi : i < d) (hd : d ≤ R.nst) :
+    Acc1 (qC L F) fs (GS L R X ns K d) (.store a "stack" i e) (GS L R X ns K d) :=
+  Acc1.store_to ha (by rw [hs, Layout.addr, E.stack]) he
+    (by rw [E.stack]; exact Nat.lt_of_lt_of_le hi hd) E.noRom.2 (E.scratch.restack hi)
 
 /-- Forgetting scratch words. -/
-theorem gs_le (h : Fit L cfg prog) {d' : Nat} (hd' : d' ≤ d) (hd : d ≤ cfg.nstack) :
-    SLe L (GS L cfg prog S0 ns K d') (GS L cfg prog S0 ns K d) :=
-  ⟨rfl, fun _ _ hx => hx, dle_le h S0 d' d hd' hd, .of_bot rfl rfl⟩
+theorem gs_le (E : Env L m R X G) {d' : Nat} (hd' : d' ≤ d) (hd : d ≤ R.nst) :
+    SLe L (GS L R X ns K d') (GS L R X ns K d) :=
+  ⟨rfl, fun _ _ hx => hx, E.scratch.le hd' hd, .of_bot rfl rfl⟩
 
-/-- A power can be read at the address `spow + 32 t`. -/
-theorem spow_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog m) {t : Nat}
-    (h1 : 1 ≤ t) (ht : t < cfg.npow) :
-    (AExpr.load (.op2 .add (.lit m.spow) (.lit (32 * t))) "spow" t).ok L
-      (GS L cfg prog S0 ns K d) = true := by
-  have hD : (GS L cfg prog S0 ns K d).D.has L "spow" t = true := hasQ_spow h hP d t h1 ht
-  have hw : t < (L.region "spow").words := by rw [h.spow]; exact ht
-  have ha : m.spow + 32 * t = L.addr "spow" t := by rw [Layout.addr, h.spow, hm.spow]
-  simp only [AExpr.ok, stat_add, slotOk, ha, hD, hw, decide_true, Bool.and_self]
-
-/-- A bucket can be read through a variable that holds its address. -/
-theorem sel_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) {x : String} {t : Nat}
-    (ht : t < cfg.nsel) (hx : x ∈ ns) (hK : look K x = some (BitVec.ofNat 256 (m.sel + 32 * t))) :
-    (AExpr.load (.var x) "sel" t).ok L (GS L cfg prog S0 ns K d) = true := by
-  have hD : (GS L cfg prog S0 ns K d).D.has L "sel" t = true := hasQ_sel h S0 d t ht
-  have hw : t < (L.region "sel").words := by rw [h.sel]; exact ht
-  have ha : m.sel + 32 * t = L.addr "sel" t := by rw [Layout.addr, h.sel, hm.sel]
-  simp only [AExpr.ok, AExpr.stat, hK, slotOk, ha, hD, hw, hx, decide_true, Bool.and_self]
-
-/-- A store into a bucket, through a variable that holds its address, keeps the state. -/
-theorem sel_store (h : Fit L cfg prog) (hm : MapFits cfg prog m) {e : AExpr} {x : String} {t : Nat}
-    (ht : t < cfg.nsel) (hx : x ∈ ns) (hK : look K x = some (BitVec.ofNat 256 (m.sel + 32 * t)))
-    (he : e.ok L (GS L cfg prog S0 ns K d) = true) :
-    Acc1 (qC L F) none (GS L cfg prog S0 ns K d) (.store (.var x) "sel" t e)
-      (GS L cfg prog S0 ns K d) :=
-  Acc1.store_to (by simpa [AExpr.ok] using hx) (by rw [AExpr.stat, hK, Layout.addr, h.sel, hm.sel])
-    he (by rw [h.sel]; exact ht) h.isRom.2.1 (dle_rewrite h S0 d _ _ (.inl ⟨rfl, ht⟩))
-
-/-! ### Declarations -/
+/-! ### Declarations and blocks -/
 
 /-- **`let x := e`** for a fresh name whose value is not kept. -/
-theorem Acc1.letE_new {C : Ctx} {fs : Option (List String)} {D : DSet} {x : String} {e : AExpr}
-    (hS : Around ns K) (he : e.ok C.L (lb ns K D) = true) (hx : x ∉ ns)
+theorem Acc1.letE_new {C : Ctx} {D : DSet} {x : String} {e : AExpr}
+    (hS : Around G ns K) (he : e.ok C.L (lb ns K D) = true) (hx : x ∉ ns)
     (hv : C.L.varFree x = true) : Acc1 C fs (lb ns K D) (.letE x e) (lb (x :: ns) K D) :=
   Acc1.letE_low he hx hv (KLe.kset_fresh _ (hS.look_none hx))
 
-/-- A name that is not in scope is not the key's address variable. -/
-theorem Around.free (h : Fit L cfg prog) (hS : Around ns K) {x : String} (hx : x ∉ ns) :
-    L.varFree x = true := h.varFree fun e => hx (e ▸ hS.hvk)
+/-- **Leaving a block that wrote scratch words**: the names it declared are dropped; the first
+    `d''` words are kept. -/
+theorem block_up (E : Env L m R X G) (hS : Around G ns K) {xs : List String}
+    {K' : List (String × U256)} {d' d'' : Nat} {b : List ACode} (hd : d'' ≤ d')
+    (hd' : d' ≤ R.nst) (hK : ∀ p ∈ K, look K' p.1 = some p.2)
+    (hb : Acc (qC L F) fs (GS L R X ns K d) b (GS L R X (xs ++ ns) K' d')) :
+    Acc1 (qC L F) fs (GS L R X ns K d) (.block b) (GS L R X ns K d'') :=
+  Acc1.block_to xs hb rfl rfl rfl rfl (fun p hp => ⟨(hS.keys p hp).1, hK p hp⟩)
+    (E.scratch.le hd hd')
 
 /-- **Leaving a block**: the names it declared are dropped, and the state around it is as before.
     The body may have written more scratch. -/
-theorem Acc1.block_gs (h : Fit L cfg prog) (hS : Around ns K) {xs : List String}
-    {K' : List (String × U256)} {d' : Nat} {b : List ACode} (hd : d' ≤ cfg.nstack) (hdd : d ≤ d')
+theorem Acc1.block_gs (E : Env L m R X G) (hS : Around G ns K) {xs : List String}
+    {K' : List (String × U256)} {d' : Nat} {b : List ACode} (hd : d' ≤ R.nst) (hdd : d ≤ d')
     (hK : ∀ p ∈ K, look K' p.1 = some p.2)
-    (hb : Acc (qC L F) none (GS L cfg prog S0 ns K d) b (GS L cfg prog S0 (xs ++ ns) K' d')) :
-    Acc1 (qC L F) none (GS L cfg prog S0 ns K d) (.block b) (GS L cfg prog S0 ns K d) :=
-  Acc1.block_to xs hb rfl rfl rfl rfl (fun p hp => ⟨(hS.keys p hp).1, hK p hp⟩)
-    (dle_le h S0 d d' hdd hd)
+    (hb : Acc (qC L F) fs (GS L R X ns K d) b (GS L R X (xs ++ ns) K' d')) :
+    Acc1 (qC L F) fs (GS L R X ns K d) (.block b) (GS L R X ns K d) := block_up E hS hdd hd hK hb
 
 /-! ### The folds -/
 
 /-- **One position of the `y` batch**: `A := A · y`. -/
-theorem advance_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) (hS : Around ns K) :
-    Acc1 (qC L F) none (GS L cfg prog S0 ns K d) (advancePC m).toACode
-      (GS L cfg prog S0 ns K d) := by
-  refine numer_store h hm ?_
-  have := numer_ok (S0 := S0) (ns := ns) (K := K) (d := d) h hm
+theorem advance_ok (E : Env L m R X G) (hS : Around .horner ns K) :
+    Acc1 (qC L F) fs (GS L R X ns K d) (advancePC m).toACode (GS L R X ns K d) := by
+  refine numer_store E ?_
+  have := numer_ok (ns := ns) (K := K) (d := d) E
   simp only [PExpr.toAExpr, AExpr.ok, Bool.and_eq_true, decide_eq_true_eq] at this ⊢
-  exact ⟨⟨this, hS.hy⟩, hS.hr⟩
+  exact ⟨⟨this, hS.hy rfl⟩, hS.hr⟩
 
-/-- **The fold into the accumulator**: `A := A · y`, `A := A + v`, for any accepted `v`. -/
-theorem mainFold_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) (hS : Around ns K) {v : PExpr}
-    (hv : v.toAExpr.ok L (GS L cfg prog S0 ns K d) = true) :
-    Acc (qC L F) none (GS L cfg prog S0 ns K d) (toACodeL (mainFoldPC m v))
-      (GS L cfg prog S0 ns K d) := by
-  refine Acc.cons (advance_ok h hm hS) (Acc.cons (numer_store h hm ?_) (Acc.nil (SLe.refl _ _)))
-  have := numer_ok (S0 := S0) (ns := ns) (K := K) (d := d) h hm
+/-- **The interpreter's fold into the accumulator**: `A := A · y`, `A := A + v`, for any accepted
+    `v`. -/
+theorem mainFold_ok (E : Env L m R X G) (hS : Around .horner ns K) {v : PExpr}
+    (hv : v.toAExpr.ok L (GS L R X ns K d) = true) :
+    Acc (qC L F) fs (GS L R X ns K d) (toACodeL (mainFoldPC m v)) (GS L R X ns K d) := by
+  refine Acc.cons (advance_ok E hS) (Acc.cons (numer_store E ?_) (Acc.nil (SLe.refl _ _)))
+  have := numer_ok (ns := ns) (K := K) (d := d) E
   simp only [PExpr.toAExpr, AExpr.ok, Bool.and_eq_true, decide_eq_true_eq] at this ⊢
   exact ⟨⟨this, hv⟩, hS.hr⟩
 
-/-- **The fold into bucket `idx`**: `A := A · y`, `B := B · y^gap + stack[0]`. The two names it
-    declares must be free. -/
-theorem selFold_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog m)
-    (hS : Around ns K) {idx gap : Nat} (hi : idx < cfg.nsel) (hg : gap ≠ 0 → gap < cfg.npow)
-    (h1 : 1 ≤ d) (hd : d ≤ cfg.nstack) (hp : "q_selector_ptr" ∉ ns) (ha : "q_selector_acc" ∉ ns) :
-    Acc (qC L F) none (GS L cfg prog S0 ns K d) (toACodeL (selFoldPC m idx gap))
-      (GS L cfg prog S0 ns K d) := by
-  -- Strategy: the block declares the bucket's address, which is known, and its value, which is
-  -- not; the optional product keeps the state; the store is `sel_store`.
-  have S1 := hS.known hp (BitVec.ofNat 256 (m.sel + 32 * idx))
-  have hx : "q_selector_acc" ∉ "q_selector_ptr" :: ns := by simp [ha]
-  have S2 := S1.cons "q_selector_acc"
-  have hl : look (("q_selector_ptr", BitVec.ofNat 256 (m.sel + 32 * idx)) :: K) "q_selector_ptr" =
-      some (BitVec.ofNat 256 (m.sel + 32 * idx)) := by simp [look_cons]
-  refine Acc.cons (advance_ok h hm hS) (Acc.cons ?_ (Acc.nil (SLe.refl _ _)))
-  refine Acc1.block_gs h hS (xs := ["q_selector_acc", "q_selector_ptr"])
-    (K' := ("q_selector_ptr", BitVec.ofNat 256 (m.sel + 32 * idx)) :: K) hd (Nat.le_refl d)
-    (fun p hpK => ?_) ?_
-  · rw [look_cons, ite_eq_right fun e : "q_selector_ptr" = p.1 => hp (e ▸ (hS.keys p hpK).1)]
-    exact (hS.keys p hpK).2
-  rw [toACodeL_append, toACodeL_append]
-  refine Acc.append (Acc.append (Acc.cons (Acc1.letE_known rfl (stat_add _ _ _) hp (hS.free h hp))
-    (Acc.cons (Acc1.letE_new S1 (sel_ok h hm hi List.mem_cons_self hl) hx (S1.free h hx))
-      (Acc.nil (SLe.refl _ _)))) (T2 := GS L cfg prog S0 _ _ d) ?_)
-    (Acc.cons (sel_store h hm hi (by simp) hl ?_) (Acc.nil (SLe.refl _ _)))
-  · by_cases h0 : gap = 0
-    · rw [ite_eq_left h0]; exact Acc.nil (SLe.refl _ _)
-    rw [ite_eq_right h0]
-    refine Acc.cons (Acc1.assign_low ?_ (by simp) (S1.free h hx)
-      (KLe.kset_fresh _ (S1.look_none hx))) (Acc.nil (SLe.refl _ _))
-    have := spow_ok (ns := "q_selector_acc" :: "q_selector_ptr" :: ns)
-      (K := ("q_selector_ptr", BitVec.ofNat 256 (m.sel + 32 * idx)) :: K) (d := d) h hP hm
-      (by omega) (hg h0)
-    simp only [PExpr.toAExpr, AExpr.ok, Bool.and_eq_true, decide_eq_true_eq] at this ⊢
-    exact ⟨⟨by simp, this⟩, S2.hr⟩
-  · have := stack_ok (S0 := S0) (ns := "q_selector_acc" :: "q_selector_ptr" :: ns)
-      (K := ("q_selector_ptr", BitVec.ofNat 256 (m.sel + 32 * idx)) :: K) h hm h1 hd rfl
-    simp only [PExpr.toAExpr, scratchPX, AExpr.ok, Bool.and_eq_true, decide_eq_true_eq] at this ⊢
-    exact ⟨⟨by simp, this⟩, S2.hr⟩
+/-- **The power of `y` for an identity can be read**, when the identity's number is one of the
+    table's and the loop's variable has the value that the site says. -/
+theorem weight_ok (E : Env L m R X G) {n : Nat} (W : Weights L m X n) {s : FoldSite}
+    (hn : s.ix < n) (hl : ∀ i, s.loop = some i → i.1 ∈ ns ∧ Holds K (.var i.1) i.2)
+    (hd : d ≤ R.nst) : (weightPX m n s).toAExpr.ok L (GS L R X ns K d) = true := by
+  -- Strategy: the address is the first power's, minus 32 times the loop's variable; both are known,
+  -- and the difference is the address of the power that the site names.
+  have hb : ∀ x, x = n - 1 - s.ix → m.spow + 32 * x = L.addr "spow" (n - 1 - s.ix) := by
+    rintro x rfl; rw [Layout.addr, W.spow.1]
+  have hw := Nat.lt_of_lt_of_le (show n - 1 - s.ix < n by omega) W.spow.2
+  have hp := W.has_pow E (show n - 1 - s.ix < n by omega) hd
+  obtain ⟨b, l⟩ := s
+  cases l with
+  | none => exact load_at rfl (stat_lit _) (hb _ rfl) hw hp
+  | some i =>
+    obtain ⟨h1, h2⟩ := hl i rfl
+    simp only [FoldSite.ix, Option.map_some, Option.getD_some] at hn
+    refine load_at (ok_op2 rfl (ok_op2 rfl (ok_var h1)))
+      (stat_sub (stat_lit (m.spow + 32 * (n - 1 - b))) (stat_shl5 h2) (by omega)) ?_ hw hp
+    rw [← hb _ rfl]
+    simp only [FoldSite.ix, Option.map_some, Option.getD_some]
+    omega
+
+/-- **A fold in a loop has the same text in every iteration.** -/
+theorem fold_erase (m : MainMap) (G : Folding) (b : Nat) (x e : String) (v v' : Nat) :
+    emitL (toACodeL (familyFoldPC m G ⟨b, some (x, v)⟩ e)) =
+      emitL (toACodeL (familyFoldPC m G ⟨b, some (x, v')⟩ e)) := by cases G <;> rfl
+
+/-- **The fold of an identity keeps the state**, for both ways to add up. Reading guide:
+    * `s` is the identity's number, `v` the variable with its value.
+    * Hypotheses: with the weighted sum, the identity's number is one of the table's (`hn`); in a
+      loop, the check knows the value of the loop's variable (`hl`). -/
+theorem familyFold_ok (E : Env L m R X G) (hS : Around G ns K) {s : FoldSite} {v : String}
+    (hn : Folding.Has G (s.ix + 1)) (hl : ∀ i, s.loop = some i → i.1 ∈ ns ∧ Holds K (.var i.1) i.2)
+    (hv : v ∈ ns) (hd : d ≤ R.nst) :
+    Acc (qC L F) fs (GS L R X ns K d) (toACodeL (familyFoldPC m G s v)) (GS L R X ns K d) := by
+  cases G with
+  | horner => exact mainFold_ok E hS (ok_var hv)
+  | weighted n =>
+    refine Acc.cons (numer_store E ?_) (Acc.nil (SLe.refl _ _))
+    exact ok_op3 (numer_ok E)
+      (ok_op3 (weight_ok E (E.weights n rfl) (hn n rfl) hl hd) (ok_var hv) (ok_var hS.hr))
+      (ok_var hS.hr)
 
 end
 

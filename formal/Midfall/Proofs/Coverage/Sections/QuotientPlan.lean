@@ -1,3 +1,4 @@
+import Midfall.Proofs.Coverage.Sections.QuotientPlan.DirectSizes
 import Midfall.Proofs.Coverage.Sections.QuotientPlan.Key
 
 /-!
@@ -5,15 +6,17 @@ import Midfall.Proofs.Coverage.Sections.QuotientPlan.Key
 
 ## Purpose
 The first half of coverage (C1) for the quotient. When the planner has the plan of a key
-(`Plan.of`), and the key's quotient satisfies the condition `Compilable`, all the steps that follow
-in `Plan.build` succeed: both compilations, the memory map, the generated lines, the trash
-arguments, the certificate, and the key contract. Layer: coverage (SPEC §3, §11).
+(`Plan.of`), and the key's quotient satisfies the condition `QuotientSupported` of its option, all
+the steps that follow in `Plan.build` succeed: both compilations, the memory map, the generated
+lines, the trash arguments, the certificate, and the key contract. Layer: coverage (SPEC §3, §11).
 
 ## Main definitions
-None. The condition, `Compilable`, is in `Midfall/Gen/Plan/Quotient/Condition.lean`.
+None. The condition is in `Midfall/Gen/Plan/Direct/Condition.lean`: `Quotient.Compilable` for the
+interpreter, `Direct.Compilable` for the direct quotient.
 
 ## Main statements
-* `complete_ok`: **`Plan.complete` succeeds**, from the plan of the key on.
+* `complete_ok`: **`Plan.complete` succeeds**, from the plan of the key on; `completeVm_ok` and
+  `completeDirect_ok` for the two options.
 * `build_of_plan`: `Plan.build` succeeds when there is no scalar for a fixed base.
 * `compiled_total`: both compilations, and the second one has the sizes that the first one gave.
 
@@ -26,6 +29,10 @@ second one is made for the plan with the sizes `s`. Its addresses are those of t
 words, so the test "the sizes are those of the plan" succeeds, and the regions are where the memory
 map has them (`checkMap_plan`).
 
+The direct quotient is planned twice as well. Its program contains no address, so the second run
+gives the same program and the same sizes (`directPlan_total`, `directOf`), and the table of
+constants fits the key's payload.
+
 ## Assumptions
 The number of public inputs is below `2^256`. A supported input has at most 172.
 
@@ -34,7 +41,8 @@ That `Plan.of` succeeds, and that the last stage accepts the contracts. That `Qu
 necessary: see `Condition.lean`.
 
 ## References
-`Midfall/Gen/Plan/Build.lean`; `docs/COVERAGE.md` §3.
+`Midfall/Gen/Plan/Build.lean`; `docs/COVERAGE.md` §3; for the direct quotient PLAN §3,
+decision 107, and ADR 0009.
 -/
 set_option autoImplicit false
 
@@ -95,8 +103,10 @@ theorem quotientSizes_total {I : GenInput} {p : Plan} {q : QuotientSizes} (h : C
       | error e => rw [hl'] at hl; cases hl
       | ok y => rw [hl'] at hl; cases hl; exact low_plan hl' a ha
   have hW : WordCounts I.vk.cs I.vk.csDegree p.qWords := wordCounts_plan h p.quotient
-  obtain ⟨perm, h4, h5, h6, -⟩ := permPlan_total (degree_gt hQ.compiles) hW hQ.lowered
-  obtain ⟨ls, h7, h8⟩ := lookupPlans_total hW hQ.lowered h.chunks
+  obtain ⟨perm, h4⟩ := permPlan_total (degree_gt hQ.compiles) hW hQ.lowered
+  obtain ⟨ls, h7⟩ := lookupPlans_total hW hQ.lowered h.chunks
+  obtain ⟨h5, h6⟩ := permPlan_len h4
+  have h8 := lookupPlans_len h7
   refine ⟨P, fs, prog, perm, ls, sizesOf P perm ls, h1, ?_, rfl, h2, h3, h5, h6, h8⟩
   unfold quotientSizes
   simp only [h1, h4, h7, bind, Except.bind]
@@ -107,7 +117,7 @@ theorem quotientSizes_total {I : GenInput} {p : Plan} {q : QuotientSizes} (h : C
     result is the plan with these sizes `s` and the quotient `q`, whose program has `s.consts`
     constants and `s.len` bytes, whose certificate hash is a word, and whose instructions are all
     those of the interpreter. -/
-theorem compiled_total (H : Hash) {I : GenInput} {p : Plan} (h : Checked I ⟨0, 0, 0, 0⟩ p)
+theorem compiled_total (H : Hash) {I : GenInput} {p : Plan} (h : Checked I ⟨0, 0, 0, 0, 0⟩ p)
     (hQ : QuotientOk I.vk.cs I.vk.csDegree p.qWords) :
     ∃ s q prog, p.compiled H = .ok (resize p s, q) ∧ q.program.consts.length = s.consts ∧
       q.program.bytes.length = s.len ∧ q.certHash < 2 ^ 256 ∧
@@ -132,20 +142,22 @@ theorem compiled_total (H : Hash) {I : GenInput} {p : Plan} (h : Checked I ⟨0,
   have hd := degree_gt hQ.compiles
   obtain ⟨c, hc, hcl⟩ := certificateHash_total H (P.up (dist s))
     ((fs.map fun x => (x.1, x.2.up (dist s))).map (·.1)) hd hW' hL' h.chunks (counts_ok hQ.compiles)
-  obtain ⟨perm', w1, w2, w3, -⟩ := permPlan_total hd hW' hL'
-  obtain ⟨ls', w4, w5⟩ := lookupPlans_total hW' hL' h.chunks
+  obtain ⟨perm', w1⟩ := permPlan_total hd hW' hL'
+  obtain ⟨ls', w4⟩ := lookupPlans_total hW' hL' h.chunks
+  obtain ⟨w2, w3⟩ := permPlan_len w1
+  have w5 := lookupPlans_len w4
   obtain ⟨ts, w6⟩ := trashTerms_total hW' hL'
   -- The sizes are the same.
   have hlen : (P.up (dist s)).bytes.length = P.bytes.length := length_encodeC_up P.code
   have hsz' : sizesOf (P.up (dist s)) perm' ls' = s := by
     have h1 : sizesOf (P.up (dist s)) perm' ls' =
         ⟨P.consts.length, (P.up (dist s)).bytes.length, powerWords P.maxPower,
-          max P.maxStack (scratchWords perm' ls')⟩ := rfl
+          max P.maxStack (scratchWords perm' ls'), 0⟩ := rfl
     rw [h1, hlen, scratchWords_eq (w2.trans v1.symm) (w3.trans v2.symm) (w5.trans v3.symm)]
     exact hsz.symm
   -- The regions and the generated lines.
   have hmap := checkMap_plan h (P := P.up (dist s)) (s := s) c ht
-    (by rw [hsz]; rfl) (by rw [hlen, hsz]; rfl) (by rw [hsz]; rfl)
+    (by rw [hsz]; rfl) (by rw [hlen, hsz]; rfl) (by rw [hsz]; rfl) (by rw [hsz]; rfl)
   have hnames : ∀ x ∈ fs, x.1 ≠ .bytecode →
       unbound (gateIdent x.2 .main none).res [] (gateIdent x.2 .main none).steps = none :=
     fun x hx => hQ.names x (by rw [← hfs]; exact hx)
@@ -173,33 +185,79 @@ theorem compiled_total (H : Hash) {I : GenInput} {p : Plan} (h : Checked I ⟨0,
 
 /-! ### The contracts -/
 
-/-- **From the plan of a key on, the planner refuses no compilable quotient.** `H` is the hash of
-    the certificate; it is arbitrary. -/
-theorem complete_ok (H : Hash) {I : GenInput} {p : Plan} (hp : Plan.of I ⟨0, 0, 0, 0⟩ = .ok p)
+/-- **With the interpreter, the planner refuses no compilable quotient** from the plan of a key on.
+    `H` is the hash of the certificate; it is arbitrary. -/
+theorem completeVm_ok (H : Hash) {I : GenInput} {p : Plan} (hp : Plan.of I ⟨0, 0, 0, 0, 0⟩ = .ok p)
     (hni : I.ni < 2 ^ 256) (hC : Compilable I) :
-    ∃ R, p.complete H = .ok R := by
+    ∃ R, p.completeVm H = .ok R := by
   have h := checked_of_plan hp
   obtain ⟨s, q, prog, h1, h2, h3, h4, h5⟩ := compiled_total H h (hC p hp)
   have hs : Checked I s (resize p s) := checked_of_plan (plan_sizes hp s)
-  obtain ⟨K, hK⟩ := keyPlan_total hs hni
-    (c := { consts := q.program.consts.map (·.toNat), program := ⟨q.program.bytes.toArray⟩
-            certHash := q.certHash })
-    (by rw [List.length_map, h2]) (by rw [← h3]; exact List.size_toArray)
+  obtain ⟨K, hK⟩ := keyPlan_total hs hni (c := q.code)
+    (by rw [CompiledQuotient.code, List.length_map, h2])
+    (by rw [← h3]; exact List.size_toArray)
     (fun w hw => by obtain ⟨x, -, rfl⟩ := List.mem_map.1 hw; exact x.isLt) h4
   have hb : ∃ b, q.block = .ok b := by
     unfold QuotientParts.block baseProg; rw [h5]; exact ⟨_, rfl⟩
   obtain ⟨b, hb⟩ := hb
-  unfold Plan.complete
+  unfold Plan.completeVm
   simp only [h1, hb, bind, Except.bind, Except.mapError]
   unfold Plan.contracts
   simp only [hK, bind, Except.bind]
   exact ⟨_, rfl⟩
 
+/-- **With the direct quotient, the planner refuses no key whose gates, lookups and trash arguments
+    can be read**, from the plan of the key on.
+
+    The steps: the first run of the compiler gives sizes; the second one, for the plan with these
+    sizes, succeeds with the same program; so the key contract gets as many words as its memory map
+    has. No certificate is hashed, so `H` is only the hash of the key contract's code. -/
+theorem completeDirect_ok (H : Hash) {I : GenInput} {p : Plan}
+    (hp : Plan.of I ⟨0, 0, 0, 0, 0⟩ = .ok p) (hni : I.ni < 2 ^ 256) (hC : Direct.Compilable I) :
+    ∃ R, p.completeDirect H = .ok R := by
+  have h := checked_of_plan hp
+  obtain ⟨d, h1, h2⟩ := directPlan_total h (hC p hp)
+  obtain ⟨d', h3, -⟩ := h2 (Direct.directSizes (p.placed d) d.perm d.lookups)
+  have hz := (directOf h h1 h3).sizes
+  have hs := checked_of_plan (plan_sizes hp (Direct.directSizes (p.placed d) d.perm d.lookups))
+  have hw := tableWordsOf_val
+    ((resize p (Direct.directSizes (p.placed d) d.perm d.lookups)).placed d')
+  obtain ⟨K, hK⟩ := keyPlan_total hs hni (c := (blockOf (resize p _) d').code)
+    (by
+      change ((Direct.tableWordsOf _).map (·.val)).length = _
+      rw [hw, List.length_map]
+      exact (congrArg QuotientSizes.consts hz).symm)
+    rfl
+    (by
+      intro w hw'
+      change w ∈ (Direct.tableWordsOf _).map (·.val) at hw'
+      rw [hw] at hw'
+      obtain ⟨x, -, rfl⟩ := List.mem_map.1 hw'
+      exact (ZMod.val_lt x).trans (by norm_num [r, BLS12_381.scalarFieldSize]))
+    (Nat.two_pow_pos 256)
+  unfold resize at h3 hK
+  unfold Plan.completeDirect
+  simp only [h1, h3, bind, Except.bind, Except.mapError]
+  unfold Plan.contracts
+  simp only [hK, bind, Except.bind]
+  exact ⟨_, rfl⟩
+
+/-- **From the plan of a key on, the planner refuses no supported quotient**, for the option of the
+    input. `H` is an arbitrary hash. -/
+theorem complete_ok (H : Hash) {I : GenInput} {p : Plan} (hp : Plan.of I ⟨0, 0, 0, 0, 0⟩ = .ok p)
+    (hni : I.ni < 2 ^ 256) (hC : QuotientSupported I) : ∃ R, p.complete H = .ok R := by
+  unfold Plan.complete
+  unfold QuotientSupported at hC
+  rw [plan_input hp]
+  cases hl : I.render.quotientLowering with
+  | vm => rw [hl] at hC; exact completeVm_ok H hp hni hC
+  | direct => rw [hl] at hC; exact completeDirect_ok H hp hni hC
+
 /-- **`Plan.build` succeeds** when the key has a plan, no public input is a scalar for a fixed base,
     and the quotient is compilable. -/
-theorem build_of_plan (H : Hash) {I : GenInput} {p : Plan} (hp : Plan.of I ⟨0, 0, 0, 0⟩ = .ok p)
+theorem build_of_plan (H : Hash) {I : GenInput} {p : Plan} (hp : Plan.of I ⟨0, 0, 0, 0, 0⟩ = .ok p)
     (hT : ∀ enc ∈ I.config.accumulator, I.ni = enc.offset + accPayloadWords enc.kind)
-    (hni : I.ni < 2 ^ 256) (hC : Compilable I) : ∃ R, Plan.build H I = .ok R := by
+    (hni : I.ni < 2 ^ 256) (hC : QuotientSupported I) : ∃ R, Plan.build H I = .ok R := by
   have ht : p.accTail = 0 := by
     have hi : p.input = I := plan_input hp
     unfold Plan.accTail Plan.ni

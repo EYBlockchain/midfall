@@ -35,7 +35,7 @@ The rotation of the last usable row goes through a cast to 32 bits in Rust; `las
 the cast changes nothing.
 
 ## Assumptions
-None beside the setting `QRef`.
+None beside the setting `QComp`.
 
 ## Not covered
 The points and the names of the queries (`linearize_queries`); their labels, which no later value
@@ -394,13 +394,13 @@ variable {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
   [Module (ZMod r) (Additive G₁)] [Module (ZMod r) (Additive G₂)]
   [Module (ZMod r) (Additive Gₜ)] [AdmissiblePairing G₁ G₂ Gₜ]
   {E : VerifierEnv r G₁ G₂ Gₜ} {H : Hash} {F : Features} {p : Plan}
-  {vk : VerifyingKey (Fr r) G₁} {Q : QuotientBlock} {D : QSteps} {inst : Array (Fr r)}
+  {vk : VerifyingKey (Fr r) G₁} {inst : Array (Fr r)}
   {rd : Reads (Fr r) G₁} {lg : Lagr (Fr r)} {tr : VerifierTrace (Fr r) G₁}
   {alg : Verifier.AlgebraRead (Fr r) G₁} {t₁ : Transcript}
 
 /-- **The other queries exist and have the plan's values.**
 
-    In words, for a planned key and a run whose first half agrees with the reads (`QRef`): with any
+    In words, for a planned key and a run whose first half agrees with the reads (`QComp`): with any
     query `lc` in the place of the linearization's, `collectQueries` succeeds, and its list `qs` is
     a list `front` followed by `lc`. The plan's list ends with its entry for the linearization,
     `(none, 0)`. The queries of `front` claim the evaluations, and have the commitments, that the
@@ -412,7 +412,7 @@ variable {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
     Not said: the points of the queries and the names of their commitments, which
     `linearize_queries` has. Used by `linearize_cases` (`QuotientV/Linearize.lean`). -/
 theorem collect_ok
-    (S : QRef E H F p vk Q D inst rd lg tr alg t₁)
+    (S : QComp E H F p vk inst rd lg tr alg t₁)
     (lc : VerifierQuery (Fr r) G₁) (q : Quot (Fr r)) (lin : Fr r × Fr r) :
     ∃ qs front, Verifier.collectQueries alg.nbCommitted vk alg.x
         (committedInstances := solCommitted) (adviceCommitments := tr.adviceCommitments)

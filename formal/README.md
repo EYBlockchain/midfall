@@ -65,7 +65,10 @@ texts are compared with these files (`corpus/nightfall-key/README.md`).
 
 **The Nightfall contracts:** `docs/NIGHTFALL.md` has the result for block sizes 8 and 64, the commands to
 repeat it, and what it does not show. To write the contracts of the certified generator for any key:
-`.lake/build/bin/midfall-generate <directory of the key> <output directory>`.
+`.lake/build/bin/midfall-generate [--direct] <directory of the key> <output directory>`. With `--direct`
+the verifier has one function for each gate identity in place of the interpreter: less gas, more code
+(`docs/adr/0009-the-direct-quotient-is-a-proved-option.md`). The Rust generator at the pin does not have
+this option, so such a contract is not one that `tools/release.py` lets through.
 
 ## A new circuit
 
@@ -137,11 +140,13 @@ corpus/conformance/          exported Rust bundles it reads
 vendor/yul-semantics/        pinned fork of powdr-labs/yul-semantics (ADR 0005)
 corpus/pin-outputs/          34 outputs of the Rust generator at the pin (MANIFEST.md)
 corpus/accumulator-proofs/   calls whose public inputs carry an accumulator, with Rust's verdicts
+corpus/plain-proofs/         calls for circuits without an accumulator, with Rust's verdicts
 corpus/nightfall-key/        how to rebuild the key of the deployed Nightfall contracts, and to
                              take Nightfall's own proofs from its tests
 test/text/  test/qvm/        comparisons with the deployed contract, which is read in place
 docs/                        design: ARCHITECTURE first, then PLAN, SPEC, ADRs, inventories
-prototype*/                  prototypes, kept as a record (separate Lake packages)
+prototype*/                  prototypes, kept as a record (separate Lake packages);
+                             prototype-extraction/: Rust functions translated by Aeneas
 ```
 
 `docs/ARCHITECTURE.md` §8 says what is proved, what is tested and what is trusted.

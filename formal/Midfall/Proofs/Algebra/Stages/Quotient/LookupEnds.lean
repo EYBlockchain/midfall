@@ -43,14 +43,14 @@ set_option autoImplicit false
 namespace Midfall.Proofs.Algebra.Stages
 open YulSemantics.EVM (U256 ExecEnv)
 open Midfall Midfall.Halo2 Midfall.Assumptions Midfall.Spec Midfall.Ir Midfall.Ir.Qvm
-open Midfall.Gen (Plan QuotientBlock)
+open Midfall.Gen (Plan)
 open Midfall.Gen.Quotient hiding gateIds
 open Midfall.Proofs.Algebra Midfall.Proofs.Algebra.Qvm Midfall.Proofs.Quotient
 
 section Ends
-variable {G : Type} {C : Ctx} {env : ExecEnv} {ω : Oracle} {p : Plan}
-  {vk : VerifyingKey (Fr r) G} {Q : QuotientBlock} {D : QSteps} {rd : Reads (Fr r) G}
-  {lg : Lagr (Fr r)}
+variable {G : Type} {C : Ctx} {env : ExecEnv} {ω : Oracle} {p : Plan} {F : Folding}
+  {vk : VerifyingKey (Fr r) G} {pp : PermPlan} {ls : List LookupPlan} {ts : List QTrash}
+  {rd : Reads (Fr r) G} {lg : Lagr (Fr r)}
 
 /-- The values that the identities read. -/
 local notation "vals" => idInOf p.protocol vk rd lg
@@ -58,8 +58,8 @@ local notation "vals" => idInOf p.protocol vk rd lg
 /-- The inputs of the block. -/
 local notation "inputs" => QuotIn p (rd, lg)
 
-/-- The plan of the generated bodies. -/
-local notation "natP" => Midfall.Gen.Quotient.QuotientMap.toNativePlan (Plan.quotientMap p)
+/-- What the emitters are given: the addresses, and the way to fold. -/
+local notation "natP" => famPlan p F
 
 /-- **The sum of the helpers**: the first is loaded, the others are added one by one. -/
 theorem sumH_sem {σ : Store} : ∀ (hs : List EvalWord) (xs : List (Fr r)) (s : Fr r) (V : Vars),
@@ -100,14 +100,15 @@ def lkAccLines (P : NativePlan) (l : LookupPlan) (sl : List PCode) (sH : PExpr) 
 
 /-- The last identity's block: without helpers the sum is the literal 0. -/
 theorem lkAccPC_eq (P : NativePlan) (l : LookupPlan) : ∃ sl sH,
-    lkAccPC P l = .block (lkAccLines P l sl sH ++ foldPC P "q_lookup_eval") ∧
+    lkAccPC P l = .block (lkAccLines P l sl sH ++
+      foldPC P ⟨l.first + 1 + (l.chunks.zip l.hs).length, none⟩ "q_lookup_eval") ∧
       ((l.hs = [] ∧ sl = [] ∧ sH = pd 0) ∨ ∃ h hs, l.hs = h :: hs ∧
         sl = (.letE "q_lookup_sum_h" (h.loadPE P.dataBase) :: hs.map fun h' =>
           .assign "q_lookup_sum_h" (.op3 .addmod (pv "q_lookup_sum_h") (h'.loadPE P.dataBase)
             (pv "r"))) ∧ sH = pv "q_lookup_sum_h") := by
   cases h : l.hs with
-  | nil => exact ⟨[], pd 0, by rw [lkAccPC, h]; rfl, .inl ⟨rfl, rfl, rfl⟩⟩
-  | cons w hs => exact ⟨_, _, by rw [lkAccPC, h]; rfl, .inr ⟨w, hs, rfl, rfl, rfl⟩⟩
+  | nil => exact ⟨[], pd 0, by simp only [lkAccPC, h]; rfl, .inl ⟨rfl, rfl, rfl⟩⟩
+  | cons w hs => exact ⟨_, _, by simp only [lkAccPC, h]; rfl, .inr ⟨w, hs, rfl, rfl, rfl⟩⟩
 
 /-- **The lines of the last identity compute its value.**
 
@@ -116,18 +117,19 @@ theorem lkAccPC_eq (P : NativePlan) (l : LookupPlan) : ∃ sl sH,
     selector and of the table do not change (`h3`). Then all lines end normally in the same store,
     the value of the identity is in `q_lookup_eval`, and `r` and `y` are still those of the body.
 
-    `hβ`, `hθ`, `hac`: the variables that the body declared first (`lkHead`). -/
-theorem lkAccLines_sem (S : QPlanned p vk Q D) {V1 : Vars} (hr : look V1 "r" = some rW)
+    `hβ`, `hθ`, `hac`: the variables that the body declared first (`lkHead`). `h5`: the store has
+    what `q_pow5` reads. -/
+theorem lkAccLines_sem (S : QCommon p vk pp ls ts) {V1 : Vars} (hr : look V1 "r" = some rW)
     (hβ : look V1 "q_lookup_beta" = some (wd (vals).beta))
     (hθ : look V1 "q_lookup_theta" = some (wd (vals).theta))
     (hac : look V1 "q_lookup_active" = some (wd (1 - ((vals).lLast + (vals).lBlind))))
     {l : LookupPlan} {la : LogupChunkedArgument (Fr r)} {ev : Logup.Evals (Fr r)} {σ : Store}
-    (hi : inputs σ) (hl : LkRel p vk.cs l la ev σ) {sl : List PCode} {sH : PExpr} {x : Fr r}
-    {B : Vars} (h1 : semL C env ω (toACodeL sl) V1 σ = .next (B ++ V1) σ)
+    (hi : inputs σ) (h5 : HelpOk F σ) (hl : LkRel p vk.cs l la ev σ) {sl : List PCode}
+    {sH : PExpr} {x : Fr r} {B : Vars} (h1 : semL C env ω (toACodeL sl) V1 σ = .next (B ++ V1) σ)
     (h2 : ∀ e ∈ B, e.1 = "q_lookup_sum_h")
     (h3 : ∀ A : Vars, (∀ e ∈ A, isOuter e.1 = false) →
       sH.toAExpr.eval env (A ++ (B ++ V1)) σ = wd x)
-    (hh : HelpersIn C (lkAccLines natP l sl sH)) :
+    (hh : HelpersIn C (F.pow5PF p.quotientMap.toMainMap) (lkAccLines natP l sl sH)) :
     ∃ A, semL C env ω (toACodeL (lkAccLines natP l sl sH)) V1 σ =
       .next (("q_lookup_eval", wd (((ev.accumulatorNextEval - ev.accumulatorEval -
           exprT vals la.selector * x) * (compT vals (vals).theta la.tableExpressions +
@@ -146,8 +148,8 @@ theorem lkAccLines_sem (S : QPlanned p vk Q D) {V1 : Vars} (hr : look V1 "r" = s
     p.quotientMap.pow5 (Scope.empty (P := EvalName vk.cs p.qWords.toQLayout)) g2
   have K2 := compress_val (c := (vals).theta) (by decide) p.quotientMap.pow5
     (List.mem_singleton_self "q_lookup_theta") (by simp [valOf, hB, hθ]) K1.scope g4
-  obtain ⟨A, e1, e2, e3⟩ := lines_sem C env ω (n := {}) (σ := σ) rfl K2.scope
-    ((hB _ (by decide)).trans hr) (fun _ => rfl) hh.left.right
+  obtain ⟨A, e1, e2, e3⟩ := lines_sem C env ω F p.quotientMap.toMainMap (n := {}) (σ := σ) rfl
+    K2.scope ((hB _ (by decide)).trans hr) h5 (fun _ => rfl) hh.left.right
   have hA : ∀ y, isOuter y = true → y ≠ "q_lookup_sum_h" →
       look (A ++ (B ++ V1)) y = look V1 y := fun y h h' => (look_outer e2 h).trans (hB y h')
   have k1 := (e3 _).trans ((K2.ext _ K1.live).2.trans K1.val)
@@ -195,65 +197,68 @@ theorem lkAccLines_sem (S : QPlanned p vk Q D) {V1 : Vars} (hr : look V1 "r" = s
     rw [← h5]
     rcases hy with rfl | rfl <;> simp [look_cons]
 
-/-- **The first and the last identity of a lookup.**
+/-- **The first and the last identity of a lookup**, for both ways to fold.
 
     In words: for a planned lookup `l` that is the lookup `la` of the key, with the evaluations
     `ev`, the first block adds `(l_0 + l_last)·z`; the last one adds
     `((z' - z - s·Σh)·(t + β) + m)·(1 - (l_last + l_blind))`. Here `z`, `z'` are the running sum at
     `x` and at `ωx`, `s` the selector, `Σh` the sum of the helpers that have a chunk, `t` the table
-    compressed by `θ`, `m` the multiplicities. Both blocks end with the variables they started with
+    compressed by `θ`, `m` the multiplicities. The numbers of the two identities are `l.first` and
+    `l.first + 1` plus the number of chunks. Both blocks end with the variables they started with
     and change the main accumulator only.
 
-    Hypotheses: `hr`, `hy`: `r` is the modulus and `y` the challenge; `hl`: the plan's words hold
-    the evaluations in every store with the inputs; `hh`: the helpers that the last block calls are
-    declared. The first block calls none.
+    Hypotheses: `hr`, `hy`: `r` is the modulus, and the fold finds the challenge; `hl`: the plan's
+    words hold the evaluations in every store with the inputs; `hn`: there is room for the
+    identities; `hh`: the helpers that the last block calls are declared. The first block calls
+    none.
 
     Used by `lookup_adds`. -/
-theorem lkEnds_adds (S : QSetting C p vk Q D) {V0 : Vars}
-    (hr : look V0 "r" = some rW) (hy : look V0 "y" = some (wd rd.y)) {M : Nat} {l : LookupPlan}
-    {la : LogupChunkedArgument (Fr r)} {ev : Logup.Evals (Fr r)}
-    (hl : ∀ σ, inputs σ → LkRel p vk.cs l la ev σ)
-    (hh : ∀ f ∈ Midfall.Gen.Quotient.helpersOf [lkAccPC natP l],
-      C.F.lookup f.name = some (PFn.sig f).2) :
+theorem lkEnds_adds (S : QCommon p vk pp ls ts) {V0 : Vars} (hr : look V0 "r" = some rW)
+    (hy : FoldScope F rd.y V0) {M : Nat} {l : LookupPlan} {la : LogupChunkedArgument (Fr r)}
+    {ev : Logup.Evals (Fr r)} (hl : ∀ σ, inputs σ → LkRel p vk.cs l la ev σ)
+    (hn : Fits F (l.first + 1 + (l.chunks.zip l.hs).length + 1))
+    (hh : HelpersIn C (F.pow5PF p.quotientMap.toMainMap) [lkAccPC natP l]) :
     let pairs := la.inputExpressionChunks.toList.zip ev.helperEvals.toList
-    AddsBetween Q.cfg numerW inputs (fun _ => True) rd.y
-        (onMain [((vals).l0 + (vals).lLast) * ev.accumulatorEval])
+    Folds F rd.y numerW inputs (fun _ => True) l.first
+        [((vals).l0 + (vals).lLast) * ev.accumulatorEval]
         (· = lkHead natP M vals ++ V0) (· = lkHead natP M vals ++ V0)
         (semL C env ω (toACodeL [lkBoundaryPC natP l])) ∧
-      AddsBetween Q.cfg numerW inputs (fun _ => True) rd.y
-        (onMain [((ev.accumulatorNextEval - ev.accumulatorEval -
+      Folds F rd.y numerW inputs (fun _ => True) (l.first + 1 + (l.chunks.zip l.hs).length)
+        [((ev.accumulatorNextEval - ev.accumulatorEval -
             exprT vals la.selector * (pairs.map (·.2)).sum) *
           (compT vals (vals).theta la.tableExpressions + (vals).beta) + ev.multiplicitiesEval) *
-          (1 - ((vals).lLast + (vals).lBlind))])
+          (1 - ((vals).lLast + (vals).lBlind))]
         (· = lkHead natP M vals ++ V0) (· = lkHead natP M vals ++ V0)
         (semL C env ω (toACodeL [lkAccPC natP l])) := by
   -- Strategy: each block by `foldBlock_adds`. The first is one line. The second is
   -- `lkAccLines_sem`, after the sum of the helpers (`sumH_sem`), for which there is no line without
   -- a helper.
   intro pairs
-  obtain ⟨hr1, hβ, hθ⟩ := look_lkHead (M := M) (a := vals) (P := natP) hr
-  have hy1 : look (lkHead natP M vals ++ V0) "y" = some (wd rd.y) := by
-    simp [lkHead, look_cons, hy]
+  obtain ⟨hr1, hy1, hβ, hθ⟩ := look_lkHead (M := M) (a := vals) (P := natP) (V0 := V0)
+  rw [hr] at hr1
+  replace hy1 := hy.of_look hy1
   have hls : look (lkHead natP M vals ++ V0) "q_lookup_lsum" =
       some (wd ((vals).l0 + (vals).lLast)) := by simp [lkHead, look_cons]
   have hac : look (lkHead natP M vals ++ V0) "q_lookup_active" =
       some (wd (1 - ((vals).lLast + (vals).lBlind))) := by simp [lkHead, look_cons]
   generalize lkHead natP M vals ++ V0 = V1 at *
   constructor
-  · refine (foldBlock_adds (W := fun _ => False) C env ω natP [_] "q_lookup_eval"
-      fun a σ hi ha => ⟨[("q_lookup_eval",
-        wd (((vals).l0 + (vals).lLast) * ev.accumulatorEval))], σ, ?_, ?_, ?_, ?_, ha,
+  · refine (foldBlock_adds (W := fun _ => False) (s := ⟨l.first, none⟩) C env ω (natP).toMainMap
+      [_] "q_lookup_eval" (fun _ h => h.elim) hr1 hy1 (hn.le (by rw [ix_none]; omega))
+      fun σ hi _ => ⟨[("q_lookup_eval",
+        wd (((vals).l0 + (vals).lLast) * ev.accumulatorEval))], σ, ?_, ?_, ?_, ?_,
         fun _ _ => rfl⟩).mono (fun _ h => h.elim False.elim id) (fun _ h => h) (fun _ h => h)
         fun _ h => h
     · exact (semL_let _ (val_mul hr1 (val_var hls) (by exact (hl σ hi).z))).trans rfl
-    · simpa [look_cons] using hr1
-    · simpa [look_cons] using hy1
+    · simp [look_cons]
+    · simp [look_cons]
     · simp [look_cons]
   · obtain ⟨sl, sH, e0, h0⟩ := lkAccPC_eq natP l
     rw [e0] at hh ⊢
-    refine (foldBlock_adds (W := fun _ => False) C env ω natP _ "q_lookup_eval"
-      fun a σ hi ha => ?_).mono (fun _ h => h.elim False.elim id) (fun _ h => h) (fun _ h => h)
-        fun _ h => h
+    refine (foldBlock_adds (W := fun _ => False)
+      (s := ⟨l.first + 1 + (l.chunks.zip l.hs).length, none⟩) C env ω (natP).toMainMap _
+      "q_lookup_eval" (fun _ h => h.elim) hr1 hy1 hn fun σ hi h5 => ?_).mono
+        (fun _ h => h.elim False.elim id) (fun _ h => h) (fun _ h => h) fun _ h => h
     have hL := hl σ hi
     -- the sum of the helpers is the Reference's
     have hsz : la.inputExpressionChunks.toList.length = l.chunks.length :=
@@ -277,11 +282,11 @@ theorem lkEnds_adds (S : QSetting C p vk Q D) {V0 : Vars}
         · exact (semL_let (v := wd x) _ (by exact h5.symm)).trans (sumH_sem hs xs x V1 hr1 h6.symm)
         · exact val_var ((look_outer hA).trans (by simp [look_cons]))
     obtain ⟨B, h1, h2, h3⟩ := hs
-    obtain ⟨A, e1, e2⟩ := lkAccLines_sem S.toQPlanned hr1 hβ hθ hac hi hL h1 h2 h3
+    obtain ⟨A, e1, e2⟩ := lkAccLines_sem S hr1 hβ hθ hac hi h5 hL h1 h2 h3
       (HelpersIn.block hh).left
-    refine ⟨_ :: A, σ, e1, ?_, ?_, ?_, ha, fun _ _ => rfl⟩
-    · simpa [look_cons] using (e2 "r" (by decide)).trans hr1
-    · simpa [look_cons] using (e2 "y" (by decide)).trans hy1
+    refine ⟨_ :: A, σ, e1, ?_, ?_, ?_, fun _ _ => rfl⟩
+    · simpa [look_cons] using e2 "r" (by decide)
+    · simpa [look_cons] using e2 "y" (by decide)
     · simp [look_cons]
 
 end Ends

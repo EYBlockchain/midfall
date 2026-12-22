@@ -62,28 +62,26 @@ theorem le_trace (q : LayoutPlan) : q.quotientTmp + 32 * q.qEvalSourceWords ≤ 
 section
 variable {I : GenInput} {q : QuotientSizes} {p : Plan}
 
-/-- The regions of a plan's main block are in order. -/
-theorem map_ok (p : Plan) : p.layout.mainMap.ok = true :=
-  Midfall.Proofs.Lowering.mainMap_ok _ (show 2 ≤ 2 + p.quotient.powers by omega)
-
 /-- **Where the regions of a plan are**: the key's payload with its header first and its commitments
-    last, and `data` from the challenges to the selector sums. -/
-theorem places (p : Plan) :
+    last, and `data` from the challenges to the selector sums. `hm`: the regions do not overlap
+    (`QuotientOf.map_ok`). -/
+theorem places (hm : p.layout.mainMap.ok = true) :
     p.layout.mainMap.vk = p.addresses.vkMptr ∧
     p.layout.mainMap.dataBase = p.addresses.challengeMptr ∧
     p.layout.mainMap.sel = p.addresses.selectorAccMptr ∧
     p.addresses.vkMptr % 32 = 0 ∧ p.addresses.challengeMptr % 32 = 0 ∧
     p.addresses.challengeMptr = p.addresses.vkMptr + 32 * (32 + p.quotient.consts +
       p.quotient.programWords + 4 * p.protocol.fixedColumns + 4 * p.protocol.permColumns) := by
-  obtain ⟨-, _, _, m1, m2, _⟩ := (MainMap.ok_iff _).mp (map_ok p)
+  obtain ⟨-, _, _, m1, m2, _⟩ := (MainMap.ok_iff _).mp hm
   exact ⟨rfl, rfl, rfl, m1, m2, rfl⟩
 
 /-- **The address of a commitment that is a point**: in the key's payload for a fixed or a
     permutation column, else in `data`, before the selector sums. -/
-theorem comRef_point (h : Checked I q p) {c : Option CommitSlot} (hc : SlotOk p.protocol c)
-    {a : Nat} (ha : comRef p.addresses p.protocol c = .point a) : IsPoint p.layout.mainMap a := by
+theorem comRef_point (h : Checked I q p) (hm : p.layout.mainMap.ok = true)
+    {c : Option CommitSlot} (hc : SlotOk p.protocol c) {a : Nat}
+    (ha : comRef p.addresses p.protocol c = .point a) : IsPoint p.layout.mainMap a := by
   obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10⟩ := mapBases p.addresses
-  obtain ⟨p1, p2, p3, p4, p5, p6⟩ := places p
+  obtain ⟨p1, p2, p3, p4, p5, p6⟩ := places hm
   have hq := h.limbs_pos
   have hg : g1Bytes = 128 := rfl
   have hL : p.addresses.lookupHelpers = p.protocol.helpers := rfl
@@ -138,9 +136,10 @@ theorem comRef_point (h : Checked I q p) {c : Option CommitSlot} (hc : SlotOk p.
       omega
 
 /-- **Every address of the schedule of a plan is in its region.** -/
-theorem OpenRoom.of_plan (h : Checked I q p) : OpenRoom p.layout.mainMap p.opening := by
+theorem OpenRoom.of_plan (h : Checked I q p) (hm : p.layout.mainMap.ok = true) :
+    OpenRoom p.layout.mainMap p.opening := by
   obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10⟩ := mapBases p.addresses
-  obtain ⟨p1, p2, p3, p4, p5, p6⟩ := places p
+  obtain ⟨p1, p2, p3, p4, p5, p6⟩ := places hm
   have hq := h.limbs_pos
   have hg : g1Bytes = 128 := rfl
   have hQ : p.addresses.numQuotients = p.protocol.limbs := rfl
@@ -168,7 +167,7 @@ theorem OpenRoom.of_plan (h : Checked I q p) : OpenRoom p.layout.mainMap p.openi
         simp only [InData, p2, p3]; omega
   · intro P hP c hc a ha
     obtain ⟨s, hs, c', hc', rfl⟩ := hin P hP c hc
-    exact comRef_point h (h.coms_ok s hs c' hc') ha
+    exact comRef_point h hm (h.coms_ok s hs c' hc') ha
   · intro a ha
     obtain ⟨c, hc, rfl⟩ := List.mem_map.mp ha
     have := h.selectors_lt c hc
@@ -203,15 +202,17 @@ end
 /-- **The facts about the multi-open hold for the records of every accepted key.**
 
     Hypotheses: `hp`, `p` is the plan of an input, for some sizes `q` of the quotient; `h8`, it has
-    at most eight point sets, the accepted condition; `ht`, the layout has the tables of the main
-    block, as the last stage builds it. -/
+    at most eight point sets, the accepted condition; `hm`, the regions of memory do not overlap
+    (`QuotientOf.map_ok`); `ht`, the layout has the tables of the main block, as the last stage
+    builds it. -/
 theorem _root_.Midfall.Proofs.Coverage.OpenFacts.of_plan {I : GenInput} {q : QuotientSizes}
-    {p : Plan} (hp : Plan.of I q = .ok p) (h8 : p.sets.length ≤ 8) (codehash certHash : Nat)
-    (b : QuotientBlock) {L : Layout} (ht : L.tabs = (p.main codehash certHash b).tabs) :
+    {p : Plan} (hp : Plan.of I q = .ok p) (hm : p.layout.mainMap.ok = true)
+    (h8 : p.sets.length ≤ 8) (codehash certHash : Nat) (b : QuotientSection) {L : Layout}
+    (ht : L.tabs = (p.main codehash certHash b).tabs) :
     OpenFacts L p.layout.mainMap (p.main codehash certHash b) := by
   have h := checked_of_plan hp
   have hlen : p.opening.sets.length = p.sets.length := List.length_map ..
-  refine ⟨h.opening_wf, ?_, ht, ⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, ?_⟩, OpenRoom.of_plan h, rfl, rfl⟩
+  refine ⟨h.opening_wf, ?_, ht, ⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, ?_⟩, OpenRoom.of_plan h hm, rfl, rfl⟩
   · exact Nat.le_trans (Nat.le_of_eq hlen) h8
   · show ((p.opening.sets.map (·.rots)).map _).length = _
     rw [List.length_map, List.length_map]

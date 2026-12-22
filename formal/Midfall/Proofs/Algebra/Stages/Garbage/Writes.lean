@@ -51,7 +51,8 @@ def OnlyIn (S : ℕ → Prop) : ACode → Prop
   | .store _ reg i _ => reg = "data" → S i
   | .copyCd _ reg i _ w | .copyM _ reg i _ _ _ w => reg = "data" → ∀ j < w, S (i + j)
   | .callRevert _ io | .callFlag _ _ io => io.outR = "data" → ∀ j < io.outW, S (io.outI + j)
-  | .block b | .ifNZ _ b | .call _ _ _ _ b => OnlyInL S b
+  | .block b | .ifNZ _ b | .call _ _ _ _ b | .withCall _ _ _ _ _ _ b =>
+      OnlyInL S b
   | .forN n init _ post body =>
       OnlyInL S init ∧ (∀ j < n, OnlyInL S (body j)) ∧ ∀ j < n, OnlyInL S (post j)
   | .switch _ n _ arm => ∀ j ≤ n, OnlyInL S (arm j)
@@ -71,8 +72,10 @@ mutual
 theorem OnlyIn.retFree {S : ℕ → Prop} : ∀ {c : ACode}, OnlyIn S c → RetFree c
   | .ret .., h | .codeCopy .., h => by simp only [OnlyIn] at h
   | .store .., _ | .copyCd .., _ | .copyM .., _ | .callRevert .., _ | .callFlag .., _
-  | .letE .., _ | .assign .., _ | .pop .., _ | .leave, _ | .revert0, _ => by simp only [RetFree]
-  | .block b, h | .ifNZ _ b, h | .call _ _ _ _ b, h => by
+  | .letE .., _ | .let0 _, _ | .assign .., _ | .pop .., _ | .leave, _ | .revert0, _ => by
+      simp only [RetFree]
+  | .block b, h | .ifNZ _ b, h | .call _ _ _ _ b, h
+  | .withCall _ _ _ _ _ _ b, h => by
       simp only [OnlyIn] at h
       simp only [RetFree]
       exact OnlyInL.retFree h
@@ -106,7 +109,8 @@ mutual
 theorem OnlyIn.writes {S : ℕ → Prop} {q : ℕ} : ∀ {c : ACode}, OnlyIn S c →
     slotsW c (.mem "data" q) → S q
   | .ret .., h, _ | .codeCopy .., h, _ => by simp only [OnlyIn] at h
-  | .letE .., _, h | .assign .., _, h | .pop .., _, h | .leave, _, h | .revert0, _, h => by
+  | .letE .., _, h | .let0 _, _, h | .assign .., _, h | .pop .., _, h | .leave, _, h
+  | .revert0, _, h => by
       simp only [slotsW] at h
   | .store .., h, hw => by
       simp only [OnlyIn] at h
@@ -120,7 +124,8 @@ theorem OnlyIn.writes {S : ℕ → Prop} {q : ℕ} : ∀ {c : ACode}, OnlyIn S c
       simp only [OnlyIn] at h
       simp only [slotsW, ghost, reduceCtorEq, false_or] at hw
       exact cells_data h hw
-  | .block b, h, hw | .ifNZ _ b, h, hw | .call _ _ _ _ b, h, hw => by
+  | .block b, h, hw | .ifNZ _ b, h, hw | .call _ _ _ _ b, h, hw
+  | .withCall _ _ _ _ _ _ b, h, hw => by
       simp only [OnlyIn] at h
       simp only [slotsW] at hw
       exact OnlyInL.writes h hw

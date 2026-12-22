@@ -46,7 +46,7 @@ def resize (p : Plan) (s : QuotientSizes) : Plan := { p with quotient := s }
 def dist (s : QuotientSizes) : Nat := 32 * (s.consts + s.programWords)
 
 section
-variable {p : Plan} (h0 : p.quotient = ⟨0, 0, 0, 0⟩) (s : QuotientSizes)
+variable {p : Plan} (h0 : p.quotient = ⟨0, 0, 0, 0, 0⟩) (s : QuotientSizes)
 include h0
 
 /-- With the sizes of the program, the challenges are `dist s` bytes higher: the constants and the

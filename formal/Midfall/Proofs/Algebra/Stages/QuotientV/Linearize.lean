@@ -15,7 +15,7 @@ queries are the ones of the contract's plan, with the contract's values; if it f
 of a lookup is 0. It is the result of this folder. Layer: algebra (SPEC §10), part 2, groups V4 and
 V5 of docs/STAGES.md.
 
-    perm_ok, lookup_run, lagrange_ok ── partially_ok ──┐
+    perm_ok, lookup_run, lagr_ok ────── partially_ok ──┐
                                         linCom_ok ─────┼── linearize_ok, linearize_err
     shapes_ok ── linearize_queries     collect_ok ─────┘
 
@@ -36,7 +36,7 @@ points of the queries come from `linearize_queries` (library), whose hypotheses 
 ## The only failure
 `linearizeAt` is a computation in `Except Fault`. These are all its failure sites, in the order of
 the run, and what excludes each. "lowering" is the success of `lowerN`, which the quotient's planner
-calls on every expression of the key (`QuotOf`); "sizes" is that `algebraOf` and `traceOf` make the
+calls on every expression of the key (`QCommon`); "sizes" is that `algebraOf` and `traceOf` make the
 lists from the same counts.
 
 | Site (`proofs/src/plonk/…`) | When | Excluded by |
@@ -65,10 +65,10 @@ lists from the same counts.
 
 ## Challenges
 `x = 0`, `y = 0`, `θ = 0` and equal challenges are covered: no step of either side divides by a
-challenge. `x` in the domain does not occur (`QRef.lagrange`).
+challenge. `x` in the domain does not occur (`QComp.lagrange`).
 
 ## Assumptions
-None beside the setting `QRef`.
+None beside the setting `QComp`.
 
 ## Not covered
 That the linearization succeeds. How probable a denominator 0 is (docs/SPEC.md §2.5). The
@@ -86,7 +86,7 @@ namespace Midfall.Proofs.Algebra.Stages
 
 open Midfall Midfall.Halo2 Midfall.Assumptions Midfall.Spec Midfall.Reference Midfall.Lowering
 open Midfall.Reference.Schedule (TraceShape AlgebraShape committedColumns linearize_queries)
-open Midfall.Gen (Plan QuotientBlock)
+open Midfall.Gen (Plan)
 open Midfall.Gen.Quotient (Target selectorCols)
 open Midfall.Proofs.Quotient (batched)
 
@@ -96,7 +96,7 @@ variable {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
   [Module (ZMod r) (Additive G₁)] [Module (ZMod r) (Additive G₂)]
   [Module (ZMod r) (Additive Gₜ)] [AdmissiblePairing G₁ G₂ Gₜ]
   {E : VerifierEnv r G₁ G₂ Gₜ} {H : Hash} {F : Features} {p : Plan}
-  {vk : VerifyingKey (Fr r) G₁} {Q : QuotientBlock} {D : QSteps} {inst : Array (Fr r)}
+  {vk : VerifyingKey (Fr r) G₁} {inst : Array (Fr r)}
   {rd : Reads (Fr r) G₁} {lg : Lagr (Fr r)} {tr : VerifierTrace (Fr r) G₁}
   {alg : Verifier.AlgebraRead (Fr r) G₁} {t₁ : Transcript}
 
@@ -107,7 +107,7 @@ local notation "vals" => idInOf p.protocol vk rd lg
     succeeds with queries that match the plan's.
 
     In words: both outcomes of the Reference's linearization, for a planned key and a run whose
-    first half agrees with the reads (`QRef`). `linearize_ok` and `linearize_err` are its two
+    first half agrees with the reads (`QComp`). `linearize_ok` and `linearize_err` are its two
     halves, and their docstrings say what each means.
 
     Strategy: `hlin` says that the linearization's query exists for the typed list of identities and
@@ -115,7 +115,7 @@ local notation "vals" => idInOf p.protocol vk rd lg
     function: a failure can only come from the first step; a success gives the lists of
     `collect_ok`, and `linearize_queries` gives names and points. -/
 theorem linearize_cases
-    (S : QRef E H F p vk Q D inst rd lg tr alg t₁) :
+    (S : QComp E H F p vk inst rd lg tr alg t₁) :
     match linearizeAt E F vk inst tr alg with
     | .ok qs => QueriesMatch p vk rd (quotientT p vk frDelta rd lg)
         (linStage p.protocol.k rd.x) qs
@@ -219,7 +219,7 @@ theorem linearize_cases
 
     This is the field `linearize_ok` of `StageAgrees`, for the relation `QueriesMatch`. -/
 theorem linearize_ok
-    (S : QRef E H F p vk Q D inst rd lg tr alg t₁)
+    (S : QComp E H F p vk inst rd lg tr alg t₁)
     {qs : Array (VerifierQuery (Fr r) G₁)} (h : linearizeAt E F vk inst tr alg = .ok qs) :
     QueriesMatch p vk rd (quotientT p vk frDelta rd lg) (linStage p.protocol.k rd.x) qs := by
   have := linearize_cases S
@@ -233,7 +233,7 @@ theorem linearize_ok
 
     This is the field `linearize_err` of `StageAgrees`. -/
 theorem linearize_err
-    (S : QRef E H F p vk Q D inst rd lg tr alg t₁)
+    (S : QComp E H F p vk inst rd lg tr alg t₁)
     {e : Fault} (h : linearizeAt E F vk inst tr alg = .error e) :
     e = .panic lookupInvertSite := by
   have := linearize_cases S

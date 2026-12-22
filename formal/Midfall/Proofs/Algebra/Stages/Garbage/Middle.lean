@@ -29,7 +29,7 @@ of the opening argument below the window, the commitments and limbs above, after
 
 ## Assumptions
 As hypotheses: the plan is the planner's, `LagrFits` (`lagrFits_of_plan` proves it from the plan),
-`QuotOk` (`quotOk_of_parts` proves it).
+`QuotOk` (`QuotientOf.quotOk` proves it).
 
 ## Not covered
 The accumulator's points: they are at words 18 to 25, below the window, but Garbage does not speak
@@ -45,9 +45,9 @@ namespace Midfall.Proofs.Algebra.Stages
 
 open Midfall Midfall.Ir
 open Midfall.Spec (GenInput)
-open Midfall.Gen (Plan QuotientBlock QuotientSizes ProofPoint g1Bytes)
+open Midfall.Gen (Plan QuotientSection QuotientSizes ProofPoint g1Bytes)
 
-variable {I : GenInput} {z : QuotientSizes} {p : Plan} {Q : QuotientBlock}
+variable {I : GenInput} {z : QuotientSizes} {p : Plan} {Q : QuotientSection}
 
 /-! ### Two lists of statements -/
 
@@ -184,7 +184,7 @@ theorem ptSlot_range {q : ProofPoint} (hq : q ∈ p.protocol.points) :
 
     Needs the table of the Lagrange block to be short (`hL`, which `lagrFits_of_plan` proves from
     the plan), and the quotient's code to write one word of `data` only (`hQ`, which
-    `quotOk_of_parts` proves). Used by `opening_takes`, with `keepsL`. -/
+    `QuotientOf.quotOk` proves). Used by `opening_takes`, with `keepsL`. -/
 theorem mid_slots (hp : Plan.of I z = .ok p) (hL : LagrFits p) (hQ : QuotOk p Q) (s s' : ℕ) :
     (∀ q ∈ p.protocol.points, ∀ j < 4,
       ¬ slotsWL (midC p Q s) (.mem "data" (ptSlot p q + j))) ∧

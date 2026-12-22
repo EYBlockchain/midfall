@@ -9,7 +9,6 @@ import Midfall.Proofs.Algebra.Stages.Glue.ChainGen
 import Midfall.Proofs.Algebra.Stages.Lagrange.Refines
 import Midfall.Proofs.Algebra.Stages.OpeningRef
 import Midfall.Proofs.Algebra.Stages.OpeningRef.Shape
-import Midfall.Proofs.Algebra.Stages.Quotient.Block
 import Midfall.Proofs.Algebra.Stages.QuotientV.Linearize
 import Midfall.Statements
 
@@ -60,7 +59,7 @@ open YulSemantics.EVM (U256 ExecEnv)
 open Midfall Midfall.Halo2 Midfall.Assumptions Midfall.Spec Midfall.Reference Midfall.Lowering
 open Midfall.Ir Midfall.Proofs.Algebra.Stages
 open Midfall.Reference.Schedule
-open Midfall.Gen (Plan QuotientSizes QuotientCode QuotientBlock)
+open Midfall.Gen (Plan QuotientSizes QuotientCode QuotientSection)
 
 section
 variable {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
@@ -68,7 +67,7 @@ variable {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
   [Module (ZMod r) (Additive G₁)] [Module (ZMod r) (Additive G₂)]
   [Module (ZMod r) (Additive Gₜ)] [P : AdmissiblePairing G₁ G₂ Gₜ]
   {H : Halo2.Hash} {I : GenInput} {A : Artifacts} {z : QuotientSizes} {p : Plan}
-  {c : QuotientCode} {Q : QuotientBlock} {codehash : ℕ} {D : QSteps}
+  {c : QuotientCode} {Q : QuotientSection} {codehash : ℕ}
   {E : VerifierEnv r G₁ G₂ Gₜ} {c₂ : G2Enc G₂} {vk : VerifyingKey (Fr r) G₁}
   {params : ParamsVerifierKZG G₁ G₂} {product : Midfall.Yul.PairingProduct}
   {W : ExecEnv} {Pc : Precompiles}
@@ -76,15 +75,14 @@ variable {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
 /-- **The comparison statements for the generator's output**: V2, V4, V5 and V6 with their settings
     built from the facts of a successful `gen`. -/
 theorem vThms_gen (hG : Generated H I A z p c Q codehash)
-    (hT : TypedFacts E c₂ I A p Q D vk params) (hE : E.dummyQueries = false)
+    (hT : TypedFacts E c₂ I A p Q vk params) (hE : E.dummyQueries = false)
     (hrc : RustConstants E) (hd : Decodes E c₂ I vk params) (hc : G1CodecLaws E.g1) :
     VThms E H (Features.of I.render) p vk (P.g₁ : G₁) := by
   have hq : ∀ {inst rd tr alg t₁ lg}, FirstHalf E H (Features.of I.render) p vk inst rd tr alg t₁ →
       lagrangeT p vk inst rd = some lg →
-      QRef E H (Features.of I.render) p vk Q D inst rd lg tr alg t₁ := fun h1 hl =>
-    { hT.setting.toQPlanned with
-      encoded := ⟨_, hT.encoded⟩, key := hT.trace, weight := hT.weight, delta := hrc.delta,
-      first := h1, lagrange := hl }
+      QComp E H (Features.of I.render) p vk inst rd lg tr alg t₁ := fun h1 hl =>
+    { encoded := ⟨_, hT.encoded⟩, key := hT.trace, weight := hT.weight, delta := hrc.delta,
+      first := h1, lagrange := hl, planned := hT.planned }
   have hv : ∀ {inst rd q lin tr alg t₁ qs},
       FirstHalf E H (Features.of I.render) p vk inst rd tr alg t₁ →
       QueriesMatch p vk rd q lin qs → V6Hyp E H I z p vk inst rd q lin tr alg t₁ qs := fun h1 h2 =>
@@ -97,8 +95,8 @@ theorem vThms_gen (hG : Generated H I A z p c Q codehash)
       opening_complete := fun _ _ _ _ _ _ _ _ _ _ h1 h2 h => opening_complete (hv h1 h2) h }
 
 /-- **The comparison record for the generator's output.** -/
-theorem agrees_gen (hG : Generated H I A z p c Q codehash) (hR : RunFacts I A p Q D)
-    (hT : TypedFacts E c₂ I A p Q D vk params) (hE : E.dummyQueries = false)
+theorem agrees_gen (hG : Generated H I A z p c Q codehash) (hR : RunFacts I A p Q)
+    (hT : TypedFacts E c₂ I A p Q vk params) (hE : E.dummyQueries = false)
     (hrc : RustConstants E) (hd : Decodes E c₂ I vk params) (hc : G1CodecLaws E.g1) :
     Agrees E H (Features.of I.render) params vk I.ni I.config.accumulator
       (schedule vk (Features.of I.render)) (stagesOf E.g1 P.g₁ H p vk).program := by
@@ -112,27 +110,27 @@ theorem agrees_gen (hG : Generated H I A z p c Q codehash) (hR : RunFacts I A p 
 
 /-- **Three sections of the code, for the generator's output**: the accumulator's check, the
     Lagrange block and the quotient block compute their typed stages. The hypotheses of
-    `acc_refines`, `lagrange_refines` and `quotient_refines` are met by the facts of a successful
-    `gen`. `goodPath_gen` takes these three as a hypothesis (`OpenW`) and applies the theorems of
-    the other sections itself. -/
-theorem openW_gen (hG : Generated H I A z p c Q codehash) (hR : RunFacts I A p Q D)
-    (hT : TypedFacts E c₂ I A p Q D vk params) (hd : Decodes E c₂ I vk params)
+    `acc_refines` and `lagrange_refines` are met by the facts of a successful `gen`; the quotient's
+    statement is one of these facts (`TypedFacts.quotient`). `goodPath_gen` takes these three as a
+    hypothesis (`OpenW`) and applies the theorems of the other sections itself. -/
+theorem openW_gen (hG : Generated H I A z p c Q codehash) (hR : RunFacts I A p Q)
+    (hT : TypedFacts E c₂ I A p Q vk params) (hd : Decodes E c₂ I vk params)
     (hc : G1CodecLaws E.g1) (hP : HonestPrecompiles Pc product)
     (hH : Eip2537.Holds E.g1 c₂ product) (env : ExecEnv) :
     OpenW E.g1 P.g₁ A.ctx env (.ordinary Pc) p Q vk where
   acc := acc_refines hG.assembled.plan hG.tail hP hH hc _ env hR.calldataEnd hR.accHelpers vk
   lagrange := lagrange_refines hP hG.assembled.plan hd.key _ hR.batchInvert hR.calldataEnd
     hR.tableEnd
-  quotient := quotient_refines hT.setting
+  quotient := hT.quotient _ _
 
 /-- **Garbage for the generator's output**: a calldata on which the generated code returns `true` is
     the encoding of `I.ni` public inputs and messages of the scheduled kinds. -/
-theorem garbage_gen (hG : Generated H I A z p c Q codehash) (hR : RunFacts I A p Q D)
-    (hT : TypedFacts E c₂ I A p Q D vk params) (hl : Linked A W) (hc : G1CodecLaws E.g1)
+theorem garbage_gen (hG : Generated H I A z p c Q codehash) (hR : RunFacts I A p Q)
+    (hT : TypedFacts E c₂ I A p Q vk params) (hl : Linked A W) (hc : G1CodecLaws E.g1)
     (hP : HonestPrecompiles Pc product) (hH : Eip2537.Holds E.g1 c₂ product) (fmp v : U256) :
     Garbage (p := r) E.g1 I.ni (schedule vk (Features.of I.render)) (fun cd => Shell.Selects cd ∧
       ∃ w σ, runOn A fmp W Pc H v cd = .returned w σ ∧ Bytes.wordBytes w = abiTrue) := by
-  have h := garbage_of_linked hG.assembled hR.quot hl hP hH hc fmp v
+  have h := garbage_of_linked hG.assembled hG.quot hl hP hH hc fmp v
   rwa [hR.numInstances, hT.kinds] at h
 
 end
@@ -142,7 +140,8 @@ theorem gen_algebraParts : AlgebraParts Midfall.gen := by
   intro G₁ G₂ Gₜ _ _ _ _ _ _ _ _ _ P E c₂ vk params product H I A fmp W Pc call hgen hl hE hrc
     hd hc hP hH hfmp
   obtain ⟨z, p, c, Q, codehash, hG⟩ := assembled_of_gen hgen
-  obtain ⟨D, hR, hT⟩ := hG.typedFacts hd
+  have hR := hG.facts
+  have hT := hG.typedFacts hd
   have hA := agrees_gen hG hR hT hE hrc hd hc
   have hr : r ≤ 2 ^ 256 := by decide
   refine ⟨schedule vk (Features.of I.render), scheduleCut vk (Features.of I.render),

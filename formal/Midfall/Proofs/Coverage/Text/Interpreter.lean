@@ -33,7 +33,7 @@ set_option autoImplicit false
 
 namespace Midfall.Proofs.Coverage.Text
 open Midfall.Gen Midfall.Ir Midfall.Ir.Qvm Midfall.Spec.Text
-variable {m : LayoutPlan} {code cert : Nat}
+variable {m : LayoutPlan} {code cert : Nat} {X : MoreConsts}
 
 /-- Comments before the first statement of a list. -/
 @[text_ok] theorem okL_prePC {T : Table} {cm : Bool} (t : List Trivia) (l : List PCode)
@@ -50,23 +50,23 @@ variable (cfg : QCfg) (len : Nat) (ro : Rom)
 
 /-- A loop with a counter. -/
 @[text_ok] theorem codeOk_cloop (n : Nat) (i : String) (b : PExpr) (body : Nat → List PCode)
-    (hi : varOk i = true) : codeOk (tab m code cert) true (cloopPC n i b body) =
-      (pOk (tab m code cert) true b && okL (tab m code cert) true (body 0)) := by
+    (hi : varOk i = true) : codeOk (tab m code cert X) true (cloopPC n i b body) =
+      (pOk (tab m code cert X) true b && okL (tab m code cert X) true (body 0)) := by
   simp only [cloopPC, text_ok, hi]
 /-- The top of the stack is stored. -/
-@[text_ok] theorem codeOk_spill (d : Nat) : codeOk (tab m code cert) true (spillPC d) = true := by
+@[text_ok] theorem codeOk_spill (d : Nat) : codeOk (tab m code cert X) true (spillPC d) = true := by
   simp only [spillPC, text_ok]
 /-- The program counter moves. -/
-@[text_ok] theorem codeOk_adv (k : Nat) : codeOk (tab m code cert) true (advPC k) = true := by
+@[text_ok] theorem codeOk_adv (k : Nat) : codeOk (tab m code cert X) true (advPC k) = true := by
   simp only [advPC, text_ok]
 /-- A constant is read from the key. -/
 @[text_ok] theorem pOk_constRead (c : Nat) :
-    pOk (tab m code cert) true (constReadPX cfg c) = true := by
+    pOk (tab m code cert X) true (constReadPX cfg c) = true := by
   simp only [constReadPX, text_ok]
 
 /-- The groups of the fused opcode `MODARITH7`. -/
 theorem okL_ma7 (o d : Nat) (a : MA7) :
-    okL (tab m code cert) true (modarith7PC cfg len ro o d a) = true := by
+    okL (tab m code cert X) true (modarith7PC cfg len ro o d a) = true := by
   simp only [modarith7PC, ma7PrePC, ma7GroupsPC, ma7PostPC, linGroupPC, rowGroupPC, pairGroupPC,
     memGroupPC, prodGroupPC, term3PC, prodReadPC, recReadPC, rowHeadPC, accAddPC, accToPC,
     linTermPX, prodTermPX, text_ok]
@@ -74,8 +74,8 @@ theorem okL_ma7 (o d : Nat) (a : MA7) :
 /-- **One case of the interpreter's switch**, whatever the opcode, the instruction and the state,
     if the native bodies are good. -/
 theorem okL_arm {cfg : QCfg} {len : Nat} (hs : m.selectorAccMptr = cfg.selAddr len) (ro : Rom)
-    {nb : NK → List PCode} (hn : ∀ k, okL (tab m code cert) true (nb k) = true) (a : QAbs)
-    (i : QInstr) (o : Nat) : okL (tab m code cert) true (qArmPC cfg len ro nb a i o) = true := by
+    {nb : NK → List PCode} (hn : ∀ k, okL (tab m code cert X) true (nb k) = true) (a : QAbs)
+    (i : QInstr) (o : Nat) : okL (tab m code cert X) true (qArmPC cfg len ro nb a i o) = true := by
   unfold qArmPC
   split
   case h_17 =>
@@ -105,19 +105,19 @@ theorem all_qFmt (ops : List Nat) (j : Nat) :
 /-- **The interpreter's loop.** -/
 theorem codeOk_loop {cfg : QCfg} {prog : List QInstr}
     (hs : m.selectorAccMptr = cfg.selAddr (encodeProg prog).length)
-    {nb : NK → List PCode} (hn : ∀ k, okL (tab m code cert) true (nb k) = true) :
-    codeOk (tab m code cert) true (qLoopPC cfg prog nb) = true := by
+    {nb : NK → List PCode} (hn : ∀ k, okL (tab m code cert X) true (nb k) = true) :
+    codeOk (tab m code cert X) true (qLoopPC cfg prog nb) = true := by
   have hf : ∀ ops j, (qFmt ops j).key = .hexEven ∧ (qFmt ops j).flat = false :=
     fun _ _ => ⟨rfl, rfl⟩
   simp only [qLoopPC, iterPC, fetchPC, text_ok, okL_arm hs _ hn, all_qFmt, hf, List.all_eq_true]
 
 /-- The registers, if `Y_MPTR` is the word that the interpreter reads `y` from. -/
 theorem okL_qRegs {cfg : QCfg} {len : Nat} (hy : m.slot .y = cfg.dataAddr len + 32 * cfg.yIdx) :
-    okL (tab m code cert) true (qRegsPC cfg len) = true := by
+    okL (tab m code cert X) true (qRegsPC cfg len) = true := by
   simp only [qRegsPC, text_ok, hy]
 /-- The registers of the interpreter's loop. -/
 theorem okL_qVmRegs (cfg : QCfg) (len : Nat) :
-    okL (tab m code cert) true (qVmRegsPC cfg len) = true := by
+    okL (tab m code cert X) true (qVmRegsPC cfg len) = true := by
   simp only [qVmRegsPC, text_ok]
 
 /-- **The quotient block**, if the pieces that the compiler writes are good. -/
@@ -125,20 +125,20 @@ theorem codeOk_quotient {cfg : QCfg} {prog : List QInstr} {q : QParts}
     (hs : m.selectorAccMptr = cfg.selAddr (encodeProg prog).length)
     (hy : m.slot .y = cfg.dataAddr (encodeProg prog).length + 32 * cfg.yIdx)
     (he : m.slot .quotientEval = q.quotEval)
-    (hi : okL (tab m code cert) true q.inline = true)
-    (hn : ∀ k, okL (tab m code cert) true (q.native k) = true)
-    (ht : okL (tab m code cert) true q.trash = true) :
-    codeOk (tab m code cert) true (quotientBlockPC cfg prog q) = true := by
-  have fl : ∀ l : List PCode, okL (tab m code cert) true (l.map .flush) =
-      okL (tab m code cert) true l := fun l => by
+    (hi : okL (tab m code cert X) true q.inline = true)
+    (hn : ∀ k, okL (tab m code cert X) true (q.native k) = true)
+    (ht : okL (tab m code cert X) true q.trash = true) :
+    codeOk (tab m code cert X) true (quotientBlockPC cfg prog q) = true := by
+  have fl : ∀ l : List PCode, okL (tab m code cert X) true (l.map .flush) =
+      okL (tab m code cert X) true l := fun l => by
     induction l with
     | nil => rfl
     | cons c l ih => rw [List.map_cons, okL_cons, okL_cons, ih, codeOk_flush]
-  have hb : okL (tab m code cert) true (qBucketsPC cfg (encodeProg prog).length) = true := by
+  have hb : okL (tab m code cert X) true (qBucketsPC cfg (encodeProg prog).length) = true := by
     unfold qBucketsPC; split <;> simp only [selPE, text_ok, hs]
-  have hp : okL (tab m code cert) true (qPowersPC cfg (encodeProg prog).length) = true := by
+  have hp : okL (tab m code cert X) true (qPowersPC cfg (encodeProg prog).length) = true := by
     unfold qPowersPC; split <;> simp only [text_ok]
-  have hf : okL (tab m code cert) true
+  have hf : okL (tab m code cert X) true
       (qFinishPC cfg (encodeProg prog).length q.tails q.quotEval) = true := by
     unfold qFinishPC
     split <;> simp only [qTailsTrivia, qExpectedPC, qTailsPC, selPE, text_ok, hs, he]

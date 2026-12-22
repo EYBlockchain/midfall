@@ -38,7 +38,7 @@ namespace Midfall.Proofs.Algebra.Stages
 open YulSemantics.EVM (U256 ExecEnv wordFrom)
 open Midfall Midfall.Halo2 Midfall.Assumptions Midfall.Spec Midfall.Reference Midfall.Lowering
 open Midfall.Ir (Ctx Oracle Precompiles Store Slot Vars Res semL)
-open Midfall.Gen (Plan QuotientCode QuotientBlock)
+open Midfall.Gen (Plan QuotientCode QuotientSection)
 
 section
 variable {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
@@ -70,7 +70,7 @@ theorem transcriptT_qEvals (g1 : G1Codec G₁) (H : Halo2.Hash) (p : Plan)
   exact openT_qEvals hb
 
 variable (g1 : G1Codec G₁) (gen : G₁) (c₂ : G2Enc G₂) (params : ParamsVerifierKZG G₁ G₂)
-  (H : Halo2.Hash) (C : Ctx) (ω : Oracle) (p : Plan) (Q : QuotientBlock)
+  (H : Halo2.Hash) (C : Ctx) (ω : Oracle) (p : Plan) (Q : QuotientSection)
   (vk : VerifyingKey (Fr r) G₁) (c : QuotientCode)
 
 /-- **The entry fact** (theorem `entry` of group WE), for a run `run`, environments `envOf` and

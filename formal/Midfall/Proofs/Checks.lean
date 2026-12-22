@@ -346,7 +346,7 @@ open Midfall.Examples
 #print axioms Midfall.Proofs.Coverage.QuotientPlan.checkMap_plan
 #print axioms Midfall.Proofs.Coverage.QuotientPlan.keyPlan_total
 #print axioms Midfall.Proofs.Coverage.QuotientPlan.certificateHash_total
-#print axioms Midfall.Gen.Quotient.compilableCheck_iff
+#print axioms Midfall.Gen.quotientSupportedCheck_iff
 #print axioms Midfall.Proofs.Coverage.QuotientPlan.compilable_not_enough
 -- The quotient interpreter: meaning
 #print axioms Midfall.Proofs.Algebra.Qvm.ma7_sem
@@ -439,12 +439,32 @@ open Midfall.Examples
 #print axioms Midfall.Proofs.Coverage.openingSets_ok
 #print axioms Midfall.Proofs.Coverage.plan_ok
 #print axioms Midfall.Proofs.Coverage.BuildOf.records
-#print axioms Midfall.Proofs.Coverage.BuildOf.program_le
+#print axioms Midfall.Proofs.Coverage.program_le
+#print axioms Midfall.Proofs.Coverage.BuildOf.small
 #print axioms Midfall.Proofs.Coverage.BuildOf.sized
 #print axioms Midfall.Proofs.Coverage.LinFacts.of_plan
 #print axioms Midfall.Proofs.Coverage.acc_lookup
-#print axioms Midfall.Proofs.Coverage.quot_lookup
-#print axioms Midfall.Proofs.Coverage.BuildOf.qHelpers
+#print axioms Midfall.Proofs.Coverage.fns_inTable
+-- The quotient, for the interpreter and for the direct quotient: what the rest needs of either
+#print axioms Midfall.Proofs.QuotientOf.map_ok
+#print axioms Midfall.Proofs.QuotientOf.names
+#print axioms Midfall.Proofs.QuotientOf.sites
+#print axioms Midfall.Proofs.QuotientOf.accepted
+#print axioms Midfall.Proofs.QuotientOf.text
+#print axioms Midfall.Proofs.QuotientOf.notes
+#print axioms Midfall.Proofs.QuotientOf.common
+#print axioms Midfall.Proofs.QuotientOf.refines
+#print axioms Midfall.Proofs.QuotientOf.quotOk
+-- The direct quotient: planner, check, meaning, text
+#print axioms Midfall.Proofs.Coverage.QuotientPlan.directOf
+#print axioms Midfall.Proofs.Coverage.QuotientPlan.directPlan_total
+#print axioms Midfall.Proofs.Coverage.QuotientPlan.direct_small
+#print axioms Midfall.Proofs.Coverage.direct_accepted
+#print axioms Midfall.Proofs.Coverage.direct_sites
+#print axioms Midfall.Proofs.Coverage.direct_names
+#print axioms Midfall.Proofs.Coverage.Text.direct_text
+#print axioms Midfall.Proofs.Algebra.Stages.direct_refines
+#print axioms Midfall.Proofs.Algebra.Stages.direct_quotOk
 -- Algebra, stage by stage: the frame of the composition, then the sections
 #print axioms Midfall.Proofs.Algebra.Stages.algebra_of_parts
 #print axioms Midfall.Proofs.Algebra.Stages.part1_of_halves
@@ -477,7 +497,6 @@ open Midfall.Examples
 #print axioms Midfall.Proofs.Algebra.Stages.entry_run
 #print axioms Midfall.Proofs.Algebra.Stages.domain_of_plan
 #print axioms Midfall.Proofs.Algebra.Stages.lagrange_values
-#print axioms Midfall.Proofs.Algebra.Stages.lagrange_ok
 #print axioms Midfall.Proofs.Algebra.Stages.assembled_of_gen
 #print axioms Midfall.Proofs.Algebra.Stages.Generated.typedFacts
 #print axioms Midfall.Proofs.payload_length

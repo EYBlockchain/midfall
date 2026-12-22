@@ -1,4 +1,5 @@
 import Midfall.Gen.Assemble
+import Midfall.Gen.Plan.Direct.Parts
 import Midfall.Gen.Plan.Key
 import Midfall.Gen.Plan.Quotient.Certificate
 
@@ -152,28 +153,71 @@ structure Contracts where
   /-- The verifier's main block. -/
   main : MainPlan
 
-/-- **The contracts of a plan**, for its compiled quotient `q` and the part `b` of the main block
-    made from it. -/
-def Plan.contracts (H : Hash) (p : Plan) (q : CompiledQuotient) (b : QuotientBlock) :
-    Except String Contracts := do
-  let key ← p.keyPlan
-    { consts := q.program.consts.map (·.toNat), program := ⟨q.program.bytes.toArray⟩
-      certHash := q.certHash }
-  let codehash := codehashOf H key
-  return { plan := p, key, shell := p.shell codehash q.certHash
-           main := p.main codehash q.certHash b }
+/-- What the compiled program puts in the key contract. -/
+def CompiledQuotient.code (q : CompiledQuotient) : QuotientCode where
+  consts := q.program.consts.map (·.toNat)
+  program := ⟨q.program.bytes.toArray⟩
+  certHash := q.certHash
 
-/-- **The rest of the steps, from the plan of step 1.** -/
-def Plan.complete (H : Hash) (p₀ : Plan) : Except BuildError Contracts := do
+/-- **The contracts of a plan**, for the quotient's part `c` of the key contract and its part `b` of
+    the verifier. -/
+def Plan.contracts (H : Hash) (p : Plan) (c : QuotientCode) (b : QuotientSection) :
+    Except String Contracts := do
+  let key ← p.keyPlan c
+  let codehash := codehashOf H key
+  return { plan := p, key, shell := p.shell codehash c.certHash b.consts
+           main := p.main codehash c.certHash b }
+
+/-- **The rest of the steps with the interpreter**, from the plan of step 1. -/
+def Plan.completeVm (H : Hash) (p₀ : Plan) : Except BuildError Contracts := do
   let (p, q) ← (p₀.compiled H).mapError .quotient
   let b ← q.block.mapError .quotient
-  (p.contracts H q b).mapError .key
+  (p.contracts H q.code b.section).mapError .key
+
+/-- **The direct quotient of a plan**, before its addresses: the gates as a program, and the plans
+    of the permutation argument, the lookups and the trash arguments. -/
+structure DirectPlan where
+  /-- The program of the gates. -/
+  program : Direct.DProgram (Fr r)
+  /-- The permutation argument. -/
+  perm : PermPlan
+  /-- The lookups. -/
+  lookups : List LookupPlan
+  /-- The trash arguments. -/
+  trash : List QTrash
+
+/-- **The direct quotient at the addresses of the plan.** -/
+def Plan.directPlan (p : Plan) : Except Quotient.CError DirectPlan := do
+  let vk := p.input.vk
+  .ok { program := ← Direct.program vk.cs p.qLayout vk.csDegree
+        perm := ← Quotient.permPlan vk.cs vk.csDegree p.qWords
+        lookups := ← Quotient.lookupPlans vk.cs vk.csDegree p.qWords
+        trash := ← Quotient.trashTerms vk.cs p.qWords }
+
+/-- The program at the addresses of the plan. -/
+def Plan.placed (p : Plan) (d : DirectPlan) : Direct.Placed r :=
+  Direct.placed p.input.vk.cs p.qLayout p.quotientMap d.program
+
+/-- **The rest of the steps with the direct quotient**, from the plan of step 1: the sizes from the
+    program at the first addresses, then all with the final ones. -/
+def Plan.completeDirect (H : Hash) (p₀ : Plan) : Except BuildError Contracts := do
+  let d₀ ← p₀.directPlan.mapError .quotient
+  let p := { p₀ with quotient := Direct.directSizes (p₀.placed d₀) d₀.perm d₀.lookups }
+  let d ← p.directPlan.mapError .quotient
+  let b := Direct.directBlock (p.placed d) d.perm d.lookups d.trash
+  (p.contracts H b.code b.section).mapError .key
+
+/-- **The rest of the steps, from the plan of step 1**, for the option of the input. -/
+def Plan.complete (H : Hash) (p₀ : Plan) : Except BuildError Contracts :=
+  match p₀.input.render.quotientLowering with
+  | .vm => p₀.completeVm H
+  | .direct => p₀.completeDirect H
 
 /-- **From the key to both contracts**: the steps of the module docstring. `H` is Keccak-256. An
     accumulator with scalars for fixed bases is refused (`PlanError.accumulatorTail`), and only
     here. -/
 def Plan.build (H : Hash) (I : GenInput) : Except BuildError Contracts := do
-  let p₀ ← (Plan.of I ⟨0, 0, 0, 0⟩).mapError .plan
+  let p₀ ← (Plan.of I ⟨0, 0, 0, 0, 0⟩).mapError .plan
   if p₀.accTail ≠ 0 then throw (.plan .accumulatorTail)
   p₀.complete H
 

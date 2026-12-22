@@ -46,6 +46,10 @@ theorem Same.refl (st : EvmState) : Same st st := ⟨rfl, rfl, rfl⟩
 theorem Same.trans {a b c : EvmState} (h1 : Same a b) (h2 : Same b c) : Same a c :=
   ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.trans h1.2.2⟩
 
+/-- `Same` is symmetric. *Used in:* `EOk.call`, which moves the anchor of an evaluation. -/
+theorem Same.symm {a b : EvmState} (h : Same a b) : Same b a :=
+  ⟨h.1.symm, h.2.1.symm, h.2.2.symm⟩
+
 /-- Touching memory only changes `activeWords`. -/
 theorem same_touch (st : EvmState) (p n : Nat) : Same st (touchMemory st p n) := ⟨rfl, rfl, rfl⟩
 

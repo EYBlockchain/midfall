@@ -137,8 +137,9 @@ pub fn run(out: &Path) {
         let r = g.render(RenderOptions { vk: RenderVk::Separate, ..Default::default() }).unwrap();
         println!("== {dir}");
         let cases = cases(pk.get_vk());
-        let first = g.repack_proof(&prove(&p, &pk, &cases[0].1, 1)).unwrap();
-        let mut j = Judge::new(pk.get_vk(), p.verifier_params(), enc, n, &first, r.verifying_key.as_ref().unwrap(), &r.verifier);
+        let native = prove(&p, &pk, &cases[0].1, 1);
+        let first = g.repack_proof(&native).unwrap();
+        let mut j = Judge::new(pk.get_vk(), p.verifier_params(), enc, n, &native, &first, r.verifying_key.as_ref().unwrap(), &r.verifier);
         let mut calls: Vec<J> = vec![];
         for (i, (name, w)) in cases.iter().enumerate() {
             assert_eq!(w.len(), n, "{name}");

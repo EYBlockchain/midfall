@@ -1,4 +1,4 @@
-import Midfall.Proofs.Coverage.Seq
+import Midfall.Proofs.Coverage.Blocks.Quotient.Scratch
 import Midfall.Ir.Blocks.Quotient.Block
 
 /-!
@@ -14,6 +14,7 @@ words `stack[0 … depth)`.
 
 ## Main definitions
 * `qlen`, `Fit`, `qC`, `regs`, `Kq`, `Dh`, `QBound`: the bound.
+* `room`: the data words and the scratch of the interpreter. `Fit.scratch`: its layout has them.
 * `QPre`: what the block's start state must give (decided on a concrete `S0`).
 
 ## Main statements
@@ -28,6 +29,9 @@ Slot facts: `DSet.has_write_iff` three times and linear arithmetic on the consec
 ## Assumptions
 `QPre` lists what is assumed of the start state: fresh names, `vk` and `r` bound, and meaningful
 slots (data, accumulator, buckets, powers from the first on).
+
+## Not covered
+That an iteration keeps the bound: `Loop.lean`.
 
 ## References
 `Midfall.Ir.Qvm.Instr` (the abstract state), `Midfall.Ir.Blocks.Quotient.Layout` (the regions);
@@ -94,16 +98,20 @@ def Kq (a : QAbs) : List (String × U256) :=
    ("q_program_mptr", BitVec.ofNat 256 cfg.progAddr),
    ("q_const_mptr", BitVec.ofNat 256 cfg.constAddr)]
 
+/-- **The interpreter's data words and its scratch**, the spill stack. -/
+def room : Room := ⟨cfg.dataAddr (qlen prog), cfg.ndata, cfg.stackAddr (qlen prog), cfg.nstack⟩
+
+/-- The start state's slots after the key load, with the selector buckets written. -/
+def Xq (S0 : SState) : DSet :=
+  (S0.D.write L "vk" 0 (cfg.nrom (qlen prog))).write L "sel" 0 cfg.nsel
+
 /-- **The meaningful slots at the head of an iteration with `d` spilled words**: the start
     state's, after the key load, with the selector buckets, the accumulator and the spilled prefix
     `stack[0, d)` written; nothing else meets the stack region (it is killed first, so a pop, which
     shrinks the prefix, keeps the bound). (A slot of the start state that overlaps one of these
     regions without being one of its words is forgotten; the arms only rewrite words of these
     regions, spill the word `stack[d]` and pop the word `stack[d - 1]`.) -/
-def Dh (S0 : SState) (d : Nat) : DSet :=
-  ((((S0.D.write L "vk" 0 (cfg.nrom (qlen prog))).write L "sel" 0
-    cfg.nsel).write L "numer" 0 1).kill (cfg.stackAddr (qlen prog))
-    (cfg.stackAddr (qlen prog) + 32 * cfg.nstack)).write L "stack" 0 d
+def Dh (S0 : SState) (d : Nat) : DSet := Dg L (room cfg prog) (Xq L cfg prog S0) d
 
 /-- **The bound at the head of an iteration** with abstract state `a`. -/
 def QBound (S0 : SState) (a : QAbs) : SState :=
@@ -242,28 +250,29 @@ theorem QPre.of_above (h : Fit L cfg prog) {S0 : SState} (fresh : ∀ x ∈ regs
 theorem hasQ_vk (h : Fit L cfg prog) (S0 : SState) (d k : Nat) (hk : k < cfg.nrom (qlen prog)) :
     (Dh L cfg prog S0 d).has L "vk" k = true := by
   obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
-  simp only [Dh, DSet.has_write_iff, DSet.has_kill_iff, h.vk, h.sel, h.numer,
+  simp only [Dh, Dg, Xq, room, DSet.has_write_iff, DSet.has_kill_iff, h.vk, h.sel, h.numer,
     h.stack]
   simp; omega
 
+/-- **The interpreter's layout has the accumulator, and above it the stack.** -/
+theorem Fit.scratch (h : Fit L cfg prog) : Scratch L (room cfg prog) := by
+  obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
+  refine ⟨by rw [h.numer], ?_, h.stack⟩
+  rw [h.numer]; simp only [room]; omega
+
 /-- A spilled word of the stack is meaningful at the bound. -/
 theorem hasQ_stack (S0 : SState) (d k : Nat) (hk : k < d) :
-    (Dh L cfg prog S0 d).has L "stack" k = true := by
-  simp only [Dh, DSet.has_write_iff, DSet.has_kill_iff]
-  simp; omega
+    (Dh L cfg prog S0 d).has L "stack" k = true := Scratch.has_stack hk
 
 /-- The accumulator is meaningful at the bound. -/
 theorem hasQ_numer (h : Fit L cfg prog) (S0 : SState) (d : Nat) :
-    (Dh L cfg prog S0 d).has L "numer" 0 = true := by
-  obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
-  simp only [Dh, DSet.has_write_iff, DSet.has_kill_iff, h.numer, h.stack]
-  simp; omega
+    (Dh L cfg prog S0 d).has L "numer" 0 = true := h.scratch.has_numer d
 
 /-- A selector bucket is meaningful at the bound. -/
 theorem hasQ_sel (h : Fit L cfg prog) (S0 : SState) (d k : Nat) (hk : k < cfg.nsel) :
     (Dh L cfg prog S0 d).has L "sel" k = true := by
   obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
-  simp only [Dh, DSet.has_write_iff, DSet.has_kill_iff, h.sel, h.numer, h.stack]
+  simp only [Dh, Dg, Xq, room, DSet.has_write_iff, DSet.has_kill_iff, h.sel, h.numer, h.stack]
   simp; omega
 
 /-- A data word is meaningful at the bound, if it was at the start. -/
@@ -271,7 +280,7 @@ theorem hasQ_data (h : Fit L cfg prog) {S0 : SState} (hP : QPre L cfg S0) (d k :
     (hk : k < cfg.ndata) : (Dh L cfg prog S0 d).has L "data" k = true := by
   have h0 := hP.hdata k hk
   obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
-  simp only [Dh, DSet.has_write_iff, DSet.has_kill_iff, h.vk, h.dat, h.sel,
+  simp only [Dh, Dg, Xq, room, DSet.has_write_iff, DSet.has_kill_iff, h.vk, h.dat, h.sel,
     h.numer,
     h.stack]
   simp [h0]; omega
@@ -282,7 +291,7 @@ theorem hasQ_spow (h : Fit L cfg prog) {S0 : SState} (hP : QPre L cfg S0) (d k :
     (Dh L cfg prog S0 d).has L "spow" k = true := by
   have h0 := hP.hspow k h1 hk
   obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
-  simp only [Dh, DSet.has_write_iff, DSet.has_kill_iff, h.vk, h.spow, h.sel,
+  simp only [Dh, Dg, Xq, room, DSet.has_write_iff, DSet.has_kill_iff, h.vk, h.spow, h.sel,
     h.numer,
     h.stack]
   simp [h0]; omega
@@ -294,56 +303,35 @@ theorem dle_rewrite (h : Fit L cfg prog) (S0 : SState) (d : Nat) (r : RegionName
     (hr : (r = "sel" ∧ k < cfg.nsel) ∨ (r = "numer" ∧ k = 0)) :
     DLe L (Dh L cfg prog S0 d)
       ((Dh L cfg prog S0 d).write L r k 1) := by
-  -- Strategy: unfold the four writes on both sides (`has_write_iff`); the regions are named, the
-  -- slot `(r', i)` is arbitrary: case on which disjunct holds, linear arithmetic on addresses.
+  -- Strategy: the accumulator by `Scratch.renumer`. For a bucket unfold the four writes on both
+  -- sides (`has_write_iff`); the regions are named, the slot `(r', i)` is arbitrary: case on which
+  -- disjunct holds, linear arithmetic on addresses.
+  rcases hr with ⟨rfl, hk⟩ | ⟨rfl, rfl⟩
+  rotate_left
+  · exact h.scratch.renumer d
   intro r' i hi
   obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
   have v1 := h.vk; have v2 := h.sel; have v3 := h.numer; have v4 := h.stack
   rw [DSet.has_write_iff]
-  rcases hr with ⟨rfl, hk⟩ | ⟨rfl, rfl⟩ <;>
-  · simp only [Dh, DSet.has_write_iff, DSet.has_kill_iff, v1, v2, v3, v4] at hi ⊢
-    by_cases hs : r' = "stack"
-    · subst hs; simp [v4] at hi ⊢; grind
-    by_cases hn : r' = "numer"
-    · subst hn; simp [v3] at hi ⊢; grind
-    by_cases hl : r' = "sel"
-    · subst hl; simp [v2] at hi ⊢; grind
-    · simp [hs, hn, hl] at hi ⊢; grind
+  simp only [Dh, Dg, Xq, room, DSet.has_write_iff, DSet.has_kill_iff, v1, v2, v3, v4] at hi ⊢
+  by_cases hs : r' = "stack"
+  · subst hs; simp [v4] at hi ⊢; grind
+  by_cases hn : r' = "numer"
+  · subst hn; simp [v3] at hi ⊢; grind
+  by_cases hl : r' = "sel"
+  · subst hl; simp [v2] at hi ⊢; grind
+  · simp [hs, hn, hl] at hi ⊢; grind
 
 /-- **A spill keeps the bound one word deeper**: writing `stack[d]` makes `stack[0, d + 1)` the
     spilled prefix. -/
 theorem dle_spill (h : Fit L cfg prog) (S0 : SState) (d : Nat) :
     DLe L (Dh L cfg prog S0 (d + 1))
-      ((Dh L cfg prog S0 d).write L "stack" d 1) := by
-  -- Strategy: as `dle_rewrite`.
-  intro r' i hi
-  obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
-  have v1 := h.vk; have v2 := h.sel; have v3 := h.numer; have v4 := h.stack
-  simp only [Dh, DSet.has_write_iff, DSet.has_kill_iff, v1, v2, v3, v4] at hi ⊢
-  by_cases hs : r' = "stack"
-  · subst hs; simp [v4] at hi ⊢; grind
-  by_cases hn : r' = "numer"
-  · subst hn; simp [v3] at hi ⊢; grind
-  by_cases hl : r' = "sel"
-  · subst hl; simp [v2] at hi ⊢; grind
-  · simp [hs, hn, hl] at hi ⊢; grind
+      ((Dh L cfg prog S0 d).write L "stack" d 1) := h.scratch.spill d
 
 /-- **A shorter spilled prefix is a weaker bound** (a pop, the native arm's reset). -/
 theorem dle_le (h : Fit L cfg prog) (S0 : SState) (d' d : Nat) (hd' : d' ≤ d)
     (hd : d ≤ cfg.nstack) :
-    DLe L (Dh L cfg prog S0 d') (Dh L cfg prog S0 d) := by
-  -- Strategy: as `dle_rewrite`.
-  intro r' i hi
-  obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
-  have v1 := h.vk; have v2 := h.sel; have v3 := h.numer; have v4 := h.stack
-  simp only [Dh, DSet.has_write_iff, DSet.has_kill_iff, v1, v2, v3, v4] at hi ⊢
-  by_cases hs : r' = "stack"
-  · subst hs; simp [v4] at hi ⊢; grind
-  by_cases hn : r' = "numer"
-  · subst hn; simp [v3] at hi ⊢; grind
-  by_cases hl : r' = "sel"
-  · subst hl; simp [v2] at hi ⊢; grind
-  · simp [hs, hn, hl] at hi ⊢; grind
+    DLe L (Dh L cfg prog S0 d') (Dh L cfg prog S0 d) := h.scratch.le hd' hd
 
 /-- **A pop keeps the bound one word shallower**: the spilled prefix shrinks. -/
 theorem dle_pop (h : Fit L cfg prog) (S0 : SState) (d : Nat) (hd : d ≤ cfg.nstack) :
@@ -359,7 +347,7 @@ theorem dle_numer_sel (h : Fit L cfg prog) (S0 : SState) (d k : Nat) (hk : k < c
   intro r' i hi
   obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
   have v1 := h.vk; have v2 := h.sel; have v3 := h.numer; have v4 := h.stack
-  simp only [Dh, DSet.has_write_iff, DSet.has_kill_iff, v1, v2, v3, v4] at hi ⊢
+  simp only [Dh, Dg, Xq, room, DSet.has_write_iff, DSet.has_kill_iff, v1, v2, v3, v4] at hi ⊢
   by_cases hs : r' = "stack"
   · subst hs; simp [v4] at hi ⊢; grind
   by_cases hn : r' = "numer"

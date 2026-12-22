@@ -6,7 +6,7 @@ import Midfall.Reference.Common.Json
 import Midfall.Spec.Verdict
 
 /-!
-# ProofsMain: recorded calls with an accumulator, through the port and through the contract
+# ProofsMain: recorded calls, through the port and through the two contracts
 
 ## Purpose
 The theorems say: the generated contract accepts a call exactly when the *port* of the Rust verifier
@@ -14,7 +14,8 @@ accepts it. That the port does what Rust does is not a theorem. This program tes
 public inputs carry an accumulator, as Nightfall's do. For each recorded call it computes
 
 1. what the port says of the proof, and of the accumulator;
-2. what the generated contract's meaning says, with precompiles that compute the real pairing;
+2. what the meaning of the generated contract says, for both ways to compute the quotient, with
+   precompiles that compute the real pairing;
 
 and compares them with what was recorded from Rust: the pinned verifier's answer, that of
 `Accumulator::check`, and that of the compiled contract in an EVM (`helper/src/calls.rs`).
@@ -24,6 +25,10 @@ and compares them with what was recorded from Rust: the pinned verifier's answer
     .lake/build/bin/midfall-accumulator-proofs --refused <directory of a key> <calls.json>
     .lake/build/bin/midfall-accumulator-proofs --pairing          the known answers of the pairing
 
+There are two contracts, one for each `RenderOptions.quotientLowering`: with the interpreter and with
+the direct quotient. Each call runs on both. The option does not change what a contract accepts, so one
+recorded answer serves for both.
+
 `--refused` is for a key that the generator refuses because of its accumulator (scalars of fixed bases,
 which version 1 leaves out): then the port is compared with Rust, and there is no contract of ours. The
 flag is an error for a key that the generator accepts.
@@ -32,7 +37,7 @@ flag is an error for a key that the generator accepts.
 * `port`: what the port answers, in the words of `calls.rs`.
 * `contractAccepts`: whether the meaning of the generated contract accepts it.
 * `Recorded`, `readCalls`: the file of the calls.
-* `judge`: one call. `main`: all, on all processors. Exit code 0 when everything agrees.
+* `judge`: one call, on both contracts. `main`: all, on all processors. Exit code 0 when everything agrees.
 
 ## Main statements
 * `port_sound`: when `port` says yes, `Setting.RustAccepts` holds, the proposition in
@@ -210,7 +215,8 @@ structure Recorded where
   calldata : Bytes
   /-- The pinned verifier on the proof. -/
   proof : String
-  /-- `Accumulator::check`; `none`: the public inputs are not an accumulator. -/
+  /-- `Accumulator::check`; `none`: the public inputs are not an accumulator, or the circuit has
+      none. -/
   accumulator : String
   /-- The compiled contract in an EVM. -/
   contract : String
@@ -235,21 +241,28 @@ def readCalls (js : JValue) : Except String (Array Recorded) := do
       ← jString rust "accumulator", ← jString rust "contract"⟩
   return out
 
-/-- **One call**: the disagreements, if there are any, and whether it is accepted. Without the
-    artifacts the contract's meaning is left out. -/
-def judge (S : Setting) (I : GenInput) (A : Option Artifacts) (c : Recorded) : List String × Bool :=
+/-- **One call**: the disagreements, if there are any, and whether it is accepted. `As` are the
+    contracts to run, with their names; there is none for a key that the generator refuses.
+
+    For a circuit without an accumulator Rust checked none and recorded `none`. The port calls that
+    accepted, so the recorded word is read that way. -/
+def judge (S : Setting) (I : GenInput) (As : List (String × Artifacts)) (c : Recorded) :
+    List String × Bool :=
+  let c := if I.config.accumulator.isNone then { c with accumulator := "accept" } else c
   -- a call that carries no proof has no accumulator to compare: the recorded word stands for it
   let ans : Answer := match carried S I c.calldata with
     | .ok k => port S I c.calldata k
     | .error e => ⟨s!"reject: {e}", c.accumulator, false⟩
-  let contract := (A.map (contractAccepts · c.calldata)).getD ans.accepts
   let rust := c.proof == "accept" && c.accumulator == "accept"
   let differ (what lean rust : String) :=
     if lean == rust then [] else [s!"{what}: Lean says '{lean}', Rust '{rust}'"]
   (differ "proof" ans.proof c.proof ++ differ "accumulator" ans.accumulator c.accumulator ++
     differ "call" (toString ans.accepts) (toString rust) ++
-    differ "contract" (if contract then "accept" else "reject") c.contract ++
-    (if contract == ans.accepts then [] else ["the contract's meaning and the port differ"]), ans.accepts)
+    As.flatMap (fun (name, A) =>
+      let yes := contractAccepts A c.calldata
+      differ s!"contract, {name}" (if yes then "accept" else "reject") c.contract ++
+        (if yes == ans.accepts then [] else [s!"the meaning of the contract, {name}, and the port differ"])),
+    ans.accepts)
 
 end Midfall.Accumulator
 
@@ -271,14 +284,16 @@ def main (args : List String) : IO UInt32 := do
   let calls ← match (jParse (← IO.FS.readFile file)).bind readCalls with
     | .ok c => pure c
     | .error e => IO.println s!"FAIL: calls: {e}"; return 1
-  let A ← match gen keccak256 I, refused with
-    | .ok A, false => pure (some A)
-    | .error _, true => pure none
-    | .ok _, true => IO.println "FAIL: the generator accepts this key"; return 1
-    | .error e, false => IO.println s!"FAIL: the generator refuses the key: {e.reason}"; return 1
+  let mut As := []
+  for (name, lowering) in [("interpreter", Spec.QuotientLowering.vm), ("direct quotient", .direct)] do
+    match gen keccak256 { I with render := { I.render with quotientLowering := lowering } }, refused with
+    | .ok A, false => As := As ++ [(name, A)]
+    | .error _, true => pure ()
+    | .ok _, true => IO.println s!"FAIL: the generator accepts this key, {name}"; return 1
+    | .error e, false => IO.println s!"FAIL: the generator refuses the key, {name}: {e.reason}"; return 1
   unless undecoded I = 0 do IO.println "FAIL: the key has encodings that are not points"; return 1
   let S := curves I
-  let tasks := calls.map fun c => (c, Task.spawn fun _ => judge S I A c)
+  let tasks := calls.map fun c => (c, Task.spawn fun _ => judge S I As c)
   let mut bad := 0
   let mut yes := 0
   for (c, t) in tasks do
@@ -287,8 +302,9 @@ def main (args : List String) : IO UInt32 := do
     unless diffs.isEmpty do
       bad := bad + 1
       IO.println s!"FAIL: {c.name}: {"; ".intercalate diffs}"
-  let who := if refused then "the port and Rust" else "the port, the contract and Rust"
-  let fine := bad == 0 && yes > 0
+  let who := if refused then "the port and Rust" else "the port, both contracts and Rust"
+  -- a file without an accepted call would test little; a refused key may have none (finding A5)
+  let fine := bad == 0 && calls.size > 0 && (yes > 0 || refused)
   IO.println s!"{if fine then "ok" else "FAIL"}: {calls.size} calls: {who} differ on {bad}; \
     {yes} are accepted"
   return if fine then 0 else 1

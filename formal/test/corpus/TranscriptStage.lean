@@ -265,7 +265,7 @@ def refusals (I : GenInput) : List Check :=
        .duplicateQuery)]
   cases.flatMap fun (n, J, e) =>
     let F := Features.of J.render
-    let got := match Midfall.Gen.Plan.of J ⟨0, 0, 0, 0⟩ with
+    let got := match Midfall.Gen.Plan.of J ⟨0, 0, 0, 0, 0⟩ with
       | .ok _ => "a plan"
       | .error e' => reprStr e'
     [(s!"without {n}: refused by {reprStr e}, got {got}", got == reprStr e),
@@ -348,7 +348,7 @@ def main (args : List String) : IO UInt32 := do
     match ← Case.read d.path with
     | .error e => IO.println s!"{d.fileName}: skipped, {e}"
     | .ok c =>
-        match Midfall.Gen.Plan.of c.input ⟨0, 0, 0, 0⟩ with
+        match Midfall.Gen.Plan.of c.input ⟨0, 0, 0, 0, 0⟩ with
         | .error e => IO.println s!"{c.name}: no plan, {repr e}"
         | .ok p =>
             read := read + 1
@@ -362,7 +362,7 @@ def main (args : List String) : IO UInt32 := do
             if c.name == "poseidon" then
               bad := bad + (← report "  the refusals" (refusals c.input))
               for (n, J) in variants c.input do
-                match Midfall.Gen.Plan.of J ⟨0, 0, 0, 0⟩ with
+                match Midfall.Gen.Plan.of J ⟨0, 0, 0, 0, 0⟩ with
                 | .error e => IO.println s!"  {n}: no plan, {repr e}"
                 | .ok p => bad := bad + (← report s!"  {n}: phases {
                     p.protocol.advicePhases.map List.length} {

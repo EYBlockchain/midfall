@@ -173,15 +173,17 @@ theorem Made.wf [Fact (Nat.Prime p)] (hp : p < 2 ^ 256) (h : Made cs deg W P gs)
     (hL : Places W.toQLayout (InMap A)) (hy : InMap A A.y) (hst : A.stack ≤ A.top)
     (htop : A.top < 2 ^ 32) (hK : 32 ≤ K.tail.size) (hK' : K.tail.size % 32 = 0) :
     Midfall.Ir.Qvm.wf (interpCfg P A K) prog = true := by
+  -- Strategy: `compile_wf` for the program of the compiler; its hypotheses on addresses come from
+  -- the planner's test of the map.
   obtain ⟨es, forms, -, -, -, hc⟩ := h.gates
   have hlen : P.bytes.length = qlen prog := by rw [qlen, toQL_encode hq]; rfl
   obtain ⟨hm, hroom⟩ := checkMap_ok hA hlen
   have hdat : ∀ q, InMap A q → InData (interpCfg P A K) (encodeProg prog).length q := by
     intro q hq
-    have h1 := hq.dataAt hm
+    have h1 := hq.dataAt hm.data
     obtain ⟨q1, q2, q3⟩ := hq
     have e1 := hm.dat
-    rw [DataAt, ← e1] at h1
+    simp only [DataAt, room, ← e1] at h1
     refine ⟨by rw [← qlen, ← e1]; exact q1, by rw [← qlen, ← e1]; exact q3, ?_⟩
     rw [← qlen, ← e1]; exact h1.1
   refine compile_wf hp hc hq (cfg := interpCfg P A K) ?_ ?_ ?_ h.buckets.ge le_rfl ?_ le_rfl

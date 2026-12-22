@@ -116,6 +116,8 @@ theorem chain_split : ∀ {cs : List Nat} {acc : Option String} {s s' : Seen} {x
 /-- **The fusion thins the lines out.** -/
 theorem fuseLimb7_thin : ∀ (n : Nat) (K : Known) (ls : List QStep),
     Thin ls (fuseLimb7 n K ls) := by
+  -- Strategy: induction on the number of steps; at each line the pass either fuses a chain, whose
+  -- lines are those that `chain_split` gives, or keeps the line.
   intro n
   induction n with
   | zero => exact fun K ls => ⟨List.Sublist.refl _, fun _ h => .inl h⟩
@@ -161,10 +163,10 @@ theorem fuseLimb7_thin : ∀ (n : Nat) (K : Known) (ls : List QStep),
 /-! ### The conditions on the steps, from the parts -/
 
 section
-variable {cfg : QCfg} {prog : List QInstr} {hs : List PFn} {N : String → EvalWord → Prop}
+variable {R : Room} {hs : List PFn} {N : String → EvalWord → Prop}
 
 /-- What `StepsWf` says of the names: they are different, and none is bound before. -/
-theorem StepsWf.nodup : ∀ {ss : List QStep} {b : List String}, StepsWf cfg prog hs b ss →
+theorem StepsWf.nodup : ∀ {ss : List QStep} {b : List String}, StepsWf R hs b ss →
     (ss.map QStep.dst).Nodup ∧ ∀ x ∈ ss.map QStep.dst, x ∉ b
   | [], _, _ => ⟨List.nodup_nil, by simp⟩
   | s :: _, _, ⟨_, a2, _, _, _, a6⟩ => by
@@ -175,8 +177,8 @@ theorem StepsWf.nodup : ∀ {ss : List QStep} {b : List String}, StepsWf cfg pro
       · exact fun hb => h2 x hx (List.mem_cons_of_mem _ hb)
 
 /-- What `StepsWf` says of one step: what it loads is a data word, what it calls is in the list. -/
-theorem StepsWf.each : ∀ {ss : List QStep} {b : List String}, StepsWf cfg prog hs b ss →
-    ∀ s ∈ ss, (∀ x p f, s = .load x p f → DataAt cfg prog p) ∧ ∀ f, s.helper = some f → f ∈ hs
+theorem StepsWf.each : ∀ {ss : List QStep} {b : List String}, StepsWf R hs b ss →
+    ∀ s ∈ ss, (∀ x p f, s = .load x p f → DataAt R p) ∧ ∀ f, s.helper = some f → f ∈ hs
   | [], _, _ => by simp
   | s :: _, _, ⟨_, _, _, a4, a5, a6⟩ => by
       intro t ht
@@ -189,9 +191,9 @@ theorem StepsWf.each : ∀ {ss : List QStep} {b : List String}, StepsWf cfg prog
     `res` is then bound too. -/
 theorem bound_wf {res : String} : ∀ (ss : List QStep) (b : List String),
     (ss.map QStep.dst).Nodup → (∀ x ∈ ss.map QStep.dst, x ∉ b ∧ stepName x = true) →
-    (∀ s ∈ ss, (∀ x p f, s = .load x p f → DataAt cfg prog p) ∧ ∀ f, s.helper = some f → f ∈ hs) →
+    (∀ s ∈ ss, (∀ x p f, s = .load x p f → DataAt R p) ∧ ∀ f, s.helper = some f → f ∈ hs) →
     unbound res b ss = none →
-    StepsWf cfg prog hs b ss ∧ (res ∈ b ∨ res ∈ ss.map QStep.dst)
+    StepsWf R hs b ss ∧ (res ∈ b ∨ res ∈ ss.map QStep.dst)
   | [], b, _, _, _, hu => by
       simp only [unbound, ite_eq_left_iff, reduceCtorEq, imp_false, not_not] at hu
       exact ⟨trivial, .inl hu⟩
@@ -214,13 +216,16 @@ theorem bound_wf {res : String} : ∀ (ss : List QStep) (b : List String),
       simp only [List.map_cons, List.mem_cons] at h2 ⊢
       tauto
 
+/-- **The three optional helpers**, those of which `helpersOf` picks the ones that are called. -/
+abbrev optHelpers : List PFn := [qPow5PF, qLimb7PF false, qLimb7PF true]
+
 /-- **The lines of a planned gate can be accepted**: when every query of the polynomial `e` has the
     word that its name stands for (`he`) and the planner made an identity from `e` (`hi`), its steps
     satisfy `StepsWf` in an empty scope, and they bind its result. -/
-theorem gate_wf (H : NamesFit cfg prog N) {e : NExpr}
+theorem gate_wf (H : NamesFit R N) {e : NExpr}
     (he : e.All fun k i rot w => N (colVar k i rot) w) {t : Target} {gap : Option Nat}
     {i : QIdent} (hi : boundIdent (gateIdent e t gap) = .ok i) :
-    StepsWf cfg prog optHelpers [] i.steps ∧ i.res ∈ i.steps.map QStep.dst ∧
+    StepsWf R optHelpers [] i.steps ∧ i.res ∈ i.steps.map QStep.dst ∧
       i.target = t.toQ gap := by
   -- Strategy: the emitter's lines by `emit_wf`; `Thin` carries names, loads and helpers over the
   -- fusion; the reads are the planner's test.
@@ -233,8 +238,9 @@ theorem gate_wf (H : NamesFit cfg prog N) {e : NExpr}
   have G := emit_wf (b := []) H (by simp) (e.eval false) (.empty []) (eval_words false he)
   have T := fuseLimb7_thin ((e.eval false).emit {}).2.lines.length []
     ((e.eval false).emit {}).2.lines
-  have hw := G.next.wf
-  obtain ⟨h1, h2⟩ := bound_wf (cfg := cfg) (prog := prog) (hs := optHelpers) _ []
+  have hw := G.next.wf.sub (hs' := optHelpers) fun _ _ _ _ h =>
+    List.mem_cons.2 (.inl (List.mem_singleton.1 h))
+  obtain ⟨h1, h2⟩ := bound_wf (R := R) (hs := optHelpers) _ []
     (T.names.nodup hw.nodup.1) (fun x hx => ⟨by simp, hw.names x (T.names.subset hx)⟩)
     (fun s h => by
       rcases T.lines s h with h | ⟨w, x, a0, a1, a2, a3, a4, a5, a6, rfl⟩
@@ -267,7 +273,7 @@ theorem mem_helpersOf {l : List PCode} {f : PFn} (hf : f ∈ optHelpers) (h : f.
 /-- **A planned gate satisfies `IdentWf`**, when its bucket and its gap exist (`ht`) and the
     contract has the helpers that its printed lines call (`hc`; `m` is the memory map). -/
 theorem ident_wf {cfg : QCfg} {prog : List QInstr} {hs : List PFn} {N : String → EvalWord → Prop}
-    (H : NamesFit cfg prog N) {e : NExpr} (he : e.All fun k i rot w => N (colVar k i rot) w)
+    (H : NamesFit (room cfg prog) N) {e : NExpr} (he : e.All fun k i rot w => N (colVar k i rot) w)
     {t : Target} {gap : Option Nat} {i : QIdent} (hi : boundIdent (gateIdent e t gap) = .ok i)
     (ht : ∀ s, t = .sel s → s < cfg.nsel ∧ (gap.getD 0 ≠ 0 → gap.getD 0 < cfg.npow)) (m : MainMap)
     (hc : ∀ f ∈ optHelpers, f.name ∈ callsL (identPC m i) → f ∈ hs) : IdentWf cfg prog hs i := by
@@ -275,7 +281,7 @@ theorem ident_wf {cfg : QCfg} {prog : List QInstr} {hs : List PFn} {N : String �
   refine ⟨h1.sub fun s hs' f hf ho => hc f ho ?_, h2, fun idx g hg => ?_⟩
   · refine callsL_mem (c := identEvalPC m i) (by simp [identPC]) ?_
     rw [identEvalPC, callsP, callsL_append, List.mem_append]
-    exact .inl (mem_calls hs' hf _)
+    exact .inl (mem_calls hs' hf _ rfl)
   · rw [h3] at hg
     cases t with
     | main => cases hg

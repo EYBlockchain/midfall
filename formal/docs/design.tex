@@ -535,7 +535,7 @@ heuristics are ported without being reasoned about.
 non-degenerate pairing, and any function from bytes to 32 bytes. The proof needs no curve arithmetic. The concrete curve enters through
 the hypotheses of Table~\ref{tab:hyps}.
 
-The reasons, and the alternatives that were rejected, are in eight short decision records (\code{docs/adr/}).
+The reasons, and the alternatives that were rejected, are in nine short decision records (\code{docs/adr/}).
 
 \subsection{Layers and sizes}
 
@@ -546,18 +546,18 @@ The reasons, and the alternatives that were rejected, are in eight short decisio
 Folder of \code{Midfall/} & Role & Code & Comments & Trusted? \\
 \midrule
 \code{Statements.lean} & the nine statements & 94 & 347 & yes \\
-\code{Spec} & shell, events, supported class, precompile model, text reader & 3{,}625 & 3{,}206 & what the statements use \\
+\code{Spec} & shell, events, supported class, precompile model, text reader & 3{,}631 & 3{,}222 & what the statements use \\
 \code{Reference} & the port of the Rust verifier, and facts about it & 11{,}993 & 8{,}296 & what the statements use \\
-\code{Ir} & annotated code: type, erasure, meaning, check, printed form, builders & 5{,}751 & 4{,}373 & type, erasure, meaning \\
-\code{Gen} & planner, quotient compiler, assembly, printing & 3{,}444 & 2{,}973 & no \\
-\code{Proofs} & the proofs & 69{,}143 & 23{,}927 & no \\
+\code{Ir} & annotated code: type, erasure, meaning, check, printed form, builders & 5{,}869 & 4{,}424 & type, erasure, meaning \\
+\code{Gen} & planner, the two quotient compilers, assembly, printing & 4{,}547 & 3{,}710 & no \\
+\code{Proofs} & the proofs & 80{,}167 & 28{,}009 & no \\
 \code{Examples} & small worked examples & 2{,}092 & & no \\
 \midrule
- & of \code{Proofs}: \code{Algebra} 30{,}062, \code{Coverage} 24{,}026, \code{Quotient} 4{,}765, \code{Lowering} 4{,}438,
-  \code{Text} 1{,}916, \code{Yul} 1{,}546, \code{Grouping} 1{,}166, other 1{,}210 & & & \\
+ & of \code{Proofs}: \code{Algebra} 32{,}851, \code{Coverage} 29{,}402, \code{Quotient} 5{,}629, \code{Lowering} 4{,}771,
+  \code{Text} 2{,}608, \code{Yul} 1{,}573, \code{Grouping} 1{,}166, \code{Witness} 842, other 1{,}325 & & & \\
 \bottomrule
 \end{tabularx}
-\caption{Lines of Lean in the library: 96{,}142 of code in 559 files. The Yul semantics is a vendored package of 3{,}696 more.}\label{tab:sizes}
+\caption{Lines of Lean in the library: 108{,}393 of code in 644 files. The Yul semantics is a vendored package of 3{,}696 more.}\label{tab:sizes}
 \end{table}
 
 The proportions say where the difficulty is. Lowering, which one would expect to dominate, is the smallest of the large proofs, because it is
@@ -608,13 +608,17 @@ def gen : Generator := fun H I =>
 % SRC: Midfall/Gen/Plan/Build.lean
 \begin{lean}
 def Plan.build (H : Hash) (I : GenInput) : Except BuildError Contracts := do
-  let p₀ ← (Plan.of I ⟨0, 0, 0, 0⟩).mapError .plan
+  let p₀ ← (Plan.of I ⟨0, 0, 0, 0, 0⟩).mapError .plan
   if p₀.accTail ≠ 0 then throw (.plan .accumulatorTail)
   p₀.complete H
-def Plan.complete (H : Hash) (p₀ : Plan) : Except BuildError Contracts := do
+def Plan.complete (H : Hash) (p₀ : Plan) : Except BuildError Contracts :=
+  match p₀.input.render.quotientLowering with
+  | .vm => p₀.completeVm H
+  | .direct => p₀.completeDirect H
+def Plan.completeVm (H : Hash) (p₀ : Plan) : Except BuildError Contracts := do
   let (p, q) ← (p₀.compiled H).mapError .quotient
   let b ← q.block.mapError .quotient
-  (p.contracts H q b).mapError .key
+  (p.contracts H q.code b.section).mapError .key
 def compiled (H : Hash) : Except Quotient.CError (Plan × CompiledQuotient) := do
   let p' ← p.withSizes
   .ok (p', ← p'.compile H)
@@ -629,6 +633,9 @@ def compiled (H : Hash) : Except Quotient.CError (Plan × CompiledQuotient) := d
 \item \textbf{Make the three records} (\code{contracts}): \code{KeyPlan}, its code hash, \code{ShellPlan} and \code{MainPlan}.
 \end{enumerate}
 
+These are the steps of the interpreter, the default. With the option \code{direct} (Section~\ref{sec:direct}) steps 2 and 3 are
+\code{completeDirect}, which makes a block of the same type.
+
 \code{MainPlan} is a good summary of the main block. It has one field for each section:
 
 % SRC: Midfall/Gen/Main.lean
@@ -640,10 +647,7 @@ structure MainPlan where
   acc : Option AccPlan
   transcript : TranscriptPlan
   lagrange : LagrangePlan
-  qHelpers : List PFn
-  qCfg : QCfg
-  prog : List QInstr             -- the interpreter's program
-  quotient : QParts
+  quotient : QuotientSection     -- functions, a block, constants
   lin : LinPlan
   opening : OpeningSchedule
   fEval : FEvalPlan
@@ -659,14 +663,15 @@ order of the Rust template:
 \begin{lean}
 def parts : List MainPart :=
   .code (guardPC P.mode) :: P.helperParts ++
-  [.code rAndSuccessPC,
+  P.quotient.early.map (fun g => .fns g.1 g.2 none) ++
+  [.code (rAndSuccessPC P.quotient.afterEarly),
    .gap keyGap,
    .code (vkLoadPC P.key :: P.accPart),
    .gap [.blank],
    .code (transcriptPC P.transcript),
    .code (lagrangePC P.lagrange P.lagrangeSite),
-   .fns qHelpersTrivia P.qHelpers (some bar),
-   .code [quotientBlockPC P.qCfg P.prog P.quotient],
+   .fns P.quotient.intro P.quotient.helpers P.quotient.glue,
+   .code [P.quotient.code],
    .code [linearizationPC P.lin],
    .gap [.blank],
    .code [P.opening.openingPC P.openingSite P.fEval.sets.length
@@ -688,7 +693,7 @@ def parts : List MainPart :=
 4 & accumulator & range-check and assemble the accumulator's two points, if there is one \\
 5 & transcript & absorb public inputs and proof, derive all challenges, copy points and evaluations to memory \\
 6 & Lagrange & $x^n$, the Lagrange values at $x$, the evaluation of the public inputs; one inversion for all \\
-7 & quotient & run the interpreter on the circuit's equations \\
+7 & quotient & evaluate the circuit's equations, by the interpreter or directly \\
 8 & linearization & $x^{n-1}$ and $1-x^n$ \\
 9 & opening & combine all openings into the two points of one pairing equation, with one large MSM \\
 10 & pairing & merge the accumulator, if any; call the pairing precompile; test \code{success} \\
@@ -765,7 +770,7 @@ inductive AExpr
   | cdsize
 \end{lean}
 
-Statements are 17 constructs (Appendix~\ref{app:acode}). The ones that carry annotations are:
+Statements are 19 constructs (Appendix~\ref{app:acode}). The ones that carry annotations are:
 
 % SRC: Midfall/Ir/Code.lean
 \begin{lean}
@@ -1303,6 +1308,48 @@ addresses in the program and changes nothing else. An address below \code{0x1000
 addresses stay below this limit is part of the supported class. If the two lengths ever differed, a test of the planner (\code{checkMap}) would return an
 error.
 
+\subsection{The other way: one function for each equation}\label{sec:direct}
+
+The interpreter saves code and costs gas. The option \code{quotientLowering := .direct} makes the opposite choice: the verifier has one Yul
+function for each gate equation, and the key contract has no program, only a table of constants. For Nightfall's circuit a valid call then costs
+1{,}060{,}040 gas instead of 1{,}271{,}794, and the verifier has 21{,}816 bytes instead of 20{,}485. (Measured on the Rust generator's contracts. The option exists
+there on the branch \code{quotient-hybrid} only, which is not merged; the Lean text is equal to that branch's.) The nine theorems hold for both choices.
+
+It is a second small compiler, and it starts with the first pass of the interpreter's compiler and its theorem. Its own idea is the second pass. Circuits
+over a foreign field are full of long sums over neighbouring columns, $\sum_i c_i x_i$ and $\sum_{i,j} c_{i+j}\, x_i y_j$. Such a sum becomes one node:
+
+% SRC: Midfall/Gen/Plan/Direct/Program.lean
+\begin{lean}
+inductive DExpr (F : Type)
+  | const (c : F)
+  | one
+  | read (s : Read)
+  | neg (a : DExpr F)
+  | add (a b : DExpr F)
+  | mul (a b : DExpr F)
+  | sum (cs : List F) (v : Limbs F)
+  | pairs (cs : List F) (x y : Limbs F)
+\end{lean}
+
+A sum is a call of a printed helper with a loop, on a table of constants and a vector in memory. In the second form the coefficient depends on
+$i+j$ only, so the section first computes the table of the sums $\sum_{i+j=t} x_i y_j$, once for all equations of a gate, and the form is a sum over that table.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lYl@{}}
+\toprule
+Pass & What is proved & Where \\
+\midrule
+Lower & As for the interpreter. & \code{lower\_correct} \\
+Recognise & The expression with sums as nodes has the same value. & \code{Direct/Recognize} \\
+Place & Each constant, vector and table has a place; all names of constants are different. & \code{clean\_program} \\
+Print & Each printed line has the value of its node, and the check accepts it. & \code{Direct/Tree} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The equations of the permutation, the lookups and the trash arguments are printed by the functions that the interpreter's contract uses. They
+have a parameter for the only difference, the way to add up: $A \leftarrow A y + e_j$ for the interpreter, $A \leftarrow A + y^{m-1-j} e_j$ here.
+
 \section{The algebra theorem}\label{sec:alg}
 
 This half compares two algorithms. It goes through a \emph{typed program}: the contract's algorithm in the contract's order, on
@@ -1472,12 +1519,12 @@ eight statements other than \code{Coverage} through every definition they unfold
 Where & Definitions & Code lines & What \\
 \midrule
 \code{Statements} & 14 & 62 & the statements \\
-\code{Spec} & 298 & 1{,}006 & precompile model 393, reader 205, shell 107, input 97, events 92, setting 45, other 67 \\
-\code{Ir} & 141 & 317 & the code type, its erasure and its meaning \\
+\code{Spec} & 301 & 1{,}013 & precompile model 393, reader 205, shell 107, input 104, events 92, setting 45, other 67 \\
+\code{Ir} & 143 & 323 & the code type, its erasure and its meaning \\
 \code{Reference} & 578 & 2{,}501 & the port of the Rust verifier \\
 Yul semantics (vendored) & 275 & 1{,}137 & \\
 \midrule
-Total & 1{,}306 & 5{,}023 & \\
+Total & 1{,}311 & 5{,}036 & \\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -1499,6 +1546,10 @@ therefore runs whole calls. The curve and the pairing are computed, not replaced
 with the pinned Rust verifier's and with those of the compiled contract in an EVM. There are 120 calls with our own proofs, for the three forms of accumulator, and 78 made from the four proofs
 in Nightfall's tests (block sizes 8 and 64). There was no difference. One form, the tail of fixed bases, is refused by our generator: its 47 calls test the port only. That is a sample, not a proof.
 
+\paragraph{The direct quotient.} Its text is equal to that of Rust's unmerged branch, byte for byte, on the 23 recorded circuits that version~1 supports and on Nightfall's two keys. The program above runs
+each call on both contracts, the one with the interpreter and the one with the direct quotient, and on 664 more calls for 17 circuits without an accumulator. The two contracts and Rust agree on all 718 calls
+for keys that the generator accepts.
+
 \paragraph{What this revision re-checked.} For the assessment in Section~\ref{sec:assess} we checked the following on the reviewed commit, independently of the project's own scripts.
 
 \begin{itemize}
@@ -1511,6 +1562,9 @@ in Nightfall's tests (block sizes 8 and 64). There was no difference. One form, 
 
 After the corrections we ran \code{tools/gates.py} as a whole, with the two deployed Nightfall contracts. All its checks pass, among them the comparison with the Rust outputs for the 23 recorded circuits and the
 run of $\gen$ on Nightfall's key. The fingerprints of two trusted entries changed, \code{Statements.lean} and \code{Spec}, as intended; the other seven did not.
+
+With the direct quotient added we ran it again. The builds, the axiom check and all test programs pass. Four fingerprints changed: \code{Spec} and the files \code{Sem}, \code{Expr} and
+\code{Code} of \code{Ir}. They have two new forms of annotated code, the option, and a second case in the supported class. The statements themselves did not change.
 
 \section{Critical assessment}\label{sec:assess}
 
@@ -1663,10 +1717,13 @@ its subject, so a reader puts the headline and these two theorems together.
 % SRC: Midfall/Gen/Plan/Quotient/Condition.lean
 \begin{lean}
 def Compilable (I : GenInput) : Prop :=
-  ∀ p, Plan.of I ⟨0, 0, 0, 0⟩ = .ok p → QuotientOk I.vk.cs I.vk.csDegree p.qWords
+  ∀ p, Plan.of I ⟨0, 0, 0, 0, 0⟩ = .ok p → QuotientOk I.vk.cs I.vk.csDegree p.qWords
 \end{lean}
 
-It runs the planner, and \code{QuotientOk} runs the first compilation and the gas heuristic. So a file of \code{Spec} imports the generator, against the direction of the layers.
+This is the condition for the interpreter. The direct quotient (Section~\ref{sec:direct}) has a lighter one, \code{DirectOk}: each polynomial can be read, and the
+tables are small. It runs the compiler's first pass and the search for sums, and no heuristic.
+
+The interpreter's condition runs the planner, and \code{QuotientOk} runs the first compilation and the gas heuristic. So a file of \code{Spec} imports the generator, against the direction of the layers.
 One cannot evaluate the condition without the compiler. The docstring of the class said that ``no condition says that the generator, its planner or its checker succeeds''. That is true to the letter, and it hid the
 dependence; it now adds that this one condition runs the planner. The theorem \code{compile\_total} has the same character: if each gate compiles alone and the shared limits hold, the whole compiles. It is a composition lemma, and not totality on a class
 that one could describe without the compiler.
@@ -1970,7 +2027,9 @@ in what the two accept would contradict the theorem. Four kinds of error lie out
 \item \textbf{The deployment.} The bytecode on the chain was not compared with the files, nor the key with the intended circuit.
 \end{enumerate}
 The best next step for the first gap is to run Rust and the port on proofs for many more circuits, above all changed ones. Then comes a comparison with a
-translation of the Rust code by a tool such as Aeneas.
+translation of the Rust code by Aeneas. A prototype shows how far that goes today: the tool refuses the verifier as a whole, and about 235 of its 2,503 lines translate
+unchanged. For two functions, an inner product and the rotation of a point, the translated Rust is proved equal to the port. The port stays the Reference verifier in any case; the proofs of this
+document are about it.
 
 \subsection{Building and checking}
 
@@ -2062,7 +2121,7 @@ Field & The key or the options satisfy & Kind \\
 
 The deployed key has 19 public inputs, 43 polynomials in its largest point set, 5 point sets, and counts that add up to 171.
 
-\section{The seventeen constructs of annotated code}\label{app:acode}
+\section{The nineteen constructs of annotated code}\label{app:acode}
 
 {\small
 \begin{longtable}{@{}P{2.3cm}P{5.2cm}P{7.9cm}@{}}
@@ -2073,6 +2132,7 @@ The deployed key has 19 public inputs, 43 polynomials in its largest point set, 
 \bottomrule
 \endlastfoot
 \code{letE x e} & \code{let x := e} & $e$ passes; $x$ is new \\
+\code{let0 x} & \code{let x} & $x$ is new; its value is 0 \\
 \code{assign x e} & \code{x := e} & $e$ passes; $x$ is in scope, and is not the key's address \\
 \code{store a r i e} & \code{mstore(a, e)} & $a$ is known and is the address of \code{r[i]}; the slot is inside its region and not read-only \\
 \code{copyCd} & \code{calldatacopy} & the same for a range of slots \\
@@ -2082,6 +2142,7 @@ The deployed key has 19 public inputs, 43 polynomials in its largest point set, 
 \code{ifNZ c b} & \code{if c \{ b \}} & if $c$ is known, the taken branch; otherwise both, and the two states are joined \\
 \code{forN n} & \code{for} & the condition is known and true before each of the $n$ passes, false after them; every pass passes \\
 \code{call} & \code{f(...)}, with or without results & the annotated body erases to the function's body and passes \\
+\code{withCall} & \code{x := e}, where $e$ contains one call \code{f(...)} & as for \code{call}, and the body writes nothing, so the order of the reads in $e$ does not matter \\
 \code{leave} & \code{leave} & inside a function \\
 \code{callRevert} & \code{if iszero(staticcall(...))} \code{\{ revert(0, 0) \}}, and the same for the answer's length & addresses and lengths are known and those of the slots; the input is meaningful \\
 \code{callFlag x} & \code{x := staticcall(...)}, and the length test & the same; $x$ becomes a flag and the state is no longer clean \\
@@ -2141,6 +2202,7 @@ Theorem & What it says & File, under \code{Midfall/} \\
 \code{main\_accepted} & the eleven triples compose & \code{Proofs/Coverage/Sections/Main.lean} \\
 \code{block\_ok}, \code{block\_sem} & the interpreter & \code{Proofs/Coverage/Blocks/}, \code{Proofs/Algebra/Meaning/} \\
 \code{compile\_correct}, \code{compile\_wf}, \code{compile\_total} & the compiler & \code{Proofs/Quotient/} \\
+\code{direct\_refines}, \code{direct\_accepted}, \code{direct\_text} & the direct quotient: its value, the check, its text & \code{Proofs/Algebra/Stages/Direct/}, \code{Proofs/Coverage/Sections/Direct/}, \code{Proofs/Coverage/Text/Direct/} \\
 \code{chain\_refines}, \code{garbage} & part 1 of Algebra & \code{Proofs/Algebra/Stages/} \\
 \code{linearize\_ok}, \code{linearize\_err}, \code{opening\_sound}, \code{opening\_complete} & part 2 of Algebra & \code{Proofs/Algebra/Stages/} \\
 \end{longtable}}

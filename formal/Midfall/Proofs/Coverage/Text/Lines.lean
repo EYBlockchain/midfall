@@ -15,7 +15,8 @@ that all lines around the main block are good. Layer: coverage (SPEC §3).
 
 ## Main statements
 * `printable_eq`: the test of a contract is the test of its names and of each line.
-* `all_constLines`: the lines that declare the constants.
+* `all_constLines`, `all_quotientConst`: the lines that declare the constants, the contract's own
+  and those of the direct quotient.
 * `all_shellLines`: all lines of the contract are good, if the main block is.
 
 ## Proof strategy
@@ -149,6 +150,17 @@ theorem all_constLines (m : LayoutPlan) (code cert : Nat) :
   simp only [constLines, pinLines, cursorLines, keyMapLines, slotLines, windowLines, commsLines,
     modulusLines, dashes, List.all_append, text_ok, capLit]
 
+/-- **The lines that declare the constants of the direct quotient**, if each declaration reads
+    back. -/
+theorem all_quotientConst {cs : List SolConst} (h : ∀ c ∈ cs, constOk c = true) :
+    (quotientConstLines cs).all (lineOk T) = true := by
+  have h1 : (cs.map SolLine.const).all (lineOk T) = true := by
+    rw [List.all_map]; exact List.all_eq_true.2 h
+  simp only [quotientConstLines, whenL]
+  split
+  · simp only [List.all_append, h1, text_ok, noteLit]
+  · rfl
+
 /-! ### The contract around the main block -/
 
 /-- The deployment test of the key contract's code. -/
@@ -156,22 +168,25 @@ theorem all_requirePinned :
     (requirePinned "authorizedVk" "VK" "invalid vk").all (lineOk T) = true := by
   simp only [requirePinned, String.reduceAppend, text_ok]
 
-/-- **All lines of the contract are good**, if the main block is. -/
-theorem all_shellLines {P : ShellPlan} {m : LayoutPlan} {code cert : Nat} (hm : P.layout = m)
-    (hp : P.pins = { vkCodehash := some code, certHash := cert }) (hn : P.name = "Halo2Verifier")
-    (ht : P.trace = false) (hg : P.gasCheckpoints = false) {main : List Cst}
-    (h : cstsOk (tab m code cert) true main = true) :
-    (shellLines P main).all (lineOk (tab m code cert)) = true := by
+/-- **All lines of the contract are good**, if the main block is and the declarations of the direct
+    quotient's constants are. `X`: any constants after the contract's own. -/
+theorem all_shellLines {P : ShellPlan} {m : LayoutPlan} {code cert : Nat} {X : MoreConsts}
+    (hm : P.layout = m) (hp : P.pins = { vkCodehash := some code, certHash := cert })
+    (hn : P.name = "Halo2Verifier") (ht : P.trace = false) (hg : P.gasCheckpoints = false)
+    (hc : ∀ c ∈ P.quotientConsts, constOk c = true) {main : List Cst}
+    (h : cstsOk (tab m code cert X) true main = true) :
+    (shellLines P main).all (lineOk (tab m code cert X)) = true := by
   have h1 : solIdent "Halo2Verifier" = true := by decide +kernel
-  have h2 : cstsOk (tab m code cert) true
+  have h2 : cstsOk (tab m code cert X) true
       (toCstL (guardPC m.mode ++ probePC m.probe 0)) = true :=
     (okL_append _ _).trans (by rw [okL_guard rfl, okL_probe]; rfl)
-  have h3 : cstsOk (tab m code cert) true (toCstL (abiGuardPC m.numInstanceCptr)) = true :=
+  have h3 : cstsOk (tab m code cert X) true (toCstL (abiGuardPC m.numInstanceCptr)) = true :=
     okL_abiGuard rfl
-  have h4 : cstsOk (tab m code cert) true (mainIntro m.low) = true := by
+  have h4 : cstsOk (tab m code cert X) true (mainIntro m.low) = true := by
     simp only [mainIntro, List.map_cons, List.map_nil, cstsOk, cstOk, text_ok]
   simp only [shellLines, shellHead, shellTail, bannerLines, probeLines, probeFirst,
     constructorLines, verifyDocLines, verifyHead, callProbe, whenL, hm, hp, hn, ht, hg,
     Option.isSome_some, Option.isSome_none, Bool.or_self, Bool.false_eq_true, ite_true, ite_false,
-    all_constLines, all_requirePinned, h1, h2, h3, h4, h, cstsOk_append, List.all_append, text_ok]
+    all_constLines, all_quotientConst _ hc, all_requirePinned, h1, h2, h3, h4, h, cstsOk_append,
+    List.all_append, text_ok]
 end Midfall.Proofs.Coverage.Text

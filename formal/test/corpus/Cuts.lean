@@ -47,7 +47,7 @@ def sectionsOf (M : MainPlan) : List (String × List ACode) :=
    ("key", toACodeL [vkLoadPC M.key]), ("accumulator", toACodeL M.accPart),
    ("transcript", toACodeL (transcriptPC M.transcript)),
    ("lagrange", toACodeL (lagrangePC M.lagrange M.lagrangeSite)),
-   ("quotient", toACodeL [quotientBlockPC M.qCfg M.prog M.quotient]),
+   ("quotient", toACodeL [M.quotient.code]),
    ("linearization", toACodeL [linearizationPC M.lin]),
    ("opening", toACodeL [M.opening.openingPC M.openingSite M.fEval.sets.length
      (fEvalBodyPC M.fEval M.openingSite)]),

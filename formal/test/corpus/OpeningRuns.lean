@@ -187,7 +187,7 @@ def fixedAt (l : List (Nat × Nat)) : Hash := fun b =>
   | none => keccak256 b
 
 /-- The plan of a circuit; its quotient program has size 0, which only moves addresses. -/
-def planOf (I : GenInput) : Except PlanError Plan := Plan.of I ⟨0, 0, 0, 0⟩
+def planOf (I : GenInput) : Except PlanError Plan := Plan.of I ⟨0, 0, 0, 0, 0⟩
 
 /-- The hashes tried: keccak; `x = 0`; `x = x3 = 5`: then `x3` is the point of the rotation 0. -/
 def hashes (p : Plan) : List (String × Hash) :=

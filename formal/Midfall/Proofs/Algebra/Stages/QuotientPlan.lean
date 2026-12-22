@@ -1,7 +1,4 @@
-import Midfall.Proofs.Addresses
-import Midfall.Proofs.Algebra.Stages.QuotientRel
-import Midfall.Proofs.Planned
-import Midfall.Proofs.Quotient.Total
+import Midfall.Proofs.Algebra.Stages.QuotientCommon
 
 /-!
 # Midfall.Proofs.Algebra.Stages.QuotientPlan: what the planner gives about the quotient block
@@ -23,7 +20,9 @@ the key's selectors, every power of `y` is in the table, the program is well-for
 * `exists_quotOf`: from the success of `Plan.compile` to `QuotOf`. (`QPlanned` for the plan of a
   generated contract: `typedFacts`, `Stages/Glue/Facts.lean`.)
 * `quotFacts`: the facts, from the hypotheses.
-* `InMap.inData`: a word of the region `data` of the map is one of the interpreter's.
+* `QPlanned.dataAt`: the interpreter's region `data` is the one of the memory map.
+* `QPlanned.common`: **the part that the direct quotient has too** (`QCommon`), on which the
+  theorems on the families and on the values of the identities depend.
 * `wf_of_plan`: the program passes the interpreter's test, if the contract's memory ends below
   `2^32` and the key has a commitment.
 
@@ -157,8 +156,8 @@ theorem exists_quotOf {p : Plan} {H : Hash} {q : CompiledQuotient} {Q : Quotient
 
 /-- **The planner's results for a typed key**: the plan `p`, the quotient's part `Q` of the main
     block with the steps `D` to it, and the key `vk` whose constraint system was planned. The common
-    hypothesis of the theorems on the code (with more in `QSetting`) and of the comparison with the
-    Reference (with more in `QRef`, `QuotientQueries.lean`).
+    hypothesis of the theorems on the code, with more in `QSetting`. For the comparison with the
+    Reference `QPlanned.common` takes from it what does not depend on the interpreter (`QCommon`).
 
     `queried` follows from `plan` and `cs` (`Checked.permutation`, `PlanError.permutationQuery`); it
     is a field because every theorem on the permutation uses it. Without it the Reference has no
@@ -185,7 +184,8 @@ structure QPlanned {G : Type} (p : Plan) (vk : VerifyingKey (Fr r) G) (Q : Quoti
     * `helpers`: the assembled contract declares the helpers that the block calls; true of
       `MainPlan.parts` by construction.
 
-    `TypedFacts.setting` (`Stages/Glue/Facts.lean`) is this setting for every generated contract. -/
+    `QuotientOf.refines` (`Stages/Glue/Quotient.lean`) builds it for every generated contract with
+    the interpreter. -/
 structure QSetting {G : Type} (C : Ctx) (p : Plan) (vk : VerifyingKey (Fr r) G) (Q : QuotientBlock)
     (D : QSteps) : Prop extends QPlanned p vk Q D where
   /-- The interpreter's memory and program are well-formed. -/
@@ -303,17 +303,25 @@ theorem quotFacts {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {Q : Quotie
     · exact List.eq_of_mem_replicate hm
   · rw [hcfg]; simp [interpCfg]
 
-/-- **An address of the map's region `data` is one of the interpreter's.** -/
-theorem InMap.inData {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {Q : QuotientBlock}
-    {D : QSteps} (S : QPlanned p vk Q D) {a : Nat} (h : InMap p.quotientMap a) :
-    InData Q.cfg (qLen Q) a := by
-  have hb := (quotFacts S).base
-  have hs := (quotFacts S).sel
-  obtain ⟨q1, q2, q3⟩ := h
-  refine ⟨by rw [hb]; exact q1, by rw [hb]; exact q3, ?_⟩
-  rw [QCfg.selAddr, hb] at hs
-  rw [hb]
-  omega
+/-- The interpreter's region `data` is the one of the memory map. -/
+theorem QPlanned.dataAt {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {Q : QuotientBlock}
+    {D : QSteps} (S : QPlanned p vk Q D) : DataAt p Q.cfg (qLen Q) :=
+  ⟨(quotFacts S).base, (quotFacts S).sel⟩
+
+/-- **The part of the interpreter's plan that both quotients have**: the constraint system, the
+    addresses, the gates, the plans of the three families. -/
+theorem QPlanned.common {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {Q : QuotientBlock}
+    {D : QSteps} (S : QPlanned p vk Q D) : QCommon p vk D.perm D.lookups D.trash where
+  plan := S.plan
+  cs := S.cs
+  deg := S.deg
+  queried := S.queried
+  gates := by
+    obtain ⟨n, code, K, -⟩ := Midfall.Proofs.Quotient.compiled S.parts.program
+    exact ⟨_, S.cs ▸ K.gate⟩
+  perm := S.cs ▸ S.deg ▸ S.parts.perm
+  lookups := S.cs ▸ S.deg ▸ S.parts.lookups
+  trash := S.cs ▸ S.parts.trash
 
 /-! ### The planned program is well-formed -/
 
@@ -336,7 +344,7 @@ theorem wf_of_plan {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {Q : Quoti
   have F := quotFacts S
   have hcfg := S.parts.cfg
   have ha := places_plan p
-  have hd := fun a h => InMap.inData S (a := a) h
+  have hd := fun a h => InMap.inData S.dataAt (a := a) h
   have hA := S.parts.map
   unfold checkMap at hA
   split at hA <;> [cases hA; skip]

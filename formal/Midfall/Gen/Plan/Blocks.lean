@@ -22,7 +22,8 @@ in `GenInput`.
 * `Plan.addresses`, `Plan.layout`: the memory map, without and with the opening's scratch.
 * `Plan.opening`, `Plan.fEval`, `Plan.transcript`, `Plan.lagrange`, `Plan.acc`, `Plan.pairing`,
   `Plan.lin`, `Plan.keyLoad`, `Plan.shell`: the records.
-* `QuotientBlock`, `Plan.main`: the record of the whole main block, given its quotient part.
+* `QuotientBlock`: the interpreter's part of it. `Plan.main`: the record of the whole main block,
+  given its quotient part.
 * `Plan.qLayout`, `Plan.sigmaPtrs`, `Plan.productPtrs`, `Plan.lookupPtrs`, `Plan.trashPtrs`: the
   addresses of the evaluations, for the quotient's own planner.
 
@@ -65,8 +66,12 @@ structure QuotientSizes where
   /-- The words of the table of powers of `y` (`Quotient.powerWords`). -/
   powers : Nat
   /-- The words of the interpreter's stack, or of the scratch of the native identities if that is
-      more (`quotient_stack_words_for_build`, `quotient.rs:249-257`). -/
+      more (`quotient_stack_words_for_build`, `quotient.rs:249-257`). In the direct quotient: all
+      its scratch, the vectors and tables of the gates included. -/
   stack : Nat
+  /-- The part of `stack` that the gates of the direct quotient use, at its start; the interpreter
+      has none. -/
+  gate : Nat := 0
   deriving DecidableEq, Repr
 
 /-- The words of the program in the payload (`quotient_program_words`, `vk.rs:300`). -/
@@ -127,6 +132,7 @@ def addresses : LayoutPlan :=
       4 * P.fixedColumns + 4 * P.permColumns
     quotientStateWords := 2 + p.quotient.powers
     quotientStackWords := p.quotient.stack
+    quotientGateWords := p.quotient.gate
     qEvalSourceWords := 0
     qComTraceTerms := 0
     finalMsmTerms := 0
@@ -303,36 +309,41 @@ def keyLoad (codehash certHash : Nat) : VkLoadPlan :=
     numInstanceC := m.numInstanceCptr
     instanceC := m.instanceCptr }
 
-/-- **The text around the main block.** The name in the Rust template is `Halo2Verifier`. -/
-def shell (codehash certHash : Nat) (name : String := "Halo2Verifier") : ShellPlan :=
-  { name, layout := p.layout, pins := { vkCodehash := some codehash, certHash } }
+/-- **The text around the main block**, with the quotient's constants. The name in the Rust template
+    is `Halo2Verifier`. -/
+def shell (codehash certHash : Nat) (quotientConsts : List SolConst)
+    (name : String := "Halo2Verifier") : ShellPlan :=
+  { name, layout := p.layout, pins := { vkCodehash := some codehash, certHash }, quotientConsts }
 
 /-! ### The main block -/
 
-/-- **The quotient's part of the main block**: the four fields of `MainPlan` that the quotient's own
-    planner computes. -/
+/-- **The interpreter's part of the main block.** -/
 structure _root_.Midfall.Gen.QuotientBlock where
-  /-- `MainPlan.qHelpers`: the helper functions. -/
+  /-- The helper functions, in the template's order. -/
   helpers : List PFn
-  /-- `MainPlan.qCfg`: the interpreter's memory. -/
+  /-- The interpreter's memory. -/
   cfg : QCfg
-  /-- `MainPlan.prog`: the interpreter's program. -/
+  /-- The interpreter's program. -/
   prog : List QInstr
-  /-- `MainPlan.quotient`: the generated parts. -/
+  /-- The generated parts. -/
   parts : QParts
 
+/-- The interpreter's part for the main block: the helpers right before the block. -/
+def _root_.Midfall.Gen.QuotientBlock.section (q : QuotientBlock) : QuotientSection where
+  intro := qHelpersTrivia
+  helpers := q.helpers
+  glue := some bar
+  code := quotientBlockPC q.cfg q.prog q.parts
+
 /-- **The whole main block.** -/
-def main (codehash certHash : Nat) (q : QuotientBlock) : MainPlan :=
+def main (codehash certHash : Nat) (q : QuotientSection) : MainPlan :=
   { mode := p.input.render.layout
     siA := p.invFrame
     key := p.keyLoad codehash certHash
     acc := p.acc
     transcript := p.transcript
     lagrange := p.lagrange
-    qHelpers := q.helpers
-    qCfg := q.cfg
-    prog := q.prog
-    quotient := q.parts
+    quotient := q
     lin := p.lin
     opening := p.opening
     fEval := p.fEval

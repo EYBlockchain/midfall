@@ -1,6 +1,6 @@
 import Midfall.Proofs.Algebra.Stages.Early
 import Midfall.Proofs.Algebra.Stages.Entry.Checks
-import Midfall.Proofs.Algebra.Stages.QuotientQueries
+import Midfall.Proofs.Algebra.Stages.TranscriptStep
 import Midfall.Proofs.Algebra.Stages.TranscriptVAlgebra
 import Midfall.Proofs.Algebra.Field.Interpolation
 
@@ -20,7 +20,6 @@ No machine word occurs. Layer: algebra (SPEC §10), part 2, group V2 of docs/STA
 * `Entry.lIRange_eq`: **the Reference's list of Lagrange values, in closed form**, for every `x`.
 * `lagrange_none`: **the block has no value exactly when `x` is in the domain.**
 * `lagrange_values`: **outside the domain the block's numbers are the Reference's.**
-* `lagrange_ok`: the same from the setting of the comparison of the quotient.
 
 ## Proof strategy
 `lIRange` inverts all denominators together; `batchInvert_eq` says that this is the inverse of each.
@@ -46,7 +45,7 @@ set_option autoImplicit false
 namespace Midfall.Proofs.Algebra.Stages
 
 open Midfall Midfall.Halo2 Midfall.Assumptions Midfall.Spec Midfall.Reference
-open Midfall.Gen (Plan QuotientSizes QuotientBlock)
+open Midfall.Gen (Plan QuotientSizes)
 
 namespace Entry
 
@@ -236,29 +235,6 @@ theorem lagrange_values (hp : Plan.of I z = .ok p) {f : G₁ → Bytes} (hvk : I
       rw [← rowRoot_table ho]
       congr 3
       omega
-
-/-- **The Lagrange values in the setting of the quotient's comparison.**
-
-    In words: on the reads `rd` of a run in which the block has the value `lg`, `lagrangeTriple`
-    succeeds with the three values of the block, and the block's evaluation of the public inputs is
-    the Reference's. It is `lagrange_values`; the plan, the encoded key and the weight are fields of
-    `QRef`. -/
-theorem lagrange_ok {Q : QuotientBlock} {D : QSteps} {lg : Lagr (Fr r)}
-    (S : QRef E H F p vk Q D inst rd lg tr alg t₁) :
-    lagrangeTriple vk rd.x (rd.x ^ vk.n) = .ok ⟨lg.lLast, lg.lBlind, lg.l0⟩ ∧
-      lg.instEval = publicEvalOf vk inst rd.x := by
-  obtain ⟨I, z, hp⟩ := S.plan
-  obtain ⟨f, hf⟩ := S.encoded
-  have hk : p.lagrange.k = vk.domain.k := by
-    change p.protocol.k = _
-    rw [S.key.plan]; rfl
-  obtain ⟨-, h2, h3⟩ := lagrange_values hp (plan_input hp ▸ hf) S.first
-    (by rw [hk]; exact S.weight) lg S.lagrange
-  have hx : alg.x = rd.x := by rw [S.first.algebra]; rfl
-  have hxn : alg.xn = rd.x ^ vk.n := by rw [S.first.algebra]; rfl
-  rw [hx, hxn] at h2
-  rw [hx] at h3
-  exact ⟨h2, h3⟩
 
 end Reference
 

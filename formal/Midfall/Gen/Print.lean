@@ -178,6 +178,8 @@ def _root_.Midfall.Ir.Cst.lines (ind : Nat) : Cst → List String
           sp (ind + 4) ++ inlineBlk false (linesL 0 p) ++ " {"] ++ tail
       | .tall => [sp ind ++ "for {"] ++ linesL (ind + 8) i ++
           [sp (ind + 4) ++ "}", sp (ind + 4) ++ c.show] ++ tallPost ind (linesL 0 p) ++ tail
+      | .flat => [sp ind ++ "for " ++ inlineBlk false (linesL 0 i) ++ " " ++ c.show ++ " " ++
+          inlineBlk false (linesL 0 p) ++ " " ++ inlineBlk false (linesL 0 b)]
   | .funDef f ps rs b =>
       [sp ind ++ "function " ++ app f ps ++
         (if rs.isEmpty then "" else " -> " ++ ", ".intercalate rs) ++ " {"] ++

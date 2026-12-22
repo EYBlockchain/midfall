@@ -21,8 +21,8 @@ None.
 * `terms_loop`: a loop that collects identities gives those of its steps, in order.
 * `identities_run`: the Reference's function for one proof, step after step.
 * `identities_parts`: the whole list from its four families.
-* `lookups_lowered`, `trash_lowered`: the planner lowered every expression of the lookups and of the
-  trash arguments, so each has a value.
+* `lookups_lowered`: the planner lowered every expression of the lookups, so each has a value.
+* `QComp.lagr_ok`: the Lagrange values are those of the Reference.
 * `partially_ok`: **the Reference's list of identities is `identsT`, or a denominator is 0.**
 
 ## Proof strategy
@@ -30,14 +30,14 @@ None.
 one element. The rest is one lemma for each family: the gates (`gate_refs`), the permutation
 (`perm_ok`), the lookups (`lookup_run`), the trash arguments (`trash_ok`). Their hypotheses are that
 every expression has a value (`evaluate_ok`), which follows from the lowering that the planner did,
-and that the two sides read the same values: the Lagrange values by `lagrange_ok`, all others
+and that the two sides read the same values: the Lagrange values by `QComp.lagr_ok`, all others
 because both records are made from the same reads.
 
 The first three statements are for a general prime `q`: at `r` Lean finds the field structure in two
 ways, and the Reference's code would not be equal to its copy by `rfl`.
 
 ## Assumptions
-None beside the setting `QRef`.
+None beside the setting `QComp`.
 
 ## Not covered
 Which of the two outcomes occurs. That a denominator is 0 is exclusion A1 of the headline statement.
@@ -51,7 +51,8 @@ Rust: `proofs/src/plonk/mod.rs:488-608`. Reference: `Midfall/Reference/Exec/Veri
 set_option autoImplicit false
 namespace Midfall.Proofs.Algebra.Stages
 open Midfall Midfall.Halo2 Midfall.Assumptions Midfall.Spec Midfall.Reference
-open Midfall.Gen (Plan QuotientBlock)
+open Midfall.Gen (Plan)
+open Midfall.Ir.Qvm (PermPlan LookupPlan QTrash)
 open Midfall.Gen.Quotient (selectorCols lower lookupPlans lowerAll)
 open Midfall.Proofs.Quotient
 
@@ -170,16 +171,17 @@ end
 /-! ### Every expression has a value -/
 
 section
-variable {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {Q : QuotientBlock} {D : QSteps}
+variable {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {pp : PermPlan}
+  {ls : List LookupPlan} {ts : List QTrash}
 
 /-- **Every expression of a cut lookup was lowered**: its selector, its table, its inputs.
 
-    In words: let the quotient be planned (`QPlanned`), and let `c` be a lookup of the key after the
+    In words: let the quotient be planned (`QCommon`), and let `c` be a lookup of the key after the
     Reference's cutting into chunks. Then the generator translated each expression of `c`
     (`lower`), because its own plan of the lookup cuts it in the same way and would have failed
     otherwise (`lookupPlan`). With `evaluate_ok` each expression has a value: no virtual selector,
     no query or challenge without a number. Used by `partially_ok`. -/
-theorem lookups_lowered (S : QPlanned p vk Q D) :
+theorem lookups_lowered (S : QCommon p vk pp ls ts) :
     ∀ l ∈ vk.cs.lookups.toList, ∀ c, l.chunkByDegree vk.csDegree = .ok c →
       ∀ e, e = c.selector ∨ e ∈ c.tableExpressions ∨
         (∃ ch ∈ c.inputExpressionChunks, ∃ es ∈ ch, e ∈ es) →
@@ -188,8 +190,7 @@ theorem lookups_lowered (S : QPlanned p vk Q D) :
       ∀ e ∈ es, ∃ x, lower vk.cs p.qWords.toQLayout e = .ok x := fun h e he => by
     obtain ⟨n, -, h4⟩ := forall₂_mem (mapM_ok h).flip e (Array.mem_toList_iff.2 he)
     exact lift_ok h4
-  have ht := S.parts.lookups
-  rw [S.cs, S.deg] at ht
+  have ht := S.lookups
   unfold lookupPlans at ht
   dsimp only at ht
   split at ht
@@ -220,35 +221,6 @@ theorem lookups_lowered (S : QPlanned p vk Q D) :
     obtain ⟨n, -, h6⟩ := forall₂_mem (mapM_ok h5).flip es (Array.mem_toList_iff.2 hes)
     exact hall h6 e he
 
-/-- **Every expression of a trash argument was lowered**: its selector, its constraints.
-
-    As `lookups_lowered`, for `trashTerms`. The proof of `trashIds_eq` has the same argument inside;
-    here it is a statement, because the success of the Reference is needed and not only the value.
-    Used by `partially_ok`. -/
-theorem trash_lowered (S : QPlanned p vk Q D) :
-    ∀ t ∈ vk.cs.trashcans.toList, ∀ e, e = t.selector ∨ e ∈ t.constraintExpressions →
-      ∃ x, lower vk.cs p.qWords.toQLayout e = .ok x := by
-  have ht := S.parts.trash
-  rw [S.cs] at ht
-  unfold Midfall.Gen.Quotient.trashTerms at ht
-  dsimp only at ht
-  split at ht
-  · cases ht
-  next hlen =>
-  intro t hm e he
-  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hm
-  have hi2 : i < p.qWords.trash.length := (not_not.1 hlen).symm ▸ hi
-  have hz : (vk.cs.trashcans.toList[i], p.qWords.trash[i]) ∈
-      vk.cs.trashcans.toList.zip p.qWords.trash :=
-    List.mem_of_getElem? (i := i) (List.getElem?_zip_eq_some.2
-      ⟨List.getElem?_eq_getElem hi, List.getElem?_eq_getElem hi2⟩)
-  obtain ⟨w, -, h1⟩ := forall₂_mem (mapM_ok ht).flip _ hz
-  obtain ⟨es, h2, h1⟩ := bind_ok h1
-  obtain ⟨s, h3, -⟩ := bind_ok h1
-  rcases he with rfl | he
-  · exact lift_ok h3
-  · obtain ⟨n, -, h4⟩ := forall₂_mem (mapM_ok h2).flip e (Array.mem_toList_iff.2 he)
-    exact lift_ok h4
 end
 
 /-! ### The list -/
@@ -259,9 +231,29 @@ variable {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
   [Module (ZMod r) (Additive G₁)] [Module (ZMod r) (Additive G₂)]
   [Module (ZMod r) (Additive Gₜ)] [AdmissiblePairing G₁ G₂ Gₜ]
   {E : VerifierEnv r G₁ G₂ Gₜ} {H : Hash} {F : Features} {p : Plan}
-  {vk : VerifyingKey (Fr r) G₁} {Q : QuotientBlock} {D : QSteps} {inst : Array (Fr r)}
+  {vk : VerifyingKey (Fr r) G₁} {inst : Array (Fr r)}
   {rd : Reads (Fr r) G₁} {lg : Lagr (Fr r)} {tr : VerifierTrace (Fr r) G₁}
   {alg : Verifier.AlgebraRead (Fr r) G₁} {t₁ : Transcript}
+
+/-- **The Lagrange values are those of the Reference.** In the setting of the comparison,
+    `lagrangeTriple` succeeds with the three values of the block, and the block's evaluation of the
+    public inputs is the Reference's. It is `lagrange_values`; the plan, the encoded key and the
+    weight are fields of `QComp`. -/
+theorem QComp.lagr_ok (S : QComp E H F p vk inst rd lg tr alg t₁) :
+    lagrangeTriple vk rd.x (rd.x ^ vk.n) = .ok ⟨lg.lLast, lg.lBlind, lg.l0⟩ ∧
+      lg.instEval = publicEvalOf vk inst rd.x := by
+  obtain ⟨I, z, hp⟩ := S.plan
+  obtain ⟨f, hf⟩ := S.encoded
+  have hk : p.lagrange.k = vk.domain.k := by
+    change p.protocol.k = _
+    rw [S.key.plan]; rfl
+  obtain ⟨-, h2, h3⟩ := lagrange_values hp (plan_input hp ▸ hf) S.first
+    (by rw [hk]; exact S.weight) lg S.lagrange
+  have hx : alg.x = rd.x := by rw [S.first.algebra]; rfl
+  have hxn : alg.xn = rd.x ^ vk.n := by rw [S.first.algebra]; rfl
+  rw [hx, hxn] at h2
+  rw [hx] at h3
+  exact ⟨h2, h3⟩
 
 /-- The values that the identities read. -/
 local notation "vals" => idInOf p.protocol vk rd lg
@@ -269,12 +261,12 @@ local notation "vals" => idInOf p.protocol vk rd lg
 /-- **The Reference's list of identities is `identsT`, or a denominator is 0.**
 
     In words: let the planner accept the key, and let the first half of the Reference's run agree
-    with the reads and `x` not be in the domain (`QRef`). Call `partiallyEvaluateIdentities` as
+    with the reads and `x` not be in the domain (`QComp`). Call `partiallyEvaluateIdentities` as
     `linearize` does. If it succeeds, its list is the typed stage's, with the column of a simple
     selector in the place of the bucket's number. If it fails, it stopped at the inversion of a
     lookup's denominator (`logup.rs:460`), exclusion A1 of the headline statement.
 
-    Hypotheses inside `QRef` that count here: the permutation's columns are queried (`queried`),
+    Hypotheses inside `QComp` that count here: the permutation's columns are queried (`queried`),
     without which `perm_ok` would be false; the generator `delta` of the cosets is the contract's
     (`delta`).
 
@@ -284,7 +276,7 @@ local notation "vals" => idInOf p.protocol vk rd lg
 
     Used by `linearize_cases` (`QuotientV/Linearize.lean`). -/
 theorem partially_ok
-    (S : QRef E H F p vk Q D inst rd lg tr alg t₁) :
+    (S : QComp E H F p vk inst rd lg tr alg t₁) :
     match partiallyEvaluateIdentities (delta := E.delta) (vk := vk) (fixedEvals := alg.fixedEvals)
       (instanceEvals := alg.instanceEvals) (adviceEvals := alg.adviceEvals)
       (permutationEvals := alg.permutationsEvaluated.map fun e => e.sets)
@@ -296,8 +288,8 @@ theorem partially_ok
     | .ok es => es.toList = (identsT vals vk.cs vk.csDegree frDelta).map fun i =>
         (i.1.key (selectorCols vk.cs), i.2)
     | .error e => e = .panic lookupInvertSite := by
-  have T := S.toQPlanned
-  obtain ⟨hL, hI⟩ := lagrange_ok S
+  obtain ⟨_, _, _, T⟩ := S.planned
+  obtain ⟨hL, hI⟩ := S.lagr_ok
   have hs := sized T rd lg
   -- (1) the call: the evaluations of the record are the typed ones
   have e1 : alg.instanceEvals = #[(vals).inst] := by
@@ -336,10 +328,10 @@ theorem partially_ok
   have hC' := mapExceptArray_ok hC
   have hT : chunkedT vk.cs vk.csDegree = C := by unfold chunkedT; rw [hC']; rfl
   -- (3) the gates and the permutation
-  obtain ⟨n, code, K, -⟩ := Midfall.Proofs.Quotient.compiled T.compiled
+  obtain ⟨gs, K⟩ := T.gates
   have hg := gate_refs (a := vals) (cb := Expression.verifierCallbacks (vals).advice (vals).fixed
     (vals).inst (vals).chal) (cs := vk.cs) fun g hg => by
-      obtain ⟨h1, h2⟩ := gate_lowered K.gate g hg
+      obtain ⟨h1, h2⟩ := gate_lowered K g hg
       refine ⟨h1, fun e he => ?_⟩
       obtain ⟨x, hx⟩ := h2 e he
       exact (evaluate_ok hx hs).1

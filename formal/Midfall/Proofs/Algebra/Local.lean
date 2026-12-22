@@ -26,7 +26,7 @@ accumulator, a walk back). Nothing here is about one block. Layer: algebra (SPEC
 * `stem_idx`: an indexed name has the stem of its base. Two names with different stems differ, and
   for closed bases this is decided by evaluation.
 * `Ev.mul`, `Ev.add`, `Ev.sub`, `Ev.var`: the value of the printed field operations.
-* `Runs.let`, `Runs.assign`, `Runs.append`: one statement, and sequencing.
+* `Runs.let`, `Runs.let0`, `Runs.assign`, `Runs.append`: one statement, and sequencing.
 * `runs_up`, `runs_down`: **an unrolled block, forwards and backwards, by an invariant.**
 * `runs_lets`: **a family `let b_i := e_i`**, each value possibly using the earlier ones.
 * `runs_acc`: **an accumulator** `x := e_k(x)`, `k ∈ l`: its value is the fold.
@@ -231,6 +231,9 @@ theorem Runs.letW {A : Vars} {x : String} {e : PExpr} {w : U256}
 /-- `let x := e`, for the word of a field element. -/
 theorem Runs.let {A : Vars} {x : String} {e : PExpr} {a : Scal} (h : Ev env (A ++ V) σ e a) :
     Runs C env ω V σ [.letE x e] A ((x, wd a) :: A) := .letW h
+
+/-- `let x`, without a value: the word 0. -/
+theorem Runs.let0 (A : Vars) (x : String) : Runs C env ω V σ [.let0 x] A ((x, 0) :: A) := rfl
 
 /-- `x := e`, for one of the block's own variables. -/
 theorem Runs.assign {A : Vars} {x : String} {e : PExpr} {a c : Scal} (hx : Holds A x c)

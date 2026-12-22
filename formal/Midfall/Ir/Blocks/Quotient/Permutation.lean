@@ -105,6 +105,8 @@ structure PermPlan where
   chunk : Nat
   /-- Rust `Fq::DELTA` (`vm/mod.rs:3591-3593`): the generator of the columns' cosets. -/
   delta : Nat
+  /-- The number of its first identity among all (for `Folding.weighted`). -/
+  first : Nat := 0
   deriving Repr
 
 /-- δ to the power of the set's size (`quotient.rs:1379-1380`), the step from a set to the next. -/
@@ -219,13 +221,13 @@ def permBoundaryPC : List PCode :=
   [.letE "q_perm_eval" (pd 0),
    .assign "q_perm_eval" (pmulmod (P.named "L_0_MPTR" P.l0)
      (.op3 .addmod (pd 1) (.op2 .sub r (.load (pv "q_perm_z_cur") "stack" p.kCur)) r) r)] ++
-  foldPC P "q_perm_eval" ++
+  foldPC P ⟨p.first, none⟩ "q_perm_eval" ++
   [.letE "q_perm_zn" (.load (padd (pv "q_perm_z_cur") (pm (32 * (p.m - 1)))) "stack"
      (p.kCur + (p.m - 1))),
    .assign "q_perm_eval" (pmulmod (P.named "L_LAST_MPTR" P.lLast)
      (.op3 .addmod (pmulmod (pv "q_perm_zn") (pv "q_perm_zn") r) (.op2 .sub r (pv "q_perm_zn")) r)
      r)] ++
-  foldPC P "q_perm_eval"
+  foldPC P ⟨p.first + 1, none⟩ "q_perm_eval"
 
 /-- The word `base + 32·i` for a table's variable `base` and an index expression: `add(base,
     shl(5, i))`. -/
@@ -245,7 +247,7 @@ def permContPC : List PCode :=
        .assign "q_perm_eval" (pmulmod (P.named "L_0_MPTR" P.l0)
          (.op3 .addmod (pv "q_perm_cur") (.op2 .sub (pv "r") (pv "q_perm_prev")) (pv "r"))
          (pv "r"))] ++
-      foldPC P "q_perm_eval") .line]
+      foldPC P ⟨p.first + 1, some ("q_perm_i", t + 1)⟩ "q_perm_eval") .line]
 
 /-- **One column of a set**: the two products, each times the column's factor, and the next power of
     δ (`quotient.rs:1509-1520`). `j` is the column. -/
@@ -288,7 +290,7 @@ def permSetsPC : List PCode :=
         (.op3 .addmod (pd 1) (.op2 .sub r (.op3 .addmod (P.named "L_LAST_MPTR" P.lLast)
           (P.named "L_BLIND_MPTR" P.lBlind) r)) r)
         (.op3 .addmod (pv "q_perm_left") (.op2 .sub r (pv "q_perm_right")) r) r)] ++
-     foldPC P "q_perm_eval" ++
+     foldPC P ⟨p.first + 1 + p.m, some ("q_perm_set", s)⟩ "q_perm_eval" ++
      [.store base "stack" p.kDelta (pmulmod old (pv "q_perm_delta_chunk") r)]]
 
 /-- **The permutation body** (`structured_permutation_loop_block`, `quotient.rs:1358-1534`): one

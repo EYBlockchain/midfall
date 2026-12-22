@@ -79,13 +79,34 @@ theorem toAstL_commsC (P : KeyPlan) (first count : Nat) (vec : String)
         List.map_append, List.map_map]
       congr 1
 
+/-- Words with comments before them: the comments say nothing. -/
+theorem toAstL_labelCs (P : KeyPlan) (ls : List (List String × String)) : ∀ start,
+    toAstL (ls.mapIdx fun i => P.labelC (start + i)).flatten =
+      (List.range ls.length).map fun i => storeWord P.words.toList (start + i) := by
+  induction ls with
+  | nil => exact fun _ => rfl
+  | cons l ls ih =>
+      intro start
+      have h1 : ∀ i, toAstL (P.labelC i l) = [storeWord P.words.toList i] := fun i => by
+        rw [KeyPlan.labelC, toAstL_append, toAstL_comments, List.nil_append]
+        exact toAstL_labels P [l.2] i
+      have h2 : (fun i => P.labelC (start + (i + 1))) = fun i => P.labelC (start + 1 + i) := by
+        funext i; rw [Nat.add_assoc, Nat.add_comm 1 i]
+      rw [List.mapIdx_cons, List.flatten_cons, toAstL_append, h1, h2, ih (start + 1),
+        List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map]
+      simp only [Nat.add_zero, List.singleton_append, List.cons.injEq, true_and]
+      refine List.map_congr_left fun i _ => ?_
+      simp only [Function.comp_apply, Nat.succ_eq_add_one, Nat.add_assoc, Nat.add_comm 1 i]
+
 /-- **The tree of the key's constructor is the constructor the reader expects**, for the words of
     the key. `hs`: the sections fill the payload (`KeyPlan.of`). -/
 theorem toAstL_keyCode {P : KeyPlan} (hs : P.size = P.words.size) :
     toAstL (keyCode P) = keyConstructor P.words.toList := by
   have hl : P.labels.length = vkHeaderWords + P.quotientConsts + P.quotientProgram := by
-    simp only [KeyPlan.labels, List.length_append, List.length_replicate]; rfl
-  have h1 := toAstL_labels P P.labels 0
+    simp only [KeyPlan.labels, List.length_append, List.length_replicate, List.length_map,
+      List.length_range]
+    rfl
+  have h1 := toAstL_labelCs P P.labels 0
   simp only [Nat.zero_add, hl] at h1
   have hm : P.words.toList.mapIdx (fun i w => (.exprStmt (.builtin .mstore
       [.builtin .add [.var "payload", .lit (.number (32 * i))], .lit (.number w)]) : Stmt EVM.Op)) =

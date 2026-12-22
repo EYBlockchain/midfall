@@ -114,6 +114,8 @@ structure Ctx where
 inductive ACode
   /-- `let x := e`. -/
   | letE (x : String) (e : AExpr)
+  /-- `let x`, without a value: `x` is 0. -/
+  | let0 (x : String)
   /-- `x := e`. -/
   | assign (x : String) (e : AExpr)
   /-- `mstore(a, e)`; `a` must statically be the address of `r[i]`. -/
@@ -136,6 +138,13 @@ inductive ACode
   /-- `[let] rets := f(args)` (or `f(args)` when `rets = []` and not `decl`); `inst` is `f`'s body
       annotated for this call site, and must erase to the table's body of `f`. -/
   | call (decl : Bool) (rets : List String) (f : String) (args : List AExpr) (inst : List ACode)
+  /-- `[let] x := e`, where `e` contains the helper call `f(args)`. In `e` the call's result is the
+      variable `h`, which is printed as the call itself: `x := addmod(x, f(a), r)` is `e =
+      addmod(x, h, r)`. `inst` is `f`'s body annotated for this call site, as in `call`. The check
+      accepts only helpers that write nothing, so the order of the call and of the other reads in
+      `e` does not matter. -/
+  | withCall (decl : Bool) (x h : String) (e : AExpr) (f : String) (args : List AExpr)
+      (inst : List ACode)
   /-- `leave`. -/
   | leave
   /-- `if iszero(staticcall(gas(), A, in, 32·inW, out, 32·outW)) { revert(0, 0) }` followed by
@@ -180,6 +189,7 @@ mutual
 /-- **Erasure** of one annotated statement (a list: a precompile call is two statements). -/
 def ACode.emit : ACode → List (Stmt EVM.Op)
   | .letE x e => [.letDecl [x] (some e.toYul)]
+  | .let0 x => [.letDecl [x] none]
   | .assign x e => [.assign [x] e.toYul]
   | .store a _ _ e => [.exprStmt (.builtin .mstore [a.toYul, e.toYul])]
   | .copyCd dst _ _ src w =>
@@ -194,6 +204,9 @@ def ACode.emit : ACode → List (Stmt EVM.Op)
       if decl then [.letDecl rets (some (.call f (args.map AExpr.toYul)))]
       else if rets = [] then [.exprStmt (.call f (args.map AExpr.toYul))]
       else [.assign rets (.call f (args.map AExpr.toYul))]
+  | .withCall decl x h e f args _ =>
+      let v := e.toYulAt h (.call f (args.map AExpr.toYul))
+      if decl then [.letDecl [x] (some v)] else [.assign [x] v]
   | .leave => [.leave]
   | .callRevert _ io => [.cond (.builtin .iszero [io.scYul]) [revertYul],
       .cond (.builtin .iszero [io.lenYul]) [revertYul]]
@@ -257,11 +270,11 @@ def ACode.sites : ACode → Nat → Option Nat
   | .forN k init _ post body, n => match sitesL init n with
       | none => none
       | some m => loopSites (fun i n => sitesL (body i) n) (fun i n => sitesL (post i) n) k 0 m
-  | .call _ _ _ _ inst, n => sitesL inst n
+  | .call _ _ _ _ inst, n | .withCall _ _ _ _ _ _ inst, n => sitesL inst n
   | .switch _ k _ arm, n => loopSites (fun j n => sitesL (arm j) n) (fun _ n => some n) (k + 1) 0 n
   | .codeCopy .., n | .pop .., n
-  | .letE .., n | .assign .., n | .store .., n | .copyCd .., n | .copyM .., n | .revert0, n
-  | .leave, n | .ret .., n => some n
+  | .letE .., n | .let0 _, n | .assign .., n | .store .., n | .copyCd .., n | .copyM .., n
+  | .revert0, n | .leave, n | .ret .., n => some n
 /-- The site pass of a list. -/
 def sitesL : List ACode → Nat → Option Nat
   | [], n => some n
@@ -281,9 +294,9 @@ def ACode.noFlag : ACode → Bool
   | .ifNZ _ b => noFlagL b
   | .forN n init _ post body =>
       noFlagL init && (List.range n).all (fun i => noFlagL (body i) && noFlagL (post i))
-  | .call _ _ _ _ inst => noFlagL inst
+  | .call _ _ _ _ inst | .withCall _ _ _ _ _ _ inst => noFlagL inst
   | .switch _ n _ arm => (List.range (n + 1)).all fun j => noFlagL (arm j)
-  | .letE .. | .assign .. | .store .. | .copyCd .. | .copyM .. | .revert0 | .leave
+  | .letE .. | .let0 _ | .assign .. | .store .. | .copyCd .. | .copyM .. | .revert0 | .leave
   | .callRevert .. | .ret .. | .codeCopy .. | .pop .. => true
 /-- `noFlag` of every statement of a list. -/
 def noFlagL : List ACode → Bool
@@ -297,7 +310,7 @@ mutual
     `init` and `post` blocks. A helper's own names are not included (a call changes only its results
     in the caller's scope). -/
 def ACode.assigns : ACode → List String
-  | .letE x _ | .assign x _ | .callFlag _ x _ => [x]
+  | .letE x _ | .let0 x | .assign x _ | .callFlag _ x _ | .withCall _ x .. => [x]
   | .call _ rets _ _ _ => rets
   | .block b | .ifNZ _ b => assignsL b
   | .forN n init _ post body =>

@@ -92,7 +92,7 @@ def stepsPieces (d : Deployed) : Except String (List Piece) := do
         false⟩) ++
     [⟨"arm 0x1b with its bodies", 2156, 2444, spliceCases arm bodies, false⟩,
      ⟨s!"trash block, {(s.trash.val.map (·.steps.length)).sum} steps", s.trash.first, s.trash.last,
-      flatText 16 [trashPC m trashTau s.trash.val], false⟩]
+      flatText 16 [trashPC m .horner trashTau s.trash.val], false⟩]
 
 /-- The check runs of this part. -/
 def stepsChecks (d : Deployed) : Except String (List CheckRun) := do
@@ -106,7 +106,7 @@ def stepsChecks (d : Deployed) : Except String (List CheckRun) := do
      ("q_end", progMptr + progLen), ("q_program_mptr", progMptr), ("q_const_mptr", constMptr)]
   let trash : CheckRun := { tag := "trash block", fns := [PFn.sig qPow5PF],
                             start := stepStart m L registerNames,
-                            code := [trashPC m trashTau s.trash.val] }
+                            code := [trashPC m .horner trashTau s.trash.val] }
   let ok ← natAccVerdict d s
   unless ok do .error "the native bodies do not satisfy the interpreter's hypothesis (natAccB)"
   let some i0 := s.inl.val.head? | .error "no inline identity"

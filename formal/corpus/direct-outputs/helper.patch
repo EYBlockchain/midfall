@@ -1,0 +1,457 @@
+diff -ruN a/src/accumulator_proofs.rs b/src/accumulator_proofs.rs
+--- a/src/accumulator_proofs.rs	2026-12-22 17:56:27
++++ b/src/accumulator_proofs.rs	2026-12-22 17:57:24
+@@ -139,7 +139,7 @@
+         let cases = cases(pk.get_vk());
+         let native = prove(&p, &pk, &cases[0].1, 1);
+         let first = g.repack_proof(&native).unwrap();
+-        let mut j = Judge::new(pk.get_vk(), p.verifier_params(), enc, n, &native, &first, r.verifying_key.as_ref().unwrap(), &r.verifier);
++        let mut j = Judge::new(pk.get_vk(), p.verifier_params(), Some(enc), n, &native, &first, r.verifying_key.as_ref().unwrap(), &r.verifier);
+         let mut calls: Vec<J> = vec![];
+         for (i, (name, w)) in cases.iter().enumerate() {
+             assert_eq!(w.len(), n, "{name}");
+diff -ruN a/src/calls.rs b/src/calls.rs
+--- a/src/calls.rs	2026-12-22 17:56:27
++++ b/src/calls.rs	2026-12-22 17:57:24
+@@ -150,7 +150,7 @@
+ pub struct Judge<'a> {
+     pub vk: &'a Vk,
+     pub params: Params,
+-    pub enc: AccumulatorEncoding,
++    pub enc: Option<AccumulatorEncoding>,
+     pub ni: usize,
+     pub kinds: Vec<Slot>,
+     evm: Evm,
+@@ -160,7 +160,7 @@
+ impl<'a> Judge<'a> {
+     /// `native` and `proof` are one valid proof, in the native and in the contract's form: they give
+     /// the kinds of the places.
+-    pub fn new(vk: &'a Vk, params: Params, enc: AccumulatorEncoding, ni: usize, native: &[u8], proof: &[u8],
++    pub fn new(vk: &'a Vk, params: Params, enc: Option<AccumulatorEncoding>, ni: usize, native: &[u8], proof: &[u8],
+         key_sol: &str, verifier_sol: &str) -> Self {
+         let mut evm = Evm::default();
+         let key = evm.create(compile_solidity(key_sol));
+@@ -201,7 +201,7 @@
+ 
+     fn accumulator(&self, cd: &[u8]) -> &'static str {
+         let Ok((_, inst)) = self.parse(cd) else { return "none" };
+-        match read_accumulator(&self.enc, self.vk, &inst) {
++        match self.enc.and_then(|e| read_accumulator(&e, self.vk, &inst)) {
+             None => "none",
+             Some(a) if a.check(&self.params, &fixed_bases::<BlstrsEmulation>("self_vk", self.vk)) => "accept",
+             Some(_) => "reject",
+diff -ruN a/src/circuits/bitcoin_signature.rs b/src/circuits/bitcoin_signature.rs
+--- a/src/circuits/bitcoin_signature.rs	2026-12-22 17:56:27
++++ b/src/circuits/bitcoin_signature.rs	2026-12-22 17:56:27
+@@ -212,3 +212,29 @@
+ }
+ 
+ pub fn relation() -> impl Relation { BitcoinSigExample }
++
++pub fn proved(p: &crate::Params) -> crate::direct::Proved {
++    let msg_bytes: [u8; 32] = [
++        27, 214, 156, 7, 93, 215, 183, 140, 79, 32, 166, 152, 178, 42, 63, 185, 215, 70, 21, 37,
++        195, 152, 39, 214, 170, 247, 161, 98, 139, 224, 162, 131,
++    ];
++
++    let pk_bytes: [u8; 32] = [
++        179, 21, 213, 119, 148, 98, 81, 244, 98, 197, 69, 237, 108, 48, 37, 32, 206, 5, 247, 157,
++        67, 110, 22, 104, 179, 49, 214, 89, 58, 147, 58, 98,
++    ];
++
++    let sig_bytes: [u8; 64] = [
++        130, 202, 167, 37, 68, 100, 97, 250, 64, 31, 112, 100, 84, 155, 189, 94, 44, 183, 164, 69,
++        191, 116, 182, 25, 49, 201, 43, 66, 204, 112, 124, 32, 49, 8, 60, 245, 140, 215, 44, 157,
++        221, 20, 191, 69, 227, 251, 112, 89, 42, 136, 159, 147, 148, 126, 60, 47, 139, 187, 129,
++        58, 59, 239, 164, 80,
++    ];
++    let instance = (parse_bitcoin_point(&pk_bytes), msg_bytes);
++    // sig_bytes are in big-endian.
++    let witness = (
++        K256Base::from_bytes_be(&sig_bytes[..32]).expect("Secp base"),
++        K256Scalar::from_bytes_be(&sig_bytes[32..]).expect("Secp scalar"),
++    );
++    crate::direct::prove(p, BitcoinSigExample, instance, witness)
++}
+diff -ruN a/src/circuits/ecc_ops.rs b/src/circuits/ecc_ops.rs
+--- a/src/circuits/ecc_ops.rs	2026-12-22 17:56:27
++++ b/src/circuits/ecc_ops.rs	2026-12-22 17:56:27
+@@ -116,3 +116,8 @@
+ }
+ 
+ pub fn relation() -> impl Relation { EccExample }
++
++pub fn proved(p: &crate::Params) -> crate::direct::Proved {
++    let witness = JubjubScalar::from(0x1234_5678u64);
++    crate::direct::prove(p, EccExample, JubjubSubgroup::generator() * witness, witness)
++}
+diff -ruN a/src/circuits/ethereum_signature.rs b/src/circuits/ethereum_signature.rs
+--- a/src/circuits/ethereum_signature.rs	2026-12-22 17:56:27
++++ b/src/circuits/ethereum_signature.rs	2026-12-22 17:56:27
+@@ -227,3 +227,24 @@
+ }
+ 
+ pub fn relation() -> impl Relation { EthereumSigExample }
++
++pub fn proved(p: &crate::Params) -> crate::direct::Proved {
++    let msg_bytes: Message = *b"this is really 32 byte long, huh";
++
++    let pk_bytes: [[u8; 32]; 2] = [
++        hex_literal::hex!("4646ae5047316b4230d0086c8acec687f00b1cd9d1dc634f6cb358ac0a9a8fff"),
++        hex_literal::hex!("fe77b4dd0a4bfb95851f3b7355c781dd60f8418fc8a65d14907aff47c903a559"),
++    ];
++
++    let sig_bytes: [[u8; 32]; 2] = [
++        hex_literal::hex!("3c0fb2cfab098941e41e180c5e83bd270f1d52811a517dbee235219f35935717"),
++        hex_literal::hex!("1ce5858264bbdf0afe617da1dc8f3fa94a350e40442eb0363c3c95be9cd0d6d8"),
++    ];
++    let instance = (parse_eth_point(&pk_bytes), msg_bytes);
++    // sig_bytes are in big-endian.
++    let witness = (
++        K256Scalar::from_bytes_be(&sig_bytes[0]).expect("Secp scalar 0"),
++        K256Scalar::from_bytes_be(&sig_bytes[1]).expect("Secp scalar 1"),
++    );
++    crate::direct::prove(p, EthereumSigExample, instance, witness)
++}
+diff -ruN a/src/circuits/hybrid_mt.rs b/src/circuits/hybrid_mt.rs
+--- a/src/circuits/hybrid_mt.rs	2026-12-22 17:56:27
++++ b/src/circuits/hybrid_mt.rs	2026-12-22 17:56:27
+@@ -452,3 +452,8 @@
+ }
+ 
+ pub fn relation() -> impl Relation { HybridMtCircuit }
++
++pub fn proved(p: &crate::Params) -> crate::direct::Proved {
++    let witness = deterministic_merkle_path();
++    crate::direct::prove(p, HybridMtCircuit, witness.compute_root(), witness)
++}
+diff -ruN a/src/circuits/ivc.rs b/src/circuits/ivc.rs
+--- a/src/circuits/ivc.rs	2026-12-22 17:56:27
++++ b/src/circuits/ivc.rs	2026-12-22 17:56:27
+@@ -1108,6 +1108,7 @@
+                 trace: quotient_trace_enabled,
+                 gas_checkpoints: gas_checkpoints_enabled,
+             },
++            ..Default::default()
+         })
+         .expect("pinned quotient render should succeed");
+     let verifier_solidity = artifacts.verifier;
+diff -ruN a/src/circuits/membership.rs b/src/circuits/membership.rs
+--- a/src/circuits/membership.rs	2026-12-22 17:56:27
++++ b/src/circuits/membership.rs	2026-12-22 17:56:27
+@@ -138,3 +138,13 @@
+ }
+ 
+ pub fn relation() -> impl Relation { MembershipExample }
++
++pub fn proved(p: &crate::Params) -> crate::direct::Proved {
++    let mut mt = MapMt::<F, PoseidonChip<F>>::new(&F::ZERO);
++    for i in 0..100u64 {
++        mt.insert(&F::from(i + 2), &F::from(0b1000_0000));
++    }
++    mt.insert(&F::ONE, &F::from(0b1010_1000));
++    let instance = (mt.succinct_repr(), F::from(0b1000_1000));
++    crate::direct::prove(p, MembershipExample, instance, (F::ONE, F::from(0b1010_1000), mt.clone()))
++}
+diff -ruN a/src/circuits/native_gadget.rs b/src/circuits/native_gadget.rs
+--- a/src/circuits/native_gadget.rs	2026-12-22 17:56:27
++++ b/src/circuits/native_gadget.rs	2026-12-22 17:56:27
+@@ -126,3 +126,7 @@
+ }
+ 
+ pub fn relation() -> impl Relation { NativeGadgetExample }
++
++pub fn proved(p: &crate::Params) -> crate::direct::Proved {
++    crate::direct::prove(p, NativeGadgetExample, F::from(17), (F::from(30), F::from(15)))
++}
+diff -ruN a/src/circuits/poseidon.rs b/src/circuits/poseidon.rs
+--- a/src/circuits/poseidon.rs	2026-12-22 17:56:27
++++ b/src/circuits/poseidon.rs	2026-12-22 17:56:27
+@@ -536,3 +536,8 @@
+ }
+ 
+ pub fn relation() -> impl Relation { PoseidonExample }
++
++pub fn proved(p: &crate::Params) -> crate::direct::Proved {
++    let witness: [F; 3] = core::array::from_fn(|i| F::from(i as u64 + 42));
++    crate::direct::prove(p, PoseidonExample, <PoseidonChip<F> as HashCPU<F, F>>::hash(&witness), witness)
++}
+diff -ruN a/src/circuits/rsa_signature.rs b/src/circuits/rsa_signature.rs
+--- a/src/circuits/rsa_signature.rs	2026-12-22 17:56:27
++++ b/src/circuits/rsa_signature.rs	2026-12-22 17:56:27
+@@ -431,3 +431,8 @@
+ }
+ 
+ pub fn relation() -> impl Relation { RsaSignatureCircuit }
++
++pub fn proved(p: &crate::Params) -> crate::direct::Proved {
++    let (instance, witness) = deterministic_rsa_instance();
++    crate::direct::prove(p, RsaSignatureCircuit, instance, witness)
++}
+diff -ruN a/src/circuits/schnorr_sig.rs b/src/circuits/schnorr_sig.rs
+--- a/src/circuits/schnorr_sig.rs	2026-12-22 17:56:27
++++ b/src/circuits/schnorr_sig.rs	2026-12-22 17:56:27
+@@ -203,3 +203,11 @@
+ }
+ 
+ pub fn relation() -> impl Relation { SchnorrExample }
++
++pub fn proved(p: &crate::Params) -> crate::direct::Proved {
++    let mut rng = ChaCha8Rng::seed_from_u64(0xf001ba11);
++    let (schnorr_pk, sk) = keygen(&mut rng);
++    let m = F::random(&mut rng);
++    let sig = sign(m, &sk, &mut rng);
++    crate::direct::prove(p, SchnorrExample, (schnorr_pk, m), sig)
++}
+diff -ruN a/src/circuits/sha_preimage.rs b/src/circuits/sha_preimage.rs
+--- a/src/circuits/sha_preimage.rs	2026-12-22 17:56:27
++++ b/src/circuits/sha_preimage.rs	2026-12-22 17:56:27
+@@ -400,3 +400,8 @@
+ }
+ 
+ pub fn relation() -> impl Relation { ShaPreimageCircuit }
++
++pub fn proved(p: &crate::Params) -> crate::direct::Proved {
++    let witness = deterministic_witness();
++    crate::direct::prove(p, ShaPreimageCircuit, sha2::Sha256::digest(witness).into(), witness)
++}
+diff -ruN a/src/circuits/shapes.rs b/src/circuits/shapes.rs
+--- a/src/circuits/shapes.rs	2026-12-22 17:56:27
++++ b/src/circuits/shapes.rs	2026-12-22 17:56:27
+@@ -391,3 +391,10 @@
+ pub fn shapes() -> Vec<(&'static str, u32, impl Circuit<F>)> {
+     supported_shape_evm_cases().iter().map(|c| (c.name, c.k, ShapeFuzzCircuit::new(c.spec, c.seed))).collect()
+ }
++pub fn shapes_with_instance() -> Vec<(&'static str, u32, impl Circuit<F> + Clone, F)> {
++    supported_shape_evm_cases().iter().map(|c| {
++        let circuit = ShapeFuzzCircuit::new(c.spec, c.seed);
++        let instance = circuit.public_instance();
++        (c.name, c.k, circuit, instance)
++    }).collect()
++}
+diff -ruN a/src/direct.rs b/src/direct.rs
+--- a/src/direct.rs	1970-01-01 01:00:00
++++ b/src/direct.rs	2026-12-22 17:57:24
+@@ -0,0 +1,165 @@
++//! The opt-in direct quotient (`QuotientLowering::Direct`): its outputs, their sizes, and calls on
++//! which its contracts are compared with those of the default mode (the VM).
++use crate::{Params, SEED, calls::*, circuits::*, conformance_json::*, kvk, put, srs};
++use halo2_solidity_verifier::*;
++use midnight_curves::Bls12;
++use midnight_proofs::{
++    plonk::{create_proof, keygen_pk, Circuit},
++    poly::kzg::KZGCommitmentScheme,
++    transcript::{CircuitTranscript, Transcript},
++};
++use midnight_zk_stdlib::{MidnightVK, Relation};
++use rand::SeedableRng;
++use rand_chacha::ChaCha8Rng;
++use serde_json::{Value as J, json};
++use sha3::Keccak256;
++use std::{
++    fs,
++    panic::{AssertUnwindSafe, catch_unwind},
++    path::Path,
++};
++
++/// The two contracts and the dump of one key. If the generator refuses the key, `refused.txt` has
++/// its message.
++pub fn emit(d: &Path, name: &str, g: &SolidityGenerator) {
++    let options = RenderOptions {
++        vk: RenderVk::Separate,
++        quotient_lowering: QuotientLowering::Direct,
++        ..Default::default()
++    };
++    let r = match catch_unwind(AssertUnwindSafe(|| g.render(options))) {
++        Ok(Ok(r)) => r,
++        Ok(Err(e)) => { println!("{name}: REFUSED: {e}"); return put(d, "refused.txt", format!("{e}\n")) }
++        Err(e) => {
++            let text = e.downcast_ref::<String>().cloned().or(e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
++            println!("{name}: PANIC: {text}");
++            return put(d, "refused.txt", format!("panic: {text}\n"));
++        }
++    };
++    let dump = g.direct_quotient_debug_json();
++    let j: J = serde_json::from_str(&dump).expect("the dump is JSON");
++    let n = |k: &str| j[k].as_array().unwrap().len();
++    println!("{name}: direct: m {}, {} vectors, {} runs, {} tables, {} pooled constants, table {} words, verifier {} key {}",
++        j["m"], n("vectors"), n("runs"), n("tables"), n("pool"), j["constant_table"]["words"], r.verifier.len(), r.verifying_key.as_ref().unwrap().len());
++    put(d, "Halo2Verifier.sol", &r.verifier);
++    put(d, "Halo2VerifyingKey.sol", r.verifying_key.as_ref().unwrap());
++    put(d, "direct_program.json", dump);
++}
++
++/// A proof of a standard-library circuit.
++pub struct Proved { vk: MidnightVK, instance: Vec<F>, proof: Vec<u8> }
++
++pub fn prove<R: Relation>(p: &Params, r: R, instance: R::Instance, witness: R::Witness) -> Proved {
++    let vk = midnight_zk_stdlib::setup_vk(p, &r);
++    let pk = midnight_zk_stdlib::setup_pk(&r, &vk);
++    let proof = midnight_zk_stdlib::prove::<R, Keccak256>(p, &pk, &r, &instance, witness, ChaCha8Rng::seed_from_u64(SEED)).expect("a proof");
++    Proved { vk, instance: R::format_instance(&instance).unwrap(), proof }
++}
++
++/// Calls of the default contract: the proof, and changed copies of it.
++fn calls(out: &Path, name: &str, p: &Params, vk: &Vk, inst: &[F], proof: &[u8]) {
++    let g = SolidityGenerator::new(p, vk, GeneratorConfig::new(inst.len(), 1));
++    let r = g.render(RenderOptions { vk: RenderVk::Separate, ..Default::default() }).unwrap();
++    let packed = g.repack_proof(proof).unwrap();
++    let mut j = Judge::new(vk, p.verifier_params(), None, inst.len(), proof, &packed, r.verifying_key.as_ref().unwrap(), &r.verifier);
++    let cd = encode_calldata(&packed, inst);
++    println!("== {name}");
++    let mut calls = vec![j.call("valid", cd.clone(), None)];
++    calls.extend(j.tampered("valid", &cd, 0, 3));
++    put(&out.join(name), "calls.json", serde_json::to_string_pretty(&json!({"schema": 1, "key": name, "calls": calls})).unwrap() + "\n");
++}
++
++pub fn proofs(out: &Path, suffix: &str) {
++    let go = |name: &str, k: u32, f: &dyn Fn(&Params) -> Proved| {
++        #[cfg(not(feature = "outer-single-h-commitment"))]
++        let p = srs(k);
++        // the prover commits to the whole quotient polynomial: more powers of the same secret
++        #[cfg(feature = "outer-single-h-commitment")]
++        let p = { let mut p = srs(k + 2); p.downsize_lagrange(k); p };
++        let x = f(&p);
++        calls(out, &format!("{name}{suffix}"), &p, x.vk.vk(), &x.instance, &x.proof);
++    };
++    go("poseidon", 6, &poseidon::proved);
++    if !suffix.is_empty() { return }
++    go("native-gadget", 11, &native_gadget::proved);
++    go("ecc-ops", 11, &ecc_ops::proved);
++    go("schnorr-sig", 11, &schnorr_sig::proved);
++    go("rsa-signature", 12, &rsa_signature::proved);
++    go("sha-preimage", 13, &sha_preimage::proved);
++    go("hybrid-mt", 13, &hybrid_mt::proved);
++    go("membership", 14, &membership::proved);
++    go("bitcoin-signature", 15, &bitcoin_signature::proved);
++    go("ethereum-signature", 15, &ethereum_signature::proved);
++    for (i, (name, k, c, public)) in shapes::shapes_with_instance().into_iter().enumerate() {
++        let p = srs(k);
++        let pk = keygen_pk(kvk(&p, &c, k), &c).unwrap();
++        let cols: [&[F]; 2] = [&[F::from(0)], &[public]];
++        let mut t = CircuitTranscript::<Keccak256>::init();
++        create_proof::<F, KZGCommitmentScheme<Bls12>, _, _>(&p, &pk, &[c], 1, &[&cols], &mut ChaCha8Rng::seed_from_u64(SEED), &mut t).expect("a proof");
++        calls(out, &format!("shape-{}-{}", i + 1, name.replace(' ', "-")), &p, pk.get_vk(), &[public], &t.finalize());
++    }
++}
++
++struct Pair { evm: Evm, address: revm::primitives::Address }
++fn deploy(d: &Path) -> Pair {
++    let read = |n: &str| fs::read_to_string(d.join(n)).unwrap_or_else(|e| panic!("{}: {e}", d.join(n).display()));
++    let mut evm = Evm::default();
++    let key = evm.create(compile_solidity(read("Halo2VerifyingKey.sol")));
++    let address = evm.create_with_address_arg(compile_solidity(read("Halo2Verifier.sol")), key);
++    Pair { evm, address }
++}
++impl Pair {
++    fn call(&mut self, cd: &[u8]) -> (&'static str, u64) {
++        match self.evm.try_call_with_gas(self.address, cd.to_vec(), 5_000_000_000) {
++            CallOutcome::Success { output, gas_used, .. } if output == [vec![0; 31], vec![1]].concat() => ("accept", gas_used),
++            CallOutcome::Success { gas_used, .. } => ("returned another value", gas_used),
++            CallOutcome::Revert { gas_used, .. } | CallOutcome::Halt { gas_used, .. } => ("reject", gas_used),
++        }
++    }
++}
++
++/// Runs the recorded calls of a `calls.json` on the contracts in two folders.
++pub fn replay(file: &Path, vm: &Path, direct: &Path) {
++    let j: J = serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap();
++    let (mut a, mut b) = (deploy(vm), deploy(direct));
++    let mut data = std::collections::BTreeMap::<String, Vec<u8>>::new();
++    let (mut accepted, mut rejected, mut bad, mut gas) = (0, 0, 0, None);
++    for c in j["calls"].as_array().unwrap() {
++        let name = c["name"].as_str().unwrap();
++        let cd = match c["calldata"].as_str() {
++            Some(h) => hex::decode(h).unwrap(),
++            None => {
++                let mut cd = data[c["of"].as_str().unwrap()].clone();
++                for (at, v) in c["set"].as_object().unwrap() {
++                    let (at, v) = (at.parse::<usize>().unwrap(), hex::decode(v.as_str().unwrap()).unwrap());
++                    cd[at..at + v.len()].copy_from_slice(&v);
++                }
++                cd
++            }
++        };
++        let ((x, gx), (y, gy)) = (a.call(&cd), b.call(&cd));
++        if x != y || Some(x) != c["rust"]["contract"].as_str() {
++            bad += 1;
++            println!("DIFFERENCE {name}: vm {x}, direct {y}, recorded {}", c["rust"]["contract"]);
++        }
++        if x == "accept" { accepted += 1; gas.get_or_insert((gx, gy)); } else { rejected += 1 }
++        data.insert(name.into(), cd);
++    }
++    let (gx, gy) = gas.expect("an accepted call");
++    println!("{}: {} calls, {accepted} accepted, {rejected} rejected, {bad} differences; gas of the first accepted call: vm {gx}, direct {gy}",
++        direct.display(), accepted + rejected);
++    assert_eq!(bad, 0);
++}
++
++/// Runtime sizes of the contracts in each folder.
++pub fn sizes(dirs: &[String]) {
++    for d in dirs {
++        let d = Path::new(d);
++        let read = |n: &str| fs::read_to_string(d.join(n)).unwrap();
++        let mut evm = Evm::default();
++        let key = evm.create(compile_solidity(read("Halo2VerifyingKey.sol")));
++        let v = evm.create_with_address_arg(compile_solidity(read("Halo2Verifier.sol")), key);
++        let (v, k) = (evm.code_size(v), evm.code_size(key));
++        println!("{} verifier {v} key {k}{}", d.file_name().unwrap().to_string_lossy(), if v > 24576 || k > 24576 { " OVER EIP-170" } else { "" });
++    }
++}
+diff -ruN a/src/main.rs b/src/main.rs
+--- a/src/main.rs	2026-12-22 17:56:27
++++ b/src/main.rs	2026-12-22 17:56:27
+@@ -1,8 +1,8 @@
+ #![allow(dead_code, unused_imports, unexpected_cfgs, clippy::all)]
+ //! Drives the pinned Solidity verifier generator through its PUBLIC API only.
+ mod conformance_json;
+-#[cfg(feature = "truncated-challenges")]
+ mod calls;
++mod direct;
+ #[cfg(feature = "truncated-challenges")]
+ mod accumulator_proofs;
+ mod circuits { pub mod poseidon; pub mod rsa_signature; pub mod sha_preimage; pub mod hybrid_mt; #[cfg(feature = "truncated-challenges")] pub mod ivc;
+@@ -142,16 +142,21 @@
+ struct Opt { embedded: bool, external: bool, trace: bool, gas: bool }
+ const BASE: Opt = Opt { embedded: false, external: false, trace: false, gas: false };
+ 
++/// Set by the modes `both-*`: the default outputs go to `OUT/vm`, those of the direct quotient to `OUT/direct`.
++static BOTH: std::sync::OnceLock<()> = std::sync::OnceLock::new();
++
+ fn emit(out: &Path, name: &str, p: &Params, k: u32, vk: &Vk, cfg: GeneratorConfig, o: Opt, inputs: bool) {
+-    let d = out.join(name);
++    let both = BOTH.get().is_some();
++    let d = if both { out.join("vm").join(name) } else { out.join(name) };
+     let g = SolidityGenerator::try_new(p, vk, cfg).unwrap_or_else(|e| panic!("{name}: {e}"));
++    if both && !(o.embedded || o.external || o.trace || o.gas) { direct::emit(&out.join("direct").join(name), name, &g) }
+     let diagnostics = RenderDiagnostics { trace: o.trace, gas_checkpoints: o.gas };
+     let quotient = if o.external {
+         let q = g.render_quotient_evaluator(diagnostics).unwrap();
+         let mut evm = Evm::default(); let a = evm.create(compile_solidity_with_runs(&q, 1));
+         RenderQuotient::ExternalPinned { runtime_len: evm.code_size(a), codehash: evm.code_hash(a) }
+     } else { RenderQuotient::Inline };
+-    let r = g.render(RenderOptions { vk: if o.embedded { RenderVk::Embedded } else { RenderVk::Separate }, quotient, diagnostics }).unwrap();
++    let r = g.render(RenderOptions { vk: if o.embedded { RenderVk::Embedded } else { RenderVk::Separate }, quotient, diagnostics, ..Default::default() }).unwrap();
+     put(&d, "Halo2Verifier.sol", &r.verifier);
+     if let Some(v) = &r.verifying_key { put(&d, "Halo2VerifyingKey.sol", v) }
+     if let Some(q) = &r.quotient_evaluator { put(&d, "Halo2QuotientEvaluator.sol", q) }
+@@ -208,7 +213,8 @@
+ fn main() {
+     let a: Vec<String> = std::env::args().collect();
+     let out = Path::new(&a[2]);
+-    match a[1].as_str() {
++    let mode = a[1].strip_prefix("both-").inspect(|_| BOTH.set(()).unwrap()).unwrap_or(&a[1]);
++    match mode {
+         "std" => {
+             std_circuit(out, "poseidon", 6, poseidon::relation(), "", true);
+             std_circuit(out, "native-gadget", 11, native_gadget::relation(), "", false);
+@@ -274,6 +280,9 @@
+         }
+         #[cfg(feature = "truncated-challenges")]
+         "accumulator-proofs" => accumulator_proofs::run(out),
++        "proofs" => direct::proofs(out, a.get(3).map_or("", |s| s)),
++        "replay" => direct::replay(out, Path::new(&a[3]), Path::new(&a[4])),
++        "sizes" => direct::sizes(&a[2..]),
+         "srs" => for k in a[4..].iter().map(|k| k.parse::<u32>().unwrap()) {
+             let mut b = Vec::new(); srs(k).write_custom(&mut b, SerdeFormat::RawBytesUnchecked).unwrap();
+             put(out, &format!("{}{k}", a[3]), b);

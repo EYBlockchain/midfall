@@ -99,6 +99,7 @@ check that does not check what it claims; **low** = latent, unreachable with tod
 | F36 | A challenge after the last advice phase is squeezed by the contract only | generator bug | low | refused by the Lean generator |
 | F37 | The generator orders the opening queries differently from the verifier | structure | info | same point sets on 25 outputs |
 | F38 | The transcript buffer can be too small for the first run | generator bug | high for such a key, none for the deployed one | read in code; the Lean generator refuses such keys |
+| F39 | The direct quotient prints gate names into comments as they are | generator bug (unmerged branch) | low | read in code; fixed in the Lean generator |
 | H1 | The comparison of the two memory layouts compared nothing | our test | medium | fixed; has a control now |
 | H2 | The lint of written slots did not finish on a real contract | our tool | low | fixed |
 | H3 | The interpreter's well-formedness test refused a valid program | our check | low | fixed |
@@ -1232,6 +1233,26 @@ Deployed contract, native bodies and inline identities.
   Rust by reading: no test there refuses such a key. The Rust generator was not run on one.
 - **Status:** the Lean generator refuses these keys. The Rust generator is left as it is. Fix there:
   count the commitments of every phase up to the first challenge.
+
+### F39. The direct quotient prints gate names into comments as they are
+
+- **Where:** the Rust branch `quotient-hybrid`, commit `d5a7e306`, which is not merged into the pin
+  (`lowering/quotient_numerator/direct/emit.rs:457-464, 1151`). The generator at the pin prints no
+  gate name into a contract.
+- **What:** each gate function has a comment with the names of its gate and its constraint, and the
+  section has one before the gate's first call. The names come from the circuit's source and are
+  printed as they are. A line break in a name ends the comment, and the rest of the name is Yul.
+- **Effect:** such a contract does not compile, or it compiles and does something else than the
+  circuit says. For the second the name must be made for it.
+- **Who is affected:** nobody today. Names are written by the author of the circuit, who is trusted,
+  and none of the recorded circuits or Nightfall has such a name.
+- **Found by:** building the direct quotient in the Lean generator. Its last check refuses a comment
+  that does not end at the end of its line, and the proof that this check always passes needed a
+  condition on the names, which come from outside.
+- **Status:** the Lean generator prints a fixed text in place of such a name (`note` in
+  `Gen/Plan/Direct/Comment.lean`); for every other name its text is Rust's. `noteOk_note` proves that
+  the comment is always one harmless line. The Rust branch is left as it is. Fix there: refuse or
+  escape a name with a line break.
 
 ## G. Checked by reading and found sound
 

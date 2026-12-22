@@ -174,17 +174,22 @@ end
 /-! ### The generated parts -/
 
 section
-variable {cfg : QCfg} {prog : List QInstr} {hs : List PFn} (m : MainMap)
+variable {R : Room} {hs : List PFn} (m : MainMap)
 
-/-- A step is quiet when its name is not `r`. -/
-@[simp] theorem quiet_step {D : Nat} {s : QStep} : Quiet (s.toPCode D) ↔ s.dst ≠ "r" := by
+/-- The two bodies of `q_pow5` have no flag call. -/
+theorem pow5_noFlag (F : Folding) : noFlagL (toACodeL (F.pow5PF m).body) = true := by
+  cases F <;> rfl
+
+/-- A step is quiet when its name is not `r`; `h` is the definition of `q_pow5`. -/
+theorem quiet_step {D : Nat} {h : PFn} (hh : noFlagL (toACodeL h.body) = true) {s : QStep} :
+    Quiet (s.toPCode D h) ↔ s.dst ≠ "r" := by
   cases s with
   | limb7 w x a0 a1 a2 a3 a4 a5 a6 =>
     simp only [QStep.toPCode, QStep.dst, Quiet, List.mem_singleton]
     exact ⟨fun h e => h.1 e.symm, fun h => ⟨fun e => h e.symm, by cases w <;> rfl⟩⟩
   | pow5 x a =>
     simp only [QStep.toPCode, QStep.dst, Quiet, List.mem_singleton]
-    exact ⟨fun h e => h.1 e.symm, fun h => ⟨fun e => h e.symm, rfl⟩⟩
+    exact ⟨fun h e => h.1 e.symm, fun h => ⟨fun e => h e.symm, hh⟩⟩
   | _ => simp [QStep.toPCode, QStep.dst, Quiet]
 
 /-- A name of the emitter is not `r`. -/
@@ -192,31 +197,42 @@ theorem ne_r {x : String} (h : stepName x = true) : x ≠ "r" := by
   rintro rfl; exact absurd h (by decide)
 
 /-- Accepted steps are quiet. -/
-theorem quiet_steps {b : List String} {ss : List QStep} (h : StepsWf cfg prog hs b ss) (D : Nat) :
-    QuietL (ss.map (QStep.toPCode D)) :=
-  quietL_map.mpr fun _ hs => quiet_step.mpr (ne_r (h.names _ (List.mem_map_of_mem hs)))
+theorem quiet_steps {b : List String} {ss : List QStep} (h : StepsWf R hs b ss) (D : Nat)
+    (F : Folding) : QuietL (ss.map (QStep.toPCode D (F.pow5PF m))) :=
+  quietL_map.mpr fun _ hs => (quiet_step (pow5_noFlag m F)).mpr
+    (ne_r (h.names _ (List.mem_map_of_mem hs)))
 
 /-- The fold into the accumulator. -/
 @[simp] theorem quiet_mainFold (v : PExpr) : QuietL (mainFoldPC m v) := by
   simp [mainFoldPC, advancePC, QuietL, Quiet]
 
+/-- The fold of an identity, for both ways to add up. -/
+@[simp] theorem quiet_familyFold (F : Folding) (s : FoldSite) (v : String) :
+    QuietL (familyFoldPC m F s v) := by
+  cases F
+  · exact quiet_mainFold m _
+  · simp [familyFoldPC, QuietL, Quiet]
+
 /-- The fold of a native body. -/
-@[simp] theorem quiet_fold (P : NativePlan) (v : String) : QuietL (foldPC P v) := quiet_mainFold _ _
+@[simp] theorem quiet_fold (P : NativePlan) (s : FoldSite) (v : String) : QuietL (foldPC P s v) :=
+  quiet_familyFold _ _ _ _
 
 /-- **An identity is quiet.** -/
-theorem quiet_ident {i : QIdent} (h : IdentWf cfg prog hs i) : QuietL (identPC m i) := by
-  have := quiet_steps h.steps m.dataBase
+theorem quiet_ident {cfg : QCfg} {prog : List QInstr} {i : QIdent}
+    (h : IdentWf cfg prog hs i) : QuietL (identPC m i) := by
+  have := quiet_steps m h.steps m.dataBase .horner
+  simp only [Folding.pow5PF] at this
   unfold identPC identEvalPC
   cases i.target <;> simp only [QuietL, Quiet, quietL_append, this, quiet_mainFold, true_and]
   simp only [selFoldPC, advancePC, QuietL, Quiet, quietL_append]
   split <;> simp [QuietL, Quiet]
 
 /-- **The trash block is quiet.** -/
-theorem quiet_trash {tau : Nat} {ts : List QTrash} (h : ∀ t ∈ ts, TrashWf cfg prog hs t) :
-    Quiet (trashPC m tau ts) := by
+theorem quiet_trash (F : Folding) {tau : Nat} {ts : List QTrash} (h : ∀ t ∈ ts, TrashWf R hs t) :
+    Quiet (trashPC m F tau ts) := by
   simp only [trashPC, Quiet, QuietL, quietL_map]
   refine ⟨by decide, fun t ht => ?_⟩
-  simp [trashTermPC, Quiet, QuietL, -quietL_map, quiet_steps (h t ht).steps]
+  simp [trashTermPC, Quiet, QuietL, -quietL_map, quiet_steps m (h t ht).steps]
 
 /-- A table's copy is quiet when its counter's names are not `r`. -/
 theorem quiet_copyRuns {d k0 : Nat} {dst pfx : String} (h1 : pfx ++ "_i" ≠ "r")
@@ -253,30 +269,30 @@ theorem quiet_perm (P : NativePlan) (p : PermPlan) : QuietL (permBodyPC P p) := 
 
 /-- The lines of a well-formed list of names are quiet; so are those after the first `k`. -/
 theorem quiet_names {N : String → EvalWord → Prop} {b : List String} {n : Names}
-    (h : NamesWf cfg prog N b n) (D k : Nat) :
-    QuietL ((n.lines.drop k).map (QStep.toPCode D)) :=
-  quietL_map.mpr fun _ hs => quiet_step.mpr
+    (h : NamesWf R N b n) (P : NativePlan) (k : Nat) :
+    QuietL (P.steps (n.lines.drop k)) :=
+  quietL_map.mpr fun _ hs => (quiet_step (pow5_noFlag _ P.fold)).mpr
     (ne_r (h.wf.names _ (List.mem_map_of_mem (List.mem_of_mem_drop hs))))
 
 section
-variable {N : String → EvalWord → Prop} (H : NamesFit cfg prog N) (P : NativePlan)
+variable {N : String → EvalWord → Prop} (H : NamesFit R N) (P : NativePlan)
 include H
 
 /-- The lines of a compressed list. -/
 theorem lk_compress {es : List NExpr} (he : ∀ e ∈ es, e.All fun k i rot w => N (colVar k i rot) w)
-    {n : Names} (hn : NamesWf cfg prog N ["q_lookup_theta"] n) :
-    Gave cfg prog N ["q_lookup_theta"] n (compress P.pow5 "q_lookup_theta" es none n) :=
+    {n : Names} (hn : NamesWf R N ["q_lookup_theta"] n) :
+    Gave R N ["q_lookup_theta"] n (compress P.pow5 "q_lookup_theta" es none n) :=
   compress_wf H (by decide) _ (by simp) es hn (by simp) fun e h => eval_words _ (he e h)
 
 /-- The inputs of a chunk, one by one. -/
 theorem quiet_inputList : ∀ (es : List (List NExpr)) (i : Nat) (n : Names),
     (∀ f ∈ es, ∀ e ∈ f, e.All fun k i rot w => N (colVar k i rot) w) →
-    NamesWf cfg prog N ["q_lookup_theta"] n → QuietL (inputListPC P i es n)
+    NamesWf R N ["q_lookup_theta"] n → QuietL (inputListPC P i es n)
   | [], _, _, _, _ => trivial
   | f :: es, i, n, he, hn => by
       have g := (lk_compress H P (he f List.mem_cons_self) hn).next
       simp only [inputListPC, quietL_append, QuietL, Quiet, true_and]
-      exact ⟨quiet_names g _ _, quiet_inputList es _ _
+      exact ⟨quiet_names g P _, quiet_inputList es _ _
         (fun f' h => he f' (List.mem_cons_of_mem _ h)) g⟩
 
 /-- The table of a chunk's inputs. -/
@@ -298,20 +314,20 @@ theorem quiet_inputs {es : List (List NExpr)}
         · exact g.live
         · exact .inl (by simp)) (by simp) (by simp [QStep.helper])).next
     simp only [sharedPrefixPC, quietL_append, Names.code]
-    exact ⟨quiet_names g' _ 0, by simp [QuietL, Quiet]⟩
+    exact ⟨quiet_names g' P 0, by simp [QuietL, Quiet]⟩
   · exact quiet_inputList H P es 0 {} he (NamesWf.empty _)
 
 /-- One chunk. -/
-theorem quiet_chunk {M : Nat} {es : List (List NExpr)} {w : EvalWord}
+theorem quiet_chunk {M : Nat} (j : Nat) {es : List (List NExpr)} {w : EvalWord}
     (he : ∀ f ∈ es, ∀ e ∈ f, e.All fun k i rot w => N (colVar k i rot) w) :
-    Quiet (lkChunkPC P M es w) := by
+    Quiet (lkChunkPC P M es w j) := by
   simp only [lkChunkPC, Quiet, quietL_append, quiet_fold, and_true]
   split
   · simp [QuietL, Quiet]
   · next f =>
     have g := (lk_compress H P (he f List.mem_cons_self) (NamesWf.empty _)).next
     simp only [quietL_append, Names.code]
-    exact ⟨quiet_names g _ 0, by simp [QuietL, Quiet]⟩
+    exact ⟨quiet_names g P 0, by simp [QuietL, Quiet]⟩
   · simp only [quietL_append]
     refine ⟨⟨quiet_inputs H P he, ?_⟩, by simp [QuietL, Quiet]⟩
     simp [productsPC, QuietL, Quiet]
@@ -324,13 +340,13 @@ theorem quiet_acc {l : LookupPlan}
     (eval_words P.pow5 hs)).next
   have g2 := (lk_compress H P ht g1).next
   simp only [lkAccPC, Quiet, quietL_append, quiet_fold, and_true, Names.code]
-  refine ⟨⟨?_, quiet_names g2 _ 0⟩, by simp [QuietL, Quiet]⟩
+  refine ⟨⟨?_, quiet_names g2 P 0⟩, by simp [QuietL, Quiet]⟩
   cases l.hs <;> simp [QuietL, Quiet]
 
 end
 
 /-- **The lookup body is quiet.** -/
-theorem quiet_lookup (P : NativePlan) {ls : List LookupPlan} (h : LookupsWf cfg prog ls) :
+theorem quiet_lookup (P : NativePlan) {ls : List LookupPlan} (h : LookupsWf R ls) :
     QuietL (lookupBodyPC P ls) := by
   obtain ⟨N, H, he⟩ := h.exprs
   unfold lookupBodyPC
@@ -339,8 +355,8 @@ theorem quiet_lookup (P : NativePlan) {ls : List LookupPlan} (h : LookupsWf cfg 
   · simp only [QuietL, Quiet, quietL_append, quietL_map, and_true, lookupPC]
     refine ⟨by simp [lookupHeadPC, QuietL, Quiet], fun l hl => ⟨⟨?_, fun c hc => ?_⟩, ?_⟩⟩
     · simp [lkBoundaryPC, QuietL, Quiet]
-    · refine quiet_chunk H P fun f hf e hme => he l hl e ?_
-      have hc' := (List.of_mem_zip hc).1
+    · refine quiet_chunk H P _ fun f hf e hme => he l hl e ?_
+      have hc' := (List.of_mem_zip (List.fst_mem_of_mem_zipIdx hc)).1
       exact List.mem_cons_of_mem _ (List.mem_append_right _
         (List.mem_flatten.mpr ⟨f, List.mem_flatten.mpr ⟨_, hc', hf⟩, hme⟩))
     · exact quiet_acc H P (he l hl _ List.mem_cons_self) fun e h =>

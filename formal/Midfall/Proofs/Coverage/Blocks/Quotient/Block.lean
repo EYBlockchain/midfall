@@ -25,6 +25,9 @@ The key load, the registers, the loop (`loop_ok`) and the epilogue are chained w
 `Qvm.wf`, the start state's facts `QPre`, and `hnb`: the check accepts every native body from the
 bound after the arm's reset back into it.
 
+## Not covered
+What the block computes; the generated native bodies: `Sections/Quotient/Finish.lean`.
+
 ## References
 `Loop.lean`, SPEC §7.1, PLAN §3 decision 47.
 -/
@@ -48,7 +51,7 @@ theorem dle_start (h : Fit L cfg prog) {S0 : SState} (hP : QPre L cfg S0) :
   intro r' i hi
   obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
   have v1 := h.vk; have v2 := h.sel; have v3 := h.numer; have v4 := h.stack
-  simp only [Dh, DSet.has_write_iff, DSet.has_kill_iff, v1, v2, v3, v4] at hi ⊢
+  simp only [Dh, Dg, Xq, room, DSet.has_write_iff, DSet.has_kill_iff, v1, v2, v3, v4] at hi ⊢
   by_cases hs : r' = "stack"
   · subst hs; simp [v4] at hi ⊢; grind
   by_cases hn : r' = "numer"

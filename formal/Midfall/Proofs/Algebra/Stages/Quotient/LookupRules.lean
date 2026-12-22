@@ -5,8 +5,7 @@ import Midfall.Proofs.Algebra.Stages.QuotientFamilies
 
 ## Purpose
 Short rules to run the lines of a generated body one after the other: the value of the three shapes
-of expressions, a declaration, a store, a loop with one counter, and a block that computes a value
-and folds it into the main accumulator. Layer: algebra (SPEC §10).
+of expressions, a declaration, a store, a loop with one counter. Layer: algebra (SPEC §10).
 
 ## Main definitions
 The tactic `lksem` runs a few lines by computation.
@@ -15,8 +14,7 @@ The tactic `lksem` runs a few lines by computation.
 * `val_mul`, `val_add`, `val_sub`: the value of `mulmod(a, b, r)`, `addmod(a, b, r)` and
   `addmod(a, sub(r, b), r)` on canonical words; `val_var`, `val_one`, `val_zero`: of a variable and
   of two literals.
-* `semL_step`, `semL_let`, `semL_store`: one line, then the others.
-* `foldBlock_adds`: **a block that computes a value and folds it adds one identity.**
+* `semL_step`, `semL_let`, `semL_let0`, `semL_store`: one line, then the others.
 * `forN_inv`: **a loop, by an invariant.**
 
 ## Proof strategy
@@ -28,11 +26,12 @@ the meaning takes the number of iterations and all slots from the annotations.
 None.
 
 ## Not covered
+A block that computes a value and folds it: `foldBlock_adds` (`Stages/QuotientSum.lean`).
 That the counter has the value that the annotations suppose, and that the printed condition stops
 the loop after this number of iterations: the coverage proofs, `Midfall/Proofs/Coverage`.
 
 ## References
-`Midfall/Proofs/Algebra/Rules.lean`, `Stages/QuotientRel.lean` (`mainFold_adds`); SPEC §10.
+`Midfall/Proofs/Algebra/Rules.lean`; SPEC §10.
 -/
 
 set_option autoImplicit false
@@ -104,6 +103,11 @@ theorem semL_let {x : String} {e : PExpr} {v : U256} (cs : List PCode)
     semL C env ω (toACodeL (.letE x e :: cs)) V σ = semL C env ω (toACodeL cs) ((x, v) :: V) σ :=
   semL_step cs (by rw [← h]; rfl)
 
+/-- A declaration without a value, then more lines: the variable is 0. -/
+theorem semL_let0 {x : String} (cs : List PCode) :
+    semL C env ω (toACodeL (.let0 x :: cs)) V σ = semL C env ω (toACodeL cs) ((x, 0) :: V) σ :=
+  semL_step cs rfl
+
 /-- A store, then more lines. -/
 theorem semL_store {t e : PExpr} {q : RegionName} {i : Nat} {v : U256} (cs : List PCode)
     (h : e.toAExpr.eval env V σ = v) :
@@ -112,35 +116,6 @@ theorem semL_store {t e : PExpr} {q : RegionName} {i : Nat} {v : U256} (cs : Lis
   semL_step cs (by rw [← h]; rfl)
 
 end Lines
-
-/-! ### A block that ends with the fold -/
-
-/-- **A block that computes a value and folds it.** If the lines `pre` end with the value `x` in the
-    variable `v`, leave `r` and `y` readable, and change only the slots `W`, none of which is an
-    accumulator, then the block adds the identity `x` and forgets its variables.
-
-    `h` has two more hypotheses for the lines: the inputs are in the store, and the accumulators
-    have the values `a`; the lines must leave the accumulators as they are.
-
-    Used by `lkChunk_adds`, `lkEnds_adds` and `trashTerm_adds`. -/
-theorem foldBlock_adds {cfg : QCfg} {W : Slot → Prop} {In : Store → Prop} {y x : Fr r} {V1 : Vars}
-    (C : Ctx) (env : ExecEnv) (ω : Oracle) (P : NativePlan) (pre : List PCode) (v : String)
-    (h : ∀ (a : Accs r) σ, In σ → AccRep cfg y a σ → ∃ A σ',
-      semL C env ω (toACodeL pre) V1 σ = .next (A ++ V1) σ' ∧ look (A ++ V1) "r" = some rW ∧
-        look (A ++ V1) "y" = some (wd y) ∧ look (A ++ V1) v = some (wd x) ∧ AccRep cfg y a σ' ∧
-        ∀ k, ¬ W k → σ' k = σ k) :
-    AddsBetween cfg (fun k => W k ∨ numerW k) In (fun _ => True) y (onMain [x]) (· = V1) (· = V1)
-      (semL C env ω (toACodeL [.block (pre ++ foldPC P v)])) := by
-  rintro a _ σ rfl hi ha
-  obtain ⟨A, σ₁, e1, hr, hy, hv, a1, f1⟩ := h a σ hi ha
-  obtain ⟨σ₂, e2, a2, f2⟩ := mainFold_adds C env ω P.toMainMap (e := pv v) (v := x) hr hy a1
-    (fun w => by simp [PExpr.toAExpr, AExpr.eval, hv])
-  refine ⟨_, σ₂, ?_, rfl, trivial, a2, fun k hk => ?_⟩
-  · simp only [toACodeL, PCode.toACode]
-    rw [semL_single, ACode.sem, toACodeL_append, semL_append_next _ e1]
-    refine (congrArg (blockRes _) e2).trans ?_
-    simp [blockRes, restoreV]
-  · exact (f2 k fun h => hk (.inr h)).trans (f1 k fun h => hk (.inl h))
 
 /-! ### Loops -/
 

@@ -22,6 +22,7 @@ BLS12-381 scalar field.
 ## Main definitions
 * `LayoutMode`, `lowBase`: the two layouts of the low memory regions (SPEC §9.1, §12.1; PLAN §3,
   decision 33). `pin` reproduces the Rust output; `raised` keeps solc's memory-safe promise.
+* `QuotientLowering`: the two ways to evaluate the identities (ADR 0009).
 * `RenderVk`, `RenderQuotient`, `RenderDiagnostics`, `RenderOptions`: the render options
   (`api.rs:434-489`) plus the one cargo feature v1 leaves open, `truncated-challenges`, plus the
   layout mode, which the Rust generator does not have.
@@ -126,6 +127,17 @@ structure RenderDiagnostics where
   gasCheckpoints : Bool
   deriving DecidableEq, Repr
 
+/-- **How the verifier evaluates the identities of the circuit** (Rust `QuotientLowering`, `api.rs`
+    on the branch `quotient-hybrid`, commit `d5a7e306`; the pin has only `vm`). The two contracts
+    accept the same proofs; they differ in code size and in gas. -/
+inductive QuotientLowering
+  /-- The key contract has a program, and the verifier has an interpreter for it. The default. -/
+  | vm
+  /-- The verifier has a Yul function for each gate identity, and the key contract has only a table
+      of constants. -/
+  | direct
+  deriving DecidableEq, Repr
+
 /-- The render options, plus the one cargo feature that changes the output and that v1 leaves
     open.
     Mirrors `struct RenderOptions` (`api.rs:480-489`, the argument of
@@ -147,10 +159,12 @@ structure RenderOptions where
   /-- Where the low memory regions start (`LayoutMode`, SPEC §9.1). Not a Rust option: the Rust
       generator at the pin always uses `pin`. **Not fixed by v1: either value.** -/
   layout : LayoutMode
+  /-- How the identities are evaluated (`quotient_lowering`). **Not fixed by v1: either value.** -/
+  quotientLowering : QuotientLowering := .vm
   deriving DecidableEq, Repr
 
 /-- Whether the render options are the v1 profile's: separate verifying-key contract, embedded
-    quotient VM, no diagnostics. `truncatedChallenges` and `layout` are free. -/
+    quotient, no diagnostics. `truncatedChallenges`, `layout` and `quotientLowering` are free. -/
 def RenderOptions.inV1 (o : RenderOptions) : Bool :=
   o.vk == .separate && o.quotient == .inline && o.diagnostics == ⟨false, false⟩
 

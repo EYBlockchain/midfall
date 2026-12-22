@@ -694,8 +694,8 @@ def emptyInclude : List Trivia := [.blank, .spaces 4, .blank]
 
 /-- **The first two variables of the main block**: `let r := FR_MODULUS`, `let success := true`
     (`Halo2Verifier.sol:110-111`, deployed lines 802–806). `true` is Yul's name for 1. -/
-def rAndSuccessPC : List PCode :=
-  [.pre emptyInclude (.letE "r" (pn "FR_MODULUS" frMod)), .letE "success" (pn "true" 1)]
+def rAndSuccessPC (gap : List Trivia := emptyInclude) : List PCode :=
+  [.pre gap (.letE "r" (pn "FR_MODULUS" frMod)), .letE "success" (pn "true" 1)]
 
 /-- The lines between `let success` and the key section (deployed lines 807–809): the blank line,
     then the include tag's four spaces, on a line of their own because the partial starts with a

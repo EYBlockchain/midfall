@@ -60,17 +60,30 @@ theorem coms_pos (h : Checked I s p) (hd : 2 < I.vk.csDegree) : 0 < p.layout.com
   have := coms_ge h; omega
 
 variable (p) in
+/-- The scratch of the quotient, after its state, ends below the end of memory: `stack` words, at
+    least the 192 bytes of a frame of `modexp`. The scratch counts from the end of the state; the
+    memory map's region `stack` begins `gate` words later. -/
+theorem tmp_top : p.layout.quotientTmp + 32 * p.layout.quotientStateWords +
+    max (32 * p.layout.quotientStackWords) modexpBytes ≤ p.layout.traceMptr :=
+  (Midfall.Proofs.Lowering.roundUp_max (by iterate 15 apply List.mem_cons_of_mem
+                                           exact List.mem_cons_self)).1
+
+variable (p) in
 /-- The commitments are below the end of memory, 128 bytes each. -/
-theorem top_ge : 128 * p.layout.commitmentG1s ≤ p.layout.traceMptr ∧
-    p.layout.mainMap.stack + 192 ≤ p.layout.mainMap.top := by
-  have h1 : p.layout.quotientTmp + 32 * p.layout.quotientStateWords +
-      max (32 * p.layout.quotientStackWords) modexpBytes ≤ p.layout.traceMptr :=
-    (Midfall.Proofs.Lowering.roundUp_max (by iterate 15 apply List.mem_cons_of_mem
-                                             exact List.mem_cons_self)).1
+theorem coms_top : 128 * p.layout.commitmentG1s ≤ p.layout.traceMptr := by
+  have h1 := tmp_top p
   have h2 : 128 * p.layout.commitmentG1s ≤ p.layout.quotientTmp :=
     (Nat.le_add_left (128 * p.layout.commitmentG1s) p.layout.commsBase).trans (Nat.le_add_right _ _)
+  omega
+
+/-- **The interpreter's stack has at least six words**, when no word of the scratch is set aside for
+    the gates (`hg`: the sizes are the interpreter's). -/
+theorem stack_top (hg : p.quotient.gate = 0) :
+    p.layout.mainMap.stack + 192 ≤ p.layout.mainMap.top := by
+  have h1 := tmp_top p
   have h3 : modexpBytes = 192 := rfl
-  have h4 : p.layout.mainMap.stack = p.layout.quotientTmp + 32 * p.layout.quotientStateWords := rfl
+  have h4 : p.layout.mainMap.stack =
+      p.layout.quotientTmp + 32 * (p.layout.quotientStateWords + p.quotient.gate) := rfl
   have h5 : p.layout.mainMap.top = p.layout.traceMptr := rfl
   omega
 
@@ -131,10 +144,10 @@ theorem countP_range (m : Nat) : (List.range m).countP (fun i => decide (i + 1 <
     planner made the record `P`. `hm`, `hroom`: the planner's test of the memory map. `htop`: memory
     ends below `2^32`. -/
 theorem permWf_plan {I : GenInput} {s : QuotientSizes} {p : Plan} (h : Checked I s p)
-    {P : PermPlan} (hp : permPlan I.vk.cs I.vk.csDegree p.qWords = .ok P) {cfg : QCfg}
-    {prog : List QInstr} (hm : MapFits cfg prog p.quotientMap.toMainMap)
-    (hroom : P.scratchWords ≤ cfg.nstack) (htop : p.layout.traceMptr < 2 ^ 32) :
-    PermWf cfg prog P := by
+    {P : PermPlan} (hp : permPlan I.vk.cs I.vk.csDegree p.qWords = .ok P) {R : Room}
+    (hm : DataFits p.quotientMap.toMainMap R) (hroom : P.scratchWords ≤ R.nst)
+    (htop : p.layout.traceMptr < 2 ^ 32) :
+    PermWf R P := by
   -- Strategy: the planner's own tests give the sizes; the addresses are those of `PlanWords`; the
   -- last-row evaluations are counted with `last_mem`.
   obtain ⟨vals, hv, hp⟩ := bind_ok hp
@@ -150,7 +163,7 @@ theorem permWf_plan {I : GenInput} {s : QuotientSizes} {p : Plan} (h : Checked I
   have hlen := (mapM_ok hv).length_eq
   have hc := coms_ge h
   have hpos := coms_pos h (by omega)
-  obtain ⟨ht, -⟩ := top_ge p
+  have ht := coms_top p
   have hzs : p.qWords.zs = (List.range p.protocol.permSets).map fun i =>
       (p.evalAt (.permProduct 0 i) 0, p.evalAt (.permProduct 0 i) 1,
         p.evalPtr? (.permProduct 0 i) (-(p.protocol.rotationLast : Int))) := rfl

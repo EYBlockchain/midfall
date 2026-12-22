@@ -1,7 +1,9 @@
 import Midfall.Gen.Assemble
+import Midfall.Gen.Plan.Blocks
 import Midfall.Proofs.Lists
 import Midfall.Proofs.Lowering.Main
 import Midfall.Proofs.Lowering.Shell.ShapeChecks
+import Midfall.Proofs.MainParts
 import Midfall.Proofs.Text.Main
 
 /-!
@@ -23,7 +25,8 @@ None.
 * `genFacts_of_assembleParts`: with the decoder's field, for code that starts with the key section.
 * `genFacts_of_assemble`: **success of the stage gives `GenFacts`**, with no other hypothesis;
   `genFacts_of_stage`: so for every output of a generator that ends with the stage.
-* `mainMap_ok`: the memory regions computed from any sizes do not overlap.
+* `mainMap_ok`: the memory regions computed from any sizes do not overlap; `planMap_ok`: those of
+  a plan.
 
 ## Proof strategy
 Each condition of the stage is a test that stops with an error when it fails, so success gives them
@@ -145,8 +148,10 @@ theorem beforeKey_straight (mode : LayoutMode) :
 theorem partsCode_parts (M : MainPlan) :
     ∃ rest, partsCode M.parts =
       toACodeL (guardPC M.mode ++ rAndSuccessPC) ++ (vkLoadPC M.key).toACode :: rest := by
-  unfold MainPlan.parts
-  cases M.mode <;> exact ⟨_, rfl⟩
+  have h : toACodeL (guardPC M.mode ++ rAndSuccessPC) =
+      toACodeL (guardPC M.mode) ++ toACodeL rAndSuccessPC := by cases M.mode <;> rfl
+  rw [Midfall.Proofs.mainCode_eq, h, ← List.append_assoc]
+  exact ⟨_, rfl⟩
 
 /-- Success of the test of the records gives the two conditions the decoder's field needs. -/
 theorem recordsAgree_abi {mode : LayoutMode} {M : MainPlan} {S : ShellPlan} {K : KeyPlan}
@@ -219,12 +224,15 @@ theorem roundUp_max {l : List Nat} {x : Nat} (h : x ∈ l) :
   have := (le_foldl_max l 0).2 x h
   omega
 
-/-- **The regions computed from any sizes do not overlap**, if the interpreter's state has its two
-    words. This is what the Rust generator tests for each circuit (`self.map.validate()`,
-    `layout/memory.rs:1023`), for the regions of `MainMap`; here it is proved once, so the test
-    `MainMap.ok` of the stage always passes for a map that comes from the planner, whose number of
-    state words is two and those of the powers. For the coverage statement. -/
-theorem mainMap_ok (p : LayoutPlan) (h : 2 ≤ p.quotientStateWords) : p.mainMap.ok = true := by
+/-- **The regions computed from any sizes do not overlap**, if the quotient's state has its two
+    words and its scratch has room for the words before it (`quotientGateWords`: 0 with the
+    interpreter; the vectors and tables of the direct quotient). This is what the Rust generator
+    tests for each circuit (`self.map.validate()`, `layout/memory.rs:1023`), for the regions of
+    `MainMap`; here it is proved once. So the test `MainMap.ok` of the stage always passes for a map
+    that comes from the planner: its number of state words is two and those of the powers, and its
+    stack counts the words before it (`QuotientOf.map_ok`). For the coverage statement. -/
+theorem mainMap_ok (p : LayoutPlan) (h : 2 ≤ p.quotientStateWords)
+    (hg : p.quotientGateWords ≤ p.quotientStackWords) : p.mainMap.ok = true := by
   -- Strategy: `VK_MPTR` is a maximum of multiples of 32, one of them the end of the final pairing's
   -- frame; the addresses after it are sums; the end of memory is a maximum, rounded up, of a
   -- list with the stack's base in it.
@@ -265,5 +273,11 @@ theorem mainMap_ok (p : LayoutPlan) (h : 2 ≤ p.quotientStateWords) : p.mainMap
   rw [Bool.and_eq_true, decide_eq_true_eq]
   simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, beq_iff_eq]
   omega
+
+/-- **The regions of a plan do not overlap**, if the words of the quotient's gates are part of its
+    scratch. `QuotientOf.gate_le` proves this for the plans that the generator returns. -/
+theorem planMap_ok {p : Plan} (h : p.quotient.gate ≤ p.quotient.stack) :
+    p.layout.mainMap.ok = true :=
+  mainMap_ok p.layout (Nat.le_add_right 2 _) h
 
 end Midfall.Proofs.Lowering

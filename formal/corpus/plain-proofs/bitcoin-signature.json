@@ -1,0 +1,1029 @@
+{
+  "calls": [
+    {
+      "calldata": "1e8e1e130000000000000000000000000000000000000000000000000000000000000040000000000000000000000000000000000000000000000000000000000000190000000000000000000000000000000000000000000000000000000000000018a00000000000000000000000000000000004585a7e5aa88a474ada09f257a4642d5c8b9bc6195fadcdd2d69a0d8f784f3270a97d2ccaee65e0c48d06605e2a63a0000000000000000000000000000000000c0d73fc65b2ee2acecf569ad2ba2070416e5c6383e125f0e3f536f62b9e425828e313fd9a76e762fda206f342ae30110000000000000000000000000000000008e8196ad75d4ac359ca0018f70bb74bf054afa8f86913a70703336c26ae1fbb15b540d3a0ed9c2eb4b830a1be62ce91000000000000000000000000000000001164afb24026bd9ab976d37fb5f8bade6c1f15db2105bb1e0177a5acbe3d889e6b18bb23102d5fcfebd9f3d089e1cb18000000000000000000000000000000000c8f00fdbb629102d293f7ccadf791718d0593621c30c2fe77f1b05f5c6cc3d75f05fa4c7471016e372202f8f40982890000000000000000000000000000000007a631d52243d9b2da44c5aef10b019bf96823948f9ac6e783abe06f083bc769aa915557e600c1bec7474cd9525c5e7b0000000000000000000000000000000001c09d4d577066b4e6961fe4d7469d0345d47f3c6442f8b5e911e0339fdb71239123d92c40e45d79291259ff7bd9161d000000000000000000000000000000000c97dcd3e5c9224ebaa046484fa37282876537894c80f125dc32c35b9173a0a51d7a3a3132eade56ff71c6a5d2452380000000000000000000000000000000001165d7ce462f5edde50ca20e7b5e630393df07680d6602221e756fa5261b5a69417bc33bf32925ff94564bc3b1f403a600000000000000000000000000000000161cf770c3efa7c42f7c147912cf2015db9e63d1d14d262ec3a49c91316d5954bde61c6d493771b2c2e6f2ed70ad02140000000000000000000000000000000002067b1cb8c333a607f017888d5c6d480f9574b34912ec9130a3bcfded572b04ba86483d5f22d2401b9e0f50cba9761400000000000000000000000000000000089f5b524fca89cd9d8b7f1b81291845278370f4e9e722bf52ec263eb19728fe2f19da6c83aaf56ce737f2934c2aae620000000000000000000000000000000013dd8bfe2f46cb895f6712661801904dbd176ace82a191f548744fd6a8fd5f7c5d004cda4fa331cae08151adc76b271c00000000000000000000000000000000153f6eb8895d71ff49cb15c5b460a0a7f7f115ce6cf7bb8173b71b2687ca6a4a62a1bd246ea55bb42d8c98f2b92a6701000000000000000000000000000000000db887505b865783fa758ed439a17df4a8c7c0854842daf213459e38b1c1813d93878d35980354658ec7d759acbe514b0000000000000000000000000000000015be543700cb274c6706f1f494f818074f4242af96d314ee573b4c5d5f90b985e19757436b7a30eaeae53088d6934bb4000000000000000000000000000000000c0a992f7572a28b15fcbcaf9cdd364a4cb8d46fdfd8c43f7aa1149d48bc349b1a294fdf5f3326b71fa007ae5e475a1e000000000000000000000000000000000f184c6068d0e35cc3555c85132c3bcdf1bb12d035efc7b5a09de3121e1ebb0af3e7218e7f84642c4c146495775effaf0000000000000000000000000000000015fa67347458fc9b59add9321bef7527ad1e4086c3dfa7d3a2f9bcaee17d60873c0167349213cc0bfcdbf1f468ecf5b1000000000000000000000000000000000e97324447b50900e6dfb64974e46ecfb47001a833786aa897975805736c7735666d12e04ce9e07c733242caa77d3c120000000000000000000000000000000005a7b56896d769357d1d9fb07a735c3da64d4a02870fd95c1ea3b8992cf44e345802fa7d64603827eadc3cb50de359a40000000000000000000000000000000009b3ef65778df06e6f50cb144f6e2fa7131060719ade77591d3c1760b605d522bb77893a67072c6b544a6e5162efd52d00000000000000000000000000000000148564bb6355fb3ed4db446e2f569e1c357c60f2886d9cc375c1bcb1cd76cb2e3a0abb65276136552259a18cc5dbbf710000000000000000000000000000000007fa993ae66b0cc8a3ca4c17a635587cb1dd46357d6c0cfe55558c0b78bec31a532a35c3cbf62907ccef60ecfbe90b37000000000000000000000000000000000445c2bec9e148f8f8ab0d504d2394a8d328f5b7de4631474d77e4e79f6f252669aac53159a6fdb2e25678f1331d9a3f0000000000000000000000000000000007fd6ecc69d6087268d23119d919f6d133cd8cdce5eac1e2faadd32d47feec3b038f67fdc3d5b0521d49605c678dabfc000000000000000000000000000000000d8df72fa217000990a8050ad2066bb75757a227f0fb269e365a0f5b5b27086ae52e683f66145032c901f090d475b8890000000000000000000000000000000008e84485b277a66f9e390dc208b88789cf056b89d0feeeed4fde9b26ff66378db84b5aec330b39f9fe526789b46dbec70000000000000000000000000000000012b03d48265d554a613092abae225dde2b8068254358357499c8dfb341a2739311a728ec500404f13b6ced05c0be9ab000000000000000000000000000000000122a306f4643dd086152e3a4df2b396333f9a9bfae8547e7972c4fe882ed80b689e3f58e3dafe2e5b682bd7a9ef567000000000000000000000000000000000010a0b91aea0f0eb44b84148b24c9ecc37b745b7c43da9d08f7d8245ddcb82bc350ff95c7c626368a7e7921d49aa3be1e000000000000000000000000000000000da9285ec5512f25a99c3ad39d06982ea40d7115436b59872a7cf115ec496165d72d2aba50e432a3f749d49967d66ded00000000000000000000000000000000073c835ba816e5774f31acae1524c2837e101a1e3ca6716b3a7e513ce0345e8720e4d97e02372f2252613537dbba917900000000000000000000000000000000153bf281035f8a95d1af706a81ccae8b108e00f41fcd3fa262ff3cb2413ae5723e8035a00958b86796daab0b740f0970000000000000000000000000000000000cc35f11b0e61b65da0403a32a230e05f3bf1247801d14bc7c6753feb78006fb7f54bbf8bf4514c4270bfbf3afcba11d00000000000000000000000000000000017450351b94b706a0e701e0bd892d729d9db0ea929e2998dc6bdbc38c602cee4c1c6364a928e6133180cfa39d2d174e00000000000000000000000000000000117cc67018e6c08bc49afbe41e13ba4dd90480dcf3b22bff467a616a0a463c238b23ffb7d019483b6816415b063ba62200000000000000000000000000000000092f6b5ae9e161883642c8ea4850ff66a69de5d0b98e20d930d9d71fe0d7b6b6d86400087808176975165a686bc4cd850000000000000000000000000000000004a1c7a1687b2c51aec13303386bb5fd326217fed9790ace5c156f0455105619b88b64f96614258a15ecd6df77c5212900000000000000000000000000000000106473d86d5eb5b64ff301ff36296b191c6b5e6020f3112e3af1c0c0c1751e9dbe1e671229fe696232b6259e6f1eb694000000000000000000000000000000001205bf5ba7b88986832cf45ea2e3f12c56fcd2fdb3e144638b1196a1b65b33fa060471722074f94b18bd8603e18306c7000000000000000000000000000000000a06c7f7de439d06aef278e05b6a3f057c6aa560cecea2eefd594008aa2501d37b61a1122445cdebc1e56b5a346a046b0000000000000000000000000000000016bc13cc38025f83485d8a2d8b1f533f1289a4a03884bc86725dcb3a500d46df1b635103a8359b16b0d0d4c0b205443600000000000000000000000000000000052368999233f08726f277637c118340155b9c62cc03f9aae88021cb769244608779c56ee3b868214a805936278ed950000000000000000000000000000000001232d07f4f71e8ba93126c4404a1edd8a332c3ff30620e3e2a54486b41da2282fe6049ed79b895f7901d2e0a199d672100000000000000000000000000000000144d70128705d5ab2de50a4554752c42e13077247d7afce804df01a026ddbedf1da546aa22bf18f22990054388f9edea00000000000000000000000000000000193ecb3fd2173e26ba96702eec47bc6b9c1abc232376296c26df462cfd35738eaadba8f65d50c117796202f4738b3bf200000000000000000000000000000000184a2a7ed489997493974249c9f307bbf928b51583d6a77494892524a91684c4bba63ba879f4b6388b924d362f21636b0000000000000000000000000000000011f1028c516fdb6e3fe1d6ebf4791324f4b22167ae56766f1d5f4cd16eb18b8653bd91a7548175b8d1a7874df18f8d2b0000000000000000000000000000000017199b4c39c055b4ad481b0cffcc62199d05eba520e64e94b2affcfb451858b56f38eac0fbf282387861777ec0ca552d00000000000000000000000000000000192699cb42c0255be0fe6ca24bbf0c8474a09eb5927befa741fc1d86fa843b01cca5f12042e11f234ec8b3ef32e8598b000000000000000000000000000000000e9f3a3eac5a0dc69ec0b747c3f563be15621af58a531da68ed1bf5b00d09b1324eba1ce9cb3dddb89fae462b991dc7f00000000000000000000000000000000000000000000000000000000000000001fcc1a483fb6f6a142331900a4ac5be297aa3a910ae8218817ccdcd03fa7ee1c4d7780445552b682ee26b5b8f4374dc523db7cea2da5f0e49c68ddd5c676c0485b99cc5b055e390cb5517cdb919742eccf42d029e6e5a0e5523c58fbcd4026104bbd301e1003ae700369070ac59ed8f7bd370f57e2d38bb77568667d90aa3c766a4aeff220c3d9eba73e42dc5730ee7a5f1439a35e603fab6fe6d5d6a5ea1ff01ad663fede3916061d9d9f0ae4f7400c9ee31c267fcba97e573c87935ddc2a015eae1b0a3493c4c3fa09891d6ed9bc1dcf6e50914e0c10280678ac30471d3c2d1313c32e21c9ba52ae3e4e7177cc6b27805ba8243e2d1ddc73939a2004f9b78d6cb113d33ac3c31ce65e664a70509af8cef34f3251ea4a2d4def08852ea7226a1884697d6f1e58af21bdc02f9d3071e1d4ea4a57ab8705448c8c0da7dce7936518ed3fb82a123edc3561809d064c26900a2f67186e3b884d492a0c784af8370507cf61d160b8faeba4d2f0245caf2f0c438ca58dea15d01639a31d5347d4345a51ee0f22b85781622ebde7b0b06b29caf35ed0e9f1601d694ba2c856ad48472c48bdcaca043265445b81b85aac2847fc5ccbaf8c2128fb25c105ae78718503866d979ae2210deb13c6dcacbcc82321b5742e68406ccda64070a7376aa2277cd2428a18d85cf6fdd1bd1eac1352fad67031da0a6bc4acdddc35cd0692ce2a0932261330e85e21b4838d392b38d1588c2e54e6e78a58f68ead177588c28db22daf31c4d6d67076ddaab01bb8f50ab8f26d252c819f57c4570be72cbd1ae371658c496faa180e43c6bfc3fbae9d47c01449356b40766608e8601314adfad4608dd409b2e82c073bfb471b97a4c42b5ab2d4b9f8cf6604984255a03b50a82cfc1c2427bd53dfd3b78f1d793f948aa48967c623c90245835667b7375752e4b717ccfe3d4450de93f3e78f73ef77969491ca69676a665639488215017e18ce0b789b1446812022a21ba54a23f87f5918895f2aa4f0a808c686fe276c84d940d9fbb0ea1b7f727ec1409384355d108c8f975667cba5597bffe73ff0b50631601b0949e66f0e925068a9cb7ea0bcb2fa5d3ff61a98b64761df425c84a17bfe211092bfc90320b8ea69cf71c3ba2e131ab33519e1505c029364b7752d385a8ab0db06cd1e075bbb49e45d3365c4c829e3e5975b2e41d3cb887e62cc1e949923d26ef4fa8f72f8c8e199782e558130021df202236eaf5d17f9c33c0d2f8757e2b9cedf99994fc4a2aaef573093b975a275274c76a74e6ead5a2a38c65880e169ad7f03183e4208075dda4127e22b2467c9335612271e2e54a64a6c90457b7912370819b0d971369021c5cfebf61459d47bd038f91e1e3d0339b4c7c4bc9a9ff68dbd434f0c082bf194a7e8df3b4feda22a68b1cceba67e7ec70e51340d68626b5e0cc49c3600363e6306a9b0f0f5c1c556ad6bac10cecf3cdb14a0e3a9a8883dbcde8c25662ca57feb8778f9ec4443ba2dc564aa642adc922a51596e0fd57caa97b270ce3f0d85049afd2391eca458636becc5bc2886c26a9979967256124cb0b1dfb89f3667d9760f048edec0ee7d49b778c110180fa682637461f4c0c887ef134b3b411350e50daada3a86ac4a1bd90bb32104ecd24768cd46dbd91c54d5230249701a686db87b5160282193df806b566c42c560f70c940e1206a12aca85eae8858beba50f512b3dfac79739fcf52a0a3f6f46da6a6f4556dc7e63c69bf7f8968b79ef03578d769949766745e655c6198c55cfa81ae0e9dde157025958fcdb1ec8c9fa175649c09e0f629484554216257da2ff950a3373d9cf8ba9da13dd5c910622d6dc73c2a1745a7988b2e75880201339e7df348464082936065b3f51392eb394767f33b4f034e9240a543d9e614b0feae3bf61cb0b265f9b9fe81b4532fe3a6921052e26630bbaa9b290d945d46710ca63bcab950da6bc16ca6b0b76797bbcf575fa705790e540bef4d8834c5c59265b1b12d30ef7c14433e1d42c942eedbd91df0e6dabf15cd56ba52617783325513117c376ae120bc14853e06994aed613dd1d04542566609e4a88d0c7a36b91b4f5c83b81cfd2eefcbed0be08eaf7858218f97c012142a48909c6d0bdae0c5446769ba127c74dc61be0e6264616ab650b19d22e4a15ba0de980440aa7f0a5e1dc2ec030e83aed26cab72b759cdb4e4890a72f271c9594634af08b547da345498b3aee8d368179ea8a0f10ffe21bc550e86798d2206b3c25843cf616d394d5467888effa0d7187304ebd1e99b6f2fcf65b0eb1686b46906e42fa45d3ff0b6b5ad6e09a29f0112528c5ceaf40c00b93c42868317e3f2b78cc6e68fa899695bf90a73673ac2c6bbf656c4aed4ee41db81548af02e90c3786e1b723c6e8deb9155e3c21bd1fc27fc6fa601d05a195f355c7143f281f430497023e0a4c1d9b7517ecb4633b1f503d92758e943ddb997a85a9379adbd8280405386478c5ca937552a606e6946707555d27cbb391f4bb4311b081c6c6cd49fe0f7e027fbf76871ab313d62fff02121c63c46c1937f3efe687f8ebad0a24160d4da370a2932f5aace761c591231e65d15fd152714f1dd82cb18b68a4adeb0f63fc4713e275c5a39a5635a4b3a215cc4994723ad31bfa54a6d1d402c038d63672de1d8455fcec715c300d2f4ea157a86f89d2ff0d0e1c1561ec4ed3c9bd8e6ef41a7cb0c7c6c41b3190efa8ccb7192e3702087dd20c28b9b7eb331e9704b24756a04526d7c9f688cfb56dbdbef0ed1a6a777c036170eac5ff811b0331119d332f8ec8d2b0faaf37c622e0760d9fa1dea70a16dd12e130ba675efc5c731d02416a14c77c24d91e8e27522af133ebcac87e9159a2edb95be99cdfaaa3feb02a136670ab59ca0ca1554241cdf3872b989455940be8773067920cb62a944a7b750c96a06ca47b85b8c3baa7e54d6f597703f7f50c5fff31d1824d50d5eb5bace11155576703b0dbe778747f3c31475d32371164865f03807b18efe2ee0a0cb74573527ecc5a8f7b5dd3667bd0cffd35485145b8330a34aeea30f1be6ec4c1aba71de8ac39bb51f453b67f6fee0e07edefb646fdf8b7395e8089d5d1b8bd00fde22d5c7a851e1c300f96d6a8a3adfbaf009aec053bb6399667f429906a6f6e96bb1b514671c77a0359fe868f40a5c6f8dec85754bec724b9ec3070a2b2e494bf20392d6381ea3139701dec4b3451b0c776b2688cf1f8db7e63dc4a72868f7533f93176f0a8b092e2d60de1a9b455d341e31b58cac1a5215769c308b612fba2c2904173537980ef57c6c6eb0bed61f7a7af2aa8f04b0c54c2771bd641f5c7a8480650df73b87680a2bca85f3ea9326520c950296d2ea0e04c39db7de93251ea11b34fa7e4856491e357f79b2d7ca8957af42d3f546f4ea470846bf14381a747502007b32da7ece0a81eeb138df5d36657e2ede5eabe8095dab78e07aee8f14d16040000fd8740ebc6fbe97a8f07815e99ab6a45497a8c7a1d7e5c3fd065dd0ab8be50a6b61e5a3711246f02118cc216babc082052f8a49ef20325a09e8a4fc9efdb01f1141a251ddc58f09c444358f286c33443b84549ac4e18d51748b984f61c2200000000000000000000000000000000159a762fea9983961727d90811b67669fadbbd69a6b86c16d64398935180f72ffee33bb8b9478329a5b1292ab946887800000000000000000000000000000000025278f5ee42272490bcbb843f58837e13c111573772a333b69067a1b8ffc7c904299b2b9eb253b4c7b28531fa34bc13095f72e32c5f8accd050e9e66947094c59d6b1eaa66f60333e6ad8e66e5624af1fdcecc9fd058bd7c2b3ccc72997eeea38d6caedbc5fd9b31b2f5ce1e01525e93bf0f70e5ec6887345bc9019a9792df432dc69c139f5c003cb5df919271f8d0347f16a306ce1c6ec474fc41bb2e829425a6a25d3532dd47bb9990c0530e4e54e0000000000000000000000000000000000c404fee7dfe7f43518ea9ef2b365e4583d90f63bb633741f0ed2a173b821915ffccf0a999bf56a33d06e9d6eb28dae000000000000000000000000000000000b655ab93176e0345dee2a18602d82449b9cd112967987494e2b5f6f472c72f4f43b28a30c3f77283d3d9ea927bafff30000000000000000000000000000000000000000000000000000000000000025000000000000000062c545ed6c302520ce05f79d436e1668b331d6593a933a61000000000000000000000000000000000000000000000000b315d577946251f400000000000000001030e357f37a8abb8f71101765008ff70e2b3d61bbe429f30000000000000000000000000000000000000000000000002cb4c54561b2d6500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001b00000000000000000000000000000000000000000000000000000000000000d6000000000000000000000000000000000000000000000000000000000000009c0000000000000000000000000000000000000000000000000000000000000007000000000000000000000000000000000000000000000000000000000000005d00000000000000000000000000000000000000000000000000000000000000d700000000000000000000000000000000000000000000000000000000000000b7000000000000000000000000000000000000000000000000000000000000008c000000000000000000000000000000000000000000000000000000000000004f000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000a6000000000000000000000000000000000000000000000000000000000000009800000000000000000000000000000000000000000000000000000000000000b2000000000000000000000000000000000000000000000000000000000000002a000000000000000000000000000000000000000000000000000000000000003f00000000000000000000000000000000000000000000000000000000000000b900000000000000000000000000000000000000000000000000000000000000d700000000000000000000000000000000000000000000000000000000000000460000000000000000000000000000000000000000000000000000000000000015000000000000000000000000000000000000000000000000000000000000002500000000000000000000000000000000000000000000000000000000000000c30000000000000000000000000000000000000000000000000000000000000098000000000000000000000000000000000000000000000000000000000000002700000000000000000000000000000000000000000000000000000000000000d600000000000000000000000000000000000000000000000000000000000000aa00000000000000000000000000000000000000000000000000000000000000f700000000000000000000000000000000000000000000000000000000000000a10000000000000000000000000000000000000000000000000000000000000062000000000000000000000000000000000000000000000000000000000000008b00000000000000000000000000000000000000000000000000000000000000e000000000000000000000000000000000000000000000000000000000000000a20000000000000000000000000000000000000000000000000000000000000083",
+      "name": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "accept",
+        "proof": "accept"
+      }
+    },
+    {
+      "name": "valid; public input 0 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "6464": "3a933a62000000000000000000000000000000000000000000000000b315d577"
+      }
+    },
+    {
+      "name": "valid; public input 1 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "6496": "946251f500000000000000001030e357f37a8abb8f71101765008ff70e2b3d61"
+      }
+    },
+    {
+      "name": "valid; public input 2 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "6528": "bbe429f40000000000000000000000000000000000000000000000002cb4c545"
+      }
+    },
+    {
+      "name": "valid; public input 3 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "6560": "61b2d65100000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 4 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "6592": "0000000100000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 5 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "6624": "0000001c00000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 6 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "6656": "000000d700000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 7 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "6688": "0000009d00000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 8 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "6720": "0000000800000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 9 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "6752": "0000005e00000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 10 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "6784": "000000d800000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 11 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "6816": "000000b800000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 12 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "6848": "0000008d00000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 13 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "6880": "0000005000000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 14 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "6912": "0000002100000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 15 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "6944": "000000a700000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 16 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "6976": "0000009900000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 17 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "7008": "000000b300000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 18 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "7040": "0000002b00000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 19 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "7072": "0000004000000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 20 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "7104": "000000ba00000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 21 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "7136": "000000d800000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 22 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "7168": "0000004700000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 23 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "7200": "0000001600000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 24 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "7232": "0000002600000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 25 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "7264": "000000c400000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 26 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "7296": "0000009900000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 27 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "7328": "0000002800000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 28 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "7360": "000000d700000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 29 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "7392": "000000ab00000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 30 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "7424": "000000f800000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 31 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "7456": "000000a200000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 32 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "7488": "0000006300000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 33 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "7520": "0000008c00000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 34 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "7552": "000000e100000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 35 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "7584": "000000a300000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; public input 36 plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "7616": "00000084"
+      }
+    },
+    {
+      "name": "valid; public input 0 plus r",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: a public input is not reduced"
+      },
+      "set": {
+        "6432": "0000002573eda753299d7d4895ff1df575d1fd2621c39ba0436c7267b331d658",
+        "6464": "3a933a62000000000000000000000000000000000000000000000000b315d577"
+      }
+    },
+    {
+      "name": "valid; place 0, a point, negated",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "160": "5e2a63a0000000000000000000000000000000000df39dedd3ccf86f7c4c511b",
+        "192": "70918c672308ef216fa3ecce833b9baacb12b3cbf5c8ec0116dd189cbc5cf90c",
+        "224": "bd517a9a0000000000000000000000000000000008e8196ad75d4ac359ca0018"
+      }
+    },
+    {
+      "name": "valid; place 3, a point, negated",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "544": "7bd9161d000000000000000000000000000000000d69351653b6c44b907b616d",
+        "576": "f3a83a54dd1213fba70421998afe0f45653d557f0131c5cd7e6921a8ba8d395a",
+        "608": "2dba872b000000000000000000000000000000001165d7ce462f5edde50ca20e"
+      }
+    },
+    {
+      "name": "valid; place 6, a point, negated",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "928": "c76b271c0000000000000000000000000000000004c1a331b022749b015091f0",
+        "960": "8eeb0c2f6c8635b6868d573df379b77a6ee68bd9bc0a42da42aea44b8c72670d",
+        "992": "46d543aa000000000000000000000000000000000db887505b865783fa758ed4"
+      }
+    },
+    {
+      "name": "valid; place 9, a point, negated",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "1312": "68ecf5b1000000000000000000000000000000000b69dfa5f1cadd99643bf16c",
+        "1344": "ce673e07b00749dcc00ca816cf997a9b83447eeeb83eed1e646a1f8346ccbd35",
+        "1376": "58826e990000000000000000000000000000000005a7b56896d769357d1d9fb0"
+      }
+    },
+    {
+      "name": "valid; place 12, a point, negated",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "1696": "331d9a3f000000000000000000000000000000001203a31dcfa9de27e249769c",
+        "1728": "6a31b60630a9bea80d9a50dc6c82ff73aeb209e91b1c9800ed7e4fad9cb59fa3",
+        "1760": "9871feaf000000000000000000000000000000000d8df72fa217000990a8050a"
+      }
+    },
+    {
+      "name": "valid; place 15, a point, negated",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "2080": "9aa3be1e000000000000000000000000000000000c57e98b742eb774a17f6ce2",
+        "2112": "a64514a8c069da6fb019b9383cb3e18b0a6794be477ed544606fcd5bc2b52b66",
+        "2144": "98293cbe00000000000000000000000000000000073c835ba816e5774f31acae"
+      }
+    },
+    {
+      "name": "valid; place 18, a point, negated",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "2464": "063ba6220000000000000000000000000000000010d1a68f4f9e851214d8decb",
+        "2496": "fafaad70bdd965b439f6f1e63656fb8115d93f6d4647fff6394be89644e8a597",
+        "2528": "943add260000000000000000000000000000000004a1c7a1687b2c51aec13303"
+      }
+    },
+    {
+      "name": "valid; place 21, a point, negated",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "2848": "b20544360000000000000000000000000000000014dda950a74bf61324293052",
+        "2880": "c73a29974f1baf22278119147eb0b0d5801eb1c397323a8fcd9b97de6f7ea6c9",
+        "2912": "d870d15b000000000000000000000000000000001232d07f4f71e8ba93126c44"
+      }
+    },
+    {
+      "name": "valid; place 24, a point, negated",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "3232": "f18f8d2b0000000000000000000000000000000002e7769dffbf90e59dd38ca9",
+        "3264": "437f4abdc7715fdfd29ec42ab480d5a5b1989d6eaf73153db5617dc7419d8881",
+        "3296": "3f35557e00000000000000000000000000000000192699cb42c0255be0fe6ca2"
+      }
+    },
+    {
+      "name": "valid; place 27, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "3488": "3fa7ee1d4d7780445552b682ee26b5b8f4374dc523db7cea2da5f0e49c68ddd5"
+      }
+    },
+    {
+      "name": "valid; place 30, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "3584": "90aa3c776a4aeff220c3d9eba73e42dc5730ee7a5f1439a35e603fab6fe6d5d6"
+      }
+    },
+    {
+      "name": "valid; place 33, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "3680": "471d3c2e1313c32e21c9ba52ae3e4e7177cc6b27805ba8243e2d1ddc73939a20"
+      }
+    },
+    {
+      "name": "valid; place 36, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "3776": "dce7936618ed3fb82a123edc3561809d064c26900a2f67186e3b884d492a0c78"
+      }
+    },
+    {
+      "name": "valid; place 39, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "3872": "ad48472d48bdcaca043265445b81b85aac2847fc5ccbaf8c2128fb25c105ae78"
+      }
+    },
+    {
+      "name": "valid; place 42, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "3968": "ce2a0933261330e85e21b4838d392b38d1588c2e54e6e78a58f68ead177588c2"
+      }
+    },
+    {
+      "name": "valid; place 45, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "4064": "d4608dd509b2e82c073bfb471b97a4c42b5ab2d4b9f8cf6604984255a03b50a8"
+      }
+    },
+    {
+      "name": "valid; place 48, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "4160": "0b789b1546812022a21ba54a23f87f5918895f2aa4f0a808c686fe276c84d940"
+      }
+    },
+    {
+      "name": "valid; place 51, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "4256": "1092bfca0320b8ea69cf71c3ba2e131ab33519e1505c029364b7752d385a8ab0"
+      }
+    },
+    {
+      "name": "valid; place 54, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "4352": "cedf999a4fc4a2aaef573093b975a275274c76a74e6ead5a2a38c65880e169ad"
+      }
+    },
+    {
+      "name": "valid; place 57, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "4448": "bd434f0d082bf194a7e8df3b4feda22a68b1cceba67e7ec70e51340d68626b5e"
+      }
+    },
+    {
+      "name": "valid; place 60, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "4544": "b270ce400d85049afd2391eca458636becc5bc2886c26a9979967256124cb0b1"
+      }
+    },
+    {
+      "name": "valid; place 63, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "4640": "49701a696db87b5160282193df806b566c42c560f70c940e1206a12aca85eae8"
+      }
+    },
+    {
+      "name": "valid; place 66, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "4736": "c8c9fa185649c09e0f629484554216257da2ff950a3373d9cf8ba9da13dd5c91"
+      }
+    },
+    {
+      "name": "valid; place 69, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "4832": "3a6921062e26630bbaa9b290d945d46710ca63bcab950da6bc16ca6b0b76797b"
+      }
+    },
+    {
+      "name": "valid; place 72, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "4928": "13dd1d05542566609e4a88d0c7a36b91b4f5c83b81cfd2eefcbed0be08eaf785"
+      }
+    },
+    {
+      "name": "valid; place 75, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "5024": "90a72f281c9594634af08b547da345498b3aee8d368179ea8a0f10ffe21bc550"
+      }
+    },
+    {
+      "name": "valid; place 78, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "5120": "2868317f3f2b78cc6e68fa899695bf90a73673ac2c6bbf656c4aed4ee41db815"
+      }
+    },
+    {
+      "name": "valid; place 81, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "5216": "379adbd9280405386478c5ca937552a606e6946707555d27cbb391f4bb4311b0"
+      }
+    },
+    {
+      "name": "valid; place 84, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "5312": "68a4adec0f63fc4713e275c5a39a5635a4b3a215cc4994723ad31bfa54a6d1d4"
+      }
+    },
+    {
+      "name": "valid; place 87, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "5408": "1e9704b34756a04526d7c9f688cfb56dbdbef0ed1a6a777c036170eac5ff811b"
+      }
+    },
+    {
+      "name": "valid; place 90, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "5504": "a3feb02b136670ab59ca0ca1554241cdf3872b989455940be8773067920cb62a"
+      }
+    },
+    {
+      "name": "valid; place 93, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "5600": "0a0cb74673527ecc5a8f7b5dd3667bd0cffd35485145b8330a34aeea30f1be6e"
+      }
+    },
+    {
+      "name": "valid; place 96, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "5696": "6f6e96bc1b514671c77a0359fe868f40a5c6f8dec85754bec724b9ec3070a2b2"
+      }
+    },
+    {
+      "name": "valid; place 99, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "5792": "fba2c2914173537980ef57c6c6eb0bed61f7a7af2aa8f04b0c54c2771bd641f5"
+      }
+    },
+    {
+      "name": "valid; place 102, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "5888": "a747502107b32da7ece0a81eeb138df5d36657e2ede5eabe8095dab78e07aee8"
+      }
+    },
+    {
+      "name": "valid; place 105, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "5984": "4fc9efdc01f1141a251ddc58f09c444358f286c33443b84549ac4e18d51748b9"
+      }
+    },
+    {
+      "name": "valid; place 108, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "6176": "6e5624b01fdcecc9fd058bd7c2b3ccc72997eeea38d6caedbc5fd9b31b2f5ce1"
+      }
+    },
+    {
+      "name": "valid; place 111, a scalar, plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "6272": "30e4e54f0000000000000000000000000000000000c404fee7dfe7f43518ea9e"
+      }
+    },
+    {
+      "name": "valid; the first scalar plus r",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: a point or scalar"
+      },
+      "set": {
+        "3424": "b991dc7f73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff",
+        "3456": "000000011fcc1a483fb6f6a142331900a4ac5be297aa3a910ae8218817ccdcd0"
+      }
+    },
+    {
+      "name": "valid; the first point, y plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: a point or scalar"
+      },
+      "set": {
+        "224": "42ae30120000000000000000000000000000000008e8196ad75d4ac359ca0018"
+      }
+    },
+    {
+      "name": "valid; the last point, y plus 1",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: a point or scalar"
+      },
+      "set": {
+        "6400": "27bafff400000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; the last point, the identity",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: pairing"
+      },
+      "set": {
+        "6272": "30e4e54e00000000000000000000000000000000000000000000000000000000",
+        "6304": "0000000000000000000000000000000000000000000000000000000000000000",
+        "6336": "0000000000000000000000000000000000000000000000000000000000000000",
+        "6368": "0000000000000000000000000000000000000000000000000000000000000000",
+        "6400": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "valid; another selector",
+      "of": "valid",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: not the form of a call"
+      },
+      "set": {
+        "0": "1e8e1e1200000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "calldata": "1e8e1e130000000000000000000000000000000000000000000000000000000000000040000000000000000000000000000000000000000000000000000000000000190000000000000000000000000000000000000000000000000000000000000018a00000000000000000000000000000000004585a7e5aa88a474ada09f257a4642d5c8b9bc6195fadcdd2d69a0d8f784f3270a97d2ccaee65e0c48d06605e2a63a0000000000000000000000000000000000c0d73fc65b2ee2acecf569ad2ba2070416e5c6383e125f0e3f536f62b9e425828e313fd9a76e762fda206f342ae30110000000000000000000000000000000008e8196ad75d4ac359ca0018f70bb74bf054afa8f86913a70703336c26ae1fbb15b540d3a0ed9c2eb4b830a1be62ce91000000000000000000000000000000001164afb24026bd9ab976d37fb5f8bade6c1f15db2105bb1e0177a5acbe3d889e6b18bb23102d5fcfebd9f3d089e1cb18000000000000000000000000000000000c8f00fdbb629102d293f7ccadf791718d0593621c30c2fe77f1b05f5c6cc3d75f05fa4c7471016e372202f8f40982890000000000000000000000000000000007a631d52243d9b2da44c5aef10b019bf96823948f9ac6e783abe06f083bc769aa915557e600c1bec7474cd9525c5e7b0000000000000000000000000000000001c09d4d577066b4e6961fe4d7469d0345d47f3c6442f8b5e911e0339fdb71239123d92c40e45d79291259ff7bd9161d000000000000000000000000000000000c97dcd3e5c9224ebaa046484fa37282876537894c80f125dc32c35b9173a0a51d7a3a3132eade56ff71c6a5d2452380000000000000000000000000000000001165d7ce462f5edde50ca20e7b5e630393df07680d6602221e756fa5261b5a69417bc33bf32925ff94564bc3b1f403a600000000000000000000000000000000161cf770c3efa7c42f7c147912cf2015db9e63d1d14d262ec3a49c91316d5954bde61c6d493771b2c2e6f2ed70ad02140000000000000000000000000000000002067b1cb8c333a607f017888d5c6d480f9574b34912ec9130a3bcfded572b04ba86483d5f22d2401b9e0f50cba9761400000000000000000000000000000000089f5b524fca89cd9d8b7f1b81291845278370f4e9e722bf52ec263eb19728fe2f19da6c83aaf56ce737f2934c2aae620000000000000000000000000000000013dd8bfe2f46cb895f6712661801904dbd176ace82a191f548744fd6a8fd5f7c5d004cda4fa331cae08151adc76b271c00000000000000000000000000000000153f6eb8895d71ff49cb15c5b460a0a7f7f115ce6cf7bb8173b71b2687ca6a4a62a1bd246ea55bb42d8c98f2b92a6701000000000000000000000000000000000db887505b865783fa758ed439a17df4a8c7c0854842daf213459e38b1c1813d93878d35980354658ec7d759acbe514b0000000000000000000000000000000015be543700cb274c6706f1f494f818074f4242af96d314ee573b4c5d5f90b985e19757436b7a30eaeae53088d6934bb4000000000000000000000000000000000c0a992f7572a28b15fcbcaf9cdd364a4cb8d46fdfd8c43f7aa1149d48bc349b1a294fdf5f3326b71fa007ae5e475a1e000000000000000000000000000000000f184c6068d0e35cc3555c85132c3bcdf1bb12d035efc7b5a09de3121e1ebb0af3e7218e7f84642c4c146495775effaf0000000000000000000000000000000015fa67347458fc9b59add9321bef7527ad1e4086c3dfa7d3a2f9bcaee17d60873c0167349213cc0bfcdbf1f468ecf5b1000000000000000000000000000000000e97324447b50900e6dfb64974e46ecfb47001a833786aa897975805736c7735666d12e04ce9e07c733242caa77d3c120000000000000000000000000000000005a7b56896d769357d1d9fb07a735c3da64d4a02870fd95c1ea3b8992cf44e345802fa7d64603827eadc3cb50de359a40000000000000000000000000000000009b3ef65778df06e6f50cb144f6e2fa7131060719ade77591d3c1760b605d522bb77893a67072c6b544a6e5162efd52d00000000000000000000000000000000148564bb6355fb3ed4db446e2f569e1c357c60f2886d9cc375c1bcb1cd76cb2e3a0abb65276136552259a18cc5dbbf710000000000000000000000000000000007fa993ae66b0cc8a3ca4c17a635587cb1dd46357d6c0cfe55558c0b78bec31a532a35c3cbf62907ccef60ecfbe90b37000000000000000000000000000000000445c2bec9e148f8f8ab0d504d2394a8d328f5b7de4631474d77e4e79f6f252669aac53159a6fdb2e25678f1331d9a3f0000000000000000000000000000000007fd6ecc69d6087268d23119d919f6d133cd8cdce5eac1e2faadd32d47feec3b038f67fdc3d5b0521d49605c678dabfc000000000000000000000000000000000d8df72fa217000990a8050ad2066bb75757a227f0fb269e365a0f5b5b27086ae52e683f66145032c901f090d475b8890000000000000000000000000000000008e84485b277a66f9e390dc208b88789cf056b89d0feeeed4fde9b26ff66378db84b5aec330b39f9fe526789b46dbec70000000000000000000000000000000012b03d48265d554a613092abae225dde2b8068254358357499c8dfb341a2739311a728ec500404f13b6ced05c0be9ab000000000000000000000000000000000122a306f4643dd086152e3a4df2b396333f9a9bfae8547e7972c4fe882ed80b689e3f58e3dafe2e5b682bd7a9ef567000000000000000000000000000000000010a0b91aea0f0eb44b84148b24c9ecc37b745b7c43da9d08f7d8245ddcb82bc350ff95c7c626368a7e7921d49aa3be1e000000000000000000000000000000000da9285ec5512f25a99c3ad39d06982ea40d7115436b59872a7cf115ec496165d72d2aba50e432a3f749d49967d66ded00000000000000000000000000000000073c835ba816e5774f31acae1524c2837e101a1e3ca6716b3a7e513ce0345e8720e4d97e02372f2252613537dbba917900000000000000000000000000000000153bf281035f8a95d1af706a81ccae8b108e00f41fcd3fa262ff3cb2413ae5723e8035a00958b86796daab0b740f0970000000000000000000000000000000000cc35f11b0e61b65da0403a32a230e05f3bf1247801d14bc7c6753feb78006fb7f54bbf8bf4514c4270bfbf3afcba11d00000000000000000000000000000000017450351b94b706a0e701e0bd892d729d9db0ea929e2998dc6bdbc38c602cee4c1c6364a928e6133180cfa39d2d174e00000000000000000000000000000000117cc67018e6c08bc49afbe41e13ba4dd90480dcf3b22bff467a616a0a463c238b23ffb7d019483b6816415b063ba62200000000000000000000000000000000092f6b5ae9e161883642c8ea4850ff66a69de5d0b98e20d930d9d71fe0d7b6b6d86400087808176975165a686bc4cd850000000000000000000000000000000004a1c7a1687b2c51aec13303386bb5fd326217fed9790ace5c156f0455105619b88b64f96614258a15ecd6df77c5212900000000000000000000000000000000106473d86d5eb5b64ff301ff36296b191c6b5e6020f3112e3af1c0c0c1751e9dbe1e671229fe696232b6259e6f1eb694000000000000000000000000000000001205bf5ba7b88986832cf45ea2e3f12c56fcd2fdb3e144638b1196a1b65b33fa060471722074f94b18bd8603e18306c7000000000000000000000000000000000a06c7f7de439d06aef278e05b6a3f057c6aa560cecea2eefd594008aa2501d37b61a1122445cdebc1e56b5a346a046b0000000000000000000000000000000016bc13cc38025f83485d8a2d8b1f533f1289a4a03884bc86725dcb3a500d46df1b635103a8359b16b0d0d4c0b205443600000000000000000000000000000000052368999233f08726f277637c118340155b9c62cc03f9aae88021cb769244608779c56ee3b868214a805936278ed950000000000000000000000000000000001232d07f4f71e8ba93126c4404a1edd8a332c3ff30620e3e2a54486b41da2282fe6049ed79b895f7901d2e0a199d672100000000000000000000000000000000144d70128705d5ab2de50a4554752c42e13077247d7afce804df01a026ddbedf1da546aa22bf18f22990054388f9edea00000000000000000000000000000000193ecb3fd2173e26ba96702eec47bc6b9c1abc232376296c26df462cfd35738eaadba8f65d50c117796202f4738b3bf200000000000000000000000000000000184a2a7ed489997493974249c9f307bbf928b51583d6a77494892524a91684c4bba63ba879f4b6388b924d362f21636b0000000000000000000000000000000011f1028c516fdb6e3fe1d6ebf4791324f4b22167ae56766f1d5f4cd16eb18b8653bd91a7548175b8d1a7874df18f8d2b0000000000000000000000000000000017199b4c39c055b4ad481b0cffcc62199d05eba520e64e94b2affcfb451858b56f38eac0fbf282387861777ec0ca552d00000000000000000000000000000000192699cb42c0255be0fe6ca24bbf0c8474a09eb5927befa741fc1d86fa843b01cca5f12042e11f234ec8b3ef32e8598b000000000000000000000000000000000e9f3a3eac5a0dc69ec0b747c3f563be15621af58a531da68ed1bf5b00d09b1324eba1ce9cb3dddb89fae462b991dc7f00000000000000000000000000000000000000000000000000000000000000001fcc1a483fb6f6a142331900a4ac5be297aa3a910ae8218817ccdcd03fa7ee1c4d7780445552b682ee26b5b8f4374dc523db7cea2da5f0e49c68ddd5c676c0485b99cc5b055e390cb5517cdb919742eccf42d029e6e5a0e5523c58fbcd4026104bbd301e1003ae700369070ac59ed8f7bd370f57e2d38bb77568667d90aa3c766a4aeff220c3d9eba73e42dc5730ee7a5f1439a35e603fab6fe6d5d6a5ea1ff01ad663fede3916061d9d9f0ae4f7400c9ee31c267fcba97e573c87935ddc2a015eae1b0a3493c4c3fa09891d6ed9bc1dcf6e50914e0c10280678ac30471d3c2d1313c32e21c9ba52ae3e4e7177cc6b27805ba8243e2d1ddc73939a2004f9b78d6cb113d33ac3c31ce65e664a70509af8cef34f3251ea4a2d4def08852ea7226a1884697d6f1e58af21bdc02f9d3071e1d4ea4a57ab8705448c8c0da7dce7936518ed3fb82a123edc3561809d064c26900a2f67186e3b884d492a0c784af8370507cf61d160b8faeba4d2f0245caf2f0c438ca58dea15d01639a31d5347d4345a51ee0f22b85781622ebde7b0b06b29caf35ed0e9f1601d694ba2c856ad48472c48bdcaca043265445b81b85aac2847fc5ccbaf8c2128fb25c105ae78718503866d979ae2210deb13c6dcacbcc82321b5742e68406ccda64070a7376aa2277cd2428a18d85cf6fdd1bd1eac1352fad67031da0a6bc4acdddc35cd0692ce2a0932261330e85e21b4838d392b38d1588c2e54e6e78a58f68ead177588c28db22daf31c4d6d67076ddaab01bb8f50ab8f26d252c819f57c4570be72cbd1ae371658c496faa180e43c6bfc3fbae9d47c01449356b40766608e8601314adfad4608dd409b2e82c073bfb471b97a4c42b5ab2d4b9f8cf6604984255a03b50a82cfc1c2427bd53dfd3b78f1d793f948aa48967c623c90245835667b7375752e4b717ccfe3d4450de93f3e78f73ef77969491ca69676a665639488215017e18ce0b789b1446812022a21ba54a23f87f5918895f2aa4f0a808c686fe276c84d940d9fbb0ea1b7f727ec1409384355d108c8f975667cba5597bffe73ff0b50631601b0949e66f0e925068a9cb7ea0bcb2fa5d3ff61a98b64761df425c84a17bfe211092bfc90320b8ea69cf71c3ba2e131ab33519e1505c029364b7752d385a8ab0db06cd1e075bbb49e45d3365c4c829e3e5975b2e41d3cb887e62cc1e949923d26ef4fa8f72f8c8e199782e558130021df202236eaf5d17f9c33c0d2f8757e2b9cedf99994fc4a2aaef573093b975a275274c76a74e6ead5a2a38c65880e169ad7f03183e4208075dda4127e22b2467c9335612271e2e54a64a6c90457b7912370819b0d971369021c5cfebf61459d47bd038f91e1e3d0339b4c7c4bc9a9ff68dbd434f0c082bf194a7e8df3b4feda22a68b1cceba67e7ec70e51340d68626b5e0cc49c3600363e6306a9b0f0f5c1c556ad6bac10cecf3cdb14a0e3a9a8883dbcde8c25662ca57feb8778f9ec4443ba2dc564aa642adc922a51596e0fd57caa97b270ce3f0d85049afd2391eca458636becc5bc2886c26a9979967256124cb0b1dfb89f3667d9760f048edec0ee7d49b778c110180fa682637461f4c0c887ef134b3b411350e50daada3a86ac4a1bd90bb32104ecd24768cd46dbd91c54d5230249701a686db87b5160282193df806b566c42c560f70c940e1206a12aca85eae8858beba50f512b3dfac79739fcf52a0a3f6f46da6a6f4556dc7e63c69bf7f8968b79ef03578d769949766745e655c6198c55cfa81ae0e9dde157025958fcdb1ec8c9fa175649c09e0f629484554216257da2ff950a3373d9cf8ba9da13dd5c910622d6dc73c2a1745a7988b2e75880201339e7df348464082936065b3f51392eb394767f33b4f034e9240a543d9e614b0feae3bf61cb0b265f9b9fe81b4532fe3a6921052e26630bbaa9b290d945d46710ca63bcab950da6bc16ca6b0b76797bbcf575fa705790e540bef4d8834c5c59265b1b12d30ef7c14433e1d42c942eedbd91df0e6dabf15cd56ba52617783325513117c376ae120bc14853e06994aed613dd1d04542566609e4a88d0c7a36b91b4f5c83b81cfd2eefcbed0be08eaf7858218f97c012142a48909c6d0bdae0c5446769ba127c74dc61be0e6264616ab650b19d22e4a15ba0de980440aa7f0a5e1dc2ec030e83aed26cab72b759cdb4e4890a72f271c9594634af08b547da345498b3aee8d368179ea8a0f10ffe21bc550e86798d2206b3c25843cf616d394d5467888effa0d7187304ebd1e99b6f2fcf65b0eb1686b46906e42fa45d3ff0b6b5ad6e09a29f0112528c5ceaf40c00b93c42868317e3f2b78cc6e68fa899695bf90a73673ac2c6bbf656c4aed4ee41db81548af02e90c3786e1b723c6e8deb9155e3c21bd1fc27fc6fa601d05a195f355c7143f281f430497023e0a4c1d9b7517ecb4633b1f503d92758e943ddb997a85a9379adbd8280405386478c5ca937552a606e6946707555d27cbb391f4bb4311b081c6c6cd49fe0f7e027fbf76871ab313d62fff02121c63c46c1937f3efe687f8ebad0a24160d4da370a2932f5aace761c591231e65d15fd152714f1dd82cb18b68a4adeb0f63fc4713e275c5a39a5635a4b3a215cc4994723ad31bfa54a6d1d402c038d63672de1d8455fcec715c300d2f4ea157a86f89d2ff0d0e1c1561ec4ed3c9bd8e6ef41a7cb0c7c6c41b3190efa8ccb7192e3702087dd20c28b9b7eb331e9704b24756a04526d7c9f688cfb56dbdbef0ed1a6a777c036170eac5ff811b0331119d332f8ec8d2b0faaf37c622e0760d9fa1dea70a16dd12e130ba675efc5c731d02416a14c77c24d91e8e27522af133ebcac87e9159a2edb95be99cdfaaa3feb02a136670ab59ca0ca1554241cdf3872b989455940be8773067920cb62a944a7b750c96a06ca47b85b8c3baa7e54d6f597703f7f50c5fff31d1824d50d5eb5bace11155576703b0dbe778747f3c31475d32371164865f03807b18efe2ee0a0cb74573527ecc5a8f7b5dd3667bd0cffd35485145b8330a34aeea30f1be6ec4c1aba71de8ac39bb51f453b67f6fee0e07edefb646fdf8b7395e8089d5d1b8bd00fde22d5c7a851e1c300f96d6a8a3adfbaf009aec053bb6399667f429906a6f6e96bb1b514671c77a0359fe868f40a5c6f8dec85754bec724b9ec3070a2b2e494bf20392d6381ea3139701dec4b3451b0c776b2688cf1f8db7e63dc4a72868f7533f93176f0a8b092e2d60de1a9b455d341e31b58cac1a5215769c308b612fba2c2904173537980ef57c6c6eb0bed61f7a7af2aa8f04b0c54c2771bd641f5c7a8480650df73b87680a2bca85f3ea9326520c950296d2ea0e04c39db7de93251ea11b34fa7e4856491e357f79b2d7ca8957af42d3f546f4ea470846bf14381a747502007b32da7ece0a81eeb138df5d36657e2ede5eabe8095dab78e07aee8f14d16040000fd8740ebc6fbe97a8f07815e99ab6a45497a8c7a1d7e5c3fd065dd0ab8be50a6b61e5a3711246f02118cc216babc082052f8a49ef20325a09e8a4fc9efdb01f1141a251ddc58f09c444358f286c33443b84549ac4e18d51748b984f61c2200000000000000000000000000000000159a762fea9983961727d90811b67669fadbbd69a6b86c16d64398935180f72ffee33bb8b9478329a5b1292ab946887800000000000000000000000000000000025278f5ee42272490bcbb843f58837e13c111573772a333b69067a1b8ffc7c904299b2b9eb253b4c7b28531fa34bc13095f72e32c5f8accd050e9e66947094c59d6b1eaa66f60333e6ad8e66e5624af1fdcecc9fd058bd7c2b3ccc72997eeea38d6caedbc5fd9b31b2f5ce1e01525e93bf0f70e5ec6887345bc9019a9792df432dc69c139f5c003cb5df919271f8d0347f16a306ce1c6ec474fc41bb2e829425a6a25d3532dd47bb9990c0530e4e54e0000000000000000000000000000000000c404fee7dfe7f43518ea9ef2b365e4583d90f63bb633741f0ed2a173b821915ffccf0a999bf56a33d06e9d6eb28dae000000000000000000000000000000000b655ab93176e0345dee2a18602d82449b9cd112967987494e2b5f6f472c72f4f43b28a30c3f77283d3d9ea927bafff30000000000000000000000000000000000000000000000000000000000000025000000000000000062c545ed6c302520ce05f79d436e1668b331d6593a933a61000000000000000000000000000000000000000000000000b315d577946251f400000000000000001030e357f37a8abb8f71101765008ff70e2b3d61bbe429f30000000000000000000000000000000000000000000000002cb4c54561b2d6500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001b00000000000000000000000000000000000000000000000000000000000000d6000000000000000000000000000000000000000000000000000000000000009c0000000000000000000000000000000000000000000000000000000000000007000000000000000000000000000000000000000000000000000000000000005d00000000000000000000000000000000000000000000000000000000000000d700000000000000000000000000000000000000000000000000000000000000b7000000000000000000000000000000000000000000000000000000000000008c000000000000000000000000000000000000000000000000000000000000004f000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000a6000000000000000000000000000000000000000000000000000000000000009800000000000000000000000000000000000000000000000000000000000000b2000000000000000000000000000000000000000000000000000000000000002a000000000000000000000000000000000000000000000000000000000000003f00000000000000000000000000000000000000000000000000000000000000b900000000000000000000000000000000000000000000000000000000000000d700000000000000000000000000000000000000000000000000000000000000460000000000000000000000000000000000000000000000000000000000000015000000000000000000000000000000000000000000000000000000000000002500000000000000000000000000000000000000000000000000000000000000c30000000000000000000000000000000000000000000000000000000000000098000000000000000000000000000000000000000000000000000000000000002700000000000000000000000000000000000000000000000000000000000000d600000000000000000000000000000000000000000000000000000000000000aa00000000000000000000000000000000000000000000000000000000000000f700000000000000000000000000000000000000000000000000000000000000a10000000000000000000000000000000000000000000000000000000000000062000000000000000000000000000000000000000000000000000000000000008b00000000000000000000000000000000000000000000000000000000000000e000000000000000000000000000000000000000000000000000000000000000a200000000000000000000000000000000000000000000000000000000000000830000000000000000000000000000000000000000000000000000000000000000",
+      "name": "valid; one word more",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: not the form of a call"
+      }
+    },
+    {
+      "calldata": "1e8e1e130000000000000000000000000000000000000000000000000000000000000040000000000000000000000000000000000000000000000000000000000000190000000000000000000000000000000000000000000000000000000000000018a00000000000000000000000000000000004585a7e5aa88a474ada09f257a4642d5c8b9bc6195fadcdd2d69a0d8f784f3270a97d2ccaee65e0c48d06605e2a63a0000000000000000000000000000000000c0d73fc65b2ee2acecf569ad2ba2070416e5c6383e125f0e3f536f62b9e425828e313fd9a76e762fda206f342ae30110000000000000000000000000000000008e8196ad75d4ac359ca0018f70bb74bf054afa8f86913a70703336c26ae1fbb15b540d3a0ed9c2eb4b830a1be62ce91000000000000000000000000000000001164afb24026bd9ab976d37fb5f8bade6c1f15db2105bb1e0177a5acbe3d889e6b18bb23102d5fcfebd9f3d089e1cb18000000000000000000000000000000000c8f00fdbb629102d293f7ccadf791718d0593621c30c2fe77f1b05f5c6cc3d75f05fa4c7471016e372202f8f40982890000000000000000000000000000000007a631d52243d9b2da44c5aef10b019bf96823948f9ac6e783abe06f083bc769aa915557e600c1bec7474cd9525c5e7b0000000000000000000000000000000001c09d4d577066b4e6961fe4d7469d0345d47f3c6442f8b5e911e0339fdb71239123d92c40e45d79291259ff7bd9161d000000000000000000000000000000000c97dcd3e5c9224ebaa046484fa37282876537894c80f125dc32c35b9173a0a51d7a3a3132eade56ff71c6a5d2452380000000000000000000000000000000001165d7ce462f5edde50ca20e7b5e630393df07680d6602221e756fa5261b5a69417bc33bf32925ff94564bc3b1f403a600000000000000000000000000000000161cf770c3efa7c42f7c147912cf2015db9e63d1d14d262ec3a49c91316d5954bde61c6d493771b2c2e6f2ed70ad02140000000000000000000000000000000002067b1cb8c333a607f017888d5c6d480f9574b34912ec9130a3bcfded572b04ba86483d5f22d2401b9e0f50cba9761400000000000000000000000000000000089f5b524fca89cd9d8b7f1b81291845278370f4e9e722bf52ec263eb19728fe2f19da6c83aaf56ce737f2934c2aae620000000000000000000000000000000013dd8bfe2f46cb895f6712661801904dbd176ace82a191f548744fd6a8fd5f7c5d004cda4fa331cae08151adc76b271c00000000000000000000000000000000153f6eb8895d71ff49cb15c5b460a0a7f7f115ce6cf7bb8173b71b2687ca6a4a62a1bd246ea55bb42d8c98f2b92a6701000000000000000000000000000000000db887505b865783fa758ed439a17df4a8c7c0854842daf213459e38b1c1813d93878d35980354658ec7d759acbe514b0000000000000000000000000000000015be543700cb274c6706f1f494f818074f4242af96d314ee573b4c5d5f90b985e19757436b7a30eaeae53088d6934bb4000000000000000000000000000000000c0a992f7572a28b15fcbcaf9cdd364a4cb8d46fdfd8c43f7aa1149d48bc349b1a294fdf5f3326b71fa007ae5e475a1e000000000000000000000000000000000f184c6068d0e35cc3555c85132c3bcdf1bb12d035efc7b5a09de3121e1ebb0af3e7218e7f84642c4c146495775effaf0000000000000000000000000000000015fa67347458fc9b59add9321bef7527ad1e4086c3dfa7d3a2f9bcaee17d60873c0167349213cc0bfcdbf1f468ecf5b1000000000000000000000000000000000e97324447b50900e6dfb64974e46ecfb47001a833786aa897975805736c7735666d12e04ce9e07c733242caa77d3c120000000000000000000000000000000005a7b56896d769357d1d9fb07a735c3da64d4a02870fd95c1ea3b8992cf44e345802fa7d64603827eadc3cb50de359a40000000000000000000000000000000009b3ef65778df06e6f50cb144f6e2fa7131060719ade77591d3c1760b605d522bb77893a67072c6b544a6e5162efd52d00000000000000000000000000000000148564bb6355fb3ed4db446e2f569e1c357c60f2886d9cc375c1bcb1cd76cb2e3a0abb65276136552259a18cc5dbbf710000000000000000000000000000000007fa993ae66b0cc8a3ca4c17a635587cb1dd46357d6c0cfe55558c0b78bec31a532a35c3cbf62907ccef60ecfbe90b37000000000000000000000000000000000445c2bec9e148f8f8ab0d504d2394a8d328f5b7de4631474d77e4e79f6f252669aac53159a6fdb2e25678f1331d9a3f0000000000000000000000000000000007fd6ecc69d6087268d23119d919f6d133cd8cdce5eac1e2faadd32d47feec3b038f67fdc3d5b0521d49605c678dabfc000000000000000000000000000000000d8df72fa217000990a8050ad2066bb75757a227f0fb269e365a0f5b5b27086ae52e683f66145032c901f090d475b8890000000000000000000000000000000008e84485b277a66f9e390dc208b88789cf056b89d0feeeed4fde9b26ff66378db84b5aec330b39f9fe526789b46dbec70000000000000000000000000000000012b03d48265d554a613092abae225dde2b8068254358357499c8dfb341a2739311a728ec500404f13b6ced05c0be9ab000000000000000000000000000000000122a306f4643dd086152e3a4df2b396333f9a9bfae8547e7972c4fe882ed80b689e3f58e3dafe2e5b682bd7a9ef567000000000000000000000000000000000010a0b91aea0f0eb44b84148b24c9ecc37b745b7c43da9d08f7d8245ddcb82bc350ff95c7c626368a7e7921d49aa3be1e000000000000000000000000000000000da9285ec5512f25a99c3ad39d06982ea40d7115436b59872a7cf115ec496165d72d2aba50e432a3f749d49967d66ded00000000000000000000000000000000073c835ba816e5774f31acae1524c2837e101a1e3ca6716b3a7e513ce0345e8720e4d97e02372f2252613537dbba917900000000000000000000000000000000153bf281035f8a95d1af706a81ccae8b108e00f41fcd3fa262ff3cb2413ae5723e8035a00958b86796daab0b740f0970000000000000000000000000000000000cc35f11b0e61b65da0403a32a230e05f3bf1247801d14bc7c6753feb78006fb7f54bbf8bf4514c4270bfbf3afcba11d00000000000000000000000000000000017450351b94b706a0e701e0bd892d729d9db0ea929e2998dc6bdbc38c602cee4c1c6364a928e6133180cfa39d2d174e00000000000000000000000000000000117cc67018e6c08bc49afbe41e13ba4dd90480dcf3b22bff467a616a0a463c238b23ffb7d019483b6816415b063ba62200000000000000000000000000000000092f6b5ae9e161883642c8ea4850ff66a69de5d0b98e20d930d9d71fe0d7b6b6d86400087808176975165a686bc4cd850000000000000000000000000000000004a1c7a1687b2c51aec13303386bb5fd326217fed9790ace5c156f0455105619b88b64f96614258a15ecd6df77c5212900000000000000000000000000000000106473d86d5eb5b64ff301ff36296b191c6b5e6020f3112e3af1c0c0c1751e9dbe1e671229fe696232b6259e6f1eb694000000000000000000000000000000001205bf5ba7b88986832cf45ea2e3f12c56fcd2fdb3e144638b1196a1b65b33fa060471722074f94b18bd8603e18306c7000000000000000000000000000000000a06c7f7de439d06aef278e05b6a3f057c6aa560cecea2eefd594008aa2501d37b61a1122445cdebc1e56b5a346a046b0000000000000000000000000000000016bc13cc38025f83485d8a2d8b1f533f1289a4a03884bc86725dcb3a500d46df1b635103a8359b16b0d0d4c0b205443600000000000000000000000000000000052368999233f08726f277637c118340155b9c62cc03f9aae88021cb769244608779c56ee3b868214a805936278ed950000000000000000000000000000000001232d07f4f71e8ba93126c4404a1edd8a332c3ff30620e3e2a54486b41da2282fe6049ed79b895f7901d2e0a199d672100000000000000000000000000000000144d70128705d5ab2de50a4554752c42e13077247d7afce804df01a026ddbedf1da546aa22bf18f22990054388f9edea00000000000000000000000000000000193ecb3fd2173e26ba96702eec47bc6b9c1abc232376296c26df462cfd35738eaadba8f65d50c117796202f4738b3bf200000000000000000000000000000000184a2a7ed489997493974249c9f307bbf928b51583d6a77494892524a91684c4bba63ba879f4b6388b924d362f21636b0000000000000000000000000000000011f1028c516fdb6e3fe1d6ebf4791324f4b22167ae56766f1d5f4cd16eb18b8653bd91a7548175b8d1a7874df18f8d2b0000000000000000000000000000000017199b4c39c055b4ad481b0cffcc62199d05eba520e64e94b2affcfb451858b56f38eac0fbf282387861777ec0ca552d00000000000000000000000000000000192699cb42c0255be0fe6ca24bbf0c8474a09eb5927befa741fc1d86fa843b01cca5f12042e11f234ec8b3ef32e8598b000000000000000000000000000000000e9f3a3eac5a0dc69ec0b747c3f563be15621af58a531da68ed1bf5b00d09b1324eba1ce9cb3dddb89fae462b991dc7f00000000000000000000000000000000000000000000000000000000000000001fcc1a483fb6f6a142331900a4ac5be297aa3a910ae8218817ccdcd03fa7ee1c4d7780445552b682ee26b5b8f4374dc523db7cea2da5f0e49c68ddd5c676c0485b99cc5b055e390cb5517cdb919742eccf42d029e6e5a0e5523c58fbcd4026104bbd301e1003ae700369070ac59ed8f7bd370f57e2d38bb77568667d90aa3c766a4aeff220c3d9eba73e42dc5730ee7a5f1439a35e603fab6fe6d5d6a5ea1ff01ad663fede3916061d9d9f0ae4f7400c9ee31c267fcba97e573c87935ddc2a015eae1b0a3493c4c3fa09891d6ed9bc1dcf6e50914e0c10280678ac30471d3c2d1313c32e21c9ba52ae3e4e7177cc6b27805ba8243e2d1ddc73939a2004f9b78d6cb113d33ac3c31ce65e664a70509af8cef34f3251ea4a2d4def08852ea7226a1884697d6f1e58af21bdc02f9d3071e1d4ea4a57ab8705448c8c0da7dce7936518ed3fb82a123edc3561809d064c26900a2f67186e3b884d492a0c784af8370507cf61d160b8faeba4d2f0245caf2f0c438ca58dea15d01639a31d5347d4345a51ee0f22b85781622ebde7b0b06b29caf35ed0e9f1601d694ba2c856ad48472c48bdcaca043265445b81b85aac2847fc5ccbaf8c2128fb25c105ae78718503866d979ae2210deb13c6dcacbcc82321b5742e68406ccda64070a7376aa2277cd2428a18d85cf6fdd1bd1eac1352fad67031da0a6bc4acdddc35cd0692ce2a0932261330e85e21b4838d392b38d1588c2e54e6e78a58f68ead177588c28db22daf31c4d6d67076ddaab01bb8f50ab8f26d252c819f57c4570be72cbd1ae371658c496faa180e43c6bfc3fbae9d47c01449356b40766608e8601314adfad4608dd409b2e82c073bfb471b97a4c42b5ab2d4b9f8cf6604984255a03b50a82cfc1c2427bd53dfd3b78f1d793f948aa48967c623c90245835667b7375752e4b717ccfe3d4450de93f3e78f73ef77969491ca69676a665639488215017e18ce0b789b1446812022a21ba54a23f87f5918895f2aa4f0a808c686fe276c84d940d9fbb0ea1b7f727ec1409384355d108c8f975667cba5597bffe73ff0b50631601b0949e66f0e925068a9cb7ea0bcb2fa5d3ff61a98b64761df425c84a17bfe211092bfc90320b8ea69cf71c3ba2e131ab33519e1505c029364b7752d385a8ab0db06cd1e075bbb49e45d3365c4c829e3e5975b2e41d3cb887e62cc1e949923d26ef4fa8f72f8c8e199782e558130021df202236eaf5d17f9c33c0d2f8757e2b9cedf99994fc4a2aaef573093b975a275274c76a74e6ead5a2a38c65880e169ad7f03183e4208075dda4127e22b2467c9335612271e2e54a64a6c90457b7912370819b0d971369021c5cfebf61459d47bd038f91e1e3d0339b4c7c4bc9a9ff68dbd434f0c082bf194a7e8df3b4feda22a68b1cceba67e7ec70e51340d68626b5e0cc49c3600363e6306a9b0f0f5c1c556ad6bac10cecf3cdb14a0e3a9a8883dbcde8c25662ca57feb8778f9ec4443ba2dc564aa642adc922a51596e0fd57caa97b270ce3f0d85049afd2391eca458636becc5bc2886c26a9979967256124cb0b1dfb89f3667d9760f048edec0ee7d49b778c110180fa682637461f4c0c887ef134b3b411350e50daada3a86ac4a1bd90bb32104ecd24768cd46dbd91c54d5230249701a686db87b5160282193df806b566c42c560f70c940e1206a12aca85eae8858beba50f512b3dfac79739fcf52a0a3f6f46da6a6f4556dc7e63c69bf7f8968b79ef03578d769949766745e655c6198c55cfa81ae0e9dde157025958fcdb1ec8c9fa175649c09e0f629484554216257da2ff950a3373d9cf8ba9da13dd5c910622d6dc73c2a1745a7988b2e75880201339e7df348464082936065b3f51392eb394767f33b4f034e9240a543d9e614b0feae3bf61cb0b265f9b9fe81b4532fe3a6921052e26630bbaa9b290d945d46710ca63bcab950da6bc16ca6b0b76797bbcf575fa705790e540bef4d8834c5c59265b1b12d30ef7c14433e1d42c942eedbd91df0e6dabf15cd56ba52617783325513117c376ae120bc14853e06994aed613dd1d04542566609e4a88d0c7a36b91b4f5c83b81cfd2eefcbed0be08eaf7858218f97c012142a48909c6d0bdae0c5446769ba127c74dc61be0e6264616ab650b19d22e4a15ba0de980440aa7f0a5e1dc2ec030e83aed26cab72b759cdb4e4890a72f271c9594634af08b547da345498b3aee8d368179ea8a0f10ffe21bc550e86798d2206b3c25843cf616d394d5467888effa0d7187304ebd1e99b6f2fcf65b0eb1686b46906e42fa45d3ff0b6b5ad6e09a29f0112528c5ceaf40c00b93c42868317e3f2b78cc6e68fa899695bf90a73673ac2c6bbf656c4aed4ee41db81548af02e90c3786e1b723c6e8deb9155e3c21bd1fc27fc6fa601d05a195f355c7143f281f430497023e0a4c1d9b7517ecb4633b1f503d92758e943ddb997a85a9379adbd8280405386478c5ca937552a606e6946707555d27cbb391f4bb4311b081c6c6cd49fe0f7e027fbf76871ab313d62fff02121c63c46c1937f3efe687f8ebad0a24160d4da370a2932f5aace761c591231e65d15fd152714f1dd82cb18b68a4adeb0f63fc4713e275c5a39a5635a4b3a215cc4994723ad31bfa54a6d1d402c038d63672de1d8455fcec715c300d2f4ea157a86f89d2ff0d0e1c1561ec4ed3c9bd8e6ef41a7cb0c7c6c41b3190efa8ccb7192e3702087dd20c28b9b7eb331e9704b24756a04526d7c9f688cfb56dbdbef0ed1a6a777c036170eac5ff811b0331119d332f8ec8d2b0faaf37c622e0760d9fa1dea70a16dd12e130ba675efc5c731d02416a14c77c24d91e8e27522af133ebcac87e9159a2edb95be99cdfaaa3feb02a136670ab59ca0ca1554241cdf3872b989455940be8773067920cb62a944a7b750c96a06ca47b85b8c3baa7e54d6f597703f7f50c5fff31d1824d50d5eb5bace11155576703b0dbe778747f3c31475d32371164865f03807b18efe2ee0a0cb74573527ecc5a8f7b5dd3667bd0cffd35485145b8330a34aeea30f1be6ec4c1aba71de8ac39bb51f453b67f6fee0e07edefb646fdf8b7395e8089d5d1b8bd00fde22d5c7a851e1c300f96d6a8a3adfbaf009aec053bb6399667f429906a6f6e96bb1b514671c77a0359fe868f40a5c6f8dec85754bec724b9ec3070a2b2e494bf20392d6381ea3139701dec4b3451b0c776b2688cf1f8db7e63dc4a72868f7533f93176f0a8b092e2d60de1a9b455d341e31b58cac1a5215769c308b612fba2c2904173537980ef57c6c6eb0bed61f7a7af2aa8f04b0c54c2771bd641f5c7a8480650df73b87680a2bca85f3ea9326520c950296d2ea0e04c39db7de93251ea11b34fa7e4856491e357f79b2d7ca8957af42d3f546f4ea470846bf14381a747502007b32da7ece0a81eeb138df5d36657e2ede5eabe8095dab78e07aee8f14d16040000fd8740ebc6fbe97a8f07815e99ab6a45497a8c7a1d7e5c3fd065dd0ab8be50a6b61e5a3711246f02118cc216babc082052f8a49ef20325a09e8a4fc9efdb01f1141a251ddc58f09c444358f286c33443b84549ac4e18d51748b984f61c2200000000000000000000000000000000159a762fea9983961727d90811b67669fadbbd69a6b86c16d64398935180f72ffee33bb8b9478329a5b1292ab946887800000000000000000000000000000000025278f5ee42272490bcbb843f58837e13c111573772a333b69067a1b8ffc7c904299b2b9eb253b4c7b28531fa34bc13095f72e32c5f8accd050e9e66947094c59d6b1eaa66f60333e6ad8e66e5624af1fdcecc9fd058bd7c2b3ccc72997eeea38d6caedbc5fd9b31b2f5ce1e01525e93bf0f70e5ec6887345bc9019a9792df432dc69c139f5c003cb5df919271f8d0347f16a306ce1c6ec474fc41bb2e829425a6a25d3532dd47bb9990c0530e4e54e0000000000000000000000000000000000c404fee7dfe7f43518ea9ef2b365e4583d90f63bb633741f0ed2a173b821915ffccf0a999bf56a33d06e9d6eb28dae000000000000000000000000000000000b655ab93176e0345dee2a18602d82449b9cd112967987494e2b5f6f472c72f4f43b28a30c3f77283d3d9ea927bafff30000000000000000000000000000000000000000000000000000000000000025000000000000000062c545ed6c302520ce05f79d436e1668b331d6593a933a61000000000000000000000000000000000000000000000000b315d577946251f400000000000000001030e357f37a8abb8f71101765008ff70e2b3d61bbe429f30000000000000000000000000000000000000000000000002cb4c54561b2d6500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001b00000000000000000000000000000000000000000000000000000000000000d6000000000000000000000000000000000000000000000000000000000000009c0000000000000000000000000000000000000000000000000000000000000007000000000000000000000000000000000000000000000000000000000000005d00000000000000000000000000000000000000000000000000000000000000d700000000000000000000000000000000000000000000000000000000000000b7000000000000000000000000000000000000000000000000000000000000008c000000000000000000000000000000000000000000000000000000000000004f000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000a6000000000000000000000000000000000000000000000000000000000000009800000000000000000000000000000000000000000000000000000000000000b2000000000000000000000000000000000000000000000000000000000000002a000000000000000000000000000000000000000000000000000000000000003f00000000000000000000000000000000000000000000000000000000000000b900000000000000000000000000000000000000000000000000000000000000d700000000000000000000000000000000000000000000000000000000000000460000000000000000000000000000000000000000000000000000000000000015000000000000000000000000000000000000000000000000000000000000002500000000000000000000000000000000000000000000000000000000000000c30000000000000000000000000000000000000000000000000000000000000098000000000000000000000000000000000000000000000000000000000000002700000000000000000000000000000000000000000000000000000000000000d600000000000000000000000000000000000000000000000000000000000000aa00000000000000000000000000000000000000000000000000000000000000f700000000000000000000000000000000000000000000000000000000000000a10000000000000000000000000000000000000000000000000000000000000062000000000000000000000000000000000000000000000000000000000000008b00000000000000000000000000000000000000000000000000000000000000e000000000000000000000000000000000000000000000000000000000000000a2",
+      "name": "valid; one word less",
+      "rust": {
+        "accumulator": "none",
+        "contract": "reject",
+        "proof": "reject: not the form of a call"
+      }
+    }
+  ],
+  "key": "bitcoin-signature",
+  "schema": 1
+}

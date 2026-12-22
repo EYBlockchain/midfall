@@ -15,16 +15,19 @@ their plans, the certificate, and the size of their scratch. Layer: coverage (SP
 * `chunkSizes`: the sizes of a lookup's chunks, from the key.
 
 ## Main statements
-* `permPlan_total`, `lookupPlans_total`, `trashTerms_total`.
+* `permPlan_total`, `lookupPlans_total`, `trashTerms_total`: the plans exist.
+* `permPlan_len`, `lookupPlans_len`: their lengths come from the key.
 * `certificateHash_total`: the certificate's hash exists and is a word.
 * `scratchWords_eq`: the scratch depends on the numbers of columns, sets and chunks only.
 
 ## Proof strategy
 Each function reads one polynomial after the other and pairs it with an entry of a table; it fails
-only when a polynomial cannot be read or a table is too short.
+only when a polynomial cannot be read or a table is too short. The lengths are read off a successful
+run.
 
 ## Assumptions
-`2 < deg`, which `compilable` gives (`degree_gt`); every lookup can be cut into chunks.
+`2 < deg`, which `compilable` gives (`degree_gt`), and any successful count of the identities
+(`degree_of_counts`); every lookup can be cut into chunks.
 
 ## Not covered
 Nothing.
@@ -83,38 +86,51 @@ theorem counts_ok {L : QLayout} {forms : List Form} (h : compilable cs deg L for
   · next n _ hn => exact ⟨_, hn⟩
   · cases h
 
-/-- The degree is at least 3. -/
-theorem degree_gt {L : QLayout} {forms : List Form} (h : compilable cs deg L forms = true) :
-    2 < deg := by
-  obtain ⟨n, hn⟩ := counts_ok h
-  obtain ⟨c, hc, -⟩ := bind_ok hn
+/-- The degree is at least 3 when the other identities can be counted. -/
+theorem degree_of_counts {n : Counts}
+    (h : countsOf cs deg = .ok n) : 2 < deg := by
+  obtain ⟨a, hc, -⟩ := bind_ok h
   unfold permCount at hc
   split at hc
   · cases hc
   · omega
 
+/-- The degree is at least 3. -/
+theorem degree_gt {L : QLayout} {forms : List Form} (h : compilable cs deg L forms = true) :
+    2 < deg := by
+  obtain ⟨n, hn⟩ := counts_ok h
+  exact degree_of_counts hn
+
 /-! ### The permutation -/
 
-/-- **The permutation has a plan**, and its scratch depends on the key only. -/
+/-- **The lengths in the plan of the permutation argument**, from the key. -/
+theorem permPlan_len {P : PermPlan}
+    (h : permPlan cs deg W = .ok P) : P.vals.length = cs.permutation.columns.size ∧
+      P.zs.length = (cs.permutation.columns.size + (deg - 2) - 1) / (deg - 2) := by
+  obtain ⟨vals, hv, h⟩ := bind_ok h
+  obtain ⟨-, h⟩ := ite_ok h
+  obtain ⟨-, h⟩ := ite_ok h
+  obtain ⟨h3, h⟩ := ite_ok h
+  rw [not_not] at h3
+  cases h
+  have h1 := (mapM_ok hv).length_eq
+  rw [Array.length_toList] at h1 h3
+  exact ⟨h1.symm, by rw [List.length_map, h3]⟩
+
+/-- **The permutation has a plan.** -/
 theorem permPlan_total (hd : 2 < deg) (hW : WordCounts cs deg W)
-    (hL : Lowered cs deg W.toQLayout) : ∃ P, permPlan cs deg W = .ok P ∧
-      P.vals.length = cs.permutation.columns.size ∧
-      P.zs.length = (cs.permutation.columns.size + (deg - 2) - 1) / (deg - 2) ∧
-      P.chunk = deg - 2 := by
+    (hL : Lowered cs deg W.toQLayout) : ∃ P, permPlan cs deg W = .ok P := by
   obtain ⟨vals, hv⟩ := mapM_total (l := cs.permutation.columns.toList)
     (f := fun c => liftQ (evalWord cs W.toQLayout (colKind c) c.index 0)) fun c hc => by
       obtain ⟨w, hw⟩ := hL.columns c hc
       exact ⟨w, by rw [hw]; rfl⟩
-  have hlen := (mapM_ok hv).length_eq
   have h1 : deg - 2 ≠ 0 := by omega
   have h2 := hW.sigmas
   have h3 := hW.zs
-  rw [← Array.length_toList] at h2 h3 ⊢
-  refine ⟨{ vals, chunk := deg - 2, delta := frDelta, sigmas := W.sigmas.map .at
-            zs := W.zs.map fun z => (.at z.1, .at z.2.1, z.2.2.map .at) }, ?_, hlen.symm, ?_, rfl⟩
-  · unfold permPlan
-    simp only [hv, bind, Except.bind, h1, h2, h3, ne_eq, not_true_eq_false, ite_false]
-  · simp only [List.length_map, h3]
+  rw [← Array.length_toList] at h2 h3
+  unfold permPlan
+  simp only [hv, bind, Except.bind, h1, h2, h3, ne_eq, not_true_eq_false, ite_false]
+  exact ⟨_, rfl⟩
 
 /-! ### The lookups -/
 
@@ -130,14 +146,51 @@ def chunkSizes (deg : Nat) (l : LogupBatchedArgument (Fr p)) : List Nat :=
   | .ok c => c.inputExpressionChunks.toList.map (·.size)
   | .error _ => []
 
-/-- **One lookup has its plan**, when its polynomials have their evaluations; the number of its
-    chunks and their sizes come from the key. -/
+/-- **The lengths in the plans of the lookups**, from the key. -/
+theorem lookupPlans_len {ls : List LookupPlan} (h : lookupPlans cs deg W = .ok ls) :
+    ls.map (fun l => l.chunks.map List.length) = cs.lookups.toList.map (chunkSizes deg) := by
+  -- Strategy: position by position. A chunk's plan has one entry for each input of the chunk.
+  obtain ⟨h0, h⟩ := ite_ok h
+  rw [not_not] at h0
+  have hm := mapM_ok h
+  have hl := hm.length_eq
+  rw [List.length_zipIdx, List.length_zip, h0, Nat.min_self] at hl
+  refine List.ext_getElem (by simp only [List.length_map]; exact hl.symm) fun i h1 h2 => ?_
+  rw [List.length_map] at h1 h2
+  rw [List.getElem_map, List.getElem_map]
+  have hx := List.forall₂_iff_get.1 hm |>.2 i (by
+    rw [List.length_zipIdx, List.length_zip, h0, Nat.min_self]; exact h2) h1
+  simp only [List.get_eq_getElem, List.getElem_zipIdx, List.getElem_zip] at hx
+  generalize cs.lookups.toList[i] = l at hx ⊢
+  unfold lookupPlan at hx
+  unfold chunkSizes
+  cases hc : l.chunkByDegree deg with
+  | error e => rw [hc] at hx; cases hx
+  | ok c =>
+  rw [hc] at hx
+  obtain ⟨_, hc', hx⟩ := bind_ok hx
+  cases hc'
+  obtain ⟨chunks, hch, hx⟩ := bind_ok hx
+  obtain ⟨-, hx⟩ := ite_ok hx
+  obtain ⟨t, -, hx⟩ := bind_ok hx
+  obtain ⟨sel, -, hx⟩ := bind_ok hx
+  rw [← Except.ok.inj hx]
+  have hm := mapM_ok hch
+  change chunks.map List.length = c.inputExpressionChunks.toList.map (·.size)
+  generalize c.inputExpressionChunks.toList = l at hm
+  clear * - hm
+  induction hm with
+  | nil => rfl
+  | cons h1 _ ih =>
+      rw [List.map_cons, List.map_cons, ih, ← (mapM_ok h1).length_eq, Array.length_toList]
+
+/-- **One lookup has its plan**, when its polynomials have their evaluations. -/
 theorem lookupPlan_total {i : Nat} {l : LogupBatchedArgument (Fr p)}
     {w : Nat × List Nat × Nat × Nat} (hl : l ∈ cs.lookups.toList)
     (hc : ∃ c, l.chunkByDegree deg = .ok c)
     (hw : w.2.1.length = Reference.Schedule.helperCount deg l)
     (hL : Lowered cs deg W.toQLayout) :
-    ∃ P, lookupPlan cs deg W i l w = .ok P ∧ P.chunks.map List.length = chunkSizes deg l := by
+    ∃ P, lookupPlan cs deg W i l w = .ok P := by
   obtain ⟨c, hc⟩ := hc
   have hp : ∀ e, (e ∈ c.inputExpressionChunks.toList.flatMap (fun ins =>
       ins.toList.flatMap (·.toList)) ++ (c.selector :: c.tableExpressions.toList)) →
@@ -151,42 +204,29 @@ theorem lookupPlan_total {i : Nat} {l : LogupBatchedArgument (Fr p)}
   obtain ⟨table, h2⟩ := lowerAll_total (W := W) (es := c.tableExpressions) fun e h =>
     hp e (List.mem_append_right _ (List.mem_cons_of_mem _ h))
   obtain ⟨sel, h3⟩ := hp c.selector (List.mem_append_right _ (List.mem_cons_self ..))
-  have hf := mapM_ok h1
   have h4 : w.2.1.length = chunks.length := by
-    rw [hw, Reference.Schedule.helperCount, hc, ← hf.length_eq]
+    rw [hw, Reference.Schedule.helperCount, hc, ← (mapM_ok h1).length_eq]
     exact Array.length_toList.symm
-  refine ⟨{ m := .at w.1, hs := w.2.1.map .at, z := .at w.2.2.1, zNext := .at w.2.2.2, chunks
-            table, selector := sel }, ?_, ?_⟩
-  · unfold lookupPlan
-    simp only [hc, h1, h2, h3, h4, bind, Except.bind, ne_eq, not_true_eq_false, ite_false, liftQ,
-      Except.mapError]
-  · have : ∀ (a : List (Array (Array (Expression (Fr p))))) (b : List (List (List NExpr))),
-        List.Forall₂ (fun a b => a.toList.mapM (lowerAll cs W) = .ok b) a b →
-        b.map List.length = a.map (·.size) := by
-      intro a b h
-      induction h with
-      | nil => rfl
-      | cons h _ ih =>
-        rw [List.map_cons, List.map_cons, ih, ← (mapM_ok h).length_eq, Array.length_toList]
-    simp only [chunkSizes, hc]
-    exact this _ _ hf
+  unfold lookupPlan
+  simp only [hc, h1, h2, h3, h4, bind, Except.bind, ne_eq, not_true_eq_false, ite_false, liftQ,
+    Except.mapError]
+  exact ⟨_, rfl⟩
 
-/-- **Every lookup has a plan**, and the sizes of the chunks depend on the key only. -/
+/-- **Every lookup has a plan.** -/
 theorem lookupPlans_total (hW : WordCounts cs deg W) (hL : Lowered cs deg W.toQLayout)
     (hc : ∀ l ∈ cs.lookups.toList, ∃ c, l.chunkByDegree deg = .ok c) :
-    ∃ ls, lookupPlans cs deg W = .ok ls ∧
-      ls.map (fun l => l.chunks.map List.length) = cs.lookups.toList.map (chunkSizes deg) := by
+    ∃ ls, lookupPlans cs deg W = .ok ls := by
   have h0 : W.lookups.length = cs.lookups.toList.length := by
     have := congrArg List.length hW.lookups; simpa using this
   -- The passes over any list of lookups with their words.
   have key : ∀ (l : List (LogupBatchedArgument (Fr p))) (ws : List (Nat × List Nat × Nat × Nat))
       (n : Nat), (∀ x ∈ l, x ∈ cs.lookups.toList) →
       ws.map (·.2.1.length) = l.map (Reference.Schedule.helperCount deg) →
-      ∃ ls, ((l.zip ws).zipIdx n).mapM (fun x => lookupPlan cs deg W x.2 x.1.1 x.1.2) = .ok ls ∧
-        ls.map (fun l => l.chunks.map List.length) = l.map (chunkSizes deg) := by
+      ∃ ls, ((l.zip ws).zipIdx n).mapM (fun x => lookupPlan cs deg W x.2 x.1.1 x.1.2) =
+        .ok ls := by
     intro l
     induction l with
-    | nil => intro ws n _ _; exact ⟨[], rfl, rfl⟩
+    | nil => intro ws n _ _; exact ⟨[], rfl⟩
     | cons x l ih =>
       intro ws n hm h
       cases ws with
@@ -194,12 +234,12 @@ theorem lookupPlans_total (hW : WordCounts cs deg W) (hL : Lowered cs deg W.toQL
       | cons w ws =>
         rw [List.map_cons, List.map_cons, List.cons.injEq] at h
         have hx := hm x (List.mem_cons_self ..)
-        obtain ⟨P, h1, h2⟩ := lookupPlan_total (i := n) hx (hc x hx) h.1 hL
-        obtain ⟨ls, h3, h4⟩ := ih ws (n + 1) (fun x hx => hm x (List.mem_cons_of_mem _ hx)) h.2
-        refine ⟨P :: ls, ?_, by rw [List.map_cons, List.map_cons, h2, h4]⟩
+        obtain ⟨P, h1⟩ := lookupPlan_total (i := n) hx (hc x hx) h.1 hL
+        obtain ⟨ls, h3⟩ := ih ws (n + 1) (fun x hx => hm x (List.mem_cons_of_mem _ hx)) h.2
+        refine ⟨P :: ls, ?_⟩
         rw [List.zip_cons_cons, List.zipIdx_cons, List.mapM_cons, h1, h3]; rfl
-  obtain ⟨ls, h1, h2⟩ := key _ W.lookups 0 (fun _ h => h) hW.lookups
-  refine ⟨ls, ?_, h2⟩
+  obtain ⟨ls, h1⟩ := key _ W.lookups 0 (fun _ h => h) hW.lookups
+  refine ⟨ls, ?_⟩
   unfold lookupPlans
   simp only [h0, ne_eq, not_true_eq_false, ite_false]
   exact h1
@@ -243,8 +283,8 @@ theorem certificateHash_total (H : Hash) (P : Program p) (forms : List Form) (hd
     (hc : ∀ l ∈ cs.lookups.toList, ∃ c, l.chunkByDegree deg = .ok c)
     (hn : ∃ n, countsOf cs deg = .ok n) : ∃ h, certificateHash cs deg W H P forms = .ok h ∧
       h < 2 ^ 256 := by
-  obtain ⟨perm, h1, -⟩ := permPlan_total hd hW hL
-  obtain ⟨ls, h2, -⟩ := lookupPlans_total hW hL hc
+  obtain ⟨perm, h1⟩ := permPlan_total hd hW hL
+  obtain ⟨ls, h2⟩ := lookupPlans_total hW hL hc
   obtain ⟨ts, h3⟩ := trashTrees_total hL
   obtain ⟨n, h4⟩ := hn
   have he : ∃ es, entries cs deg W P forms = .ok es := by

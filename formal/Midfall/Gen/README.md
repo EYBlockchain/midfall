@@ -43,7 +43,25 @@ corpus. Its proofs are in `Midfall/Proofs/Quotient/`.
 | `Plan/Quotient/Plans.lean`, `Parts.lean` | The permutation, lookups and trash; all inputs of the quotient block |
 | `Plan/Quotient/Certificate.lean` | The hash of Rust's description of the quotient, a word of the key |
 
-`Plan/` without `Quotient/` is the rest of the planner: from the verifying key to the records that
+`Plan/Direct/` is the other way to evaluate the identities, the render option
+`quotientLowering := .direct` (`docs/adr/0009-the-direct-quotient-is-a-proved-option.md`): one Yul
+function for each gate identity, and only a table of constants in the key. It takes the lowered
+expressions of `Plan/Quotient/`, and its permutation, lookups and trash. `midfall-direct` compares
+its program and both contracts with Rust's (`corpus/direct-outputs`). In reading order:
+
+| File | Contents |
+| --- | --- |
+| `Plan/Direct/Program.lean` | The program: gate expressions whose nodes may be whole sums (`DExpr`), the vectors, tables and constants (`DProgram`) |
+| `Plan/Direct/Recognize.lean` | The pass that finds the sums `Σ cᵢ xᵢ` and `Σ cᵢ₊ⱼ xᵢ yⱼ` over neighbouring columns |
+| `Plan/Direct/Place.lean` | The address of each word (`Placed`) |
+| `Plan/Direct/Comment.lean` | Comments that contain names from outside (`note`) |
+| `Plan/Direct/Constants.lean` | The named constants of the verifier and the table in the key |
+| `Plan/Direct/Tree.lean` | From an expression to the lines of a function |
+| `Plan/Direct/Functions.lean`, `Section.lean` | The functions, their helpers, and the section that calls them |
+| `Plan/Direct/Parts.lean`, `Block.lean` | The families' functions; the whole block for both contracts |
+| `Plan/Direct/Condition.lean` | `DirectOk`: the test on a key, a part of the supported class; `QuotientSupported` for both options |
+
+`Plan/` without `Quotient/` and `Direct/` is the rest of the planner: from the verifying key to the records that
 the block builders, the memory map and the two contracts take. `midfall-corpus --plan` prints both
 contracts from it and compares them with Rust's (`test/corpus/PlanCheck.lean`), without the quotient
 block; `--stage` runs `gen`, in both layouts, and compares both contracts

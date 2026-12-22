@@ -14,7 +14,6 @@ None.
 
 ## Main statements
 * `fresh_prefix`, `bind_prefix`, `emit_prefix`, `compress_prefix`: new lines come after the others.
-* `AccRep.stack`: the accumulators survive writes to the stack region.
 * `inputList_sem`: the text that treats one input after the other.
 * `sharedBase_some`, `sharedPrefix_sem`: the text for inputs that differ in their last word only.
 * `inputs_sem`: **the table of `f_i + β`.**
@@ -45,7 +44,7 @@ set_option autoImplicit false
 namespace Midfall.Proofs.Algebra.Stages
 open YulSemantics.EVM (U256 ExecEnv)
 open Midfall Midfall.Halo2 Midfall.Assumptions Midfall.Spec Midfall.Ir Midfall.Ir.Qvm
-open Midfall.Gen (Plan QuotientBlock)
+open Midfall.Gen (Plan)
 open Midfall.Gen.Quotient hiding gateIds
 open Midfall.Proofs.Algebra Midfall.Proofs.Algebra.Qvm Midfall.Proofs.Quotient
 
@@ -85,20 +84,14 @@ theorem compress_prefix (h5 : Bool) (ch : String) : ∀ (es : List NExpr) (acc :
   | _ :: es, _, n =>
       ((emit_prefix _ n).trans (fresh_prefix ..)).trans (compress_prefix h5 ch es _ _)
 
-/-! ### Slots -/
-
-/-- **The accumulators survive every write to the stack region.** -/
-theorem AccRep.stack {cfg : QCfg} {y : Fr r} {a : Accs r} {σ σ' : Store} (h : AccRep cfg y a σ)
-    (hf : ∀ k, (∀ i, k ≠ .mem "stack" i) → σ' k = σ k) : AccRep cfg y a σ' where
-  main := (hf _ (by simp)).trans h.main
-  bucket s hs := (hf _ (by simp)).trans (h.bucket s hs)
-  pow i h1 h2 := (hf _ (by simp)).trans (h.pow i h1 h2)
-
 /-! ### Input by input -/
 
 section Table
 variable {C : Ctx} {env : ExecEnv} {ω : Oracle} {cs : ConstraintSystem (Fr r)} {L : QLayout}
   {P : NativePlan} {σ : Store} {E0 : String → U256} {θ β : Fr r} {V : Vars}
+
+/-- The definition of `q_pow5` that belongs to the way to fold. -/
+local notation "q5" => P.fold.pow5PF P.toMainMap
 
 /-- **The inputs of a chunk one after the other**, from input `i` on.
 
@@ -108,15 +101,15 @@ variable {C : Ctx} {env : ExecEnv} {ω : Oracle} {cs : ConstraintSystem (Fr r)} 
     and no other slot changes.
 
     `hσ`: the store `σ₁` at this point has the evaluations of the store `σ` at the start; the lines
-    before wrote the stack region only. -/
+    before wrote the stack region only. `h5`: it has what `q_pow5` reads. -/
 theorem inputList_sem (hr : look V "r" = some rW) (hβ : look V "q_lookup_beta" = some (wd β))
     (hθ : E0 "q_lookup_theta" = wd θ) : ∀ (c : List (List NExpr)) (i : Nat) (n : Names) (A : Vars)
-    (σ₁ : Store), (∀ k, σ₁ (.mem "data" k) = σ (.mem "data" k)) →
+    (σ₁ : Store), (∀ k, σ₁ (.mem "data" k) = σ (.mem "data" k)) → HelpOk P.fold σ₁ →
     Scope (EvalName cs L) ["q_lookup_theta"] (dataMem P.dataBase σ) E0 n →
     (∀ e ∈ A, isOuter e.1 = false) →
     (∀ x, valOf (A ++ V) x = valAfter (dataMem P.dataBase σ) E0 n x) →
     (∀ es ∈ c, ∀ e ∈ es, QueriesOk cs L (dataMem P.dataBase σ) e) →
-    HelpersIn C (inputListPC P i c n) →
+    HelpersIn C q5 (inputListPC P i c n) →
     ∃ A' σ₂, semL C env ω (toACodeL (inputListPC P i c n)) (A ++ V) σ₁ = .next (A' ++ V) σ₂ ∧
       (∀ e ∈ A', isOuter e.1 = false) ∧
       (∀ j (h : j < c.length), σ₂ (.mem "stack" (i + j)) =
@@ -126,9 +119,9 @@ theorem inputList_sem (hr : look V "r" = some rW) (hβ : look V "q_lookup_beta" 
   -- factor (`val_add`), and the rest starts from the longer scope.
   intro c
   induction c with
-  | nil => intro i n A σ₁ _ _ hA _ _ _; exact ⟨A, σ₁, rfl, hA, by simp, fun _ _ => rfl⟩
+  | nil => intro i n A σ₁ _ _ _ hA _ _ _; exact ⟨A, σ₁, rfl, hA, by simp, fun _ _ => rfl⟩
   | cons es c ih =>
-    intro i n A σ₁ hσ hn hA hv hg hh
+    intro i n A σ₁ hσ h5 hn hA hv hg hh
     obtain ⟨g1, g2⟩ := List.forall_mem_cons.1 hg
     have hm : dataMem P.dataBase σ₁ = dataMem P.dataBase σ := funext fun a => hσ _
     -- the lines of the first input
@@ -138,8 +131,8 @@ theorem inputList_sem (hr : look V "r" = some rW) (hβ : look V "q_lookup_beta" 
       rw [← hl, List.drop_left]
     rw [inputListPC] at hh ⊢
     rw [hd] at hh ⊢
-    obtain ⟨W, e1, e2, e3⟩ := lines_sem C env ω (D := P.dataBase) (σ := σ₁) hl.symm
-      (by rw [hm]; exact K.scope) ((look_outer hA).trans hr) (by rw [hm]; exact hv)
+    obtain ⟨W, e1, e2, e3⟩ := lines_sem C env ω P.fold P.toMainMap (D := P.dataBase) (σ := σ₁)
+      hl.symm (by rw [hm]; exact K.scope) ((look_outer hA).trans hr) h5 (by rw [hm]; exact hv)
       hh.left
     rw [hm] at e3
     -- the store
@@ -151,11 +144,12 @@ theorem inputList_sem (hr : look V "r" = some rW) (hβ : look V "q_lookup_beta" 
         (pv "q_lookup_beta") (pv "r")).toAExpr.eval env ((W ++ A) ++ V) σ₁ = wd f :=
       val_add ((look_outer hA').trans hr) ((e3 _).trans K.val) (val_var ((look_outer hA').trans hβ))
     obtain ⟨A₂, σ₂, f1, f2, f3, f4⟩ := ih (i + 1) _ (W ++ A) (σ₁.set (.mem "stack" i) (wd f))
-      (fun k => by simp [Store.set, hσ]) K.scope hA' e3 g2
+      (fun k => by simp [Store.set, hσ]) (h5.scratch fun k hk => by simp [Store.set, hk]) K.scope
+      hA' e3 g2
       (HelpersIn.right (a := [_]) hh.right)
     refine ⟨A₂, σ₂, ?_, f2, fun j hj => ?_, fun k hk => ?_⟩
-    · rw [toACodeL_append, semL_append_next _ e1]
-      exact (semL_store _ e4).trans f1
+    · rw [toACodeL_append]
+      exact (semL_append_next _ (by exact e1)).trans ((semL_store _ e4).trans f1)
     · cases j with
       | zero =>
         rw [f4 _ fun j _ e => by simp at e; omega]
@@ -207,9 +201,9 @@ theorem sharedBase_some {c : List (List NExpr)} {base : Nat} (h : sharedBase c =
     outer name is declared. The same result as `inputList_sem` from the first input on. -/
 theorem sharedPrefix_sem (hr : look V "r" = some rW) (hβ : look V "q_lookup_beta" = some (wd β))
     (hθ : look V "q_lookup_theta" = some (wd θ)) {c : List (List NExpr)} {base : Nat}
-    (hs : sharedBase c = some base)
+    (hs : sharedBase c = some base) (h5 : HelpOk P.fold σ)
     (hg : ∀ es ∈ c, ∀ e ∈ es, QueriesOk cs L (dataMem P.dataBase σ) e)
-    (hh : HelpersIn C (sharedPrefixPC P c base)) :
+    (hh : HelpersIn C q5 (sharedPrefixPC P c base)) :
     ∃ A' σ₂, semL C env ω (toACodeL (sharedPrefixPC P c base)) V σ = .next (A' ++ V) σ₂ ∧
       (∀ e ∈ A', isOuter e.1 = false) ∧
       (∀ j (h : j < c.length), σ₂ (.mem "stack" j) =
@@ -248,8 +242,8 @@ theorem sharedPrefix_sem (hr : look V "r" = some rW) (hβ : look V "q_lookup_bet
       exact (congrArg (mulR · _) K.val).trans (wd_mul _ _))
   -- 2. the lines run
   rw [sharedPrefixPC] at hh ⊢
-  obtain ⟨W, e1, e2, e3⟩ := lines_sem C env ω (D := P.dataBase) (σ := σ) (n := {}) rfl U.scope hr
-    (fun _ => rfl) hh.left
+  obtain ⟨W, e1, e2, e3⟩ := lines_sem C env ω P.fold P.toMainMap (D := P.dataBase) (σ := σ)
+    (n := {}) rfl U.scope hr h5 (fun _ => rfl) hh.left
   have hu := (e3 _).trans U.val
   have hr' : look (W ++ V) "r" = some rW := (look_outer e2).trans hr
   have hβ' : look (W ++ V) "q_lookup_beta" = some (wd β) := (look_outer e2).trans hβ
@@ -300,67 +294,54 @@ end Table
 
 /-! ### The table of a chunk -/
 
-/-- The names that the lines of a lookup read from outside are bound by no line. -/
-theorem isOuter_lkNames : ∀ x ∈ lkNames, isOuter x = true := by decide
-
 section Chunk
-variable {G : Type} [One G] {C : Ctx} {env : ExecEnv} {ω : Oracle} {p : Plan}
-  {vk : VerifyingKey (Fr r) G} {Q : QuotientBlock} {D : QSteps} {rd : Reads (Fr r) G}
-  {lg : Lagr (Fr r)}
+variable {G : Type} {C : Ctx} {env : ExecEnv} {ω : Oracle} {p : Plan} {F : Folding}
+  {vk : VerifyingKey (Fr r) G} {pp : PermPlan} {ls : List LookupPlan} {ts : List QTrash}
+  {rd : Reads (Fr r) G} {lg : Lagr (Fr r)}
 
 /-- The values that the identities read. -/
 local notation "vals" => idInOf p.protocol vk rd lg
 
-/-- The inputs of the block. -/
-local notation "inputs" => QuotIn p (rd, lg)
+/-- What the emitters are given: the addresses, and the way to fold. -/
+local notation "natP" => famPlan p F
 
-/-- The plan of the generated bodies. -/
-local notation "natP" => Midfall.Gen.Quotient.QuotientMap.toNativePlan (Plan.quotientMap p)
-
-/-- **The variables of the lookup body are read past the lines**, and so is `r`. -/
-theorem look_lkHead {M : Nat} {a : IdIn (Fr r)} {P : NativePlan} {V0 : Vars}
-    (hr : look V0 "r" = some rW) : look (lkHead P M a ++ V0) "r" = some rW ∧
+/-- **The variables of the lookup body are read past the lines**, and so are `r` and `y`. -/
+theorem look_lkHead {M : Nat} {a : IdIn (Fr r)} {P : NativePlan} {V0 : Vars} :
+    look (lkHead P M a ++ V0) "r" = look V0 "r" ∧ look (lkHead P M a ++ V0) "y" = look V0 "y" ∧
       look (lkHead P M a ++ V0) "q_lookup_beta" = some (wd a.beta) ∧
       look (lkHead P M a ++ V0) "q_lookup_theta" = some (wd a.theta) := by
-  simp [lkHead, look_cons, hr]
+  simp [lkHead, look_cons]
 
-set_option linter.unusedVariables false in -- `hM`: the reviewed statement has it
-omit [One G] in
 /-- **The table of factors of a chunk.**
 
     In words: let the chunk `ca` of the key be lowered to `c`, with at most `M` inputs, and let the
     variables be those that the lookup body declares first. Then the lines before the products end
     normally; the first words of the stack region hold the factors `f_i + β`, each input compressed
-    by `θ`; the variables that the lines declare hide none of the names that later lines read
-    (`Above lkNames`); the accumulators are as before, and only the first `M` words of the stack
-    region have changed.
+    by `θ`; the variables that the lines declare hide no name of the body; and only the first `M`
+    words of the stack region have changed.
 
-    Hypotheses: `hr`: `r` is the modulus; `hh`: the helpers that the lines call are declared; `hM`:
-    the tables have room, which the proof does not need, because slots of the stack region are
-    counted and not compared with its size.
-
-    What it does not say: that the lines add an identity; they add none.
+    Hypotheses: `hr`: `r` is the modulus; `hh`: the helpers that the lines call are declared; `hi`:
+    the inputs of the block are in the store; `h5`: so is what `q_pow5` reads.
 
     Used by `lkChunk_adds`. -/
-theorem inputs_sem (S : QSetting C p vk Q D) {V0 : Vars}
-    (hr : look V0 "r" = some rW) {M : Nat} (hM : 3 * M ≤ Q.cfg.nstack)
+theorem inputs_sem (S : QCommon p vk pp ls ts) {V0 : Vars} (hr : look V0 "r" = some rW) {M : Nat}
     {ca : Array (Array (Expression (Fr r)))} {c : List (List NExpr)}
     (hc : ca.toList.mapM (lowerAll vk.cs p.qWords) = .ok c) (hl : c.length ≤ M)
-    (hh : ∀ f ∈ Midfall.Gen.Quotient.helpersOf (inputsPC natP c),
-      C.F.lookup f.name = some (PFn.sig f).2) :
-    AddsBetween Q.cfg (stackPW M) inputs (FactorTab (densT vals ca)) rd.y []
-      (· = lkHead natP M vals ++ V0) (Above lkNames (lkHead natP M vals ++ V0))
-      (semL C env ω (toACodeL (inputsPC natP c))) := by
+    (hh : HelpersIn C (F.pow5PF p.quotientMap.toMainMap) (inputsPC natP c)) {σ : Store}
+    (hi : QuotIn p (rd, lg) σ) (h5 : HelpOk F σ) :
+    ∃ A σ', semL C env ω (toACodeL (inputsPC natP c)) (lkHead natP M vals ++ V0) σ =
+        .next (A ++ (lkHead natP M vals ++ V0)) σ' ∧ (∀ e ∈ A, isOuter e.1 = false) ∧
+      FactorTab (densT vals ca) σ' ∧ ∀ k, ¬ stackPW M k → σ' k = σ k := by
   -- Strategy: the two texts give the same result (`sharedPrefix_sem`, `inputList_sem`), in terms of
   -- the lowered inputs; `lowerAll_val` says that these have the values of the key's.
-  rintro a _ σ rfl hi ha
-  obtain ⟨hr1, hβ, hθ⟩ := look_lkHead (M := M) (a := vals) (P := natP) hr
+  obtain ⟨hr1, -, hβ, hθ⟩ := look_lkHead (M := M) (a := vals) (P := natP) (V0 := V0)
+  rw [hr] at hr1
   have hc := mapM_ok hc
   have hg : ∀ es ∈ c, ∀ e ∈ es, QueriesOk vk.cs p.qWords.toQLayout
       (dataMem p.quotientMap.dataBase σ) e := by
     intro es he
     obtain ⟨x, -, h1⟩ := forall₂_mem hc es he
-    exact (lowerAll_val S.toQPlanned hi h1 (vals).theta).2
+    exact (lowerAll_val S hi h1 (vals).theta).2
   -- both ways to fill the table
   have h1 : ∃ A σ', semL C env ω (toACodeL (inputsPC natP c)) (lkHead natP M vals ++ V0) σ =
       .next (A ++ (lkHead natP M vals ++ V0)) σ' ∧ (∀ e ∈ A, isOuter e.1 = false) ∧
@@ -369,21 +350,21 @@ theorem inputs_sem (S : QSetting C p vk Q D) {V0 : Vars}
       ∀ k, (∀ j < c.length, k ≠ .mem "stack" j) → σ' k = σ k := by
     rw [inputsPC] at hh ⊢
     split at hh
-    · next h => exact sharedPrefix_sem hr1 hβ hθ h hg hh
-    · simpa using inputList_sem (E0 := valOf (lkHead natP M vals ++ V0)) hr1 hβ
-        (by simp [valOf, hθ]) c 0 {} [] σ (fun _ => rfl) Scope.empty (by simp) (fun _ => rfl) hg hh
+    · next h => exact sharedPrefix_sem (P := natP) hr1 hβ hθ h h5 hg hh
+    · simpa using inputList_sem (P := natP)
+        (E0 := valOf (lkHead natP M vals ++ V0)) (θ := (vals).theta) hr1 hβ
+        (by simp [valOf, hθ]) c 0 {} [] σ (fun _ => rfl) h5 Scope.empty (by simp) (fun _ => rfl) hg
+        hh
   obtain ⟨A, σ', e1, e2, e3, e4⟩ := h1
   have hlen : (densT vals ca).length = c.length := by simp [densT, hc.length_eq]
-  refine ⟨_, σ', e1, ⟨A, rfl, fun e he h => ?_⟩, fun i hi' => ?_, ha.stack fun k hk =>
-    e4 k fun j _ => hk j, fun k hk => e4 k fun j hj h => hk ⟨j, by omega, h⟩⟩
-  · exact absurd (isOuter_lkNames _ h) (by simp [e2 e he])
-  · rw [hlen] at hi'
-    rw [e3 i hi', densT]
-    have hi'' : i < ca.toList.length := by rw [hc.length_eq]; exact hi'
-    have h2 : lowerAll vk.cs p.qWords ca.toList[i] = .ok c[i] :=
-      (List.forall₂_iff_get.1 hc).2 i hi'' hi'
-    rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hi'',
-      Option.map_some, Option.getD_some, (lowerAll_val S.toQPlanned hi h2 (vals).theta).1]
+  refine ⟨A, σ', e1, e2, fun i hi' => ?_, fun k hk => e4 k fun j hj h => hk ⟨j, by omega, h⟩⟩
+  rw [hlen] at hi'
+  rw [e3 i hi', densT]
+  have hi'' : i < ca.toList.length := by rw [hc.length_eq]; exact hi'
+  have h2 : lowerAll vk.cs p.qWords ca.toList[i] = .ok c[i] :=
+    (List.forall₂_iff_get.1 hc).2 i hi'' hi'
+  rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hi'',
+    Option.map_some, Option.getD_some, (lowerAll_val S hi h2 (vals).theta).1]
 
 end Chunk
 

@@ -86,10 +86,11 @@ theorem quotientAgree (p : Plan) : QuotientAgree p.layout p.quotientMap where
     change p.layout.thetaMptr + _ = p.layout.challengeMptr + _
     rw [LayoutPlan.thetaMptr]; omega⟩
   quotEval := rfl
+  fold := rfl
 
 /-- The evaluation of the instance column is where its constant says. -/
-theorem tokenOk (p : Plan) (code cert : Nat) :
-    TokenOk (tab p.layout code cert) p.qWords.toQLayout := by
+theorem tokenOk {X : MoreConsts} (p : Plan) (code cert : Nat) :
+    TokenOk (tab p.layout code cert X) p.qWords.toQLayout := by
   have h : p.qWords.token Quotient.instanceEvalToken = p.layout.slot .instanceEval := by
     simp only [Plan.qWords, Plan.qLayout, ite_true]; rfl
   simp only [TokenOk, h, nameLit, beq_self_eq_true]

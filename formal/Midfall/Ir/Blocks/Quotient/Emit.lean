@@ -119,15 +119,23 @@ structure NativePlan extends MainMap where
   lBlind : Nat
   /-- Rust `use_pow5_helper` (`yul_emit.rs:53`): print a fifth power as a call of `q_pow5`. -/
   pow5 : Bool
+  /-- How the identities are added up. -/
+  fold : Folding := .horner
   deriving Repr
 
 /-- `mload(NAME)`, for a constant `NAME` of value `a` in the region `data`. -/
 def NativePlan.named (P : NativePlan) (s : String) (a : Nat) : PExpr :=
   .load (pn s a) "data" (dataIx P.dataBase a)
 
-/-- **One identity into the main accumulator**: `A := A · y`, then `A := A + v`, both modulo `r`,
-    for the value of the variable `v` (`push_structured_main_fold`, `quotient.rs:1277-1286`). -/
-def foldPC (P : NativePlan) (v : String) : List PCode := mainFoldPC P.toMainMap (pv v)
+/-- **One identity into the main accumulator** `A`, for the value of the variable `v`: `A := A · y`,
+    then `A := A + v`, both modulo `r` (`push_structured_main_fold`, `quotient.rs:1277-1286`); or
+    with the power of `y` from the table (`familyFoldPC`). `s` is the number of the identity. -/
+def foldPC (P : NativePlan) (s : FoldSite) (v : String) : List PCode :=
+  familyFoldPC P.toMainMap P.fold s v
+
+/-- The lines of an emitter as code. -/
+def NativePlan.steps (P : NativePlan) (l : List QStep) : List PCode :=
+  l.map (QStep.toPCode P.dataBase (P.fold.pow5PF P.toMainMap))
 
 /-! ### Expressions -/
 

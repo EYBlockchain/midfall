@@ -43,7 +43,7 @@ contract's order. A stage may have no value (`none`): then the section rejects.
 | 1 | the accumulator's check, before the transcript | `accT` | a limb is out of range, or a point is refused |
 | 2 | `transcriptPC` | `transcriptT` | never, on messages of the scheduled kinds |
 | 3 | `lagrangePC` | `lagrangeT` | `x^n = 1` |
-| 4 | `quotientBlockPC` | `quotientT` | never |
+| 4 | `quotientBlockPC`, or `sectionPC` of the direct quotient | `quotientT` | never |
 | 5 | `linearizationPC` | `linStage` | never |
 | 6 | `openingPC` with `fEvalBodyPC` | `openingT` | an inversion of `f_eval` gets 0 |
 | 7 | `finalPairingPC` up to the test of `success` | `batchT` | never |
@@ -198,7 +198,8 @@ to run it.
 | W1 accumulator | `acc_refines` | `Accumulator/` | 2,760 | EarlyStage |
 | W2 transcript | `transcript_refines` | `Transcript`, `TranscriptRel`, `TranscriptCode`, `Transcript/` | 4,860 | TranscriptWords |
 | W3 Lagrange | `lagrange_refines` | `Lagrange/` | 1,850 | EarlyStage |
-| W4 quotient | `quotient_refines` | `Quotient`, `Quotient{Rel,Plan,Families,Eval,Gates}`, `Quotient/` | 7,600 | QuotientStage |
+| W4 quotient, with the interpreter | `quotient_refines` | `Quotient`, `Quotient{Rel,Plan,Families,Eval,Gates,Common,Adds,Sum}`, `Quotient/` | 9,100 | QuotientStage |
+| W4 quotient, direct; it uses the permutation, lookup and trash proofs of the row above | `direct_refines` | `Direct/` | 2,940 | `midfall-direct`, `midfall-accumulator-proofs` |
 | W5 linearization | `linearization_refines` | `Linearization` | 180 | — |
 | W6 opening | `opening_refines` | `Opening`, `OpeningRel`, `Opening/`; `OpeningRef/Shape` | 5,080 | StageOpeningCode, StageOpeningTrace |
 | W7 batching, WV verdict | `batch_refines`, `verdict_refines` | `Opening/Pair{Alpha,Batch,Call,Store,Verdict}` | 1,030 | StageOpeningCode |
@@ -206,11 +207,11 @@ to run it.
 | V1 transcript | `mirror` | `TranscriptStep`, `TranscriptV*` | 2,690 | TranscriptStage |
 | V2 Lagrange | `lagrange_none`, `lagrange_values` | `Entry/Lagrange` | 270 | EarlyStage |
 | V3 accumulator | `accT_some`, `accT_check` | `Entry/{Accumulator,Names}` | 590 | EarlyStage |
-| V4, V5 linearization | `linearize_ok`, `linearize_err` | `QuotientQueries`, `QuotientV/` | 1,940 | QuotientStage |
+| V4, V5 linearization, for both | `linearize_ok`, `linearize_err` | `QuotientQueries`, `QuotientV/` | 1,960 | QuotientStage |
 | V6 opening | `opening_sound`, `opening_complete` | `OpeningRef`, `OpeningGroups`, `OpeningMsm`, `OpeningRef/` without `Shape`; it uses `../../Grouping/` | 1,990 | StageOpening |
 | (joining) | `goodPath_of_sections`, `goodPath_gen`, `stageAgrees_of`, `runFacts` | `Glue/` | 1,600 | — |
 
-Together: 41,000 lines in 165 files. `Midfall/Proofs/Algebra/README.md` says what each file or
+Together: 45,600 lines in 189 files. `Midfall/Proofs/Algebra/README.md` says what each file or
 folder has, and in which order to read. What the groups share with the coverage proof is outside
 them, in `Midfall/Proofs/` (2,800 lines): what the planner's success says (`Planned`), the point sets
 of the opening (`Grouping/`), and `Addresses`, `Payload`, `Domain`, `Code`, `Lists`.

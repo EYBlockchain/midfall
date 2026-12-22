@@ -153,7 +153,7 @@ theorem dle_ready (h : Fit L cfg prog) (hs : Start L cfg prog ns D) :
   -- start state; each is in `Dq`.
   obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
   intro r i hi
-  simp only [Dh, DSet.has_write_iff, DSet.has_kill_iff] at hi
+  simp only [Dh, Dg, Xq, room, DSet.has_write_iff, DSet.has_kill_iff] at hi
   rcases hi with ⟨_, h1, h2⟩ | ⟨⟨⟨rfl, h1, h2⟩ | ⟨⟨rfl, h1, h2⟩ | ⟨⟨rfl, h1, h2⟩ | ⟨h0, -⟩, -⟩, -⟩,
     -⟩, -⟩
   · omega
@@ -166,8 +166,8 @@ theorem dle_ready (h : Fit L cfg prog) (hs : Start L cfg prog ns D) :
 /-! ### The names -/
 
 /-- The scope after the three registers. -/
-theorem Start.around (hs : Start L cfg prog ns D) : Around (ns1 ns) (K1 cfg) := by
-  refine ⟨by simp [ns1, hs.hr], by simp [ns1], by simp [ns1, hs.hvk], fun p hp => ?_⟩
+theorem Start.around (hs : Start L cfg prog ns D) : Around .horner (ns1 ns) (K1 cfg) := by
+  refine ⟨by simp [ns1, hs.hr], fun _ => by simp [ns1], fun p hp => ?_⟩
   simp only [K1, List.mem_cons, List.not_mem_nil, or_false] at hp
   rcases hp with rfl | rfl <;> simp [ns1, K1, look_cons]
 
@@ -193,7 +193,8 @@ theorem regs_ok (h : Fit L cfg prog) (hs : Start L cfg prog ns D) (hy : cfg.yIdx
   have n3 : "q_program_mptr" ∉ ns := hs.fresh (by decide)
   refine Acc.cons (Acc1.letE_low (K' := []) ?_ n1 (h.varFree (by decide))
     (fun _ _ h => by simp at h)) ?_
-  · exact load_lit_ok (by rw [Layout.addr, h.dat]) (by rw [h.dat]; exact hy) (hs.hdata _ hy)
+  · exact load_at rfl (stat_lit _) (by rw [Layout.addr, h.dat]) (by rw [h.dat]; exact hy)
+      (hs.hdata _ hy)
   refine Acc.cons (Acc1.letE_known (v := BitVec.ofNat 256 cfg.constAddr) rfl rfl (by simp [n2])
     (h.varFree (by decide))) ?_
   refine Acc.cons (Acc1.letE_known (v := BitVec.ofNat 256 cfg.progAddr) rfl rfl (by simp [n3])
@@ -272,7 +273,7 @@ theorem powers_ok (h : Fit L cfg prog) (hs : Start L cfg prog ns D)
   · refine ⟨by simp [PExpr.toAExpr, AExpr.ok], ?_⟩
     simp only [PExpr.toAExpr, AExpr.stat, look_cons, ite_true, Op2.eval, ← BitVec.ofNat_add]
   · have hK := hS1.known ni (BitVec.ofNat 256 (j + 1))
-    have hr := hK.hr; have hyn := hK.hy
+    have hr := hK.hr; have hyn := hK.hy rfl
     refine Acc1.block_to [] (Acc.cons (Acc1.assign_keep ?_ (by simp) ?_ (h.varFree (by decide)))
       (Acc.cons (Acc1.store_to (D' := D.write L "spow" 1 (j + 1)) ?_ ?_ ?_ ?_
       h.isRom.2.2.2.1 ?_) (Acc.nil (SLe.refl _ _)))) rfl rfl rfl rfl hK.keys (DLe.refl _ _)
@@ -280,9 +281,9 @@ theorem powers_ok (h : Fit L cfg prog) (hs : Start L cfg prog ns D)
       simp
     · simp [K1, look]
     · simp [PExpr.toAExpr, AExpr.ok]
-    · have hj' : Perm.Holds (("q_y_power_i", BitVec.ofNat 256 (j + 1)) :: K1 cfg)
-          (.var "q_y_power_i") (j + 1) := by simp [Perm.Holds, AExpr.stat, look_cons]
-      have := Perm.stat_add' (Perm.stat_lit (cfg.spowAddr (qlen prog))) (Perm.stat_shl5 hj')
+    · have hj' : Holds (("q_y_power_i", BitVec.ofNat 256 (j + 1)) :: K1 cfg)
+          (.var "q_y_power_i") (j + 1) := by simp [Holds, AExpr.stat, look_cons]
+      have := stat_add' (stat_lit (cfg.spowAddr (qlen prog))) (stat_shl5 hj')
       simp only [Layout.addr, h.spow]
       exact this
     · simp [PExpr.toAExpr, AExpr.ok]
@@ -296,17 +297,20 @@ theorem start_ok (h : Fit L cfg prog) (hs : Start L cfg prog ns D) (hy : cfg.yId
     Acc (qC L F) none (lb ns [] D)
       (toACodeL (qRegsPC cfg (qlen prog) ++ qBucketsPC cfg (qlen prog) ++
         qPowersPC cfg (qlen prog)))
-      (GS L cfg prog (S0q L cfg ns D) (ns1 ns) (K1 cfg) 0) := by
+      (GS L (room cfg prog) (Xq L cfg prog (S0q L cfg ns D)) (ns1 ns) (K1 cfg) 0) := by
   rw [toACodeL_append, toACodeL_append]
   exact Acc.weaken (Acc.append (Acc.append (regs_ok h hs hy) (buckets_ok h hs _))
     (powers_ok h hs hp _)) ⟨rfl, fun _ _ h => h, dle_ready h hs, .of_bot rfl rfl⟩
 
 /-- **The machine's registers are accepted**, and lead to the loop's bound. -/
 theorem vmRegs_ok (h : Fit L cfg prog) (hs : Start L cfg prog ns D) :
-    Acc (qC L F) none (GS L cfg prog (S0q L cfg ns D) (ns1 ns) (K1 cfg) 0)
+    Acc (qC L F) none (GS L (room cfg prog) (Xq L cfg prog (S0q L cfg ns D)) (ns1 ns) (K1 cfg) 0)
       (toACodeL (qVmRegsPC cfg (qlen prog))) (QBound L cfg prog (S0q L cfg ns D) QAbs.init) := by
+  -- Strategy: five declarations with known values, each of a new name; then the state is the loop's
+  -- bound for the machine at its start.
   rw [qVmRegsPC_toACode]
-  have hf : ∀ x ∈ regs, L.varFree x = true := free_all h (by decide)
+  have hf : ∀ x ∈ regs, L.varFree x = true := fun x hx => h.varFree
+    ((by decide : ∀ x ∈ regs, x ≠ "vk") x hx)
   have n : ∀ x ∈ ["q_pc", "q_end", "q_sp", "q_top", "q_has_top"],
       x ∉ "q_program_mptr" :: "q_const_mptr" :: "y" :: outNames := by decide
   have n1 := hs.fresh1 (n "q_pc" (by simp))

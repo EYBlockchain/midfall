@@ -100,6 +100,9 @@ structure LayoutPlan where
   /-- The words of the quotient interpreter's stack and of the native identities' scratch, the
       larger of the two (`config.quotient_stack_words`, `quotient.rs:249-257`). -/
   quotientStackWords : Nat
+  /-- The words at the start of this scratch that the gates of the direct quotient use (Rust
+      `gate_scratch_words`); 0 with the interpreter. -/
+  quotientGateWords : Nat := 0
   /-- The words of the longest table of evaluation addresses the opening stages
       (`config.pcs.q_eval_source_table_words`, `kzg/mod.rs:759-765`). -/
   qEvalSourceWords : Nat

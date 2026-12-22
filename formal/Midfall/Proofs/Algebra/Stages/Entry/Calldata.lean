@@ -49,13 +49,13 @@ open Midfall Midfall.Halo2 Midfall.Assumptions Midfall.Spec Midfall.Reference Mi
 open Midfall.Ir Midfall.Proofs.Algebra
 open Midfall.Ir.Bytes (wordBytes)
 open Midfall.Proofs.Yul.Bytes (wordBytes_length words_length)
-open Midfall.Gen (Plan QuotientSizes QuotientCode QuotientBlock)
+open Midfall.Gen (Plan QuotientSizes QuotientCode QuotientSection)
 
 /-! ### No address overflows -/
 
 section Bounds
 variable {H : Halo2.Hash} {I : GenInput} {z : QuotientSizes} {p : Plan} {c : QuotientCode}
-  {Q : QuotientBlock} {codehash : ℕ} {A : Artifacts}
+  {Q : QuotientSection} {codehash : ℕ} {A : Artifacts}
 
 /-- **No address in the calldata overflows.**
 

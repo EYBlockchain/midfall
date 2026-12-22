@@ -1,6 +1,7 @@
 import Midfall.Proofs.Coverage.Blocks.Opening
 import Midfall.Proofs.Coverage.Sections.OfBuild
 import Midfall.Proofs.Coverage.Sections.QuietQuotient
+import Midfall.Proofs.Coverage.Sections.Direct.Accepted
 
 /-!
 # Midfall.Proofs.Coverage.Sections.Sites: the precompile calls are numbered in order
@@ -18,7 +19,8 @@ None.
 ## Main statements
 * `accValidate_sites`, `lag_sites`, `opening_sites`, `pairing_sites`: how many calls each section
   makes, and that they are numbered in order.
-* `sitesOk`: **`SitesOk M` for every main plan whose quotient parts make no call.**
+* `sitesOk`: **`SitesOk M` for every main plan whose quotient makes no call.**
+* `QuotientOf.sites`: the quotient of a plan makes none, for either option.
 * `sitesOk_build`: **`SitesOk` of the main block of every successful `Plan.build`**.
 
 ## Proof strategy
@@ -315,20 +317,36 @@ end
 
 /-! ### The main block -/
 
-/-- **The precompile calls of every main plan are numbered in order**, when the generated parts of
-    its quotient make none (which `parts_quiet` proves of the planner's). The other fields of the
+/-- **The precompile calls of every main plan are numbered in order**, when its quotient makes none
+    (`QuotientOf.sites` for the planner's, with either option). The other fields of the
     plan are arbitrary: nothing about addresses, sizes or the key is needed. -/
-theorem sitesOk (M : MainPlan) (h : M.quotient.Quiet) : SitesOk M where
+theorem sitesOk (M : MainPlan) (h : ∀ n, sitesL [M.quotient.code.toACode] n = some n) :
+    SitesOk M where
   key n := by simp only [sec, sitesL, ACode.Quiet.sites (key_quiet M.key) n]
   acc := acc_sites M
   tr n := by simp only [sec, Quiet.sites (tr_quiet M.transcript) n]
   lag := by simp only [sec, MainPlan.openingSite, lag_sites]
-  quot n := by simp only [sec, sitesL, quot_sites M.qCfg M.prog M.quotient h n]
+  quot := h
   lin n := by simp only [sec, sitesL, ACode.Quiet.sites (lin_quiet M.lin) n]
   opening := by
     have ho := opening_sites M.opening _ _ _ (fEval_sites M.fEval M.openingSite)
     simp only [sec, sitesL, MainPlan.pairingSite, ho]
   pairing := by simp only [sec, pairing_sites]
+
+/-- **The quotient of a plan makes no precompile call**, whichever way it is computed. -/
+theorem _root_.Midfall.Proofs.QuotientOf.sites {H : Hash} {I : GenInput} {z : QuotientSizes}
+    {p : Plan} {c : QuotientCode} {Q : QuotientSection} (h : QuotientOf H p c Q)
+    (hp : Plan.of I z = .ok p) (n : Nat) : sitesL [Q.code.toACode] n = some n := by
+  cases h with
+  | vm _ hq hb =>
+      obtain ⟨A, inl, nat, perm, ls, ts, tails, hq⟩ := compile_parts hq
+      obtain ⟨prog, -, hb⟩ := bind_ok hb
+      cases hb
+      have := parts_quiet A inl nat perm ls ts tails
+      rw [← hq] at this
+      change sitesL [(Qvm.quotientBlockPC _ prog _).toACode] n = some n
+      simp only [sitesL, quot_sites _ prog _ this n]
+  | direct hd => exact direct_sites hp hd n
 
 /-- **Task S12.** The precompile calls of the main block are numbered in order, for the records of
     every successful `Plan.build`. Reading guide:
@@ -338,12 +356,9 @@ theorem sitesOk (M : MainPlan) (h : M.quotient.Quiet) : SitesOk M where
     * It does not say that the sections are accepted. -/
 theorem sitesOk_build {H : Hash} {I : GenInput} {R : Contracts} (h : Plan.build H I = .ok R) :
     SitesOk R.main := by
-  obtain ⟨p₀, q, b, h⟩ := build_inv h
-  obtain ⟨A, inl, nat, perm, ls, ts, tails, hq⟩ := compile_parts h.compiled
+  obtain ⟨p₀, c, Q, h⟩ := build_inv h
   refine sitesOk _ ?_
   rw [h.main]
-  show b.parts.Quiet
-  rw [h.parts, hq]
-  exact parts_quiet A inl nat perm ls ts tails
+  exact h.quot.sites h.plan_of
 
 end Midfall.Proofs.Coverage

@@ -47,35 +47,26 @@ open Midfall.Ir Midfall.Ir.Qvm Midfall.Proofs.Yul Midfall.Proofs.Quotient Midfal
 def Cov (ws : List (Nat × Nat)) (i : Nat) : Prop := ∃ w ∈ ws, w.1 ≤ i ∧ i < w.1 + w.2
 
 section
-variable {L : Layout} {cfg : QCfg} {prog : List QInstr} {F : Fns} {S0 : SState}
-  {ns : List String} {K : List (String × U256)} {m : MainMap} {ws ws' : List (Nat × Nat)}
+variable {L : Layout} {m : MainMap} {R : Room} {X : DSet} {G : Folding} {F : Fns}
+  {fs : Option (List String)} {ns : List String} {K : List (String × U256)}
+  {ws ws' : List (Nat × Nat)}
 
-variable (L cfg prog) in
+variable (L R X) in
 /-- **The meaningful slots with the ranges `ws` of the stack region written**: those of the
     interpreter's bound with an empty stack, then the ranges, the first of the list last. -/
-def Ds (S0 : SState) : List (Nat × Nat) → DSet
-  | [] => Dh L cfg prog S0 0
-  | w :: ws => (Ds S0 ws).write L "stack" w.1 w.2
-
-/-- A slot that is meaningful with an empty stack does not meet the stack region. -/
-theorem dh_off (h : Fit L cfg prog) {r : RegionName} {i : Nat}
-    (hh : (Dh L cfg prog S0 0).has L r i = true) : cfg.nstack = 0 ∨
-      (L.region r).base + 32 * i + 32 ≤ (L.region "stack").base ∨
-      (L.region "stack").base + 32 * cfg.nstack ≤ (L.region r).base + 32 * i := by
-  simp only [Dh, DSet.has_write_iff, DSet.has_kill_iff] at hh
-  rw [h.stack] at hh ⊢
-  simp only at hh ⊢
-  omega
+def Ds : List (Nat × Nat) → DSet
+  | [] => Dg L R X 0
+  | w :: ws => (Ds ws).write L "stack" w.1 w.2
 
 /-- **What is meaningful in `Ds`**: the words of the ranges, and what was meaningful before. -/
-theorem has_ds (h : Fit L cfg prog) {r : RegionName} {i : Nat} :
-    ∀ {ws : List (Nat × Nat)}, (∀ w ∈ ws, w.1 + w.2 ≤ cfg.nstack) →
-    ((Ds L cfg prog S0 ws).has L r i = true ↔
-      (r = "stack" ∧ Cov ws i) ∨ (Dh L cfg prog S0 0).has L r i = true)
+theorem has_ds (E : Env L m R X G) {r : RegionName} {i : Nat} :
+    ∀ {ws : List (Nat × Nat)}, (∀ w ∈ ws, w.1 + w.2 ≤ R.nst) →
+    ((Ds L R X ws).has L r i = true ↔
+      (r = "stack" ∧ Cov ws i) ∨ (Dg L R X 0).has L r i = true)
   | [], _ => by simp [Ds, Cov]
   | w :: ws, hw => by
       have hw0 := hw w List.mem_cons_self
-      rw [Ds, DSet.has_write_iff, has_ds h fun v hv => hw v (List.mem_cons_of_mem _ hv)]
+      rw [Ds, DSet.has_write_iff, has_ds E fun v hv => hw v (List.mem_cons_of_mem _ hv)]
       simp only [Cov, List.mem_cons, exists_eq_or_imp]
       constructor
       · rintro (⟨h1, h2⟩ | ⟨⟨h1, h2⟩ | h1, -⟩)
@@ -87,23 +78,23 @@ theorem has_ds (h : Fit L cfg prog) {r : RegionName} {i : Nat} :
         · by_cases hin : w.1 ≤ i ∧ i < w.1 + w.2
           · exact .inl ⟨rfl, hin⟩
           · exact .inr ⟨.inl ⟨rfl, h2⟩, by omega⟩
-        · exact .inr ⟨.inr h1, by have := dh_off h h1; omega⟩
+        · exact .inr ⟨.inr h1, by have := E.scratch.off h1; omega⟩
 
 /-- **More words**: if every word of `ws` is one of `ws'`. -/
-theorem ds_le (h : Fit L cfg prog) (hw : ∀ w ∈ ws, w.1 + w.2 ≤ cfg.nstack)
-    (hw' : ∀ w ∈ ws', w.1 + w.2 ≤ cfg.nstack) (hc : ∀ i, Cov ws i → Cov ws' i) :
-    DLe L (Ds L cfg prog S0 ws) (Ds L cfg prog S0 ws') := by
+theorem ds_le (E : Env L m R X G) (hw : ∀ w ∈ ws, w.1 + w.2 ≤ R.nst)
+    (hw' : ∀ w ∈ ws', w.1 + w.2 ≤ R.nst) (hc : ∀ i, Cov ws i → Cov ws' i) :
+    DLe L (Ds L R X ws) (Ds L R X ws') := by
   intro r i hh
-  rw [has_ds h hw] at hh
-  rw [has_ds h hw']
+  rw [has_ds E hw] at hh
+  rw [has_ds E hw']
   exact hh.imp_left fun h => ⟨h.1, hc i h.2⟩
 
 /-- **One more word**: `ws'` has the words of `ws` and the word `i` that is written. -/
-theorem ds_store (h : Fit L cfg prog) {i : Nat} (hw : ∀ w ∈ ws, w.1 + w.2 ≤ cfg.nstack)
-    (hw' : ∀ w ∈ ws', w.1 + w.2 ≤ cfg.nstack) (hi : i < cfg.nstack)
+theorem ds_store (E : Env L m R X G) {i : Nat} (hw : ∀ w ∈ ws, w.1 + w.2 ≤ R.nst)
+    (hw' : ∀ w ∈ ws', w.1 + w.2 ≤ R.nst) (hi : i < R.nst)
     (hc : ∀ j, Cov ws' j → j = i ∨ Cov ws j) :
-    DLe L (Ds L cfg prog S0 ws') ((Ds L cfg prog S0 ws).write L "stack" i 1) :=
-  ds_le (ws' := (i, 1) :: ws) h hw' (fun w hm => by
+    DLe L (Ds L R X ws') ((Ds L R X ws).write L "stack" i 1) :=
+  ds_le (ws' := (i, 1) :: ws) E hw' (fun w hm => by
     rcases List.mem_cons.mp hm with rfl | hm
     · exact hi
     · exact hw w hm) fun j hj => by
@@ -112,19 +103,19 @@ theorem ds_store (h : Fit L cfg prog) {i : Nat} (hw : ∀ w ∈ ws, w.1 + w.2 �
       · exact ⟨w, List.mem_cons_of_mem _ hm, hj⟩
 
 /-- The prefix of `Dh` is one range. -/
-theorem ds_dh (h : Fit L cfg prog) {d : Nat} (hd : d ≤ cfg.nstack) :
-    DLe L (Ds L cfg prog S0 [(0, d)]) (Dh L cfg prog S0 d) := by
+theorem ds_dh (E : Env L m R X G) {d : Nat} (hd : d ≤ R.nst) :
+    DLe L (Ds L R X [(0, d)]) (Dg L R X d) := by
   intro r i hh
-  rw [has_ds h (by simpa using hd)] at hh
+  rw [has_ds E (by simpa using hd)] at hh
   rcases hh with ⟨rfl, w, hw, h1⟩ | hh
   · obtain rfl := List.mem_singleton.mp hw
-    exact hasQ_stack S0 d i (by simpa using h1.2)
-  · exact dle_le h S0 0 d (Nat.zero_le _) hd r i hh
+    exact Scratch.has_stack (by simpa using h1.2)
+  · exact E.scratch.le (Nat.zero_le _) hd r i hh
 
 /-- Forgetting every range. -/
-theorem dh_ds (h : Fit L cfg prog) (hw : ∀ w ∈ ws, w.1 + w.2 ≤ cfg.nstack) :
-    DLe L (Dh L cfg prog S0 0) (Ds L cfg prog S0 ws) :=
-  fun _ _ hh => (has_ds h hw).mpr (.inr hh)
+theorem dh_ds (E : Env L m R X G) (hw : ∀ w ∈ ws, w.1 + w.2 ≤ R.nst) :
+    DLe L (Dg L R X 0) (Ds L R X ws) :=
+  fun _ _ hh => (has_ds E hw).mpr (.inr hh)
 
 /-! ### A counted loop -/
 
@@ -134,7 +125,7 @@ theorem dh_ds (h : Fit L cfg prog) (hw : ∀ w ∈ ws, w.1 + w.2 ≤ cfg.nstack)
     values and makes the slots `D (j + 1)` meaningful from `D j`; its text is that of iteration 0
     (`he`). -/
 theorem count_ok {C : Ctx} {fs : Option (List String)} {n : Nat} {i : String} {v : Nat → Nat}
-    {ie ce pe : AExpr} {body : Nat → List ACode} (D : Nat → DSet) (hS : Around ns K)
+    {ie ce pe : AExpr} {body : Nat → List ACode} (D : Nat → DSet) (hS : Around G ns K)
     (hi : i ∉ ns) (hf : C.L.varFree i = true)
     (h0 : ie.ok C.L (lb ns K (D 0)) = true ∧ ie.stat K = some (BitVec.ofNat 256 (v 0)))
     (hc : ∀ j ≤ n, ce.ok C.L (lb (i :: ns) ((i, BitVec.ofNat 256 (v j)) :: K) (D j)) = true ∧
@@ -147,7 +138,7 @@ theorem count_ok {C : Ctx} {fs : Option (List String)} {n : Nat} {i : String} {v
     Acc1 C fs (lb ns K (D 0)) (.forN n [.letE i ie] ce (fun _ => [.assign i pe]) body)
       (lb ns K (D n)) := by
   -- Strategy: `Acc1.forN`; the head bound knows the counter; the end drops it.
-  have hS' : ∀ w, Around (i :: ns) ((i, w) :: K) := hS.known hi
+  have hS' : ∀ w, Around G (i :: ns) ((i, w) :: K) := hS.known hi
   refine Acc1.weaken (Acc1.forN
     (fun j => lb (i :: ns) ((i, BitVec.ofNat 256 (v j)) :: K) (D j))
     (fun j => lb (i :: ns) ((i, BitVec.ofNat 256 (v j)) :: K) (D (j + 1))) ?_ ?_ ?_ ?_ hb ?_
@@ -189,7 +180,7 @@ theorem lkAt_stat {t i : String} {A j : Nat} (ht : look K t = some (BitVec.ofNat
   rw [show j * 2 ^ 5 = 32 * j by omega]
 
 /-- It is an accepted expression. -/
-theorem lkAt_ok (hS : Around ns K) {t i : String} {a b : U256} {D : DSet}
+theorem lkAt_ok (hS : Around G ns K) {t i : String} {a b : U256} {D : DSet}
     (ht : look K t = some a) (hi : look K i = some b) :
     (lkAt t i).toAExpr.ok L (lb ns K D) = true := by
   simp only [lkAt, PExpr.toAExpr, AExpr.ok, decide_eq_true (hS.keys _ (look_mem ht)).1,
@@ -197,33 +188,27 @@ theorem lkAt_ok (hS : Around ns K) {t i : String} {a b : U256} {D : DSet}
 
 /-- **A table's word can be read**: `t` is the address of word `B` of the stack region, `i` is the
     index `j` in the table, and the word `B + j` was written. -/
-theorem tab_load (h : Fit L cfg prog) (hm : MapFits cfg prog m) (hS : Around ns K) {t i : String}
+theorem tab_load (E : Env L m R X G) (hS : Around G ns K) {t i : String}
     {B j n : Nat} (ht : look K t = some (BitVec.ofNat 256 (m.stack + 32 * B)))
     (hi : look K i = some (BitVec.ofNat 256 j)) (hn : n = B + j)
-    (hw : ∀ w ∈ ws, w.1 + w.2 ≤ cfg.nstack) (hc : Cov ws n) :
-    (AExpr.load (lkAt t i).toAExpr "stack" n).ok L (lb ns K (Ds L cfg prog S0 ws)) = true := by
-  have hD : (Ds L cfg prog S0 ws).has L "stack" n = true := (has_ds h hw).mpr (.inl ⟨rfl, hc⟩)
-  have hs : n < (L.region "stack").words := by
-    obtain ⟨w, hm, h1⟩ := hc
-    rw [h.stack]; exact Nat.lt_of_lt_of_le h1.2 (hw w hm)
-  have ha : m.stack + 32 * B + 32 * j = L.addr "stack" n := by
-    rw [Layout.addr, h.stack, hm.stack, hn]
-    show _ = cfg.stackAddr (qlen prog) + 32 * (B + j)
-    omega
-  simp only [AExpr.ok, lkAt_ok hS ht hi, lkAt_stat ht hi, slotOk, ha, hD, hs, decide_true,
-    Bool.and_self]
+    (hw : ∀ w ∈ ws, w.1 + w.2 ≤ R.nst) (hc : Cov ws n) :
+    (AExpr.load (lkAt t i).toAExpr "stack" n).ok L (lb ns K (Ds L R X ws)) = true := by
+  obtain ⟨w, hm, h1⟩ := id hc
+  refine load_at (lkAt_ok hS ht hi) (lkAt_stat ht hi) ?_ ?_ ((has_ds E hw).mpr (.inl ⟨rfl, hc⟩))
+  · rw [Layout.addr, E.stack, hn]; simp only; omega
+  · rw [E.stack]; exact Nat.lt_of_lt_of_le h1.2 (hw w hm)
 
 /-- **A word of the stack region can be written**, at an address `a` that is known. -/
-theorem word_store (h : Fit L cfg prog) (hm : MapFits cfg prog m) {a e : AExpr} {n : Nat}
-    (ha : a.ok L (lb ns K (Ds L cfg prog S0 ws)) = true)
+theorem word_store (E : Env L m R X G) {a e : AExpr} {n : Nat}
+    (ha : a.ok L (lb ns K (Ds L R X ws)) = true)
     (hs : a.stat K = some (BitVec.ofNat 256 (m.stack + 32 * n)))
-    (he : e.ok L (lb ns K (Ds L cfg prog S0 ws)) = true)
-    (hw : ∀ w ∈ ws, w.1 + w.2 ≤ cfg.nstack) (hw' : ∀ w ∈ ws', w.1 + w.2 ≤ cfg.nstack)
-    (hn : n < cfg.nstack) (hc : ∀ j, Cov ws' j → j = n ∨ Cov ws j) :
-    Acc1 (qC L F) none (lb ns K (Ds L cfg prog S0 ws)) (.store a "stack" n e)
-      (lb ns K (Ds L cfg prog S0 ws')) :=
-  Acc1.store_to ha (by rw [hs, Layout.addr, h.stack, hm.stack]) he
-    (by rw [h.stack]; exact hn) h.isRom.2.2.2.2 (ds_store h hw hw' hn hc)
+    (he : e.ok L (lb ns K (Ds L R X ws)) = true)
+    (hw : ∀ w ∈ ws, w.1 + w.2 ≤ R.nst) (hw' : ∀ w ∈ ws', w.1 + w.2 ≤ R.nst)
+    (hn : n < R.nst) (hc : ∀ j, Cov ws' j → j = n ∨ Cov ws j) :
+    Acc1 (qC L F) fs (lb ns K (Ds L R X ws)) (.store a "stack" n e)
+      (lb ns K (Ds L R X ws')) :=
+  Acc1.store_to ha (by rw [hs, Layout.addr, E.stack]) he
+    (by rw [E.stack]; exact hn) E.noRom.2 (ds_store E hw hw' hn hc)
 
 end
 

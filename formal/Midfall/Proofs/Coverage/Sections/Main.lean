@@ -2,6 +2,7 @@ import Midfall.Gen.Assemble
 import Midfall.Proofs.Lowering.Assemble
 import Midfall.Proofs.Lowering.Block
 import Midfall.Proofs.Coverage.Sections.Slots
+import Midfall.Proofs.MainParts
 
 /-!
 # Midfall.Proofs.Coverage.Sections.Main: from the sections to the last stage of the generator
@@ -49,7 +50,7 @@ namespace Midfall.Proofs.Coverage
 open YulSemantics hiding Res
 open YulSemantics.EVM hiding Layout
 open Midfall Midfall.Ir Midfall.Ir.Qvm Midfall.Gen Midfall.Spec
-open Midfall.Proofs.Lowering (sitesL_append need_ok mainMap_ok)
+open Midfall.Proofs.Lowering (sitesL_append need_ok)
 
 /-! ### The states before the first cut -/
 
@@ -79,7 +80,7 @@ structure Sec where
   tr : List ACode
   /-- The Lagrange evaluations and the instance evaluation. -/
   lag : List ACode
-  /-- The quotient block. -/
+  /-- The quotient section, whichever way the quotient is computed. -/
   quot : List ACode
   /-- The linearization. -/
   lin : List ACode
@@ -98,7 +99,7 @@ def sec (M : MainPlan) : Sec where
   acc := toACodeL M.accPart
   tr := toACodeL (transcriptPC M.transcript)
   lag := toACodeL (lagrangePC M.lagrange M.lagrangeSite)
-  quot := [(quotientBlockPC M.qCfg M.prog M.quotient).toACode]
+  quot := [M.quotient.code.toACode]
   lin := [(linearizationPC M.lin).toACode]
   opening := [(M.opening.openingPC M.openingSite M.fEval.sets.length
     (fEvalBodyPC M.fEval M.openingSite)).toACode]
@@ -110,7 +111,8 @@ theorem partsCode_sections (M : MainPlan) : partsCode M.parts =
     (sec M).guard ++ ((sec M).rs ++ ((sec M).key ++ ((sec M).acc ++ ((sec M).tr ++ ((sec M).lag ++
       ((sec M).quot ++ ((sec M).lin ++ ((sec M).opening ++ ((sec M).pairing ++
         (sec M).fin))))))))) := by
-  simp [MainPlan.parts, MainPlan.helperParts, partsCode, MainPart.acode, sec, toACodeL]
+  rw [mainCode_eq]
+  simp only [sec, List.singleton_append]
 
 /-- **One acceptance triple per section**, between the lower bounds at the cuts
     (`docs/COVERAGE.md` §2). `t` is the scope after the transcript. The return has no normal end,
@@ -254,8 +256,8 @@ theorem need_true {α : Type} {b : Bool} (why : String) (f : Unit → Except Gen
 
 /-- **The test of the records passes**, from its conditions one by one. Hypotheses, in the order
     of the stage: the layout modes agree (`hmode`); the shell's values fit (`hS`); no trace and no
-    gas checkpoint (`htr`); the key contract's words fill its sections (`hK`); the interpreter has
-    its two state words (`hq`, which gives `MainMap.ok` by `mainMap_ok`); the opening's tables fit
+    gas checkpoint (`htr`); the key contract's words fill its sections (`hK`); the regions of
+    memory do not overlap (`hm`, for a plan by `QuotientOf.map_ok`); the opening's tables fit
     (`hwf`); the calldata positions are the canonical ones (`habi`, `hni`); the two texts read back
     as their code (`htext`). -/
 theorem recordsAgree_ok {mode : LayoutMode} {M : MainPlan} {S : ShellPlan} {K : KeyPlan}
@@ -263,7 +265,7 @@ theorem recordsAgree_ok {mode : LayoutMode} {M : MainPlan} {S : ShellPlan} {K : 
     (hS : S.ok = true) (htr : S.trace = false ∧ S.gasCheckpoints = false)
     (hK : ∃ k, KeyPlan.of K.name K.words K.quotientConsts K.quotientProgram K.fixedComms
       K.permutationComms = .ok k)
-    (hq : 2 ≤ S.layout.quotientStateWords) (hwf : M.opening.wf = true) (habi : M.key.AbiOk)
+    (hm : S.layout.mainMap.ok = true) (hwf : M.opening.wf = true) (habi : M.key.AbiOk)
     (hni : M.key.numInstanceC = S.layout.numInstanceCptr)
     (htext : textOk S (partsCst M.parts) K = true) :
     recordsAgree mode M S K lines = .ok () := by
@@ -272,7 +274,7 @@ theorem recordsAgree_ok {mode : LayoutMode} {M : MainPlan} {S : ShellPlan} {K : 
   rw [need_true _ _ (decide_eq_true hmode), need_true _ _ hS,
     need_true _ _ (by simp [htr.1, htr.2])]
   simp only [hk]
-  rw [need_true _ _ (mainMap_ok _ hq), need_true _ _ hwf, need_true _ _ (decide_eq_true habi),
+  rw [need_true _ _ hm, need_true _ _ hwf, need_true _ _ (decide_eq_true habi),
     need_true _ _ (beq_iff_eq.mpr hni)]
   simp [need, htext]
 
@@ -312,16 +314,16 @@ theorem assembleParts_ok {mode : LayoutMode} {p : Parts} {n : Nat}
 
 /-- **The last stage returns a contract**, from the conditions on the records and the two facts
     about the main block. Reading guide:
-    * Hypotheses: `hrec`, the test of the records passes (`recordsAgree_ok`); `htop`, memory ends
-      below `2^32`; `hsets`, at most eight point sets, the number of table names of the map;
-      `hsites`, the calls are numbered in order (`main_sites`); `hmain`, the check accepts the
-      main code in any context of the stage's shape (`main_accepted`), whose read-only region is
-      the payload of the key contract `K`.
+    * Hypotheses: `hrec`, the test of the records passes (`recordsAgree_ok`); `hm`, the regions of
+      memory do not overlap; `htop`, memory ends below `2^32`; `hsets`, at most eight point sets,
+      the number of table names of the map; `hsites`, the calls are numbered in order
+      (`main_sites`); `hmain`, the check accepts the main code in any context of the stage's shape
+      (`main_accepted`), whose read-only region is the payload of the key contract `K`.
     * Everything else the stage tests is proved here for every plan.
     * Used by the coverage theorem, with the records of `Plan.build`. -/
 theorem assemble_ok {I : GenInput} {M : MainPlan} {S : ShellPlan} {K : KeyPlan}
     (hrec : recordsAgree I.render.layout M S K (shellLines S (partsCst M.parts)) = .ok ())
-    (hq : 2 ≤ S.layout.quotientStateWords) (htop : S.layout.traceMptr < 2 ^ 32)
+    (hm : S.layout.mainMap.ok = true) (htop : S.layout.traceMptr < 2 ^ 32)
     (hsets : M.opening.sets.length ≤ 8)
     (hsites : (sitesL (partsCode M.parts) 0).isSome = true)
     (hmain : ∀ L : Layout, IsMain L S.layout.mainMap → L.tabs = M.tabs →
@@ -331,7 +333,6 @@ theorem assemble_ok {I : GenInput} {M : MainPlan} {S : ShellPlan} {K : KeyPlan}
   have hmode : M.mode = S.layout.mode ∧ S.layout.mode = I.render.layout := by
     unfold recordsAgree at hrec
     exact of_decide_eq_true (need_ok hrec).1
-  have hm := mainMap_ok _ hq
   have hsmall := table_small _ hm htop
   unfold assemble
   simp only [hrec]

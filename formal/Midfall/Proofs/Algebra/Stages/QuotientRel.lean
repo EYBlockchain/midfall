@@ -1,6 +1,7 @@
 import Midfall.Proofs.Algebra.Meaning.Quotient.Run
 import Midfall.Proofs.Algebra.Stages.EarlyRel
 import Midfall.Proofs.Algebra.Stages.Quotient
+import Midfall.Proofs.Algebra.Stages.QuotientSum
 import Midfall.Proofs.Algebra.Stages.Scope
 import Midfall.Proofs.Algebra.Stages.TranscriptRel
 import Midfall.Proofs.Code
@@ -40,8 +41,9 @@ The accumulators and the identities are those of the quotient's compiler: `Accs`
 * `evalAt_read`: the word of an evaluation, by the name of its polynomial.
 * `mainFold_adds`: **the line `numer[0] := numer[0]·y + v` adds an identity of the main
   accumulator.**
-* `AddsTerms.nil`, `AddsTerms.append`: composition of generated pieces; `AddsBetween.append`,
-  `AddsBetween.flatMap`, `AddsBetween.block`: from the parts to a piece.
+* `FoldsPiece.onAccs`: **a body of a family adds its identities to these accumulators.**
+* `AddsTerms.nil`, `AddsTerms.append`, `AddsBetween.append`: composition; the rules of
+  `QuotientAdds.lean` for these accumulators.
 * `quotW_data`, `quotW_vk`: the block writes one word of the region `data`, and none of the key.
 
 ## Proof strategy
@@ -146,9 +148,11 @@ def pieceW (k : Slot) : Prop :=
     of `y`. -/
 def bodyW (k : Slot) : Prop := pieceW k ∨ ∃ i, k = .mem "spow" i
 
-/-- **The slots that the quotient block may change**: those of `bodyW`, and
-    `QUOTIENT_EVAL_MPTR`. -/
-def quotW (p : Plan) (k : Slot) : Prop := bodyW k ∨ k = .mem "data" (slotIx p .quotientEval)
+/-- **The slots that the quotient block may change**: those of `bodyW`, the region `msm`, and
+    `QUOTIENT_EVAL_MPTR`. The interpreter's block does not write `msm`; the direct quotient has
+    copies and tables there. The later sections overwrite the region before they read it. -/
+def quotW (p : Plan) (k : Slot) : Prop :=
+  bodyW k ∨ (∃ i, k = .mem "msm" i) ∨ k = .mem "data" (slotIx p .quotientEval)
 
 /-- **The block writes one word of the region `data`**, `QUOTIENT_EVAL_MPTR`. Used by
     `chainFrames` (`Stages/Glue/ChainFrames.lean`): the block keeps what the sections before it have
@@ -248,36 +252,59 @@ theorem mainFold_adds (C : Ctx) (env : ExecEnv) (ω : Oracle) {cfg : QCfg} (M : 
     (he : ∀ w, e.toAExpr.eval env V (σ.set (.mem "numer" 0) w) = wd v) :
     ∃ σ', semL C env ω (toACodeL (mainFoldPC M e)) V σ = .next V σ' ∧
       AccRep cfg y (a.foldAll y (onMain [v])) σ' ∧ ∀ k, k ≠ .mem "numer" 0 → σ' k = σ k := by
-  have hm : σ (.mem "numer" 0) = wd a.main := ha.main
-  refine ⟨(σ.set (.mem "numer" 0) (wd (a.main * y))).set (.mem "numer" 0) (wd (a.main * y + v)),
-    ?_, ⟨⟨?_, fun s hs => ?_⟩, fun i h1 h2 => ?_⟩, fun k hk => ?_⟩
-  · simp [mainFoldPC, advancePC, toACodeL, PCode.toACode, semL, ACode.sem, PExpr.toAExpr,
-      AExpr.eval, pmulmod, pm, pv, hr, hy, hm, he, wd_mul]
-    congr 1
-    rw [show (σ.set (.mem "numer" 0) (wd (a.main * y))) (.mem "numer" 0) = wd (a.main * y) by
-      simp [Store.set], wd_add]
+  refine ⟨_, mainFold_sem C env ω M (v := v) hr hy ha.main he, ⟨⟨?_, fun s hs => ?_⟩,
+    fun i h1 h2 => ?_⟩, fun k hk => ?_⟩
   · simp only [Store.set, ite_true]; rfl
   · simpa [Accs.foldAll, onMain, Accs.fold, Store.set] using ha.bucket s hs
   · simpa [Store.set] using ha.pow i h1 h2
   · simp [Store.set, hk]
 
+/-- **A body of a family adds its identities to the accumulators of the interpreter's block.**
+
+    In words: let the body add the values `vs` to the main sum, with the fold `A := A · y + v`. It
+    changes no slot but the main accumulator and the scratch memory, so the buckets and the powers
+    of `y` stay; hence it adds the values as identities of the main accumulator.
+
+    Used by `permBody_adds`, `lookups_adds` and `trash_adds`. -/
+theorem FoldsPiece.onAccs {cfg : QCfg} {In : Store → Prop}
+    {y : Fr r} {n : Nat} {vs : List (Fr r)} {m : Meaning} (h : FoldsPiece .horner y In n vs m) :
+    AddsTerms cfg In y (onMain vs) m := by
+  -- Strategy: identities of the main accumulator change no bucket (`hf`); the frame `famW` gives
+  -- that the words of the buckets and of the powers are the old ones.
+  intro a V σ hr hy hi ha
+  obtain ⟨σ', e, h1, h2⟩ := h a.main V σ hr hy hi ha.main
+  have hf : ∀ (l : List (Fr r)) (b : Accs r), b.foldAll y (onMain l) =
+      { b with main := l.foldl (fun x v => x * y + v) b.main } := by
+    intro l
+    induction l with
+    | nil => intro b; rfl
+    | cons v l ih => intro b; exact ih (b.fold y .main none v)
+  refine ⟨σ', e, ?_, fun k hk => h2 k ?_⟩
+  · rw [hf]
+    exact ⟨⟨h1, fun s hs => (h2 _ (by simp [famW, numerW])).trans (ha.bucket s hs)⟩,
+      fun i h3 h4 => (h2 _ (by simp [famW, numerW])).trans (ha.pow i h3 h4)⟩
+  · rintro (rfl | ⟨i, rfl⟩)
+    · exact hk ⟨0, .inl rfl⟩
+    · exact hk ⟨i, .inr (.inr rfl)⟩
+
 section Rules
 variable {cfg : QCfg} {In : Store → Prop} {y : Fr r}
+
+/-- **Two pieces in a row add the identities of the first, then those of the second.** This is
+    `AddsPiece.append` for the accumulators of the block, which do not look at the numbers. -/
+theorem AddsTerms.append (hs : Stable pieceW In) {ts us : List (Item r)} {m₁ m₂ : Meaning}
+    (h₁ : AddsTerms cfg In y ts m₁) (h₂ : AddsTerms cfg In y us m₂) :
+    AddsTerms cfg In y (ts ++ us) (seqM m₁ m₂) :=
+  AddsPiece.append (step := fun (a : Accs r) (i : Item r) => a.fold y i.target i.gap i.val)
+    (rep := fun _ a σ => AccRep cfg y a σ) (Y := fun V => look V "y" = some (wd y)) (n := 0)
+    (ts := ts) (us := us) hs h₁ h₂
 
 /-- No code adds no identity. -/
 theorem AddsTerms.nil (C : Ctx) (env : ExecEnv) (ω : Oracle) :
     AddsTerms cfg In y [] (semL C env ω []) :=
-  fun _ _ σ _ _ _ ha => ⟨σ, by simp [semL], ha, fun _ _ => rfl⟩
-
-/-- **Two pieces in a row add the identities of the first, then those of the second.** -/
-theorem AddsTerms.append (hs : Stable pieceW In) {ts us : List (Item r)} {m₁ m₂ : Meaning}
-    (h₁ : AddsTerms cfg In y ts m₁) (h₂ : AddsTerms cfg In y us m₂) :
-    AddsTerms cfg In y (ts ++ us) (seqM m₁ m₂) := by
-  intro a V σ hr hy hi ha
-  obtain ⟨σ₁, e₁, a₁, f₁⟩ := h₁ a V σ hr hy hi ha
-  obtain ⟨σ₂, e₂, a₂, f₂⟩ := h₂ _ V σ₁ hr hy (hs σ σ₁ f₁ hi) a₁
-  refine ⟨σ₂, by simp only [seqM, e₁, e₂], ?_, fun k hk => (f₂ k hk).trans (f₁ k hk)⟩
-  simpa only [foldAll_append] using a₂
+  AddsPiece.nil (step := fun (a : Accs r) (i : Item r) => a.fold y i.target i.gap i.val)
+    (rep := fun _ a σ => AccRep cfg y a σ) (Y := fun V => look V "y" = some (wd y)) (n := 0)
+    C env ω
 
 end Rules
 
@@ -304,12 +331,6 @@ def AddsBetween (cfg : QCfg) (W : Slot → Prop) (In Out : Store → Prop) (y : 
 def Inner (V0 : Vars) (y : U256) (V : Vars) : Prop :=
   (∃ A, V = A ++ V0) ∧ look V "r" = some rW ∧ look V "y" = some y
 
-/-- **`V` is `V1` with new variables in front that hide none of the names `xs`.** The lines of an
-    expression declare `var0`, `a_3`, …; the lines after them still read the variables of the
-    body. -/
-def Above (xs : List String) (V1 V : Vars) : Prop :=
-  ∃ A : Vars, V = A ++ V1 ∧ ∀ e ∈ A, e.1 ∉ xs
-
 /-- **The registers before the inline gates**, in front of `V0`: the addresses of the program and
     of the constants, and `y`, whose word is `y` (`qRegsPC`). -/
 def regVars (cfg : QCfg) (y : U256) (V0 : Vars) : Vars :=
@@ -321,26 +342,13 @@ variable {cfg : QCfg} {W W₁ W₂ : Slot → Prop} {In In₂ Mid Out : Store �
   {ts us : List (Item r)} {I J O : Vars → Prop} {m m₁ m₂ : Meaning}
 
 /-- **Two parts in a row.** The second may read what the first left (`Mid`) and the inputs, which
-    the first does not write. -/
+    the first does not write. This is `Adds.append` for the accumulators of the block. -/
 theorem AddsBetween.append (h₁ : AddsBetween cfg W₁ In Mid y ts I J m₁)
     (h₂ : AddsBetween cfg W₂ In₂ Out y us J O m₂) (hs : Stable W₁ In)
     (hi : ∀ σ, In σ → Mid σ → In₂ σ) :
-    AddsBetween cfg (fun k => W₁ k ∨ W₂ k) In Out y (ts ++ us) I O (seqM m₁ m₂) := by
-  intro a V σ hI hin ha
-  obtain ⟨V₁, σ₁, e₁, hJ, hm, a₁, f₁⟩ := h₁ a V σ hI hin ha
-  obtain ⟨V₂, σ₂, e₂, hO, ho, a₂, f₂⟩ := h₂ _ V₁ σ₁ hJ (hi σ₁ (hs σ σ₁ f₁ hin) hm) a₁
-  refine ⟨V₂, σ₂, by simp only [seqM, e₁, e₂], hO, ho, ?_, fun k hk =>
-    (f₂ k fun h => hk (.inr h)).trans (f₁ k fun h => hk (.inl h))⟩
-  simpa only [foldAll_append] using a₂
-
-/-- More slots, weaker conditions. -/
-theorem AddsBetween.mono {W' : Slot → Prop} {Out' : Store → Prop} {I' O' : Vars → Prop}
-    (h : AddsBetween cfg W In Out y ts I O m) (hW : ∀ k, W k → W' k) (hI : ∀ V, I' V → I V)
-    (hO : ∀ V, O V → O' V) (ho : ∀ σ, Out σ → Out' σ) :
-    AddsBetween cfg W' In Out' y ts I' O' m := by
-  intro a V σ hV hin ha
-  obtain ⟨V', σ', e, h1, h2, h3, h4⟩ := h a V σ (hI V hV) hin ha
-  exact ⟨V', σ', e, hO V' h1, ho σ' h2, h3, fun k hk => h4 k fun h => hk (hW k h)⟩
+    AddsBetween cfg (fun k => W₁ k ∨ W₂ k) In Out y (ts ++ us) I O (seqM m₁ m₂) :=
+  Adds.append (step := fun (a : Accs r) (i : Item r) => a.fold y i.target i.gap i.val)
+    (rep := fun _ a σ => AccRep cfg y a σ) (n := 0) (ts := ts) (us := us) h₁ h₂ hs hi
 
 /-- **A piece that keeps the variables**, from given variables. -/
 theorem AddsTerms.at (h : AddsTerms cfg In y ts m) {V1 : Vars} (hr : look V1 "r" = some rW)
@@ -357,32 +365,6 @@ theorem AddsTerms.inner (h : AddsTerms cfg In y ts m) (V0 : Vars) :
   intro a V σ hV hin ha
   obtain ⟨σ', e, h1, h2⟩ := h a V σ hV.2.1 hV.2.2 hin ha
   exact ⟨V, σ', e, hV, trivial, h1, h2⟩
-
-/-- **A list of parts that all keep the same condition on the variables.** -/
-theorem AddsBetween.flatMap (hs : Stable W In) {A : Type} (C : Ctx) (env : ExecEnv) (ω : Oracle)
-    (c : A → List ACode) (t : A → List (Item r)) :
-    ∀ xs : List A,
-      (∀ x ∈ xs, AddsBetween cfg W In (fun _ => True) y (t x) I I (semL C env ω (c x))) →
-      AddsBetween cfg W In (fun _ => True) y (xs.flatMap t) I I (semL C env ω (xs.flatMap c))
-  | [], _ => fun _ V σ hV _ ha => ⟨V, σ, by simp [semL], hV, trivial, ha, fun _ _ => rfl⟩
-  | x :: xs, h => by
-      rw [List.flatMap_cons, List.flatMap_cons, semL_seqM]
-      exact ((h x (by simp)).append
-        (AddsBetween.flatMap hs C env ω c t xs fun z hz => h z (by simp [hz])) hs
-        fun _ hi _ => hi).mono (fun _ hk => hk.elim id id) (fun _ hV => hV) (fun _ hV => hV)
-        fun _ hσ => hσ
-
-/-- **A body in braces is a piece**: what it declares is forgotten at its end. -/
-theorem AddsBetween.block (C : Ctx) (env : ExecEnv) (ω : Oracle) {cs : List ACode}
-    (hW : ∀ k, W k → pieceW k)
-    (h : ∀ V0, look V0 "r" = some rW → look V0 "y" = some (wd y) →
-      AddsBetween cfg W In Out y ts (· = V0) (fun V => ∃ A, V = A ++ V0) (semL C env ω cs)) :
-    AddsTerms cfg In y ts (semL C env ω [.block cs]) := by
-  intro a V σ hr hy hin ha
-  obtain ⟨V', σ', e, ⟨A, rfl⟩, -, h1, h2⟩ := h V hr hy a V σ rfl hin ha
-  refine ⟨σ', ?_, h1, fun k hk => h2 k fun h => hk (hW k h)⟩
-  rw [semL_single, ACode.sem, e, blockRes_next]
-  simp [restoreV]
 
 end Between
 

@@ -97,7 +97,8 @@ theorem wordsOf_points : ∀ l : List Bytes, (∀ c ∈ l, c.size = 128) →
 theorem rom_plan {I : GenInput} {s : QuotientSizes} {p : Plan} (h : Checked I s p)
     {P : Program r} {prog : List QInstr} (hq : toQL P.code = some prog) {certHash : Nat}
     {K : KeyPlan}
-    (hK : p.keyPlan ⟨P.consts.map (·.toNat), ⟨P.bytes.toArray⟩, certHash⟩ = .ok K) :
+    (hK : p.keyPlan { consts := P.consts.map (·.toNat), program := ⟨P.bytes.toArray⟩,
+                      certHash := certHash } = .ok K) :
     K.runtime.drop 1 = (interpCfg P p.quotientMap (p.keyRest certHash)).romBytes prog := by
   -- Strategy: split both sides into the five parts and compare part by part.
   have hb : encodeProg prog = P.bytes := toQL_encode hq

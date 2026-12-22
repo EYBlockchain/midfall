@@ -112,7 +112,7 @@ decorations. It owes three things, each serving one statement.
 For one concrete contract the acceptance triple is not needed: the check is simply run
 (milestone M3, for the deployed Nightfall verifier).
 
-## 6. The quotient interpreter and its compiler
+## 6. The quotient: an interpreter with its compiler, or one function per identity
 
 The contract evaluates the quotient identities with a bytecode interpreter whose program is
 stored in the key contract (SPEC §7).
@@ -128,6 +128,14 @@ stored in the key contract (SPEC §7).
   that cannot change the meaning.
 - **The chain state.** The key's address is known only at deployment. The invariant says its
   code is the payload; `Linked` provides that.
+
+With the option `quotientLowering := .direct` there is no interpreter (ADR 0009; PLAN §3, decision
+107). The verifier has one Yul function for each gate identity, printed node by node from the gate's
+expression, and the key contract has only a table of constants. It starts with the pass that the
+interpreter's compiler starts with. Its own passes find long sums over neighbouring columns, place
+the words, and print; each has its proof. The permutation, the lookups and the trash arguments are
+printed by the same emitters for both. Both quotients are one record for the rest of the generator
+(`QuotientSection`: functions, a block, constants), and the nine statements hold for both.
 
 ## 7. The algebra theorem
 
@@ -148,8 +156,8 @@ Field and group are abstract (ADR 0004): any prime-order groups with a pairing, 
 | --- | --- | --- |
 | Proved | The statements of §2, for the Lean generator | Lean, with the axioms `propext`, `Classical.choice`, `Quot.sound` only; no `sorry`, no `native_decide` |
 | Tested | The Lean generator's text equals the Rust generator's | CI on a corpus, per ADR 0002; never a theorem |
-| Tested | The Reference is the Rust verifier | conformance replays of Rust traces; the same verdict on 198 calls with an accumulator, Nightfall's four recorded proofs among them (`midfall-accumulator-proofs`); line-by-line audit (`port-audit.md`) |
-| Tested | The meaning of the generated contract is what the compiled contract does | the same verdict as the contract in `revm` on 151 of these calls (the generator refuses the key of the other 47) |
+| Tested | The Reference is the Rust verifier | conformance replays of Rust traces; the same verdict on 198 calls with an accumulator, Nightfall's four recorded proofs among them, and on 664 without one (`midfall-accumulator-proofs`); line-by-line audit (`port-audit.md`) |
+| Tested | The meaning of the generated contract is what the compiled contract does | the same verdict as the contract in `revm` on 718 of these calls, for both ways to compute the quotient (the generator refuses the keys of the other 144) |
 | Tested | In layout `pin`, solc's own memory use does not collide with the verifier's | per compiled contract (`tools/spillcheck`); layout `raised` does not need it |
 | Tested | A given pair of contracts, printed by Rust, is the text of the Lean generator | per pair, before its deployment (`tools/release.py`, PLAN §3 decision 103) |
 | Assumed | Nobody knows the secret of the setup in the key contract | no theorem can notice it: the Rust verifier accepts the same forged proofs. `tools/release.py` accepts two ceremony setups and no other (register, D6) |
@@ -176,6 +184,7 @@ Field and group are abstract (ADR 0004): any prime-order groups with a pairing, 
 | Builders with text tests | transcript, key section, the whole interpreter block, helpers: 60 comparisons with the deployed text |
 | Whole deployed contract printed from one value, byte for byte, and its main block checked (milestone M3) | done (`test/nightfall`, `reviews.md` R1) |
 | Quotient compiler | ported; correct, well formed and total, proved (PLAN §3, decision 86) |
+| Direct quotient, an option | built and proved (PLAN §3, decision 107); the same bytes as Rust's unmerged branch on the same 23 circuits and on Nightfall's two |
 | The planner, from the key to the plans, and the generator `gen` | ported; the same bytes as Rust on 23 recorded circuits |
 | The nine statements for `gen` | proved; the trusted files are approved (`reviews.md`, R4; PLAN §3, decision 95) |
 | `gen` run on Nightfall's own key | done: both deployed files, byte for byte (PLAN §3, decision 97; `corpus/nightfall-key`) |

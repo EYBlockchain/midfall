@@ -22,8 +22,9 @@ established, once.
 ## Main statements
 * `builtin_local`: for a local built-in the open relation is the graph of `stepOp`.
 * Expression rules `EOk.lit`, `EOk.var`, `AOk.nil`, `AOk.cons`, `EOk.builtin`, `ERes.call`.
-* Statement rules `TT.single`, `TT.append`, `TT.block`, `TT.letE`, `TT.assign1`, `TT.exprBuiltin`,
-  `TT.cond`, `TT.leave`, `TT.letCall`, `TT.assignCall`, `TT.exprCall`, `TT.forLoop`, `TT.loopN`.
+* Statement rules `TT.single`, `TT.append`, `TT.block`, `TT.letE`, `TT.let0`, `TT.assign1`,
+  `TT.exprBuiltin`, `TT.cond`, `TT.leave`, `TT.letCall`, `TT.assignCall`, `TT.exprCall`,
+  `TT.forLoop`, `TT.loopN`.
 
 ## Proof strategy
 Direct reasoning on `Step`: the all-runs half by inversion (`cases` on the derivation), the
@@ -331,6 +332,13 @@ theorem TT.letE {funs : FunEnv (DG c g)} {V st} {x : String} {e : Expr EVM.Op} {
     | letHalt h1 => obtain ⟨_, h, _⟩ := (he st (Same.refl _)).1 _ h1; cases h
   · obtain ⟨st1, h1, hs⟩ := (he st (Same.refl _)).2
     exact ⟨_, _, _, Step.letVal h1 rfl, hQ _ hs⟩
+
+/-- `let x`, without a value: `x` gets 0 and the machine state is unchanged. -/
+theorem TT.let0 {funs : FunEnv (DG c g)} {V st} {x : String}
+    {Q : VEnv (DG c g) → EvmState → Outcome → Prop} (hQ : Q ((x, 0) :: V) st .normal) :
+    TT funs V st (.stmt (.letDecl [x] none)) Q := by
+  refine ⟨fun V' st' o hr => ?_, _, _, _, Step.letZero, hQ⟩
+  cases hr with | letZero => exact hQ
 
 /-- `VEnv.set` is `vset`. -/
 theorem venv_set_eq (V : VEnv (DG c g)) (x : String) (v : U256) : VEnv.set V x v = vset V x v := by

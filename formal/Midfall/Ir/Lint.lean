@@ -84,6 +84,7 @@ mutual
     written slots after it. -/
 def lint1 (p : List Nat) (W : List (RegionName × Nat)) : ACode → List Read × List (RegionName × Nat)
   | .letE _ e | .assign _ e | .pop e => (unwritten p W e.reads, W)
+  | .let0 _ => ([], W)
   | .store a r i e => (unwritten p W (a.reads ++ e.reads), addSlots [(r, i)] W)
   | .copyCd d r i s w => (unwritten p W (d.reads ++ s.reads), addSlots (slotsFrom r i w) W)
   | .copyM d r i s r' i' w =>
@@ -101,6 +102,9 @@ def lint1 (p : List Nat) (W : List (RegionName × Nat)) : ACode → List Read ×
   | .call _ _ _ args inst =>
       let (rs, W') := lintL p 0 W inst
       (unwritten p W (args.flatMap AExpr.reads) ++ rs, W')
+  | .withCall _ _ _ e _ args inst =>
+      let (rs, W') := lintL p 0 W inst
+      (unwritten p W (args.flatMap AExpr.reads ++ e.reads) ++ rs, W')
   | .callRevert _ io | .callFlag _ _ io => ioLint p W io
   | .ret a r i => (unwritten p W (a.reads ++ [(r, i)]), W)
   | .switch e n _ arm =>

@@ -159,6 +159,16 @@ theorem frame_letE (C : Ctx) (x : String) (e : AExpr) : Frame1 C (.letE x e) := 
     exact Frame.kset (fun y hy => List.mem_cons_of_mem _ hy) rfl (List.mem_singleton_self x)
   · split at h <;> (try split at h) <;> exact absurd h fail_ne
 
+/-- `let x`, without a value. -/
+theorem frame_let0 (C : Ctx) (x : String) : Frame1 C (.let0 x) := by
+  intro fs S R h S' hS'
+  simp only [ACode.check] at h
+  split at h
+  · cases h; cases hS'
+    exact Frame.kset (o := (AExpr.lit 0).stat S.K) (fun y hy => List.mem_cons_of_mem _ hy) rfl
+      (List.mem_singleton_self x)
+  · exact absurd h fail_ne
+
 /-- `x := e`. -/
 theorem frame_assign (C : Ctx) (x : String) (e : AExpr) : Frame1 C (.assign x e) := by
   intro fs S R h S' hS'
@@ -422,6 +432,22 @@ theorem frame_call (C : Ctx) (decl : Bool) (rets : List String) (f : String) (ar
           exact look_ksetMany_not_mem rets _ S.K hy
         · exact absurd h fail_ne
 
+/-- `[let] x := e`, with a helper call in `e`: only `x` changes. -/
+theorem frame_withCall (C : Ctx) (decl : Bool) (x hv : String) (e : AExpr) (f : String)
+    (args : List AExpr) (inst : List ACode) :
+    Frame1 C (.withCall decl x hv e f args inst) := by
+  intro fs S R h S' hS'
+  simp only [ACode.check] at h
+  iterate 7 (split at h; · exact absurd h fail_ne)
+  cases decl <;> simp only [Bool.false_eq_true, ↓reduceIte] at h <;> split at h
+  · cases h; cases hS'
+    exact Frame.kset (o := none) (fun y hy => hy) rfl (List.mem_singleton_self x)
+  · exact absurd h fail_ne
+  · cases h; cases hS'
+    exact Frame.kset (o := none) (fun y hy => List.mem_cons_of_mem _ hy) rfl
+      (List.mem_singleton_self x)
+  · exact absurd h fail_ne
+
 /-- The empty list. -/
 theorem frameL_nil (C : Ctx) : FrameL C [] := by
   intro fs S k R h S' hS'
@@ -465,6 +491,7 @@ mutual
     and `Midfall.Examples.FlagLoop`. -/
 theorem check_frame (C : Ctx) : (x : ACode) → Frame1 C x
   | .letE x e => frame_letE C x e
+  | .let0 x => frame_let0 C x
   | .assign x e => frame_assign C x e
   | .store a r i e => frame_mem C _ (Or.inl ⟨a, r, i, e, rfl⟩)
   | .copyCd d r i s w => frame_mem C _ (Or.inr (Or.inl ⟨d, r, i, s, w, rfl⟩))
@@ -477,6 +504,7 @@ theorem check_frame (C : Ctx) : (x : ACode) → Frame1 C x
   | .forN n init ce post body => frame_forN C n init ce post body (checkL_frame C init)
       (fun i => checkL_frame C (post i)) (fun i => checkL_frame C (body i))
   | .call decl rets f args inst => frame_call C decl rets f args inst
+  | .withCall decl x h e f args inst => frame_withCall C decl x h e f args inst
   | .leave => frame_leave C
   | .callFlag s x io => frame_callFlag C s x io
   | .switch e n key arm => frame_switch C e n key arm (fun j => checkL_frame C (arm j))

@@ -92,6 +92,24 @@ theorem toExpr_toCExpr (e : PExpr) : e.toCExpr.toExpr = e.toAExpr.toYul := by
   | op3 _ a b n iha ihb ihn =>
       simp [PExpr.toCExpr, PExpr.toAExpr, CExpr.toExpr, toExprL, AExpr.toYul, iha, ihb, ihn]
 
+/-- The same with a call in the place of a variable. Used for `withCall`. -/
+theorem toExpr_toCExprAt (h : String) (c : CExpr) (e : PExpr) :
+    (e.toCExprAt h c).toExpr = e.toAExpr.toYulAt h c.toExpr := by
+  induction e with
+  | lit | cdsize => rfl
+  | var x => simp only [PExpr.toCExprAt, PExpr.toAExpr, AExpr.toYulAt]; split <;> rfl
+  | brk e ih | pad _ e ih | note _ e ih =>
+      simpa only [PExpr.toCExprAt, PExpr.toAExpr, CExpr.toExpr] using ih
+  | rom o a _ ih =>
+      cases o <;> simp [PExpr.toCExprAt, PExpr.toAExpr, RomOp.wrapC, RomOp.wrap, CExpr.toExpr,
+        toExprL, AExpr.toYulAt, ih]
+  | load a _ _ ih | cd a ih | op1 _ a ih | ext _ a ih =>
+      simp [PExpr.toCExprAt, PExpr.toAExpr, CExpr.toExpr, toExprL, AExpr.toYulAt, ih]
+  | op2 _ a b iha ihb | keccak a b _ _ _ iha ihb =>
+      simp [PExpr.toCExprAt, PExpr.toAExpr, CExpr.toExpr, toExprL, AExpr.toYulAt, iha, ihb]
+  | op3 _ a b n iha ihb ihn =>
+      simp [PExpr.toCExprAt, PExpr.toAExpr, CExpr.toExpr, toExprL, AExpr.toYulAt, iha, ihb, ihn]
+
 /-- A call's argument trees erase to its arguments' Yul. Used for helper calls. -/
 theorem toExprL_map (as : List PExpr) :
     toExprL (as.map PExpr.toCExpr) = (as.map PExpr.toAExpr).map AExpr.toYul := by
@@ -125,6 +143,7 @@ mutual
 theorem toAst_toCst : ∀ (c : PCode), toAstL c.toCst = c.toACode.emit
   | .letE x e => by
       simp [PCode.toCst, toAstL, Cst.toAst, PCode.toACode, ACode.emit, toExpr_toCExpr]
+  | .let0 x => rfl
   | .assign x e => by
       simp [PCode.toCst, toAstL, Cst.toAst, PCode.toACode, ACode.emit, toExpr_toCExpr]
   | .store a r i e => by
@@ -152,6 +171,10 @@ theorem toAst_toCst : ∀ (c : PCode), toAstL c.toCst = c.toACode.emit
       cases d <;> by_cases hr : rs = [] <;>
         simp [PCode.toCst, toAstL, Cst.toAst, PCode.toACode, ACode.emit, CExpr.toExpr,
           toExprL_map, hr]
+  | .withCall d x h e f as inst => by
+      cases d <;>
+        simp [PCode.toCst, toAstL, Cst.toAst, PCode.toACode, ACode.emit, CExpr.toExpr,
+          toExprL_map, toExpr_toCExprAt]
   | .leave => rfl
   | .callRevert s io => by
       simp [PCode.toCst, toAstL, Cst.toAst, PCode.toACode, ACode.emit, CExpr.toExpr, toExprL,

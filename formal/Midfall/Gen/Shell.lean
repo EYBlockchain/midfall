@@ -73,6 +73,8 @@ structure ShellPlan where
   trace : Bool := false
   /-- Gas checkpoints are printed (`gas_checkpoints`, `models.rs:425`). -/
   gasCheckpoints : Bool := false
+  /-- The constants of the direct quotient, after all others; none with the interpreter. -/
+  quotientConsts : List SolConst := []
   deriving Repr
 
 /-- **The values the holes can hold**: a name that is an identifier, and 256-bit words. With another
@@ -322,10 +324,19 @@ def mainIntro (low : Nat) : List Cst :=
 
 /-! ### The contract -/
 
+/-- **The constants of the direct quotient**, after three comment lines; nothing if there are none
+    (Rust `solidity_constants`, `quotient_numerator/direct/emit.rs`). -/
+def quotientConstLines (cs : List SolConst) : List SolLine :=
+  whenL (!cs.isEmpty) (cmtL 4
+    ["----------------------------------------------------------------------",
+     "Direct quotient section layout (QuotientLowering::Direct).",
+     "----------------------------------------------------------------------"] ++ cs.map .const)
+
 /-- **The lines before the main assembly block** (deployed lines 1–307). -/
 def shellHead (P : ShellPlan) : List SolLine :=
   bannerLines P.name ++
-  includeAt 4 "" (constLines P.layout P.pins) ++ [blankLine] ++
+  includeAt 4 "" (constLines P.layout P.pins) ++ quotientConstLines P.quotientConsts ++
+  [blankLine] ++
   includeAt 4 probeFirst (probeLines P.layout) ++ [blankLine] ++
   includeAt 4 "" (constructorLines P.pins.vkCodehash.isSome P.pins.quotient.isSome) ++
   [blankLine] ++

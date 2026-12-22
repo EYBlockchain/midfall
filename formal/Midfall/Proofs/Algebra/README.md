@@ -43,12 +43,14 @@ the Reference.
 | `TranscriptStep.lean`, `TranscriptV*.lean` | V1: the first half of the Rust verifier reads and computes the same (`TranscriptV`) |
 | `Lagrange/` | W3: the Lagrange block computes `lagrangeT` (`Refines`), with the proof of `batch_invert` |
 | `Quotient.lean`, `QuotientRel.lean`, `QuotientPlan.lean`, `QuotientFamilies.lean`, `QuotientEval.lean`, `QuotientGates.lean`, `Quotient/` | W4: the typed quotient stage and that the block computes it (`Quotient/Block`): the gates, the permutation (`Perm*`), the lookups (`Lookup*`), the trash arguments |
+| `QuotientCommon.lean`, `QuotientAdds.lean`, `QuotientSum.lean`, `Quotient/{Families,Weighted,DirectPlan}.lean` | What the two quotients share: the plan's facts that neither option changes (`QCommon`), and the sum of a list of identities, folded by `y` step by step (`.horner`) or by a table of powers (`.weighted m`); a body adds its identities in both (`families_fold`) |
+| `Direct/` | W4 for the direct quotient (`direct_refines`, in `Block`): the printed expressions have the values of the trees (`Tree`), the helper functions (`Helpers`), one function for each equation (`Identity`), the parts of the section (`Prepare`, `Sums`, `Gates`, `Families`, `Section`), the planner's record (`Linked`), and what the section writes when the proof is not well formed (`Writes`) |
 | `QuotientQueries.lean`, `QuotientV/` | V4, V5: the Rust linearization has the same values and queries (`QuotientV/Linearize`) |
 | `Linearization.lean` | W5, the shortest section: statement and proof in one file |
 | `Opening.lean`, `OpeningRel.lean`, `Opening/` | W6: the typed multi-open argument and that the code computes it (`Opening/Section`). W7 and WV, the batching with the accumulator and the final check: `Opening/Pair*`, without `PairInputs` and `PairStable`, which belong to W6. The precompile calls on typed points: `Opening/Calls*` |
 | `OpeningRef.lean`, `OpeningGroups.lean`, `OpeningMsm.lean`, `OpeningRef/` | V6: Rust's `multi_prepare` groups the queries as the plan does and gives the same two points |
 | `Garbage.lean`, `GarbageCode.lean`, `Garbage/` | W0: an accepted calldata is an encoding (`Garbage/Accepted`) |
-| `Glue/` | From the generator's success to the plan (`OfGen`) and to every hypothesis of the groups (`Facts`); the sections joined to the good path (`Chain`, `ChainFrames`, `ChainGood`, `ChainGen`); the comparison joined (`Agrees`) |
+| `Glue/` | From the generator's success to the plan (`OfGen`) and to every hypothesis of the groups (`Facts`); the meaning of the quotient for both options (`Quotient`: `QuotientOf.refines`); the sections joined to the good path (`Chain`, `ChainFrames`, `ChainGood`, `ChainGen`); the comparison joined (`Agrees`) |
 
 ## Reading order
 

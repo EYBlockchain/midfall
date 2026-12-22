@@ -16,8 +16,8 @@ and lifted (`TT.lift`); sequencing merges the oracles of the two parts
 None.
 
 ## Main statements
-* `sound_letE`, `sound_assign`, `sound_pop`, `sound_store`, `sound_copyCd`, `sound_copyM`,
-  `sound_revert0`, `sound_leave`, `sound_ret`: the call-free leaf statements.
+* `sound_letE`, `sound_let0`, `sound_assign`, `sound_pop`, `sound_store`, `sound_copyCd`,
+  `sound_copyM`, `sound_revert0`, `sound_leave`, `sound_ret`: the call-free leaf statements.
 * `soundL_nil`, `soundL_cons`: sequencing (the oracle of the first part and that of the rest are
   merged: the rest's oracle agrees with the first's on the first part's sites).
 * `block_tt`, `sound_block`, `sound_ifNZ`: blocks and `if` (known condition, or join).
@@ -112,6 +112,26 @@ theorem sound_letE (W : World) (C : Ctx) (x : String) (e : AExpr) : Sound1 W C (
     · exact FlagInv.setVar (env := env) h7 (by simp [look_cons])
         (fun y hxy => by simp [look_cons, Ne.symm hxy])
   · split at h <;> (try split at h) <;> exact absurd h fail_ne
+
+/-- `let x`, without a value. -/
+theorem sound_let0 (W : World) (C : Ctx) (x : String) : Sound1 W C (.let0 x) := by
+  intro fs S R lo hi h _ env funs V σ st ω hω _ _ hI
+  refine TT.lift hω ?_
+  simp only [ACode.check] at h
+  split at h
+  · rename_i hc
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    cases h
+    refine TT.single (TT.let0 ⟨?_, MemKeep.of_same (Same.refl _)⟩)
+    obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := hI
+    simp only [ACode.sem]
+    refine ⟨rfl, rfl, _, rfl, by simp [SState.letS], by simp [SState.letS, h1],
+      List.nodup_cons.mpr ⟨hc.1, h2⟩, ?_, h4, h5, h6, ?_, h8.cons hc.2⟩
+    · exact kset_ok h3 (fun w hw => (AExpr.stat_sound h3 env σ (.lit 0) w hw).symm)
+        (by simp [look_cons, AExpr.eval]) (fun y hxy => by simp [look_cons, hxy])
+    · exact FlagInv.setVar (env := env) (e := .lit 0) h7 (by simp [look_cons, AExpr.eval])
+        (fun y hxy => by simp [look_cons, Ne.symm hxy])
+  · exact absurd h fail_ne
 
 /-- `x := e`. -/
 theorem sound_assign (W : World) (C : Ctx) (x : String) (e : AExpr) :

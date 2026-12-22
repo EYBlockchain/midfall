@@ -59,7 +59,8 @@ mutual
     of a loop. The key load is said to write any memory slot: its region is in the layout and not in
     the code. A failed flag call writes the ghost. -/
 def slotsW : ACode → Slot → Prop
-  | .letE .., _ | .assign .., _ | .revert0, _ | .leave, _ | .ret .., _ | .pop _, _ => False
+  | .letE .., _ | .let0 _, _ | .assign .., _ | .revert0, _ | .leave, _ | .ret .., _
+  | .pop _, _ => False
   | .store _ reg i _, k => k = .mem reg i
   | .copyCd _ reg i _ w, k => cells reg i w k
   | .copyM _ reg i _ _ _ w, k => cells reg i w k
@@ -67,7 +68,7 @@ def slotsW : ACode → Slot → Prop
   | .ifNZ _ b, k => slotsWL b k
   | .forN n init _ post body, k =>
       slotsWL init k ∨ ∃ j < n, slotsWL (body j) k ∨ slotsWL (post j) k
-  | .call _ _ _ _ inst, k => slotsWL inst k
+  | .call _ _ _ _ inst, k | .withCall _ _ _ _ _ _ inst, k => slotsWL inst k
   | .callRevert _ io, k => cells io.outR io.outI io.outW k
   | .callFlag _ _ io, k => k = ghost ∨ cells io.outR io.outI io.outW k
   | .switch _ n _ arm, k => ∃ j ≤ n, slotsWL (arm j) k
@@ -151,7 +152,8 @@ mutual
 /-- **A statement changes only the slots of `slotsW`** (one slot `k`, for every start). -/
 theorem keeps (C : Ctx) (env : ExecEnv) (ω : Oracle) (k : Slot) :
     (c : ACode) → ¬ slotsW c k → ∀ V σ, Keeps k (σ k) (c.sem C env ω V σ)
-  | .letE .., _, _, _ | .assign .., _, _, _ | .pop _, _, _, _ | .leave, _, _, _ => rfl
+  | .letE .., _, _, _ | .let0 _, _, _, _ | .assign .., _, _, _ | .pop _, _, _, _
+  | .leave, _, _, _ => rfl
   | .revert0, _, _, _ | .ret .., _, _, _ => trivial
   | .store _ reg i e, h, V, σ => by
       simp only [slotsW] at h
@@ -188,6 +190,19 @@ theorem keeps (C : Ctx) (env : ExecEnv) (ω : Oracle) (k : Slot) :
           rwa [hτ'] at this
       · exact hi.block
   | .call decl rets f args inst, h, V, σ => by
+      simp only [slotsW] at h
+      simp only [ACode.sem]
+      split
+      · trivial
+      · rename_i sig _
+        have hb := (keepsL C env ω k inst h (fnEnv sig (args.map (Midfall.Ir.AExpr.eval env V σ)))
+          σ).block (V := fnEnv sig (args.map (Midfall.Ir.AExpr.eval env V σ)))
+        split
+        · rename_i Ve σ' he; rw [he] at hb; exact hb
+        · rename_i Ve σ' he; rw [he] at hb; exact hb
+        · trivial
+        · trivial
+  | .withCall decl x hv e f args inst, h, V, σ => by
       simp only [slotsW] at h
       simp only [ACode.sem]
       split
@@ -310,9 +325,9 @@ instance (p : Plan) : Decidable (LagrFits p) := inferInstanceAs (Decidable (_ < 
 /-- **The code between the transcript and the opening's last multiplication**: the Lagrange block
     with the call numbers from `s` on, the quotient block, the linearization, and the first four
     sub-blocks of the opening. `Q` is the quotient's part of the plan. -/
-def midC (p : Plan) (Q : Midfall.Gen.QuotientBlock) (s : ℕ) : List ACode :=
+def midC (p : Plan) (Q : Midfall.Gen.QuotientSection) (s : ℕ) : List ACode :=
   toACodeL (Midfall.Ir.lagrangePC p.lagrange s) ++
-    toACodeL [Midfall.Ir.Qvm.quotientBlockPC Q.cfg Q.prog Q.parts] ++
+    toACodeL [Q.code] ++
     toACodeL [Midfall.Ir.linearizationPC p.lin] ++
     (rotationsC p ++ (x1PowersC p ++ (evalSetsC p ++ fEvalC p (s + 2))))
 

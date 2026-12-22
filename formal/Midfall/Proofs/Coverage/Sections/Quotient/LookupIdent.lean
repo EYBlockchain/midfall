@@ -8,7 +8,7 @@ The three kinds of identities of a lookup argument (the boundary, one per chunk,
 step), each a Yul block, are accepted by the check and keep the state. Layer: coverage (SPEC §3).
 
 ## Main definitions
-* `Calls`: the optional helpers that some code calls are among those of the contract.
+None.
 
 ## Main statements
 * `lkBoundary_ok`: identity 1.
@@ -36,78 +36,59 @@ namespace Midfall.Proofs.Coverage.Qvm
 open YulSemantics hiding Res
 open YulSemantics.EVM hiding Layout
 open Midfall.Ir Midfall.Ir.Qvm
-open Midfall.Gen.Quotient (callsL callsP)
-
-/-- **The optional helpers that the code `c` calls are among `hs`.** -/
-def Calls (hs : List PFn) (c : List PCode) : Prop :=
-  ∀ f ∈ optHelpers, f.name ∈ callsL c → f ∈ hs
-
-/-- The calls of two pieces of code. -/
-theorem calls_append {hs : List PFn} {a b : List PCode} :
-    Calls hs (a ++ b) ↔ Calls hs a ∧ Calls hs b := by
-  simp only [Calls, callsL_append, List.mem_append]
-  exact ⟨fun h => ⟨fun f hf hc => h f hf (.inl hc), fun f hf hc => h f hf (.inr hc)⟩,
-    fun h f hf hc => hc.elim (h.1 f hf) (h.2 f hf)⟩
-
-/-- The calls of a statement and of those after it. -/
-theorem calls_cons {hs : List PFn} {a : PCode} {b : List PCode} :
-    Calls hs (a :: b) ↔ Calls hs [a] ∧ Calls hs b := calls_append (a := [a])
-
-/-- The calls of a block are those of its body. -/
-theorem calls_block {hs : List PFn} {b : List PCode} : Calls hs [.block b] ↔ Calls hs b := by
-  simp only [Calls, callsL, callsP, List.append_nil]
 
 section
-variable {L : Layout} {cfg : QCfg} {prog : List QInstr} {F : Fns} {S0 : SState}
-  {ns : List String} {K : List (String × U256)} {M : Nat} {hs : List PFn}
+variable {L : Layout} {R : Room} {X : DSet} {F : Fns} {fs : Option (List String)}
+  {ns : List String} {K : List (String × U256)} {M : Nat}
   {N : String → EvalWord → Prop} {P : NativePlan}
 
-/-- **An identity's value and its fold**: for any accepted value `e`. -/
-theorem evalFold_ok (h : Fit L cfg prog) (hm : MapFits cfg prog P.toMainMap) (hS : Around ns K)
-    (hx : "q_lookup_eval" ∉ ns) {e : PExpr}
-    (he : e.toAExpr.ok L (GS L cfg prog S0 ns K 0) = true) :
-    Acc (qC L F) none (GS L cfg prog S0 ns K 0)
-      (toACodeL (.letE "q_lookup_eval" e :: foldPC P "q_lookup_eval"))
-      (GS L cfg prog S0 ("q_lookup_eval" :: ns) K 0) :=
-  Acc.cons (Acc1.letE_new hS he hx (hS.free h hx))
-    (mainFold_ok h hm (hS.cons _) (by simp [PExpr.toAExpr, AExpr.ok]))
+/-- **The value of identity number `j` and its fold**: for any accepted value `e`. -/
+theorem evalFold_ok (E : Env L P.toMainMap R X P.fold) (hS : Around P.fold ns K)
+    (hx : "q_lookup_eval" ∉ ns) {e : PExpr} (he : e.toAExpr.ok L (GS L R X ns K 0) = true)
+    {j : Nat} (hj : Folding.Has P.fold (j + 1)) :
+    Acc (qC L F) fs (GS L R X ns K 0)
+      (toACodeL (.letE "q_lookup_eval" e :: foldPC P ⟨j, none⟩ "q_lookup_eval"))
+      (GS L R X ("q_lookup_eval" :: ns) K 0) :=
+  Acc.cons (Acc1.letE_new hS he hx (E.free (by decide)))
+    (familyFold_ok E (hS.cons _) (s := ⟨j, none⟩) hj (fun _ h => by cases h) List.mem_cons_self
+      (Nat.zero_le _))
 
 /-- The evaluation in a data word can be read. -/
-theorem evalWord_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog P.toMainMap)
-    {w : EvalWord} (hw : DataAt cfg prog w.addr) :
-    (w.loadPE P.dataBase).toAExpr.ok L (GS L cfg prog S0 ns K 0) = true := data_ok h hP hm hw
+theorem evalWord_ok (E : Env L P.toMainMap R X P.fold)
+    {w : EvalWord} (hw : DataAt R w.addr) :
+    (w.loadPE P.dataBase).toAExpr.ok L (GS L R X ns K 0) = true := data_ok E hw (Nat.zero_le _)
 
 /-- **Identity 1 is accepted**: `(l_0 + l_last) · z`. -/
-theorem lkBoundary_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog P.toMainMap)
-    (T : LkScope P.toMainMap M ns K) (hls : "q_lookup_lsum" ∈ ns) {l : LookupPlan}
-    (hz : DataAt cfg prog l.z.addr) :
-    Acc1 (qC L F) none (GS L cfg prog S0 ns K 0) (lkBoundaryPC P l).toACode
-      (GS L cfg prog S0 ns K 0) := by
+theorem lkBoundary_ok (E : Env L P.toMainMap R X P.fold)
+    (T : LkScope P.fold P.toMainMap M ns K) (hls : "q_lookup_lsum" ∈ ns) {l : LookupPlan}
+    (hz : DataAt R l.z.addr) (hn : Folding.Has P.fold (l.first + 1)) :
+    Acc1 (qC L F) fs (GS L R X ns K 0) (lkBoundaryPC P l).toACode
+      (GS L R X ns K 0) := by
   have hS := T.tabs.around
-  refine Acc1.block_gs h hS (xs := ["q_lookup_eval"]) (Nat.zero_le _) (Nat.le_refl 0)
+  refine Acc1.block_gs E hS (xs := ["q_lookup_eval"]) (Nat.zero_le _) (Nat.le_refl 0)
     (fun p hp => (hS.keys p hp).2)
-    (evalFold_ok h hm hS (T.fresh _ (by decide)) ?_)
-  have := evalWord_ok (S0 := S0) (ns := ns) (K := K) h hP hm hz
+    (evalFold_ok E hS (T.fresh _ (by decide)) ?_ hn)
+  have := evalWord_ok (ns := ns) (K := K) E hz
   simp only [PExpr.toAExpr, AExpr.ok, this, decide_eq_true hls, decide_eq_true hS.hr,
     Bool.and_self]
 
 /-- **Identity 2 is accepted**, for a chunk of any size up to `M` whose helper evaluation is `w`. -/
-theorem lkChunk_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog P.toMainMap)
-    (hF : ∀ f ∈ hs, F.lookup f.name = some (PFn.sig f).2) (T : LkScope P.toMainMap M ns K)
-    (H : NamesFit cfg prog N) (hM : 3 * M ≤ cfg.nstack) {inputs : List (List NExpr)}
-    (hk : inputs.length ≤ M) {w : EvalWord} (hw : DataAt cfg prog w.addr)
+theorem lkChunk_ok (E : Env L P.toMainMap R X P.fold) (T : LkScope P.fold P.toMainMap M ns K)
+    (H : NamesFit R N) (hM : 3 * M ≤ R.nst) {inputs : List (List NExpr)}
+    (hk : inputs.length ≤ M) {w : EvalWord} (hw : DataAt R w.addr)
     (he : ∀ es ∈ inputs, ∀ e ∈ es, e.All fun k i rot w => N (colVar k i rot) w)
-    (hc : Calls hs [lkChunkPC P M inputs w]) :
-    Acc1 (qC L F) none (GS L cfg prog S0 ns K 0) (lkChunkPC P M inputs w).toACode
-      (GS L cfg prog S0 ns K 0) := by
+    {j : Nat} (hn : Folding.Has P.fold (j + 1))
+    (hc : Calls5 F P.toMainMap P.fold [lkChunkPC P M inputs w j]) :
+    Acc1 (qC L F) fs (GS L R X ns K 0) (lkChunkPC P M inputs w j).toACode
+      (GS L R X ns K 0) := by
   -- Strategy: by the number of inputs; in each case a scope `xs ++ ns` in which the value can be
   -- computed, then `evalFold_ok`.
   have hS := T.tabs.around
   have hev : "q_lookup_eval" ∉ ns := T.fresh _ (by decide)
   match inputs, hk, he, hc with
   | [], _, _, _ =>
-    exact Acc1.block_gs h hS (xs := ["q_lookup_eval"]) (Nat.zero_le _) (Nat.le_refl 0)
-      (fun p hp => (hS.keys p hp).2) (evalFold_ok h hm hS hev rfl)
+    exact Acc1.block_gs E hS (xs := ["q_lookup_eval"]) (Nat.zero_le _) (Nat.le_refl 0)
+      (fun p hp => (hS.keys p hp).2) (evalFold_ok E hS hev rfl hn)
   | [f], _, he, hc =>
     have G := compress_wf H T.nostep P.pow5 T.theta f (NamesWf.empty ns) (acc := none) (by simp)
       fun e hm => eval_words P.pow5 (he f List.mem_cons_self e hm)
@@ -117,48 +98,50 @@ theorem lkChunk_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg p
       fun x hx => G.next.wf.names x (List.mem_reverse.mp hx)
     have S1 := hS.append (v.2.lines.map QStep.dst).reverse
     rw [List.append_assoc] at hc ⊢
-    refine Acc1.block_gs h hS (xs := "q_lookup_eval" :: (v.2.lines.map QStep.dst).reverse)
+    refine Acc1.block_gs E hS (xs := "q_lookup_eval" :: (v.2.lines.map QStep.dst).reverse)
       (Nat.zero_le _) (Nat.le_refl 0) (fun p hp => (hS.keys p hp).2) ?_
     rw [toACodeL_append]
-    refine Acc.append (lines_ok h hP hm hF hS (G.next.wf.calls (calls_append.mp hc).1))
-      (evalFold_ok h hm S1 (T.fresh_append hx _ (by decide)) ?_)
+    refine Acc.append (lines_ok E hS G.next.wf (Nat.zero_le _) (calls_append.mp hc).1)
+      (evalFold_ok E S1 (T.fresh_append hx _ (by decide)) ?_ hn)
     have h1 : v.1 ∈ (v.2.lines.map QStep.dst).reverse ++ ns := by
       rw [List.mem_append, List.mem_reverse]; exact G.live.symm
     have h2 := List.mem_append_right (v.2.lines.map QStep.dst).reverse T.beta
-    have h3 := evalWord_ok (S0 := S0) (ns := (v.2.lines.map QStep.dst).reverse ++ ns) (K := K)
-      h hP hm hw
+    have h3 := evalWord_ok (ns := (v.2.lines.map QStep.dst).reverse ++ ns) (K := K)
+      E hw
     simp only [PExpr.toAExpr, AExpr.ok, h3, decide_eq_true h1, decide_eq_true h2,
       decide_eq_true S1.hr, Bool.and_self]
   | f :: g :: rest, hk, he, hc =>
     simp only [lkChunkPC, calls_block, List.append_assoc] at hc ⊢
-    obtain ⟨xs, hx, A⟩ := inputs_ok (S0 := S0) h hP hm hF T H (by omega) he (calls_append.mp hc).1
+    obtain ⟨xs, hx, A⟩ := inputs_ok E T H (by omega) he (calls_append.mp hc).1
     have S1 := (hS.append xs).cons "q_lookup_product" |>.cons "q_lookup_sum"
-    refine Acc1.block_gs h hS (xs := "q_lookup_eval" :: "q_lookup_sum" :: "q_lookup_product" :: xs)
+    refine Acc1.block_gs E hS (xs := "q_lookup_eval" :: "q_lookup_sum" :: "q_lookup_product" :: xs)
       (Nat.zero_le _) (Nat.le_refl 0) (fun p hp => (hS.keys p hp).2) ?_
     rw [toACodeL_append, toACodeL_append]
-    refine Acc.append A (Acc.append (products_ok h hm (T.tabs.append xs) (T.fresh_append hx)
-      (by simp) hk hM) (evalFold_ok h hm S1 ?_ ?_))
+    refine Acc.append A (Acc.append (products_ok E (T.tabs.append xs) (T.fresh_append hx)
+      (by simp) hk hM) (evalFold_ok E S1 ?_ ?_ hn))
     · simpa using T.fresh_append hx "q_lookup_eval" (by decide)
-    · have h3 := evalWord_ok (S0 := S0) (ns := "q_lookup_sum" :: "q_lookup_product" :: (xs ++ ns))
-        (K := K) h hP hm hw
+    · have h3 := evalWord_ok (ns := "q_lookup_sum" :: "q_lookup_product" :: (xs ++ ns))
+        (K := K) E hw
       have h4 := S1.hr
       simp only [PExpr.toAExpr, AExpr.ok, h3, decide_eq_true h4]
       simp
 
 /-- **The end of identity 3**, once the sum of the helper evaluations can be read as `sumH`: the
     lines of the selector and of the compressed table, then the identity. `b` is the scope. -/
-theorem lkAccTail_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog P.toMainMap)
-    (hF : ∀ f ∈ hs, F.lookup f.name = some (PFn.sig f).2) (H : NamesFit cfg prog N)
-    {b : List String} (hS : Around b K) (hth : "q_lookup_theta" ∈ b) (hbt : "q_lookup_beta" ∈ b)
+theorem lkAccTail_ok (E : Env L P.toMainMap R X P.fold) (H : NamesFit R N)
+    {b : List String} (hS : Around P.fold b K) (hth : "q_lookup_theta" ∈ b)
+    (hbt : "q_lookup_beta" ∈ b)
     (hac : "q_lookup_active" ∈ b) (hno : ∀ x ∈ b, stepName x = false)
     (hf : ∀ x ∈ ["q_lookup_s_sum_h", "q_lookup_diff", "q_lookup_t_beta", "q_lookup_core",
       "q_lookup_eval"], x ∉ b) {sumH : PExpr}
-    (hsum : ∀ xs, sumH.toAExpr.ok L (GS L cfg prog S0 (xs ++ b) K 0) = true) {l : LookupPlan}
-    (hl : DataAt cfg prog l.m.addr ∧ DataAt cfg prog l.z.addr ∧ DataAt cfg prog l.zNext.addr)
+    (hsum : ∀ xs, sumH.toAExpr.ok L (GS L R X (xs ++ b) K 0) = true) {l : LookupPlan}
+    (hl : DataAt R l.m.addr ∧ DataAt R l.z.addr ∧ DataAt R l.zNext.addr)
     (he : ∀ e ∈ l.selector :: l.table, e.All fun k i rot w => N (colVar k i rot) w)
     {n1 : String × Names} (hn1 : n1 = (l.selector.eval P.pow5).emit {}) {n2 : String × Names}
-    (hn2 : n2 = compress P.pow5 "q_lookup_theta" l.table none n1.2) (hc : Calls hs (n2.2.code P)) :
-    ∃ xs, Acc (qC L F) none (GS L cfg prog S0 b K 0)
+    (hn2 : n2 = compress P.pow5 "q_lookup_theta" l.table none n1.2) {j : Nat}
+    (hn : Folding.Has P.fold (j + 1))
+    (hc : Calls5 F P.toMainMap P.fold (n2.2.code P)) :
+    ∃ xs, Acc (qC L F) fs (GS L R X b K 0)
       (toACodeL (n2.2.code P ++
         [.letE "q_lookup_s_sum_h" (pmulmod (pv n1.1) sumH (pv "r")),
          .letE "q_lookup_diff" (.op3 .addmod (l.zNext.loadPE P.dataBase) (.op2 .sub (pv "r")
@@ -168,17 +151,17 @@ theorem lkAccTail_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg
            (pmulmod (pv "q_lookup_diff") (pv "q_lookup_t_beta") (pv "r"))
            (l.m.loadPE P.dataBase) (pv "r")),
          .letE "q_lookup_eval" (pmulmod (pv "q_lookup_active") (pv "q_lookup_core") (pv "r"))] ++
-        foldPC P "q_lookup_eval")) (GS L cfg prog S0 (xs ++ b) K 0) := by
+        foldPC P ⟨j, none⟩ "q_lookup_eval")) (GS L R X (xs ++ b) K 0) := by
   -- Strategy: the lines, all from one run of the emitter; then five declarations of new names, the
   -- last with the fold.
-  have G1 : Gave cfg prog N b {} n1 := hn1 ▸ emit_wf H hno _ (NamesWf.empty b)
+  have G1 : Gave R N b {} n1 := hn1 ▸ emit_wf H hno _ (NamesWf.empty b)
     (eval_words P.pow5 (he _ List.mem_cons_self))
-  have G2 : Gave cfg prog N b n1.2 n2 := hn2 ▸ compress_wf H hno P.pow5 hth l.table G1.next
+  have G2 : Gave R N b n1.2 n2 := hn2 ▸ compress_wf H hno P.pow5 hth l.table G1.next
     (acc := none) (by simp) fun e hm => eval_words P.pow5 (he e (List.mem_cons_of_mem _ hm))
   have m1 := G2.keep G1.live
   have m2 := G2.live
   have hstep := G2.next.wf.names
-  have A := lines_ok (S0 := S0) (d := 0) h hP hm hF hS (G2.next.wf.calls hc)
+  have A := lines_ok (fs := fs) (d := 0) E hS G2.next.wf (Nat.zero_le _) hc
   set ys := (n2.2.lines.map QStep.dst).reverse with hys
   have hy : ∀ x ∈ ["q_lookup_s_sum_h", "q_lookup_diff", "q_lookup_t_beta", "q_lookup_core",
       "q_lookup_eval"], x ∉ ys ++ b := by
@@ -212,78 +195,78 @@ theorem lkAccTail_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg
     "q_lookup_s_sum_h" :: ys, ?_⟩
   rw [List.append_assoc, toACodeL_append]
   refine Acc.append A ?_
-  refine Acc.cons (Acc1.letE_new S1 ?_ x1 (S1.free h x1)) ?_
+  refine Acc.cons (Acc1.letE_new S1 ?_ x1 (E.free (by decide))) ?_
   · simp only [PExpr.toAExpr, AExpr.ok, hsum ys, decide_eq_true m1', decide_eq_true hr,
       Bool.and_self]
-  refine Acc.cons (Acc1.letE_new S2 ?_ x2 (S2.free h x2)) ?_
-  · have h1 := evalWord_ok (S0 := S0) (ns := "q_lookup_s_sum_h" :: (ys ++ b)) (K := K)
-      h hP hm hl.2.1
-    have h2 := evalWord_ok (S0 := S0) (ns := "q_lookup_s_sum_h" :: (ys ++ b)) (K := K)
-      h hP hm hl.2.2
+  refine Acc.cons (Acc1.letE_new S2 ?_ x2 (E.free (by decide))) ?_
+  · have h1 := evalWord_ok (ns := "q_lookup_s_sum_h" :: (ys ++ b)) (K := K)
+      E hl.2.1
+    have h2 := evalWord_ok (ns := "q_lookup_s_sum_h" :: (ys ++ b)) (K := K)
+      E hl.2.2
     simp only [PExpr.toAExpr, AExpr.ok, h1, h2, decide_eq_true S2.hr]
     simp
-  refine Acc.cons (Acc1.letE_new S3 ?_ x3 (S3.free h x3)) ?_
+  refine Acc.cons (Acc1.letE_new S3 ?_ x3 (E.free (by decide))) ?_
   · simp only [PExpr.toAExpr, AExpr.ok, List.mem_cons, m2', hbt', hr, or_true, decide_true,
       Bool.and_self]
-  refine Acc.cons (Acc1.letE_new S4 ?_ x4 (S4.free h x4)) ?_
-  · have h1 := evalWord_ok (S0 := S0) (ns := "q_lookup_t_beta" :: "q_lookup_diff" ::
-      "q_lookup_s_sum_h" :: (ys ++ b)) (K := K) h hP hm hl.1
+  refine Acc.cons (Acc1.letE_new S4 ?_ x4 (E.free (by decide))) ?_
+  · have h1 := evalWord_ok (ns := "q_lookup_t_beta" :: "q_lookup_diff" ::
+      "q_lookup_s_sum_h" :: (ys ++ b)) (K := K) E hl.1
     simp only [PExpr.toAExpr, AExpr.ok, h1, decide_eq_true S4.hr]
     simp
-  exact evalFold_ok h hm S5 x5 (by
+  exact evalFold_ok E S5 x5 (by
     simp only [PExpr.toAExpr, AExpr.ok, List.mem_cons, hac', hr, or_true, true_or, decide_true,
-      Bool.and_self])
+      Bool.and_self]) hn
 
 /-- The sum of the helper evaluations is accepted: one declaration, then one addition for each
     evaluation after the first. -/
-theorem sumH_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog P.toMainMap)
-    (hS : Around ns K) (hx : "q_lookup_sum_h" ∉ ns) {w : EvalWord} {ws : List EvalWord}
-    (hw : ∀ v ∈ w :: ws, DataAt cfg prog v.addr) :
-    Acc (qC L F) none (GS L cfg prog S0 ns K 0)
+theorem sumH_ok (E : Env L P.toMainMap R X P.fold)
+    (hS : Around P.fold ns K) (hx : "q_lookup_sum_h" ∉ ns) {w : EvalWord} {ws : List EvalWord}
+    (hw : ∀ v ∈ w :: ws, DataAt R v.addr) :
+    Acc (qC L F) fs (GS L R X ns K 0)
       (toACodeL (.letE "q_lookup_sum_h" (w.loadPE P.dataBase) :: ws.map fun v =>
         .assign "q_lookup_sum_h" (.op3 .addmod (pv "q_lookup_sum_h") (v.loadPE P.dataBase)
-          (pv "r")))) (GS L cfg prog S0 ("q_lookup_sum_h" :: ns) K 0) := by
-  refine Acc.cons (Acc1.letE_new hS (evalWord_ok h hP hm (hw w List.mem_cons_self)) hx
-    (hS.free h hx)) ?_
+          (pv "r")))) (GS L R X ("q_lookup_sum_h" :: ns) K 0) := by
+  refine Acc.cons (Acc1.letE_new hS (evalWord_ok E (hw w List.mem_cons_self)) hx
+    (E.free (by decide))) ?_
   have hw' := fun v hv => hw v (List.mem_cons_of_mem _ hv)
   clear hw
   induction ws with
   | nil => exact Acc.nil (SLe.refl _ _)
   | cons v ws ih =>
-    refine Acc.cons (Acc1.assign_keep ?_ List.mem_cons_self (hS.look_none hx) (hS.free h hx))
+    refine Acc.cons (Acc1.assign_keep ?_ List.mem_cons_self (hS.look_none hx) (E.free (by decide)))
       (ih fun u hu => hw' u (List.mem_cons_of_mem _ hu))
-    have := evalWord_ok (S0 := S0) (ns := "q_lookup_sum_h" :: ns) (K := K) h hP hm
+    have := evalWord_ok (ns := "q_lookup_sum_h" :: ns) (K := K) E
       (hw' v List.mem_cons_self)
     simp [PExpr.toAExpr, AExpr.ok, this, hS.hr]
 
 /-- **Identity 3 is accepted**: the accumulator's step. -/
-theorem lkAcc_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog P.toMainMap)
-    (hF : ∀ f ∈ hs, F.lookup f.name = some (PFn.sig f).2) (T : LkScope P.toMainMap M ns K)
-    (hac : "q_lookup_active" ∈ ns) (H : NamesFit cfg prog N) {l : LookupPlan}
-    (hl : DataAt cfg prog l.m.addr ∧ DataAt cfg prog l.z.addr ∧ DataAt cfg prog l.zNext.addr ∧
-      ∀ w ∈ l.hs, DataAt cfg prog w.addr)
+theorem lkAcc_ok (E : Env L P.toMainMap R X P.fold) (T : LkScope P.fold P.toMainMap M ns K)
+    (hac : "q_lookup_active" ∈ ns) (H : NamesFit R N) {l : LookupPlan}
+    (hl : DataAt R l.m.addr ∧ DataAt R l.z.addr ∧ DataAt R l.zNext.addr ∧
+      ∀ w ∈ l.hs, DataAt R w.addr)
     (he : ∀ e ∈ l.selector :: l.table, e.All fun k i rot w => N (colVar k i rot) w)
-    (hc : Calls hs [lkAccPC P l]) :
-    Acc1 (qC L F) none (GS L cfg prog S0 ns K 0) (lkAccPC P l).toACode
-      (GS L cfg prog S0 ns K 0) := by
+    (hn : Folding.Has P.fold (l.first + 1 + (l.chunks.zip l.hs).length + 1))
+    (hc : Calls5 F P.toMainMap P.fold [lkAccPC P l]) :
+    Acc1 (qC L F) fs (GS L R X ns K 0) (lkAccPC P l).toACode
+      (GS L R X ns K 0) := by
   -- Strategy: with and without helper evaluations; `lkAccTail_ok` from the scope after the sum.
   have hS := T.tabs.around
-  obtain ⟨m, hv, z, zn, chunks, table, sel⟩ := l
+  obtain ⟨m, hv, z, zn, chunks, table, sel, first⟩ := l
   have ht := (⟨hl.1, hl.2.1, hl.2.2.1⟩ : _ ∧ _ ∧ _)
   cases hv with
   | nil =>
     simp only [lkAccPC, calls_block, List.nil_append] at hc ⊢
-    obtain ⟨xs, A⟩ := lkAccTail_ok (S0 := S0) h hP hm hF H hS T.theta T.beta hac T.nostep
+    obtain ⟨xs, A⟩ := lkAccTail_ok E H hS T.theta T.beta hac T.nostep
       (fun x hx => T.fresh x ((by decide : ∀ y ∈ ["q_lookup_s_sum_h", "q_lookup_diff",
         "q_lookup_t_beta", "q_lookup_core", "q_lookup_eval"], y ∈ lkLocal) x hx))
-      (sumH := pd 0) (fun _ => rfl) ht he rfl rfl (calls_append.mp (calls_append.mp hc).1).1
-    exact Acc1.block_gs h hS (xs := xs) (Nat.zero_le _) (Nat.le_refl 0)
+      (sumH := pd 0) (fun _ => rfl) ht he rfl rfl hn (calls_append.mp (calls_append.mp hc).1).1
+    exact Acc1.block_gs E hS (xs := xs) (Nat.zero_le _) (Nat.le_refl 0)
       (fun p hp => (hS.keys p hp).2) A
   | cons w ws =>
     have hx := T.fresh "q_lookup_sum_h" (by decide)
     simp only [lkAccPC, calls_block] at hc ⊢
     rw [List.append_assoc, List.append_assoc] at hc ⊢
-    obtain ⟨xs, A⟩ := lkAccTail_ok (S0 := S0) h hP hm hF H (hS.cons "q_lookup_sum_h")
+    obtain ⟨xs, A⟩ := lkAccTail_ok E H (hS.cons "q_lookup_sum_h")
       (List.mem_cons_of_mem _ T.theta) (List.mem_cons_of_mem _ T.beta)
       (List.mem_cons_of_mem _ hac)
       (fun x hx => (List.mem_cons.mp hx).elim (fun e => e ▸ by decide) (T.nostep x))
@@ -291,12 +274,12 @@ theorem lkAcc_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg pro
         (fun e => absurd (e ▸ hx) (by decide))
         (T.fresh x ((by decide : ∀ y ∈ ["q_lookup_s_sum_h", "q_lookup_diff",
           "q_lookup_t_beta", "q_lookup_core", "q_lookup_eval"], y ∈ lkLocal) x hx)))
-      (sumH := pv "q_lookup_sum_h") (fun _ => by simp [PExpr.toAExpr, AExpr.ok]) ht he rfl rfl
+      (sumH := pv "q_lookup_sum_h") (fun _ => by simp [PExpr.toAExpr, AExpr.ok]) ht he rfl rfl hn
       (calls_append.mp (calls_append.mp hc).2).1
-    refine Acc1.block_gs h hS (xs := xs ++ ["q_lookup_sum_h"]) (Nat.zero_le _) (Nat.le_refl 0)
+    refine Acc1.block_gs E hS (xs := xs ++ ["q_lookup_sum_h"]) (Nat.zero_le _) (Nat.le_refl 0)
       (fun p hp => (hS.keys p hp).2) ?_
     rw [toACodeL_append, List.append_assoc]
-    refine Acc.append (sumH_ok h hP hm hS hx hl.2.2.2) ?_
+    refine Acc.append (sumH_ok E hS hx hl.2.2.2) ?_
     rw [List.append_assoc] at A
     exact A
 

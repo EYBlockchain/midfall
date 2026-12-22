@@ -1,0 +1,57 @@
+--- a/proofs/src/lib.rs
++++ b/proofs/src/lib.rs
+@@ -14,4 +14,5 @@
+ pub mod transcript;
+ 
+ pub mod dev;
++pub mod extract;
+ pub mod utils;
+--- a/proofs/src/plonk/mod.rs
++++ b/proofs/src/plonk/mod.rs
+@@ -30,6 +30,7 @@
+ mod keygen;
+ pub(crate) mod linearization;
+ pub(crate) mod logup;
++pub mod ex2;
+ pub mod permutation;
+ #[cfg(feature = "solidity-verifier-trace")]
+ pub mod solidity_trace;
+--- a/proofs/src/poly/mod.rs
++++ b/proofs/src/poly/mod.rs
+@@ -18,7 +18,8 @@
+ use crate::utils::{arithmetic::parallelize, SerdeFormat};
+ 
+ mod domain;
+-mod query;
++#[allow(missing_docs)]
++pub mod query;
+ 
+ /// KZG commitment scheme
+ pub mod kzg;
+--- a/proofs/src/poly/kzg/mod.rs
++++ b/proofs/src/poly/kzg/mod.rs
+@@ -735,4 +735,14 @@
+ 
+         transcript.finalize()
+     }
++}
++
++/// Prototype only: the real grouping function, with its result in plain types.
++#[allow(missing_docs)]
++pub fn real_sets<F: ff::Field + std::hash::Hash + Ord>(
++    q: &[crate::extract::SlotQuery<F>],
++) -> Option<(Vec<(usize, usize, Vec<usize>, Vec<F>)>, Vec<Vec<F>>)> {
++    utils::construct_intermediate_sets(q).ok().map(|(c, p)| {
++        (c.into_iter().map(|c| (c.commitment, c.set_index, c.point_indices, c.evals)).collect(), p)
++    })
+ }
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -10,6 +10,7 @@
+     "zkir",
+     "zk_stdlib",
+     "third_party/blake2b_halo2",
++    "cmp",
+ ]
+ 
+ package = { license-file = "LICENSE" }

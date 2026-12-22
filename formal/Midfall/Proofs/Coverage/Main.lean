@@ -31,6 +31,7 @@ refused by no step of the generator. Layer: coverage, top.
 * `gen_coverage : Statements.Coverage gen`.
 * `supported_iff`: an input is supported exactly when every test of `supportedChecks` passes.
 * `plan_of_supported`, `build_ok`: the planner refuses no supported input.
+* `QuotientOf.accepted`: the checker accepts the quotient, for either option.
 * `sectionsOk_plan`: the checker accepts every section of a plan's main block.
 * `built_ok`: the planner's records have what the last stage tests.
 
@@ -40,8 +41,9 @@ The generator is `Plan.build`, then `assemble`. **First half** (`build_ok`): eac
 quotient, which is `QuotientPlan.build_of_plan`. **Second half** (`built_ok`): `assemble` checks the
 code of the main block with an abstract interpreter. For each section there is a theorem `…_ok`, "a
 section whose record has such facts takes the abstract state from one fixed cut to the next", and a
-theorem `…Facts.of_plan`, "the records of a plan have these facts". `sectionsOk_plan` puts them
-together.
+theorem `…Facts.of_plan`, "the records of a plan have these facts". For the quotient there are two
+of each, one for each option, and `QuotientOf.accepted` says what the rest needs of either.
+`sectionsOk_plan` puts them together.
 
 ## Assumptions
 None beyond `Supported`.
@@ -63,43 +65,70 @@ open Midfall.Assumptions
 
 /-! ### The sections of the main block -/
 
-section plan
-variable (p : Plan) (codehash certHash : Nat) (b : QuotientBlock)
+/-- **The check accepts the quotient of a plan**, whichever way it is computed: from the state after
+    the Lagrange section to the one with the selector sums. Reading guide:
+    * `hp`, `h`: `p` is the plan of an input, and `Q` with its part `c` of the key contract is what
+      the planner makes for `p`.
+    * `htop`: memory ends below `2^32`; `hL`: the layout is the one of the plan's main block.
+    * `hK`, `hrom`: the read-only region is the payload of the key contract that has `c`.
+    * `hF`: the functions of `Q` are in the table. -/
+theorem _root_.Midfall.Proofs.QuotientOf.accepted {H : Halo2.Hash} {I : GenInput}
+    {z : QuotientSizes} {p : Plan} {c : QuotientCode} {Q : QuotientSection}
+    (h : QuotientOf H p c Q) (hp : Plan.of I z = .ok p) (htop : p.layout.traceMptr < 2 ^ 32)
+    {C : Ctx} (hL : IsMain C.L p.layout.mainMap) {K : KeyPlan} (hK : p.keyPlan c = .ok K)
+    (hrom : C.L.rom = some ⟨"vk", "vk", (K.runtime.drop 1).toArray⟩) (hF : InTable C.F Q.fns) :
+    Acc C none (cutS C.L (tNames p.transcript) false true) [Q.code.toACode]
+      (cutS C.L (tNames p.transcript) true true) := by
+  have hm := h.map_ok
+  cases h with
+  | vm hs hq hb =>
+      exact quot_ok hL hm _ _
+        (QuotFacts.of_plan hp (gate_withSizes hs) hq hb hK hrom htop) hF
+  | direct hd => exact direct_accepted hp hd htop hm hL hK hrom hF
 
-/-- **All sections of a plan's main block** (no `sorry`): the hypothesis `hmain` of
-    `assemble_ok`, through `main_accepted`. `hq'` and `hb` say that `b` is the record of the plan's
-    compiled quotient `Q`; `hK` and `hrom` say that the layout's read-only
-    region is the payload of the plan's key contract `K`; `hk` holds for every plan of a key
-    (`ProtocolPlan.ofKey`, `rfl`). -/
+section plan
+variable (p : Plan) (codehash : Nat) {c : QuotientCode} {Q : QuotientSection}
+
+/-- **All sections of a plan's main block are accepted** (no `sorry`): the hypothesis `hmain` of
+    `assemble_ok`, through `main_accepted`. Reading guide:
+    * `hp`, `hs`: `p` is the plan of an input, with the size conditions.
+    * `hQ`: `c` and `Q` are the two parts of the plan's quotient, for either option.
+    * `hL`, `ht`: the layout is the one of the main block.
+    * `hK` and `hrom` say that the layout's read-only region is the payload of the plan's key
+      contract `K`.
+    * `hk` holds for every plan of a key (`ProtocolPlan.ofKey`, `rfl`).
+    * `hqF`, `haF`: the functions of the quotient and of the accumulator are in the table. -/
 theorem sectionsOk_plan {I : GenInput} {q : QuotientSizes} (hp : Plan.of I q = .ok p)
-    (hs : Sized p) (hq : 2 ≤ p.layout.quotientStateWords) (L : Layout)
-    (hL : IsMain L p.layout.mainMap) (ht : L.tabs = (p.main codehash certHash b).tabs)
-    {H : Halo2.Hash} {Q : CompiledQuotient} (hq' : p.compile H = .ok Q) (hb : Q.block = .ok b)
-    {K : KeyPlan} (hK : p.keyPlan ⟨Q.program.consts.map (·.toNat), ⟨Q.program.bytes.toArray⟩,
-      Q.certHash⟩ = .ok K) (hc : Q.certHash = certHash)
+    (hs : Sized p) {H : Halo2.Hash} (hQ : QuotientOf H p c Q) (L : Layout)
+    (hL : IsMain L p.layout.mainMap) (ht : L.tabs = (p.main codehash c.certHash Q).tabs)
+    {K : KeyPlan} (hK : p.keyPlan c = .ok K)
     (hrom : L.rom = some ⟨"vk", "vk", (K.runtime.drop 1).toArray⟩)
     (hk : p.protocol.k = p.input.vk.domain.k)
     (hnt : p.accTail = 0)
-    (hqF : ∀ f ∈ (p.main codehash certHash b).qHelpers,
-      (partsFns (p.main codehash certHash b).parts).lookup f.sig.1 = some f.sig.2)
-    (haF : ∀ f ∈ accHelpersPF (p.main codehash certHash b).acc,
-      (partsFns (p.main codehash certHash b).parts).lookup f.sig.1 = some f.sig.2) :
-    SectionsOk ⟨L, partsFns (p.main codehash certHash b).parts⟩ (p.main codehash certHash b) := by
-  have hm := Midfall.Proofs.Lowering.mainMap_ok _ hq
-  have hQ := QuotFacts.of_plan hp hq' hb hK hrom hs.top codehash certHash
-  have hLi : LinFacts p.layout.mainMap (p.main codehash certHash b).lin := .of_plan p hs.k
-  have hlow : (p.main codehash certHash b).pairing.lowMptr = p.layout.mainMap.low := rfl
-  have hO := OpenFacts.of_plan hp hs.sets codehash certHash b ht
-  have hA : ∀ A, (p.main codehash certHash b).acc = some A → AccFacts p.layout.mainMap A :=
-    fun _ h => .of_plan p (.of_ok hp) hnt h
-  have hT : TrFacts p.layout.mainMap (p.main codehash certHash b).transcript :=
+    (hqF : InTable (partsFns (p.main codehash c.certHash Q).parts) Q.fns)
+    (haF : ∀ f ∈ accHelpersPF (p.main codehash c.certHash Q).acc,
+      (partsFns (p.main codehash c.certHash Q).parts).lookup f.sig.1 = some f.sig.2) :
+    SectionsOk ⟨L, partsFns (p.main codehash c.certHash Q).parts⟩
+      (p.main codehash c.certHash Q) := by
+  have hm := hQ.map_ok
+  have hqu : Acc ⟨L, partsFns (p.main codehash c.certHash Q).parts⟩ none
+      (cutS L (tNames (p.main codehash c.certHash Q).transcript) false true)
+      [(p.main codehash c.certHash Q).quotient.code.toACode]
+      (cutS L (tNames (p.main codehash c.certHash Q).transcript) true true) :=
+    hQ.accepted hp hs.top (C := ⟨L, _⟩) hL hK hrom hqF
+  have hLi : LinFacts p.layout.mainMap (p.main codehash c.certHash Q).lin := .of_plan p hs.k
+  have hlow : (p.main codehash c.certHash Q).pairing.lowMptr = p.layout.mainMap.low := rfl
+  have hO := OpenFacts.of_plan hp hm hs.sets codehash c.certHash Q ht
+  have hA : ∀ A, (p.main codehash c.certHash Q).acc = some A → AccFacts p.layout.mainMap A :=
+    fun _ h => .of_plan p hm (.of_ok hp) hnt h
+  have hT : TrFacts p.layout.mainMap (p.main codehash c.certHash Q).transcript :=
     .of_plan p hs.firstRun hs.calldata
-  have hK : KeyFacts L p.layout.mainMap (p.main codehash certHash b).key :=
-    hc ▸ .of_plan p _ codehash hK hrom hk ht hs.top
-  have hlow' : lowBase (p.main codehash certHash b).mode ≤ p.layout.mainMap.low := Nat.le_refl _
-  have hLg := LagFacts.of_plan p codehash certHash b hs.lagrange hs.calldata hs.k
-  have hP := PairFacts.of_plan p codehash certHash b
-  generalize p.main codehash certHash b = M at *
+  have hK : KeyFacts L p.layout.mainMap (p.main codehash c.certHash Q).key :=
+    .of_plan p _ codehash hK hrom hk ht hs.top
+  have hlow' : lowBase (p.main codehash c.certHash Q).mode ≤ p.layout.mainMap.low := Nat.le_refl _
+  have hLg := LagFacts.of_plan p codehash c.certHash Q hs.lagrange hs.calldata hs.k
+  have hP := PairFacts.of_plan p codehash c.certHash Q
+  generalize p.main codehash c.certHash Q = M at *
   obtain ⟨f1, f2, f3, f4, f5, f6, f7⟩ := helpers_lookup M
   have hn : ∀ x ∈ tNames M.transcript, x ∈ allNames := fun x hx => mem_allNames hx
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp only [sec]
@@ -109,7 +138,7 @@ theorem sectionsOk_plan {I : GenInput} {q : QuotientSizes} (hp : Plan.of I q = .
   · exact acc_ok hL hm _ hA haF
   · exact tr_ok hL hm _ hT f2 f3 f4 f5
   · exact lag_ok hL hm _ hLg _ _ hn (by simp [tNames, baseNames]) (by simp [tNames, baseNames]) f6
-  · exact quot_ok hL hm _ hQ hqF
+  · exact hqu
   · exact lin_ok hL hm _ hLi _ hn (by simp [tNames, baseNames])
   · exact open_ok hL hm _ hO f1
   · exact pair_ok hL hm _ hP _ _ _ hn (by simp [tNames, baseNames])
@@ -151,7 +180,7 @@ theorem plan_of_supported {I : GenInput} (hS : Supported I) (q : QuotientSizes) 
     quotient: `QuotientPlan.build_of_plan`. -/
 theorem build_ok (H : Halo2.Hash) {I : GenInput} (hS : Supported I) :
     ∃ R, Plan.build H I = .ok R := by
-  obtain ⟨p, hp, -, -⟩ := plan_of_supported hS ⟨0, 0, 0, 0⟩
+  obtain ⟨p, hp, -, -⟩ := plan_of_supported hS ⟨0, 0, 0, 0, 0⟩
   obtain ⟨b, -, hb⟩ := hS.lagrange
   exact QuotientPlan.build_of_plan H hp hS.accNoTail (by omega) hS.quotient
 
@@ -163,8 +192,8 @@ structure Built (I : GenInput) (R : Contracts) : Prop where
   /-- The test of the records passes (`recordsAgree_ok`). -/
   records : recordsAgree I.render.layout R.main R.shell R.key
     (shellLines R.shell (partsCst R.main.parts)) = .ok ()
-  /-- The interpreter's state has its two words (`Plan.addresses`: `2 + powers`, `rfl`). -/
-  state : 2 ≤ R.shell.layout.quotientStateWords
+  /-- The regions of memory do not overlap (`BuildOf.map_ok`). -/
+  map : R.shell.layout.mainMap.ok = true
   /-- Memory ends below `2^32`. -/
   top : R.shell.layout.traceMptr < 2 ^ 32
   /-- At most eight point sets (`Supported.opening`). -/
@@ -179,24 +208,21 @@ structure Built (I : GenInput) (R : Contracts) : Prop where
 /-- **The planner's records have what the last stage tests**, for a supported input. -/
 theorem built_ok (H : Halo2.Hash) (I : GenInput) (R : Contracts)
     (hS : Supported I) (hR : Plan.build H I = .ok R) : Built I R := by
-  obtain ⟨p₀, q, b, h⟩ := build_inv hR
-  have hs := h.sized hS.gateReads hS.size hS.opening.sets hS.firstRun
+  obtain ⟨p₀, c, Q, h⟩ := build_inv hR
+  have hs := h.sized hS.quotient hS.gateReads hS.size hS.opening.sets hS.firstRun
   have hlay : R.shell.layout = R.plan.layout := by rw [h.shell]; rfl
-  refine ⟨h.records hs.calldata (Text.textOk_build hR) _, h.state, hlay ▸ hs.top, ?_,
+  refine ⟨h.records hs.calldata (Text.textOk_build hR) _, h.map_ok, hlay ▸ hs.top, ?_,
     sitesOk_build hR, fun L hL ht hr => ?_⟩
   · rw [h.main]
     show (R.plan.sets.map _).length ≤ 8
     rw [List.length_map]; exact hs.sets
   · rw [hlay] at hL
-    obtain ⟨g, hg⟩ := h.qHelpers
-    have hq := quot_lookup R.main g hg
     have ha := acc_lookup R.main
     have hk : R.plan.protocol.k = R.plan.input.vk.domain.k := by
       rw [(checked_of_plan h.plan_of).protocol, h.input]; rfl
-    have hst : 2 ≤ R.plan.layout.quotientStateWords := hlay ▸ h.state
-    rw [h.main] at ht hq ha ⊢
-    exact sectionsOk_plan R.plan _ _ b h.plan_of hs hst L hL ht h.compiled h.block h.key rfl hr hk
-      h.tail hq ha
+    rw [h.main] at ht ha ⊢
+    exact sectionsOk_plan R.plan _ h.plan_of hs h.quot L hL ht h.key hr hk h.tail
+      (fns_inTable _ (h.quot.names h.plan_of)) ha
 
 /-! ### The statement -/
 
@@ -207,7 +233,7 @@ theorem gen_coverage : Statements.Coverage gen := by
   obtain ⟨R, hR⟩ := build_ok H hS
   have hB := built_ok H I R hS hR
   simp only [gen, hR]
-  exact assemble_ok hB.records hB.state hB.top hB.sets (main_sites hB.sites)
+  exact assemble_ok hB.records hB.map hB.top hB.sets (main_sites hB.sites)
     fun L hL ht hr => main_accepted (hB.sections L hL ht hr)
 
 /-! ### The class as a test -/
@@ -242,14 +268,14 @@ def supportedChecks (I : GenInput) : List (String × Bool) :=
    ("firstRun", decide (I.ni ≤ 67 ∨ cs.phases.length ≤ 1 ∨ phaseChallenges cs ⟨0⟩ ≠ [])),
    ("gateReads", decide (GatesRead cs)),
    ("size", decide (keySize I.vk ≤ 2 ^ 15)),
-   ("quotient", Quotient.compilableCheck I)]
+   ("quotient", quotientSupportedCheck I)]
 
 /-- **The tests are the class**: an input is supported exactly when every named test passes. -/
 theorem supported_iff (I : GenInput) :
     Supported I ↔ ∀ c ∈ supportedChecks I, c.2 = true := by
   simp only [supportedChecks, List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true,
     and_true, decide_eq_true_eq, List.all_eq_true, Option.all_eq_true, Option.any_eq_true,
-    Quotient.compilableCheck_iff]
+    quotientSupportedCheck_iff]
   constructor
   · intro h
     exact ⟨h.inV1, h.advice, h.instanceColumns, h.instanceQueriesCur, h.accumulator, h.accNoTail,

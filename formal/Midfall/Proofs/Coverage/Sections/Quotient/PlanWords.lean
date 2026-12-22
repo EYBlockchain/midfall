@@ -11,19 +11,21 @@ The block's triples ask that every word a generated line reads is a word of the 
 scalars, the challenges and the evaluations. Layer: coverage (SPEC §3).
 
 ## Main definitions
-None; `InMap` (`Midfall.Proofs.Quotient.Total`) says "a word of `data`" in terms of the memory map.
+* `DataFits m R`: the data words of the room `R` are those of the memory map `m`. `InMap`
+  (`Midfall.Proofs.Quotient.Total`) says "a word of `data`" in terms of the memory map.
 
 ## Main statements
 * `checkMap_ok`: what the planner's test of the memory map says (`MapFits`, room for the stack).
-* `InMap.dataAt`: a data word of the map is one of the interpreter's configuration.
+* `InMap.dataAt`: a data word of the map is one of the code's room.
 * `namesFit_plan`: **a column's name stands for a data word** (`NamesFit`).
 * `namedWf_plan`: the words read by name are data words (`NamedWf`).
 * `all_plan`: a polynomial that the planner read has data words, each under its column's name.
 
 ## Proof strategy
 That every address of a plan is in `data` is a fact about the plan (`slot_in`, `evalAt_in`,
-`places_plan` in `Midfall/Proofs/Addresses.lean`). Here it is carried to the interpreter's
-configuration (`InMap.dataAt`), field by field.
+`places_plan` in `Midfall/Proofs/Addresses.lean`). Here it is carried to the room of
+the code (`InMap.dataAt`), field by field: the interpreter's, or that of the memory map itself for
+the direct quotient.
 
 ## Assumptions
 None beyond the hypotheses of each statement.
@@ -58,15 +60,31 @@ theorem checkMap_ok {cfg : QCfg} {prog : List QInstr} {len : Nat} {s : QuotientS
   obtain ⟨m1, m2, m3, m4, m5⟩ := hf
   exact ⟨⟨m1.symm, m2.symm, m3.symm, m4.symm, m5.symm⟩, hr⟩
 
-/-- A data word of the memory map is one of the interpreter's. -/
-theorem _root_.Midfall.Proofs.Quotient.InMap.dataAt {cfg : QCfg} {prog : List QInstr}
-    {A : QuotientMap} (hm : MapFits cfg prog A.toMainMap) {a : Nat} (h : InMap A a) :
-    DataAt cfg prog a := by
-  obtain ⟨h1, h2, h3⟩ := h
-  have e1 := hm.dat
-  have e2 := hm.sel
+/-- **The data words of `R` are those of the memory map `m`**: the region begins at `m.dataBase`
+    and ends at the buckets. -/
+def DataFits (m : MainMap) (R : Room) : Prop :=
+  R.base = m.dataBase ∧ m.sel = m.dataBase + 32 * R.nd
+
+/-- The interpreter's configuration has the map's data words. -/
+theorem MapFits.data {cfg : QCfg} {prog : List QInstr} {m : MainMap} (h : MapFits cfg prog m) :
+    DataFits m (room cfg prog) := by
+  have e1 := h.dat
+  have e2 := h.sel
   rw [QCfg.selAddr, ← e1] at e2
-  rw [DataAt, ← e1, dataIx]
+  exact ⟨e1.symm, e2⟩
+
+/-- So has the room that is read off the map itself, when the map's regions are in order and start
+    at words (`MainMap.ok`). -/
+theorem mainRoom_data {m : MainMap} (hm : m.ok = true) : DataFits m (mainRoom m) := by
+  have h := (MainMap.ok_iff m).mp hm
+  exact ⟨rfl, by simp only [mainRoom]; omega⟩
+
+/-- A data word of the memory map is one of `R`'s. -/
+theorem _root_.Midfall.Proofs.Quotient.InMap.dataAt {R : Room} {A : QuotientMap}
+    (hm : DataFits A.toMainMap R) {a : Nat} (h : InMap A a) : DataAt R a := by
+  obtain ⟨h1, h2, h3⟩ := h
+  have h4 := hm.2
+  rw [DataAt, hm.1, dataIx]
   omega
 
 /-! ### The words of a plan -/
@@ -103,19 +121,17 @@ theorem evalWord_in {P : ℕ} {cs : ConstraintSystem (Fr P)} {k : ColKind} {i : 
 variable {p}
 
 /-- **A column's name stands for a data word**, the one of its evaluation. -/
-theorem namesFit_plan {cfg : QCfg} {prog : List QInstr}
-    (hm : MapFits cfg prog p.quotientMap.toMainMap) {P : ℕ} [Fact (Nat.Prime P)]
-    (cs : ConstraintSystem (Fr P)) :
-    NamesFit cfg prog (EvalName cs p.qWords.toQLayout) where
+theorem namesFit_plan {R : Room} (hm : DataFits p.quotientMap.toMainMap R) {P : ℕ}
+    [Fact (Nat.Prime P)] (cs : ConstraintSystem (Fr P)) :
+    NamesFit R (EvalName cs p.qWords.toQLayout) where
   one := evalNaming.one
   var := evalNaming.var
   name := by rintro x w ⟨k, i, rot, rfl, -⟩; exact stepName_colVar k i rot
   dat := by rintro x w ⟨k, i, rot, -, h⟩; exact (evalWord_in p h).dataAt hm
 
 /-- **The words that the native bodies read by name are data words.** -/
-theorem namedWf_plan {cfg : QCfg} {prog : List QInstr}
-    (hm : MapFits cfg prog p.quotientMap.toMainMap) :
-    NamedWf cfg prog p.quotientMap.toNativePlan where
+theorem namedWf_plan {R : Room} (hm : DataFits p.quotientMap.toMainMap R) :
+    NamedWf R p.quotientMap.toNativePlan where
   theta := (slot_in p .theta).dataAt hm
   beta := (slot_in p .beta).dataAt hm
   gamma := (slot_in p .gamma).dataAt hm

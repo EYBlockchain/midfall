@@ -210,6 +210,19 @@ def qPow5PF : PFn where
     .letE "x2" (pmulmod (pv "x") (pv "x") (pv "q_r")),
     .assign "z" (pmulmod (pv "x") (pmulmod (pv "x2") (pv "x2") (pv "q_r")) (pv "q_r"))]
 
+/-- **`q_pow5(x)` in the direct quotient**: the same, with the modulus from the word at `a`, where
+    the direct quotient's section puts it (Rust `quotient_block`,
+    `quotient_numerator/direct/emit.rs:846-853`, on the branch `quotient-hybrid`). The word is
+    number 1 of the region `msm`. -/
+def qPow5DirectPF (a : Nat) : PFn where
+  pre := [c' "x^5 (Poseidon S-box) used by the structured family bodies."]
+  name := "q_pow5"
+  params := ["x"]
+  rets := ["z"]
+  body := [.letE "q_r" (.load (pn "Q_R_MPTR" a) "msm" 1),
+    .letE "x2" (pmulmod (pv "x") (pv "x") (pv "q_r")),
+    .assign "z" (pmulmod (pv "x") (pmulmod (pv "x2") (pv "x2") (pv "q_r")) (pv "q_r"))]
+
 /-- **The six coefficients** of `q_limb7` (`LIMB7_YUL_COEFFS`, `vm/mod.rs:517`) and of
     `q_limb7_wide` (`WIDE_LIMB7_YUL_COEFFS`, `:526`): powers of the limb base of the foreign field,
     modulo `r`. They are constants of the generator, not of a circuit. -/
@@ -274,15 +287,15 @@ def QArg.px : QArg → PExpr
   | .prod a b => pmulmod (pv a) (pv b) (pv "r")
 
 /-- **The code of a step**; `D` is the address of the region `data` (`CHALLENGE_MPTR`). A load is
-    annotated with the word its address is; a call carries the helper's own body, which reads and
-    writes no memory, so it is the same at every call. -/
-def QStep.toPCode (D : Nat) : QStep → PCode
+    annotated with the word its address is; a call carries the helper's own body, which is the same
+    at every call. `h` is the definition of `q_pow5`. -/
+def QStep.toPCode (D : Nat) (h : PFn := qPow5PF) : QStep → PCode
   | .const x c f => .letE x (.lit c f)
   | .load x p f => .letE x (.load (.lit p f) "data" (dataIx D p))
   | .add x a b => .letE x (paddmod (pv a) (pv b) (pv "r"))
   | .mul x a b => .letE x (pmulmod a.px (pv b) (pv "r"))
   | .neg x a => .letE x (paddmod (pd 0) (.op2 .sub (pv "r") (pv a)) (pv "r"))
-  | .pow5 x a => .call true [x] qPow5PF.name [pv a] (toACodeL qPow5PF.body)
+  | .pow5 x a => .call true [x] h.name [pv a] (toACodeL h.body)
   | .limb7 w x a0 a1 a2 a3 a4 a5 a6 =>
       .call true [x] (qLimb7PF w).name [pv a0, a1.px, a2.px, a3.px, a4.px, a5.px, a6.px]
         (toACodeL (qLimb7PF w).body)
@@ -373,6 +386,55 @@ def selFoldPC (idx gap : Nat) : List PCode :=
     [.store (pv "q_selector_ptr") "sel" idx
       (paddmod (pv "q_selector_acc") (scratchPX m) (pv "r"))])]
 
+/-! ### The two ways to fold
+
+An identity's value `v` goes into the main accumulator `A` in one of two ways. The interpreter
+computes `A := A · y + v` for one identity after the other. The direct quotient has a table of the
+powers of `y` and computes `A := A + y^(m-1-j) · v` for identity `j` of `m`. The permutation
+argument, the lookups and the trash arguments are printed by the same emitters for both. -/
+
+/-- **How the identities are added up** (Rust `StructuredFold`, `lowering/quotient.rs`, on the
+    branch `quotient-hybrid`). -/
+inductive Folding
+  /-- `A := A · y`, then `A := A + v`. -/
+  | horner
+  /-- `A := A + y^(m-1-j) · v`, for `m` identities. -/
+  | weighted (m : Nat)
+  deriving DecidableEq, Repr
+
+/-- **The number of an identity where it is folded**: a number, or in a loop a number plus the
+    loop's variable. -/
+structure FoldSite where
+  /-- The number of the identity, or the number for the value 0 of the loop's variable. -/
+  base : Nat
+  /-- The loop's variable, and its value in this iteration. -/
+  loop : Option (String × Nat) := none
+
+/-- The number of the identity. -/
+def FoldSite.ix (s : FoldSite) : Nat := s.base + (s.loop.map (·.2)).getD 0
+
+/-- **The power of `y` for an identity**, a word of the table: `mload(YP_7)`, or in a loop
+    `mload(sub(YP_7, shl(5, q_perm_i)))`. -/
+def weightPX (n : Nat) (s : FoldSite) : PExpr :=
+  let k := n - 1 - s.base
+  let a := pn (idxName "YP_" k) (m.spow + 32 * k)
+  .load (match s.loop with | none => a | some i => .op2 .sub a (.op2 .shl (pd 5) (pv i.1)))
+    "spow" (n - 1 - s.ix)
+
+/-- **The fold of the identity number `s`**, whose value is in the variable `v`. -/
+def familyFoldPC (F : Folding) (s : FoldSite) (v : String) : List PCode :=
+  match F with
+  | .horner => mainFoldPC m (pv v)
+  | .weighted n =>
+      let a := pn "Q_MAIN_ACC" m.numer
+      [.store a "numer" 0 (paddmod (.load a "numer" 0) (pmulmod (weightPX m n s) (pv v) (pv "r"))
+        (pv "r"))]
+
+/-- The definition of `q_pow5` in the contract. -/
+def Folding.pow5PF : Folding → PFn
+  | .horner => qPow5PF
+  | .weighted _ => qPow5DirectPF (m.numer + 32)
+
 /-! ### One identity -/
 
 /-- Where an identity's value goes (`QuotientTarget`, `vm/mod.rs`, with the gap of
@@ -432,27 +494,29 @@ structure QTrash where
   sel : String
   /-- The address of the trash polynomial's evaluation (`trashcan_evals[idx]`). -/
   evalP : Nat
+  /-- The number of its identity among all (for `Folding.weighted`). -/
+  first : Nat := 0
   deriving Repr, Inhabited
 
 /-- **The block of one trash argument** (`quotient.rs:1778-1801`): the steps, then
     `comp - (1 - sel) · eval`, folded into the main accumulator. -/
-def trashTermPC (t : QTrash) : PCode :=
-  .block (t.steps.map (QStep.toPCode m.dataBase) ++
+def trashTermPC (F : Folding) (t : QTrash) : PCode :=
+  .block (t.steps.map (QStep.toPCode m.dataBase (F.pow5PF m)) ++
     [.letE "q_trash_one_minus_selector"
        (paddmod (pd 1) (.op2 .sub (pv "r") (pv t.sel)) (pv "r")),
      .letE "q_trash_scaled" (pmulmod (pv "q_trash_one_minus_selector")
        (.load (ph t.evalP) "data" (dataIx m.dataBase t.evalP)) (pv "r")),
      .letE "q_trash_eval" (paddmod (pv t.comp) (.op2 .sub (pv "r") (pv "q_trash_scaled"))
        (pv "r"))] ++
-    mainFoldPC m (pv "q_trash_eval"))
+    familyFoldPC m F ⟨t.first, none⟩ "q_trash_eval")
 
 /-- **The trash block** (`structured_trash_loop_block`, `quotient.rs:1762`): the trash challenge,
     whose address is `tau` (`TRASH_CHALLENGE_MPTR`), then one block per argument. Printed only when
     the circuit has a trash argument. -/
-def trashPC (tau : Nat) (ts : List QTrash) : PCode :=
+def trashPC (F : Folding) (tau : Nat) (ts : List QTrash) : PCode :=
   .block (.letE "q_trash_tau"
       (.load (pn "TRASH_CHALLENGE_MPTR" tau) "data" (dataIx m.dataBase tau)) ::
-    ts.map (trashTermPC m))
+    ts.map (trashTermPC m F))
 
 end Folds
 

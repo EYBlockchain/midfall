@@ -66,7 +66,7 @@ theorem dual_eval {C : MSMKZG (Fr r) G₁} (hC : C.Wf) (x3 v : Fr r) (pi : G₁)
 /-- **The hypotheses of the comparison of the opening** (group V6 of docs/STAGES.md), all from the
     statements that use it (`Midfall/Statements.lean`) and from the stages before: the plan, its
     key, the Rust constants, no dummy queries, the laws of the codec; the first half of the run
-    (`transcript_total`, `lagrange_ok`); the queries (`linearize_ok`). -/
+    (`transcript_total`, `lagrange_values`); the queries (`linearize_ok`). -/
 structure V6Hyp (E : VerifierEnv r G₁ G₂ Gₜ) (H : Halo2.Hash) (I : GenInput) (z : QuotientSizes)
     (p : Plan) (vk : VerifyingKey (Fr r) G₁) (inst : Array (Fr r)) (rd : Reads (Fr r) G₁)
     (q : Quot (Fr r)) (lin : Fr r × Fr r) (tr : VerifierTrace (Fr r) G₁)

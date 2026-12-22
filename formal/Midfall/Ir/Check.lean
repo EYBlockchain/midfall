@@ -342,6 +342,29 @@ def loopChk (L : Layout) (c : AExpr) (chkB chkP : Nat → SState → Except CErr
         | none => atE i (fail "loop condition not known at check time")
       else atE i (fail "loop condition fails the expression check")
 
+/-- The static state after `let x := e`. -/
+def SState.letS (S : SState) (x : String) (e : AExpr) : SState :=
+  ⟨x :: S.ns, kset S.K x (e.stat S.K), S.D, S.clean, setFlag S x (isFlagE S e)⟩
+
+/-- The static state after `x := e`. -/
+def SState.setS (S : SState) (x : String) (e : AExpr) : SState :=
+  ⟨S.ns, kset S.K x (e.stat S.K), S.D, S.clean, setFlag S x (isFlagE S e)⟩
+
+/-- **The code writes nothing and always ends normally**, from the static state `S`: it is a list of
+    `let`s and assignments that pass the check, and of `if`s whose condition is statically zero. The
+    bodies of these `if`s never run and are not looked at.
+
+    This is the form of a helper that is called inside an expression: `sum_exprs` of the direct
+    quotient, whose `if` holds a call that never runs and that keeps solc from copying the helper to
+    every call. -/
+def pureOk (L : Layout) : SState → List ACode → Bool
+  | _, [] => true
+  | S, .letE x e :: cs => e.ok L S && decide (x ∉ S.ns) && L.varFree x && pureOk L (S.letS x e) cs
+  | S, .assign x e :: cs =>
+      e.ok L S && decide (x ∈ S.ns) && L.varFree x && pureOk L (S.setS x e) cs
+  | S, .ifNZ c _ :: cs => c.ok L S && decide (c.stat S.K = some 0) && pureOk L S cs
+  | _, _ => false
+
 open YulSemantics.SyntaxEq in
 mutual
 /-- **The check of one statement** in function scope `fs` (`none` at top level) from static state
@@ -354,6 +377,9 @@ def ACode.check (C : Ctx) (fs : Option (List String)) (S : SState) : ACode → E
       else if !e.ok C.L S then fail (e.why C.L S)
       else if !C.L.varFree x then fail s!"let {x}: the key's address variable"
       else fail s!"let {x}: name already in scope"
+  | .let0 x =>
+      if decide (x ∉ S.ns) && C.L.varFree x then .ok ⟨some (S.letS x (.lit 0)), none⟩
+      else fail s!"let {x}: name already in scope, or the key's address variable"
   | .assign x e =>
       if e.ok C.L S && decide (x ∈ S.ns) && C.L.varFree x then
         .ok ⟨some ⟨S.ns, kset S.K x (e.stat S.K), S.D, S.clean, setFlag S x (isFlagE S e)⟩, none⟩
@@ -444,6 +470,30 @@ def ACode.check (C : Ctx) (fs : Option (List String)) (S : SState) : ACode → E
                 .ok ⟨some ⟨S.ns, ksetMany S.K rets rk, Sr.D, callClean inst S Sr,
                   callFlags inst S Sr rets sig.rets⟩, none⟩
               else fail s!"… := {f}(…): result names"
+  | .withCall decl x h e f args inst =>
+      match C.F.lookup f with
+      | none => fail s!"call of {f}: not in the helper table"
+      | some sig =>
+          if !args.all (AExpr.ok C.L S) then fail s!"call of {f}: an argument fails the check"
+          else if !(decide (args.length = sig.params.length) && decide (sig.rets.length = 1) &&
+              decide (sig.params ++ sig.rets).Nodup &&
+              (sig.params ++ sig.rets).all C.L.varFree) then
+            fail s!"call of {f} in an expression: arity or parameter names"
+          else if !stmtsBeq (emitL inst) sig.body then
+            fail s!"call of {f}: the annotated instance does not erase to the helper's body"
+          else if !pureOk C.L (fnStart sig (args.map (AExpr.stat S.K)) S.D S.clean
+              (paramFlags S sig.params args)) inst then
+            fail s!"call of {f} in an expression: the helper is not a list of lets"
+          else if !(decide (h ∉ S.ns) && C.L.varFree h && e.ok C.L { S with ns := h :: S.ns }) then
+            fail s!"call of {f}: the expression around it: {e.why C.L { S with ns := h :: S.ns }}"
+          else if !C.L.varFree x then fail s!"{x} := …: the key's address variable"
+          else if decl then
+            if x ∉ S.ns then
+              .ok ⟨some ⟨x :: S.ns, kset S.K x none, S.D, S.clean, setFlag S x false⟩, none⟩
+            else fail s!"let {x}: name already in scope"
+          else if x ∈ S.ns then
+            .ok ⟨some ⟨S.ns, kset S.K x none, S.D, S.clean, setFlag S x false⟩, none⟩
+          else fail s!"{x} := …: name not in scope"
   | .leave =>
       match fs with
       | none => fail "leave outside a function"
