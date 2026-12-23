@@ -1,6 +1,6 @@
 # The extraction track: the pinned verifier, translated into Lean
 
-The plan is `../docs/EXTRACTION-PLAN.md`; the decisions are in `../docs/PLAN.md` §3, from 117 on.
+The plan is `../docs/EXTRACTION-PLAN.md`; the decisions are in `../docs/PLAN.md` §3, from 133 on.
 
 The Rust verifier at the pin (`proofs/src/plonk` and `proofs/src/poly` of `33281c58`) is changed by the
 patch files of `patches/`, on a copy, until Charon and Aeneas translate it into Lean without an error. The
