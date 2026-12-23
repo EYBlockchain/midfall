@@ -1,0 +1,50 @@
+# formal/extraction/rusttest: the corpus helper (formal/corpus/pin-outputs/helper) with the mode
+# `recheck` (stage 4 of formal/docs/EXTRACTION-PLAN.md). This file is the helper's Cargo.toml.txt
+# with one change, the package's name (it was "pin-corpus"); the dependencies and features are the
+# helper's, i.e. Nightfall's build (default `truncated-challenges`; `keccak-transcript`,
+# `committed-instances`). `PIN_TREE` stands for the tree's path: `run.sh` fills it in, for the pin
+# or for the patched copy of `formal/extraction/apply.sh`.
+[package]
+name = "extraction-rusttest"
+version = "0.0.0"
+edition = "2021"
+publish = false
+[workspace]
+[dependencies]
+halo2_solidity_verifier = { path = "PIN_TREE/proofs/solidity-verifier", features = ["evm"] }
+midnight-proofs = { path = "PIN_TREE/proofs", default-features = false, features = ["keccak-transcript", "committed-instances", "circuit-params"] }
+midnight-curves = { path = "PIN_TREE/curves" }
+midnight-circuits = { path = "PIN_TREE/circuits", features = ["testing"] }
+midnight-zk-stdlib = { path = "PIN_TREE/zk_stdlib", features = ["testing"] }
+midnight-aggregation = { path = "PIN_TREE/aggregation", features = ["keccak-transcript"], optional = true }
+ff = "0.13"
+group = "0.13"
+hex = "0.4.3"
+rand = "0.8"
+rand_chacha = "0.3"
+ruint = "1"
+sha2 = "0.10.9"
+sha3 = "0.10.8"
+num-bigint = "0.4"
+num-traits = "0.2"
+serde_json = "1"
+blake2b_simd = "1"
+hex-literal = "1.1"
+itertools = "0.11"
+[features]
+default = ["truncated-challenges"]
+truncated-challenges = ["halo2_solidity_verifier/truncated-challenges", "dep:midnight-aggregation", "midnight-aggregation/truncated-challenges"]
+in-circuit-fewer-point-sets = ["halo2_solidity_verifier/in-circuit-fewer-point-sets", "midnight-aggregation?/in-circuit-fewer-point-sets"]
+outer-fewer-point-sets = ["halo2_solidity_verifier/outer-fewer-point-sets"]
+outer-single-h-commitment = ["halo2_solidity_verifier/outer-single-h-commitment"]
+evm = []
+[patch.crates-io]
+midnight-proofs = { path = "PIN_TREE/proofs" }
+midnight-curves = { path = "PIN_TREE/curves" }
+midnight-circuits = { path = "PIN_TREE/circuits" }
+[patch."https://github.com/midnightntwrk/midnight-zk"]
+midnight-proofs = { path = "PIN_TREE/proofs" }
+midnight-curves = { path = "PIN_TREE/curves" }
+midnight-circuits = { path = "PIN_TREE/circuits" }
+[patch."https://github.com/eryxcoop/blake2b_halo2"]
+blake2b_halo2 = { path = "PIN_TREE/third_party/blake2b_halo2" }

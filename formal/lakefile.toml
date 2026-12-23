@@ -17,9 +17,9 @@ autoImplicit = false
 [[require]]
 name = "ArkLib"
 git = "https://github.com/Verified-zkEVM/ArkLib"
-rev = "d023c5d31d7611ad772588b2da3286a7f3f0628b"
+rev = "608f550b89b881cc1c9c6c32825fcc61b53c96ab"
 
-# Pinned fork of powdr-labs/yul-semantics @ c9914c1, bumped to v4.35.0 (docs/adr/0005).
+# Pinned fork of powdr-labs/yul-semantics @ c9914c1, bumped to v4.36.0 (docs/adr/0005).
 # See vendor/yul-semantics/lakefile.toml for the diff against upstream.
 [[require]]
 name = "YulSemantics"
@@ -30,7 +30,7 @@ path = "vendor/yul-semantics"
 [[require]]
 name = "mathlib"
 git = "https://github.com/leanprover-community/mathlib4"
-rev = "56a005855ea17e0b0958f73ec801ae140b0a1679"
+rev = "fc4f59e577feb1a4956671bc04ac18aaaf8cd842"
 
 [[lean_lib]]
 name = "Midfall"

@@ -1,0 +1,661 @@
+diff --git a/proofs/src/poly/kzg/mod.rs b/proofs/src/poly/kzg/mod.rs
+index 77b24f9..ae99fc5 100644
+--- a/proofs/src/poly/kzg/mod.rs
++++ b/proofs/src/poly/kzg/mod.rs
+@@ -9,8 +9,6 @@
+ 
+ use std::marker::PhantomData;
+ 
+-use midnight_curves::pairing::Engine;
+-
+ #[cfg(feature = "fewer-point-sets")]
+ use super::query::Query;
+ 
+@@ -22,9 +20,9 @@ mod utils;
+ 
+ use std::{fmt::Debug, hash::Hash};
+ 
+-use ff::Field;
++use ff::{Field, PrimeField};
+ use group::Group;
+-use midnight_curves::pairing::MultiMillerLoop;
++use midnight_curves::pairing::{MillerLoopResult, MultiMillerLoop};
+ use rand_core::OsRng;
+ pub use utils::compute_dummy_queries;
+ 
+@@ -111,7 +109,7 @@ use crate::utils::arithmetic::powers_vec;
+ use crate::utils::arithmetic::{truncate, truncated_powers, truncated_powers_vec};
+ use crate::{
+     poly::{
+-        commitment::PolynomialCommitmentScheme,
++        commitment::{Params, PolynomialCommitmentScheme},
+         kzg::{
+             msm::{msm_specific, DualMSM, MSMKZG},
+             params::{ParamsKZG, ParamsVerifierKZG},
+@@ -130,9 +128,90 @@ use crate::{
+     },
+ };
+ 
++/// The pairing-friendly curves of the KZG scheme, flattened: what the scheme's verifier uses of
++/// `pairing::MultiMillerLoop`, as one trait whose associated types do not refer back to it.
++///
++/// Patch 05 of `formal/extraction` (kind K1 of `formal/docs/EXTRACTION-PLAN.md`). At the pin the
++/// scheme's types are bounded by `E: Engine` or `E: MultiMillerLoop` (`pairing` 0.23). Aeneas
++/// stops with an internal error on those traits: `Engine::G1Affine` is bounded by
++/// `PairingCurveAffine<Pair = …>`, whose own `Pair` is bounded by `PairingCurveAffine<Pair = Self>`
++/// (and `group`'s `PrimeCurveAffine` and `PrimeCurve` name each other the same way); a trait
++/// whose associated type is bounded by that trait with an equality, and which has a method, is
++/// enough to stop it. This trait has no such bound. It names the scalar field `Fr`, the group
++/// `G1` of commitments, `G2` and its prepared form `G2Prepared`, and four operations: the
++/// pairing check, and the three uses of the curves by the prover side of the scheme.
++///
++/// The one implementation, for every `E: MultiMillerLoop`, is the pinned code: the associated
++/// types are `E`'s, and each method is the pinned code it replaces. So `KZGCommitmentScheme<E>`
++/// for a real engine (Nightfall's `Bls12`) runs the real pairing, and every caller that had
++/// `E: MultiMillerLoop` still has `E: KzgEngine`. In the extraction the trait is a parameter,
++/// and its methods are models (the pairing is the Reference's `product`, §4 of the plan).
++///
++/// Only `Clone` and `Debug` of `E` are asked (the scheme derives them); the bounds of the other
++/// associated types are left to the impls that need them (derived impls add them), because
++/// Aeneas names a bound's field after its trait alone and two `Clone` bounds would collide.
++pub trait KzgEngine: Sized + Clone + Debug {
++    /// The scalar field (`Engine::Fr`).
++    type Fr: PrimeField;
++    /// The group of commitments (`Engine::G1`).
++    type G1: Group<Scalar = Self::Fr>;
++    /// The second group (`Engine::G2`), of the parameters.
++    type G2;
++    /// A prepared element of `G2` (`MultiMillerLoop::G2Prepared`).
++    type G2Prepared;
++
++    /// Whether `e(left, s_g2) * e(right, n_g2)` is the identity of the target group: the end of
++    /// the pinned `DualMSM::check` (`poly/kzg/msm.rs:293-300` at the pin).
++    fn pairing_check(
++        left: &Self::G1,
++        right: &Self::G1,
++        s_g2: &Self::G2Prepared,
++        n_g2: &Self::G2Prepared,
++    ) -> bool;
++
++    /// Parameters of size `2^k` from a fresh random secret: the pinned
++    /// `PolynomialCommitmentScheme::gen_params` of the scheme (`poly/kzg/mod.rs:150` at the pin).
++    fn gen_params(k: u32) -> ParamsKZG<Self>;
++
++    /// The verifier's parameters: the pinned `get_verifier_params` (`poly/kzg/mod.rs:154`).
++    fn verifier_params(params: &ParamsKZG<Self>) -> ParamsVerifierKZG<Self>;
++}
++
++/// The pinned code, for every engine of `pairing` (patch 05, K1; see [KzgEngine]).
++impl<E: MultiMillerLoop> KzgEngine for E {
++    type Fr = E::Fr;
++    type G1 = E::G1;
++    type G2 = E::G2;
++    type G2Prepared = E::G2Prepared;
++
++    /// `poly/kzg/msm.rs:293-300` at the pin, from the conversion of the two points on (the
++    /// pinned `left.into()` is this `From`, which the blanket `Into` calls).
++    fn pairing_check(
++        left: &E::G1,
++        right: &E::G1,
++        s_g2: &E::G2Prepared,
++        n_g2: &E::G2Prepared,
++    ) -> bool {
++        let left_affine = E::G1Affine::from(*left);
++        let right_affine = E::G1Affine::from(*right);
++        let terms = [(&left_affine, s_g2), (&right_affine, n_g2)];
++        bool::from(E::multi_miller_loop(&terms).final_exponentiation().is_identity())
++    }
++
++    fn gen_params(k: u32) -> ParamsKZG<E> {
++        ParamsKZG::unsafe_setup(k, OsRng)
++    }
++
++    fn verifier_params(params: &ParamsKZG<E>) -> ParamsVerifierKZG<E> {
++        params.verifier_params()
++    }
++}
++
+ #[derive(Clone, Debug)]
+ /// KZG verifier
+-pub struct KZGCommitmentScheme<E: Engine> {
++///
++/// Patch 05 (K1): the bound `E: Engine` (`poly/kzg/mod.rs:135` at the pin) is [KzgEngine].
++pub struct KZGCommitmentScheme<E: KzgEngine> {
+     _marker: PhantomData<E>,
+ }
+ 
+@@ -141,22 +220,32 @@ pub struct KZGCommitmentScheme<E: Engine> {
+ /// `E::G1Affine: CurveAffine<ScalarExt = E::Fr, CurveExt = E::G1>` (`poly/kzg/mod.rs:139-143` at
+ /// the pin). Aeneas cannot translate those midnight-curves traits, and `E: MultiMillerLoop`
+ /// already gives what the methods use (see the note at the top of `msm.rs`), so they are dropped.
+-impl<E: MultiMillerLoop> PolynomialCommitmentScheme<E::Fr> for KZGCommitmentScheme<E>
++///
++/// Patch 05 (K1): `E: MultiMillerLoop` is [KzgEngine]. `E::G1Affine: Default` is dropped (no
++/// method uses the affine type any more), and `ParamsKZG<E>: Params`, which the pinned impl of
++/// `Params` (`poly/kzg/params.rs:26` at the pin) gave for every engine, is asked here: that impl needs the
++/// engine's setup code, so it stays an impl for `E: MultiMillerLoop`, and the extraction takes it
++/// as a parameter. Every engine of `pairing` meets both bounds as before.
++impl<E: KzgEngine> PolynomialCommitmentScheme<E::Fr> for KZGCommitmentScheme<E>
+ where
+     E::G1: Default + ProcessedSerdeObject,
+-    E::G1Affine: Default,
++    ParamsKZG<E>: Params,
+ {
+     type Parameters = ParamsKZG<E>;
+     type VerifierParameters = ParamsVerifierKZG<E>;
+     type Commitment = E::G1;
+     type VerificationGuard = DualMSM<E>;
+ 
++    /// Patch 05 (K1): the pinned body, `ParamsKZG::unsafe_setup(k, OsRng)`, is
++    /// [KzgEngine::gen_params] of the engine.
+     fn gen_params(k: u32) -> Self::Parameters {
+-        ParamsKZG::unsafe_setup(k, OsRng)
++        E::gen_params(k)
+     }
+ 
++    /// Patch 05 (K1): the pinned body, `params.verifier_params()`, is
++    /// [KzgEngine::verifier_params] of the engine.
+     fn get_verifier_params(params: &Self::Parameters) -> Self::VerifierParameters {
+-        params.verifier_params()
++        E::verifier_params(params)
+     }
+ 
+     fn commit(
+@@ -165,7 +254,9 @@ where
+     ) -> Self::Commitment {
+         let size = polynomial.values.len();
+         assert!(params.g.len() >= size);
+-        msm_specific::<E::G1Affine>(&polynomial.values, &params.g[..size])
++        // Patch 05 (K1): [msm_specific] is parameterised by the group, `E::G1`, not by
++        // `E::G1Affine` (see there).
++        msm_specific::<E::G1>(&polynomial.values, &params.g[..size])
+     }
+ 
+     fn commit_lagrange(
+@@ -176,7 +267,9 @@ where
+ 
+         assert!(params.g_lagrange.len() >= size);
+ 
+-        msm_specific::<E::G1Affine>(&poly.values, &params.g_lagrange[0..size])
++        // Patch 05 (K1): [msm_specific] is parameterised by the group, `E::G1`, not by
++        // `E::G1Affine` (see there).
++        msm_specific::<E::G1>(&poly.values, &params.g_lagrange[0..size])
+     }
+ 
+     fn multi_open<T: Transcript>(
+@@ -448,9 +541,10 @@ where
+         // Pinned lines 461-467: one evaluation per point set, read in order; the first read
+         // that fails ends the function with `SamplingError`. [read_n] makes the same reads and
+         // fails at the same one (an early return inside this function's loop would not
+-        // translate: Aeneas does not support it here).
++        // translate: Aeneas does not support it here). Patch 05: it is called through
++        // [read_evals] (K8).
+         let q_evals_on_x3: Vec<E::Fr> =
+-            read_n(transcript, q_eval_sets.len()).map_err(|_| Error::SamplingError)?;
++            read_evals(transcript, q_eval_sets.len()).map_err(|_| Error::SamplingError)?;
+ 
+         // We can compute the expected msm_eval at x_3 using the u provided
+         // by the prover and from x_2
+@@ -519,14 +613,14 @@ where
+         let pi: E::G1 = transcript.read().map_err(|_| Error::SamplingError)?;
+ 
+         let mut pi_msm = MSMKZG::<E>::init();
+-        pi_msm.append_term(E::Fr::ONE, pi, CommitmentLabel::Custom("π".into()));
++        pi_msm.append_term(E::Fr::ONE, pi, pi_label());
+ 
+         // Scale zπ - vG
+         let scaled_pi = MSMKZG {
+             scalars: vec![x3, v],
+             bases: vec![pi, -E::G1::generator()],
+             labels: vec![
+-                CommitmentLabel::Custom("π".into()),
++                pi_label(),
+                 CommitmentLabel::Custom("-G".into()),
+             ],
+         };
+@@ -542,6 +636,35 @@ where
+     }
+ }
+ 
++/// The label of the opening proof `π`: `CommitmentLabel::Custom("π".into())`, the pinned
++/// expression of `poly/kzg/mod.rs:541` and `:548` at the pin, which [multi_prepare] calls there.
++///
++/// Patch 05 (K8): Aeneas rejects string literals that are not ASCII ("Float, string, non-ASCII
++/// chars and byte string literals are unsupported"), and writes `"π"` with escapes that Lean
++/// does not read. The extraction keeps this function opaque (Charon's `--opaque`); its model is
++/// the label `Custom "π"`. The text of a label enters no decision of the verifier (only its
++/// variant does, in a debug assertion of `msm.rs`).
++///
++/// [multi_prepare]: crate::poly::commitment::PolynomialCommitmentScheme::multi_prepare
++fn pi_label() -> CommitmentLabel {
++    CommitmentLabel::Custom("π".into())
++}
++
++/// [read_n], under a name of this module.
++///
++/// Patch 05 (kind K8 of `formal/docs/EXTRACTION-PLAN.md`, a tool bug): Aeneas names the free
++/// function `read_n` by its module path, `transcript.read_n`, and inside [KZGCommitmentScheme]'s
++/// `multi_prepare`, whose parameter is called `transcript`, Lean reads that name as a field of the
++/// parameter, and the generated code does not compile. The call goes through this function,
++/// whose parameter has another name; it makes the same reads.
++fn read_evals<C, T>(t: &mut T, n: usize) -> std::io::Result<Vec<C>>
++where
++    T: Transcript,
++    C: Hashable<T::Hash>,
++{
++    read_n(t, n)
++}
++
+ /// The indices `0..point_sets.len()` sorted by the key `(point_sets[i].len(), i)`.
+ ///
+ /// Patch 04 (K2): replaces `order.sort_by_key(|&i| (point_sets[i].len(), i))` of
+diff --git a/proofs/src/poly/kzg/msm.rs b/proofs/src/poly/kzg/msm.rs
+index 309d3f1..49fac4c 100644
+--- a/proofs/src/poly/kzg/msm.rs
++++ b/proofs/src/poly/kzg/msm.rs
+@@ -3,13 +3,9 @@ use std::{any::TypeId, fmt::Debug};
+ use ff::Field;
+ use group::{prime::PrimeCurveAffine, Curve, Group};
+ use itertools::izip;
+-use midnight_curves::{
+-    msm::msm_best,
+-    pairing::{Engine, MillerLoopResult, MultiMillerLoop},
+-    Fq, G1Projective,
+-};
++use midnight_curves::{msm::msm_best, Fq, G1Projective};
+ 
+-use super::params::ParamsVerifierKZG;
++use super::{params::ParamsVerifierKZG, KzgEngine};
+ use crate::{
+     poly::{commitment::Guard, CommitmentLabel, Error},
+     utils::arithmetic::MSM,
+@@ -24,18 +20,24 @@ use crate::{
+ // all the code below uses, and the only use of `CurveAffine` (`msm_best`) moved behind the concrete
+ // type in [msm_specific]. Dropping bounds changes no value and no caller: every caller already
+ // satisfies the weaker bounds.
++//
++// Patch 05 (kind K1): every `E: Engine`, `E: Engine + Debug` and `E: MultiMillerLoop` of this file
++// (`poly/kzg/msm.rs:30, 36, 77, 109, 195, 204-210, 214, 223, 236` at the pin) is
++// `E: KzgEngine` (see `KzgEngine` in `mod.rs`, which gives `E::Fr` and `E::G1` with the field and
++// group operations used here, and `Debug`); the one use of the pairing is
++// [KzgEngine::pairing_check].
+ 
+ /// A multi-scalar multiplication in the polynomial commitment scheme.
+ /// For every i, term (bases_i, scalars_i) may be have an optional
+ /// label_i for debugging or other purposes.
+ #[derive(Clone, Default, Debug)]
+-pub struct MSMKZG<E: Engine> {
++pub struct MSMKZG<E: KzgEngine> {
+     pub(crate) scalars: Vec<E::Fr>,
+     pub(crate) bases: Vec<E::G1>,
+     pub(crate) labels: Vec<CommitmentLabel>,
+ }
+ 
+-impl<E: Engine> MSMKZG<E> {
++impl<E: KzgEngine> MSMKZG<E> {
+     /// Create an empty MSM instance
+     pub fn init() -> Self {
+         MSMKZG {
+@@ -92,7 +94,7 @@ fn labels_collapsible(labels: &[CommitmentLabel]) -> bool {
+     true
+ }
+ 
+-impl<E: Engine + Debug> MSMKZG<E> {
++impl<E: KzgEngine> MSMKZG<E> {
+     /// Evaluates the MSM to a single point and replaces all terms with that
+     /// single point (scalar = 1, label = `NoLabel`).
+     ///
+@@ -119,7 +121,9 @@ impl<E: Engine + Debug> MSMKZG<E> {
+     }
+ }
+ 
+-impl<E: Engine + Debug> MSM<E::G1Affine> for MSMKZG<E> {
++/// Patch 05 (K1): the trait's parameter is the pair of the scalar field and the group (see [MSM]),
++/// not `E::G1Affine`.
++impl<E: KzgEngine> MSM<E::Fr, E::G1> for MSMKZG<E> {
+     fn append_term(&mut self, scalar: E::Fr, point: E::G1, label: CommitmentLabel) {
+         self.scalars.push(scalar);
+         self.bases.push(point);
+@@ -163,7 +167,7 @@ impl<E: Engine + Debug> MSM<E::G1Affine> for MSMKZG<E> {
+         if self.scalars.len() == 1 && self.scalars[0] == E::Fr::ONE {
+             self.bases[0]
+         } else {
+-            msm_specific::<E::G1Affine>(&self.scalars, &self.bases)
++            msm_specific::<E::G1>(&self.scalars, &self.bases)
+         }
+     }
+ 
+@@ -199,9 +203,18 @@ impl<E: Engine + Debug> MSM<E::G1Affine> for MSMKZG<E> {
+ /// The extraction keeps this function opaque (Charon's `--opaque`): its model is the sum, as
+ /// `formal/docs/EXTRACTION-PLAN.md` §4 says. That keeps the `TypeId` test and the casts out of
+ /// the translated code.
+-pub fn msm_specific<C: PrimeCurveAffine>(coeffs: &[C::Scalar], bases: &[C::Curve]) -> C::Curve {
++///
++/// Patch 05 (K1): the parameter is the group `G` (the pinned `C::Curve`) instead of the affine
++/// type `C`, so that [KzgEngine] need not name an affine type: `C: PrimeCurveAffine` is one of
++/// the traits Aeneas cannot translate. The scalars are `G::Scalar`, the pinned `C::Scalar`
++/// (`PrimeCurveAffine` asks `Curve: PrimeCurve<Scalar = Self::Scalar>`). The `TypeId` test is on
++/// the group: `G` is `G1Projective` exactly when the pinned `C` was `midnight_curves::G1Affine`,
++/// since each of the two is the other's partner in `PrimeCurveAffine`/`PrimeCurve` and the
++/// callers pass `C = E::G1Affine`, `G = E::G1` of one engine. So the same branch runs on the same
++/// slices.
++pub fn msm_specific<G: Group>(coeffs: &[G::Scalar], bases: &[G]) -> G {
+     // We remove zeros (keep only non-zero coefficients)
+-    let (coeffs, bases): (Vec<C::Scalar>, Vec<C::Curve>) = coeffs
++    let (coeffs, bases): (Vec<G::Scalar>, Vec<G>) = coeffs
+         .iter()
+         .zip(bases)
+         .filter(|(s, _)| !s.is_zero_vartime())
+@@ -209,10 +222,10 @@ pub fn msm_specific<C: PrimeCurveAffine>(coeffs: &[C::Scalar], bases: &[C::Curve
+         .unzip();
+ 
+     if coeffs.is_empty() {
+-        return C::Curve::identity();
++        return G::identity();
+     }
+ 
+-    if TypeId::of::<C>() == TypeId::of::<midnight_curves::G1Affine>() {
++    if TypeId::of::<G>() == TypeId::of::<G1Projective>() {
+         // Safe: we just checked type
+         let coeffs_slice = coeffs.as_slice();
+         let bases_slice = bases.as_slice();
+@@ -221,7 +234,7 @@ pub fn msm_specific<C: PrimeCurveAffine>(coeffs: &[C::Scalar], bases: &[C::Curve
+         let res = msm_bls12_381(coeffs, bases);
+         unsafe { std::mem::transmute_copy(&res) }
+     } else {
+-        let mut acc = C::Curve::identity();
++        let mut acc = G::identity();
+         for i in 0..coeffs.len() {
+             acc += bases[i] * coeffs[i];
+         }
+@@ -245,7 +258,7 @@ fn msm_bls12_381(coeffs: &[Fq], bases: &[G1Projective]) -> G1Projective {
+ 
+ /// Two channel MSM accumulator
+ #[derive(Debug, Clone)]
+-pub struct DualMSM<E: Engine> {
++pub struct DualMSM<E: KzgEngine> {
+     pub(crate) left: MSMKZG<E>,
+     pub(crate) right: MSMKZG<E>,
+ }
+@@ -254,23 +267,23 @@ pub struct DualMSM<E: Engine> {
+ pub type SplitDualMSM<'a, E> = (
+     Vec<(
+         &'a CommitmentLabel,
+-        &'a <E as Engine>::Fr,
+-        &'a <E as Engine>::G1,
++        &'a <E as KzgEngine>::Fr,
++        &'a <E as KzgEngine>::G1,
+     )>,
+     Vec<(
+         &'a CommitmentLabel,
+-        &'a <E as Engine>::Fr,
+-        &'a <E as Engine>::G1,
++        &'a <E as KzgEngine>::Fr,
++        &'a <E as KzgEngine>::G1,
+     )>,
+ );
+ 
+-impl<E: MultiMillerLoop + Debug> Default for DualMSM<E> {
++impl<E: KzgEngine> Default for DualMSM<E> {
+     fn default() -> Self {
+         Self::init()
+     }
+ }
+ 
+-impl<E: MultiMillerLoop> Guard<ParamsVerifierKZG<E>> for DualMSM<E> {
++impl<E: KzgEngine> Guard<ParamsVerifierKZG<E>> for DualMSM<E> {
+     /// Patch 04 (K2): replaces `poly/kzg/msm.rs:228-233` at the pin,
+     /// `self.check(params).then_some(()).ok_or(Error::OpeningError)`: `Ok(())` when the check
+     /// holds, `Err(Error::OpeningError)` otherwise, written as an `if`. The where-clause of the
+@@ -285,7 +298,7 @@ impl<E: MultiMillerLoop> Guard<ParamsVerifierKZG<E>> for DualMSM<E> {
+     }
+ }
+ 
+-impl<E: MultiMillerLoop + Debug> DualMSM<E> {
++impl<E: KzgEngine> DualMSM<E> {
+     /// Create an empty two channel MSM accumulator instance
+     pub fn init() -> Self {
+         Self {
+@@ -335,6 +348,10 @@ impl<E: MultiMillerLoop + Debug> DualMSM<E> {
+     /// result for `solidity-verifier-trace`, not in Nightfall's build, is removed. `left.into()`
+     /// is written `E::G1Affine::from(left)`, the `From` impl that the blanket `Into` calls, and
+     /// the array of the two pairs is passed as a slice directly instead of through `&terms[..]`.
++    ///
++    /// Patch 05 (K1): the conversions and the pairing (pinned lines 293-300) are
++    /// [KzgEngine::pairing_check], given the same two points and the same two prepared elements
++    /// in the same order; for an engine of `pairing` it is that code.
+     pub fn check(self, params: &ParamsVerifierKZG<E>) -> bool {
+         let left = if self.left.scalars.len() == 1 && self.left.scalars[0] == E::Fr::ONE {
+             self.left.bases[0]
+@@ -344,13 +361,6 @@ impl<E: MultiMillerLoop + Debug> DualMSM<E> {
+ 
+         let right = self.right.eval();
+ 
+-        let left_affine = E::G1Affine::from(left);
+-        let right_affine = E::G1Affine::from(right);
+-        let terms = [
+-            (&left_affine, &params.s_g2_prepared),
+-            (&right_affine, &params.n_g2_prepared),
+-        ];
+-
+-        bool::from(E::multi_miller_loop(&terms).final_exponentiation().is_identity())
++        E::pairing_check(&left, &right, &params.s_g2_prepared, &params.n_g2_prepared)
+     }
+ }
+diff --git a/proofs/src/poly/kzg/params.rs b/proofs/src/poly/kzg/params.rs
+index 61ce833..16273a4 100644
+--- a/proofs/src/poly/kzg/params.rs
++++ b/proofs/src/poly/kzg/params.rs
+@@ -3,6 +3,8 @@ use std::{fmt::Debug, io};
+ use ff::{Field, PrimeField};
+ use group::{prime::PrimeCurveAffine, Curve, Group};
+ use midnight_curves::pairing::{Engine, MultiMillerLoop};
++
++use super::KzgEngine;
+ use rand_core::RngCore;
+ 
+ use crate::{
+@@ -16,14 +18,21 @@ use crate::{
+ 
+ /// These are the public parameters for the polynomial commitment scheme.
+ #[derive(Debug, Clone)]
+-pub struct ParamsKZG<E: Engine> {
++///
++/// Patch 05 of `formal/extraction` (kind K1): the bound `E: Engine` of this struct
++/// (`poly/kzg/params.rs:19` at the pin) is `E: KzgEngine` (see `KzgEngine` in `mod.rs`), whose
++/// `G1` and `G2` are the engine's. The impls below that use the engine's setup code
++/// (`poly/kzg/params.rs:26, 42` at the pin) are for `E: MultiMillerLoop` instead of `E: Engine`:
++/// they need `ParamsKZG<E>` well formed, which the one impl of `KzgEngine` gives for those
++/// engines. Every engine in use (`Bls12`, `Bn256`, the circuits' `SelfEmulation::Engine`) is one.
++pub struct ParamsKZG<E: KzgEngine> {
+     pub(crate) g: Vec<E::G1>,
+     pub(crate) g_lagrange: Vec<E::G1>,
+     pub(crate) g2: E::G2,
+     pub(crate) s_g2: E::G2,
+ }
+ 
+-impl<E: Engine> Params for ParamsKZG<E> {
++impl<E: MultiMillerLoop> Params for ParamsKZG<E> {
+     fn max_k(&self) -> u32 {
+         #[cfg(not(feature = "single-h-commitment"))]
+         assert_eq!(self.g.len(), self.g_lagrange.len());
+@@ -39,7 +48,7 @@ impl<E: Engine> Params for ParamsKZG<E> {
+     }
+ }
+ 
+-impl<E: Engine + Debug> ParamsKZG<E> {
++impl<E: MultiMillerLoop + Debug> ParamsKZG<E> {
+     /// Downsize the current parameters to match a smaller `k`.
+     pub fn downsize(&mut self, new_k: u32) {
+         if self.max_k() == new_k {
+@@ -277,7 +286,10 @@ impl<E: Engine + Debug> ParamsKZG<E> {
+ // should be in verifier keys.
+ /// KZG multi-open verification parameters
+ #[derive(Clone, Debug)]
+-pub struct ParamsVerifierKZG<E: MultiMillerLoop> {
++///
++/// Patch 05 (K1): the bound `E: MultiMillerLoop` (`poly/kzg/params.rs:280` at the pin) is
++/// `E: KzgEngine`, whose `G2` and `G2Prepared` are the engine's.
++pub struct ParamsVerifierKZG<E: KzgEngine> {
+     pub(crate) s_g2: E::G2,
+     pub(crate) n_g2_prepared: E::G2Prepared,
+     pub(crate) s_g2_prepared: E::G2Prepared,
+diff --git a/proofs/src/poly/query.rs b/proofs/src/poly/query.rs
+index 61adc34..884b516 100644
+--- a/proofs/src/poly/query.rs
++++ b/proofs/src/poly/query.rs
+@@ -37,9 +37,30 @@ impl fmt::Display for CommitmentLabel {
+     }
+ }
+ 
++/// The pinned bounds of [Query::Commitment] (`poly/query.rs:41` at the pin), as one trait with an
++/// impl for every type that has them (patch 05, K8, of `formal/extraction`).
++///
++/// Aeneas names the field of a bound, in the Lean structure of a trait, after the bound's trait
++/// alone: `Query`'s `Debug` and `Clone` on `Self`, on `Commitment` and on `Eval` gave three fields
++/// called `corefmtDebugInst` and three called `corecloneCloneInst`, which Lean rejects. Through
++/// this trait and [QueryEval] each associated type has one bound, so one field. The blanket impl
++/// makes `C: QueryCommitment` the pinned list of bounds exactly, so every implementor and every
++/// use of [Query] compiles and runs as before.
++pub trait QueryCommitment: Debug + PartialEq + Clone + Send + Sync {}
++
++impl<C: Debug + PartialEq + Clone + Send + Sync> QueryCommitment for C {}
++
++/// The pinned bounds of [Query::Eval] (`poly/query.rs:42` at the pin), as one trait with an impl
++/// for every type that has them (patch 05, K8; see [QueryCommitment]).
++pub trait QueryEval: Clone + Default + Debug {}
++
++impl<E: Clone + Default + Debug> QueryEval for E {}
++
+ pub trait Query<F>: Debug + Sized + Clone + Send + Sync {
+-    type Commitment: Debug + PartialEq + Clone + Send + Sync;
+-    type Eval: Clone + Default + Debug;
++    /// Patch 05 (K8): the pinned bounds, gathered in [QueryCommitment].
++    type Commitment: QueryCommitment;
++    /// Patch 05 (K8): the pinned bounds, gathered in [QueryEval].
++    type Eval: QueryEval;
+ 
+     fn get_point(&self) -> F;
+     fn get_eval(&self) -> Self::Eval;
+diff --git a/proofs/src/utils/arithmetic.rs b/proofs/src/utils/arithmetic.rs
+index df38356..a19f0af 100644
+--- a/proofs/src/utils/arithmetic.rs
++++ b/proofs/src/utils/arithmetic.rs
+@@ -7,12 +7,8 @@ use std::{
+ };
+ 
+ pub use ff::Field;
+-use group::{
+-    ff::PrimeField,
+-    prime::{PrimeCurve, PrimeCurveAffine},
+-    GroupOpsOwned, ScalarMulOwned,
+-};
+-use midnight_curves::{fft::best_fft, pairing::MultiMillerLoop};
++use group::{ff::PrimeField, prime::PrimeCurve, GroupOpsOwned, ScalarMulOwned};
++use midnight_curves::fft::best_fft;
+ pub use midnight_curves::{CurveAffine, CurveExt};
+ 
+ /// This represents an element of a group with basic operations that can be
+@@ -85,10 +81,16 @@ pub fn eval_polynomial<F: Field>(poly: &[F], point: F) -> F {
+ /// polynomial or, with rayon, on chunks whose results it scales by `point^start` and adds up.
+ /// Both give `sum_i poly[i] * point^i`, and field arithmetic is exact, so the two branches and
+ /// this loop (the same fold) agree on every input; none of them panics.
++///
++/// Patch 05 (K2): the loop `for coeff in poly.iter().rev()` of patch 04 runs over the indices,
++/// from `poly.len() - 1` down to `0`: the same coefficients in the same order. Aeneas's Lean
++/// library has no model of the iterator `Rev` (the generated instance does not compile).
+ pub(crate) fn eval_polynomial_seq<F: Field>(poly: &[F], point: F) -> F {
+     let mut acc = F::ZERO;
+-    for coeff in poly.iter().rev() {
+-        acc = acc * point + coeff;
++    let mut i = poly.len();
++    while i > 0 {
++        i -= 1;
++        acc = acc * point + poly[i];
+     }
+     acc
+ }
+@@ -100,9 +102,13 @@ pub fn compute_inner_product<F: Field>(a: &[F], b: &[F]) -> F {
+     // TODO: parallelize?
+     assert_eq!(a.len(), b.len());
+ 
++    // Patch 05 (K2 of `formal/extraction`): `for (a, b) in a.iter().zip(b.iter())`
++    // (`utils/arithmetic.rs:86-88` at the pin) runs over the indices: after the assertion the two
++    // slices have the same length, so `zip` gives the pairs `(a[i], b[i])` for `i` in
++    // `0..a.len()`, in order. Aeneas's Lean library has no model of the iterator `Zip`.
+     let mut acc = F::ZERO;
+-    for (a, b) in a.iter().zip(b.iter()) {
+-        acc += (*a) * (*b);
++    for i in 0..a.len() {
++        acc += a[i] * b[i];
+     }
+ 
+     acc
+@@ -386,9 +392,12 @@ pub(crate) fn inner_product<F: PrimeField, T: Mul<F, Output = T> + Add<T, Output
+ /// shorter); the loop does the same. The pinned code first sums the lengths for the capacity of
+ /// the new vectors, which nothing reads (and which cannot overflow: the vectors are in memory). The bound `E::G1Affine: CurveAffine` is dropped (K1, see
+ /// `poly/kzg/msm.rs`).
++///
++/// Patch 05 (K1): `E: MultiMillerLoop + Debug` is `E: KzgEngine` (see `KzgEngine` in
++/// `poly/kzg/mod.rs`); the body uses only the scalars, the points and [MSM::scale].
+ pub(crate) fn msm_inner_product<E>(mut msms: Vec<MSMKZG<E>>, scalars: &[E::Fr]) -> MSMKZG<E>
+ where
+-    E: MultiMillerLoop + Debug,
++    E: KzgEngine,
+     E::Fr: Ord,
+ {
+     let mut new_scalars = vec![];
+@@ -442,27 +451,35 @@ pub(crate) fn evals_inner_product<F: PrimeField + Clone>(
+ }
+ 
+ /// Multi scalar multiplication engine
+-pub trait MSM<C: PrimeCurveAffine>: Clone + Debug + Send + Sized + Sync {
++///
++/// Patch 05 of `formal/extraction` (kind K1): the trait's parameter at the pin,
++/// `C: PrimeCurveAffine` (`utils/arithmetic.rs:320` at the pin), is replaced by the two types the
++/// methods use, the scalars `F` (the pinned `C::Scalar`) and the points `G` (the pinned
++/// `C::Curve`). Aeneas cannot translate `PrimeCurveAffine` (see `KzgEngine` in
++/// `poly/kzg/mod.rs`). The one implementation, for `MSMKZG<E>`, was `MSM<E::G1Affine>`, whose
++/// `Scalar` and `Curve` are `E::Fr` and `E::G1`; it is now `MSM<E::Fr, E::G1>`, with the same
++/// methods.
++pub trait MSM<F, G>: Clone + Debug + Send + Sized + Sync {
+     /// Add arbitrary term (the scalar and the point).
+-    fn append_term(&mut self, scalar: C::Scalar, point: C::Curve, label: CommitmentLabel);
++    fn append_term(&mut self, scalar: F, point: G, label: CommitmentLabel);
+ 
+     /// Add another multiexp into this one.
+     fn add_msm(&mut self, other: &Self);
+ 
+     /// Scale all scalars in the MSM by some scaling factor.
+-    fn scale(&mut self, factor: C::Scalar);
++    fn scale(&mut self, factor: F);
+ 
+     /// Perform multiexp and check that it results in zero.
+     fn check(&self) -> bool;
+ 
+     /// Perform multiexp and return the result.
+-    fn eval(&self) -> C::Curve;
++    fn eval(&self) -> G;
+ 
+     /// Return base points.
+-    fn bases(&self) -> Vec<C::Curve>;
++    fn bases(&self) -> Vec<G>;
+ 
+     /// Scalars.
+-    fn scalars(&self) -> Vec<C::Scalar>;
++    fn scalars(&self) -> Vec<F>;
+ 
+     /// Base labels.
+     fn labels(&self) -> Vec<CommitmentLabel>;
+@@ -473,7 +490,10 @@ use midnight_curves::Fq as Scalar;
+ #[cfg(test)]
+ use rand_core::OsRng;
+ 
+-use crate::poly::{kzg::msm::MSMKZG, CommitmentLabel};
++use crate::poly::{
++    kzg::{msm::MSMKZG, KzgEngine},
++    CommitmentLabel,
++};
+ 
+ #[test]
+ fn test_lagrange_interpolate() {

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The checks a change to `formal/` must pass (PLAN phase 1, "Scaffold and gates").
 
-    tools/gates.py [--key KEY.sol --verifier VERIFIER.sol] [--accept-statements]
+    tools/gates.py [--key KEY.sol --verifier VERIFIER.sol] [--accept-statements] [--regenerate]
 
 1. Text of `Midfall/`: no `sorry`, `admit`, `native_decide`, `axiom`; lines of at most 100
    characters (ported files excepted); every file has a module docstring; no generator, IR or Reference file imports a proof;
@@ -24,6 +24,11 @@
 
    No declaration joins those that no statement's proof, example or test program uses
    (`tools/Reach.lean`, against `tools/unused.txt`; `--write-unused` writes the list).
+5. The extraction (`extraction/`, docs/EXTRACTION-PLAN.md stage 7), when the Aeneas library is in
+   `.toolchain`, and reported as skipped without it: its Lean package builds, and the theorems of
+   `extraction/lean/Checks.lean` name only the axioms they may (decision 131). With `--regenerate`
+   it also applies the patches to a copy of the pin, runs Charon and Aeneas (about ten minutes) and
+   compares their output with the files in `extraction/lean`.
 
 Exit code 0 only if nothing failed. Nothing is written except the fingerprints when asked.
 
@@ -58,6 +63,15 @@ TARGETS = ["Midfall", "midfall-conformance", "midfall-text-test", "midfall-qvm-d
 TRUSTED = ["Midfall/Statements.lean", "Midfall/Spec", "Midfall/Reference", "Midfall/Ir/Sem.lean",
            "Midfall/Ir/World.lean", "Midfall/Ir/Layout.lean", "Midfall/Ir/Expr.lean",
            "Midfall/Ir/Code.lean", "vendor/yul-semantics"]
+
+
+def with_lean(env):
+    """Put first on the PATH the Lean of `lean-toolchain`, if `.toolchain` has it (a folder
+    `lean-<version>-<platform>`). A worktree may hold several versions, so the version is read, not
+    guessed from the first folder found."""
+    v = (ROOT / "lean-toolchain").read_text().strip().rsplit(":v", 1)[-1]
+    tc = next((ROOT / ".toolchain").glob(f"lean-{v}-*/bin"), None)
+    if tc: env["PATH"] = f"{tc}:{env['PATH']}"
 
 
 def lean(sub):
@@ -128,8 +142,7 @@ def fingerprints():
 
 def build():
     env = dict(os.environ)
-    tc = next((ROOT / ".toolchain").glob("lean-*/bin"), None)
-    if tc: env["PATH"] = f"{tc}:{env['PATH']}"
+    with_lean(env)
     p = subprocess.run(["lake", "build", *TARGETS], cwd=ROOT, env=env, text=True,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     bad = [] if p.returncode == 0 else [l for l in p.stdout.splitlines() if l.startswith("error")]
@@ -145,8 +158,7 @@ def build():
 def axiom_walk():
     """Every declaration of the library, not only the list in Proofs/Checks.lean."""
     env = dict(os.environ)
-    tc = next((ROOT / ".toolchain").glob("lean-*/bin"), None)
-    if tc: env["PATH"] = f"{tc}:{env['PATH']}"
+    with_lean(env)
     p = subprocess.run(["lake", "env", "lean", "tools/AxiomWalk.lean"], cwd=ROOT, env=env, text=True,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     missing = [str(f.relative_to(ROOT)) for f in lean("Midfall")
@@ -259,8 +271,7 @@ def text_words():
 def lean_env():
     """The environment with the toolchain of `.toolchain` first, if there is one."""
     env = dict(os.environ)
-    tc = next((ROOT / ".toolchain").glob("lean-*/bin"), None)
-    if tc: env["PATH"] = f"{tc}:{env['PATH']}"
+    with_lean(env)
     return env
 
 
@@ -475,6 +486,52 @@ def definitions_check(report, changed_files, write):
     report("trusted definitions, the list", [] if current else [
         f"{DEFS_DOC.relative_to(ROOT)} is not the list of the tree: tools/gates.py "
         "--write-definitions writes it (after the definitions are approved)"])
+EXTRACTION = ROOT / "extraction"
+# The functions that Aeneas leaves as declarations with no body and that `expressions_same` names: the
+# tuple's `PartialEq::eq` and the `Debug::fmt` of the query lookup's panic message (decision 131).
+UNTRANSLATED = {"Pair.Insts.CoreCmpPartialEqPair.eq", "Str.Insts.CoreFmtDebug.fmt",
+                "plonk.circuit.Advice.Insts.CoreFmtDebug.fmt", "plonk.circuit.Any.Insts.CoreFmtDebug.fmt",
+                "plonk.circuit.Fixed.Insts.CoreFmtDebug.fmt", "plonk.circuit.Instance.Insts.CoreFmtDebug.fmt"}
+MAY_NAME = {"Midfall.Extraction.expressions_same": STANDARD | UNTRANSLATED}
+
+
+def extraction(regenerate):
+    """Stage 7 of docs/EXTRACTION-PLAN.md. None when the Aeneas library that the package requires is
+    not in `.toolchain` (its folder is read from the package's lakefile)."""
+    pkg = EXTRACTION / "lean"
+    m = re.search(r'^path = ".*\.toolchain/(aeneas-[^/"]+)/', (pkg / "lakefile.toml").read_text(), re.M)
+    if not m or not (ROOT / ".toolchain" / m.group(1) / "backends/lean").is_dir(): return None
+    env = dict(os.environ)
+    with_lean(env)
+    run = lambda *c, cwd=pkg: subprocess.run(list(c), cwd=cwd, env=env, text=True,
+                                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    p = run("lake", "build")
+    if p.returncode:
+        return [l for l in p.stdout.splitlines() if l.startswith("error")] or [p.stdout[-800:]], ""
+    p = run("lake", "env", "lean", "Checks.lean")
+    reports = re.findall(r"'([^']+)' depends on axioms: \[([^\]]*)\]", p.stdout)
+    bad = [] if p.returncode == 0 else [p.stdout[-800:]]
+    for thm, ax in reports:
+        extra = {a.strip() for a in ax.split(",")} - MAY_NAME.get(thm, STANDARD)
+        if extra: bad.append(f"{thm} uses {sorted(extra)}")
+    if not reports: bad.append("no axiom report from extraction/lean/Checks.lean")
+    note = f" ({len(reports)} theorems reported)"
+    if regenerate and not bad:
+        import tempfile
+        with tempfile.TemporaryDirectory() as work:
+            for c in (["zsh", str(EXTRACTION / "apply.sh"), work], ["zsh", str(EXTRACTION / "extract.sh"), work]):
+                q = run(*c, cwd=EXTRACTION)
+                if q.returncode: return bad + [f"{pathlib.Path(c[1]).name}: " + q.stdout[-800:]], note
+            out = pathlib.Path(work) / "lean"
+            pairs = [("Types.lean", "Extracted/Types.lean"), ("Funs.lean", "Extracted/Funs.lean"),
+                     ("FunsExternal_Template.lean", "templates/FunsExternal_Template.lean"),
+                     ("TypesExternal_Template.lean", "templates/TypesExternal_Template.lean")]
+            for new, kept in pairs:
+                f = next(out.rglob(new), None)
+                if f is None or f.read_bytes() != (pkg / kept).read_bytes():
+                    bad.append(f"{kept}: not what Charon and Aeneas give now (extraction/install.sh)")
+        note += ", regenerated"
+    return bad, note
 
 
 def imported(f):
@@ -505,6 +562,7 @@ def main():
                         "docs/TRUSTED-DEFINITIONS.md (not the file fingerprints)")
     a.add_argument("--write-unused", action="store_true",
                    help="write tools/unused.txt, the declarations that nothing uses, from the tree")
+    a.add_argument("--regenerate", action="store_true")
     a = a.parse_args()
     fail = False
 
@@ -537,6 +595,9 @@ def main():
         unused, parts = reach(a.write_unused)
         report("declarations that something uses", unused, parts)
         definitions_check(report, changed_files, a.accept_statements)
+        ext = extraction(a.regenerate)
+        if ext is None: print("extraction: SKIPPED (no Aeneas library in .toolchain)")
+        else: report("extraction", *ext)
     pin = ROOT / "corpus/pin-outputs"
     rel = lambda ps: [str(p.relative_to(ROOT)) for p in sorted(ps)]
     ver = rel(pin.glob("*/Halo2Verifier.sol"))

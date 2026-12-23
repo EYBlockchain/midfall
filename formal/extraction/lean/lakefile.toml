@@ -1,0 +1,33 @@
+# The Lean side of `formal/extraction` (docs/EXTRACTION-PLAN.md, stages 9 and 10): the code that
+# Aeneas generates from the patched verifier (`Extracted/`), the models of what it leaves abstract,
+# and the proofs that it equals the Reference.
+#
+# A package of its own, so that the main build never needs the Aeneas download. It needs
+# `formal/.toolchain/aeneas-6aaefc2` (see `../README.md`). Every other package is the main
+# package's own checkout: `packagesDir` points there and `lake-manifest.json` lists the same
+# revisions, so Lake fetches nothing. Do not run `lake update` here: it would move those
+# checkouts.
+name = "midfall-extraction"
+version = "0.1.0"
+packagesDir = "../../.lake/packages"
+defaultTargets = ["Extracted", "Equivalence"]
+
+[leanOptions]
+autoImplicit = false
+
+[[require]]
+name = "aeneas"
+path = "../../.toolchain/aeneas-6aaefc2/backends/lean"
+
+# The main package, for the Reference that the proofs compare with. Lake uses its built files in
+# `formal/.lake/build`; build the main package first.
+[[require]]
+name = "midfall-formal"
+path = "../.."
+
+[[lean_lib]]
+name = "Extracted"
+
+# The proofs that the extracted verifier is the Reference (docs/EXTRACTION-PLAN.md §5).
+[[lean_lib]]
+name = "Equivalence"

@@ -27,7 +27,7 @@ without any replacement.
 All commands start in `formal/`. `NF` is a checkout of `nightfall_4_PV`; it is only read.
 
 ```sh
-export PATH="$PWD/.toolchain/lean-4.35.0-darwin_aarch64/bin:$PATH"
+export PATH="$PWD/.toolchain/lean-4.36.0-darwin_aarch64/bin:$PATH"
 NF=~/nightfall_4_PV
 G=$NF/blockchain_assets/contracts/proof_verification/generated/fee_12345
 ```

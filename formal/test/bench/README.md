@@ -17,8 +17,9 @@ From `formal/`, after `lake build` (the file needs the compiled `Midfall.Ir.Chec
 lake env lean test/bench/CheckBench.lean
 ```
 
-With the local toolchain: `.toolchain/lean-4.35.0-darwin_aarch64/bin/lake env
-.toolchain/lean-4.35.0-darwin_aarch64/bin/lean test/bench/CheckBench.lean`. Each `#eval` prints
+With the local toolchain: `.toolchain/lean-4.36.0-darwin_aarch64/bin/lake env
+.toolchain/lean-4.36.0-darwin_aarch64/bin/lean test/bench/CheckBench.lean` (the timings below were
+taken on Lean 4.35.0). Each `#eval` prints
 one line. The whole file takes about 40 s.
 
 The check runs in Lean's interpreter (`#eval` interprets the definitions of the imported modules).

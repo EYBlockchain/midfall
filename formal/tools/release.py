@@ -46,7 +46,8 @@ def build():
     """Build the proofs and the program. Lake does nothing for what is up to date, so a program older
     than its sources is never used."""
     env = dict(os.environ)
-    for tc in (ROOT / ".toolchain").glob("lean-*"):
+    v = (ROOT / "lean-toolchain").read_text().strip().rsplit(":v", 1)[-1]  # the version, not any
+    for tc in (ROOT / ".toolchain").glob(f"lean-{v}-*"):
         env["PATH"] = f"{tc / 'bin'}:{env['PATH']}"
     return run(["lake", "build", "Midfall", PROGRAM], cwd=ROOT, env=env)
 

@@ -1,0 +1,252 @@
+diff --git a/proofs/src/plonk/linearization/verifier.rs b/proofs/src/plonk/linearization/verifier.rs
+index ccd2de4..3e4fc65 100644
+--- a/proofs/src/plonk/linearization/verifier.rs
++++ b/proofs/src/plonk/linearization/verifier.rs
+@@ -54,7 +54,7 @@ pub(crate) fn compute_linearization_commitment<
+     xn: &F,
+     splitting_factor: &F,
+     quotient_limb_commitments: &'com [CS::Commitment],
+-) -> VerifierQuery<'com, F, CS> {
++) -> VerifierQuery<'com, F, CS::Commitment> {
+     let lin_com_len = vk.cs.num_simple_selectors() + quotient_limb_commitments.len() + 1;
+     let mut identities_points = Vec::with_capacity(lin_com_len);
+     let mut identities_scalars = Vec::with_capacity(lin_com_len);
+diff --git a/proofs/src/plonk/logup/verifier.rs b/proofs/src/plonk/logup/verifier.rs
+index 9df927d..753fbdc 100644
+--- a/proofs/src/plonk/logup/verifier.rs
++++ b/proofs/src/plonk/logup/verifier.rs
+@@ -174,7 +174,7 @@ impl<F: WithSmallOrderMulGroup<3>, CS: PolynomialCommitmentScheme<F>> Evaluated<
+         &self,
+         vk: &VerifyingKey<F, CS>,
+         x: F,
+-    ) -> impl Iterator<Item = VerifierQuery<'_, F, CS>> + Clone {
++    ) -> impl Iterator<Item = VerifierQuery<'_, F, CS::Commitment>> + Clone {
+         let x_next = vk.domain.rotate_omega(x, Rotation::next());
+ 
+         let m_query = iter::once(VerifierQuery::new(
+diff --git a/proofs/src/plonk/permutation/verifier.rs b/proofs/src/plonk/permutation/verifier.rs
+index 2226995..86ec24d 100644
+--- a/proofs/src/plonk/permutation/verifier.rs
++++ b/proofs/src/plonk/permutation/verifier.rs
+@@ -146,7 +146,7 @@ impl<F: WithSmallOrderMulGroup<3>, CS: PolynomialCommitmentScheme<F>> Evaluated<
+         &'r self,
+         vk: &'r plonk::VerifyingKey<F, CS>,
+         x: F,
+-    ) -> impl Iterator<Item = VerifierQuery<'r, F, CS>> + Clone + 'r {
++    ) -> impl Iterator<Item = VerifierQuery<'r, F, CS::Commitment>> + Clone + 'r {
+         let blinding_factors = vk.cs.blinding_factors();
+         let x_next = vk.domain.rotate_omega(x, Rotation::next());
+         let x_last = vk.domain.rotate_omega(x, Rotation(-((blinding_factors + 1) as i32)));
+@@ -187,7 +187,7 @@ impl<F: PrimeField> CommonEvaluated<F> {
+         &'r self,
+         vkey: &'r VerifyingKey<F, CS>,
+         x: F,
+-    ) -> impl Iterator<Item = VerifierQuery<'r, F, CS>> + Clone {
++    ) -> impl Iterator<Item = VerifierQuery<'r, F, CS::Commitment>> + Clone {
+         // Open permutation commitments for each permutation argument at x
+         vkey.commitments.iter().zip(self.permutation_evals.iter()).enumerate().map(
+             move |(i, (commitment, &eval))| {
+diff --git a/proofs/src/plonk/trash/verifier.rs b/proofs/src/plonk/trash/verifier.rs
+index 49e87ab..af40d97 100644
+--- a/proofs/src/plonk/trash/verifier.rs
++++ b/proofs/src/plonk/trash/verifier.rs
+@@ -63,7 +63,7 @@ impl<F: PrimeField, CS: PolynomialCommitmentScheme<F>> Committed<F, CS> {
+ }
+ 
+ impl<F: WithSmallOrderMulGroup<3>, CS: PolynomialCommitmentScheme<F>> Evaluated<F, CS> {
+-    pub(crate) fn queries(&self, x: F) -> impl Iterator<Item = VerifierQuery<'_, F, CS>> + Clone {
++    pub(crate) fn queries(&self, x: F) -> impl Iterator<Item = VerifierQuery<'_, F, CS::Commitment>> + Clone {
+         vec![VerifierQuery::new(
+             x,
+             CommitmentLabel::NoLabel,
+diff --git a/proofs/src/poly/commitment.rs b/proofs/src/poly/commitment.rs
+index 565fac8..573a7f6 100644
+--- a/proofs/src/poly/commitment.rs
++++ b/proofs/src/poly/commitment.rs
+@@ -32,7 +32,7 @@ pub trait PolynomialCommitmentScheme<F: PrimeField>: Clone + Debug {
+         + Mul<F, Output = Self::Commitment>;
+ 
+     /// Verification guard. Allows for batch verification
+-    type VerificationGuard: Guard<F, Self>;
++    type VerificationGuard: Guard<Self::VerifierParameters>;
+ 
+     /// Generates the parameters of the polynomial commitment scheme
+     fn gen_params(k: u32) -> Self::Parameters;
+@@ -63,7 +63,7 @@ pub trait PolynomialCommitmentScheme<F: PrimeField>: Clone + Debug {
+     /// Verify an multi-opening proof for a given set of [VerifierQuery]'s.
+     /// The function fails if the transcript has trailing bytes.
+     fn multi_prepare<'com, T: Transcript>(
+-        verifier_query: &[VerifierQuery<'com, F, Self>],
++        verifier_query: &[VerifierQuery<'com, F, Self::Commitment>],
+         transcript: &mut T,
+     ) -> Result<Self::VerificationGuard, Error>
+     where
+@@ -74,16 +74,16 @@ pub trait PolynomialCommitmentScheme<F: PrimeField>: Clone + Debug {
+ }
+ 
+ /// Interface for verifier finalizer
+-pub trait Guard<F: PrimeField, CS: PolynomialCommitmentScheme<F>>: Sized {
++pub trait Guard<VP>: Sized {
+     /// Finalize the verification guard
+-    fn verify(self, params: &CS::VerifierParameters) -> Result<(), Error>;
++    fn verify(self, params: &VP) -> Result<(), Error>;
+ 
+     /// Finalize a batch of verification guards
+     fn batch_verify<'a, I, J>(guards: I, params: J) -> Result<(), Error>
+     where
+         I: ExactSizeIterator<Item = Self>,
+-        J: ExactSizeIterator<Item = &'a CS::VerifierParameters>,
+-        CS::VerifierParameters: 'a,
++        J: ExactSizeIterator<Item = &'a VP>,
++        VP: 'a,
+     {
+         assert_eq!(guards.len(), params.len());
+         guards
+diff --git a/proofs/src/poly/kzg/mod.rs b/proofs/src/poly/kzg/mod.rs
+index b30940f..ff963bf 100644
+--- a/proofs/src/poly/kzg/mod.rs
++++ b/proofs/src/poly/kzg/mod.rs
+@@ -319,7 +319,7 @@ where
+     }
+ 
+     fn multi_prepare<'com, T: Transcript>(
+-        queries: &[VerifierQuery<'com, E::Fr, KZGCommitmentScheme<E>>],
++        queries: &[VerifierQuery<'com, E::Fr, E::G1>],
+         transcript: &mut T,
+     ) -> Result<DualMSM<E>, Error>
+     where
+diff --git a/proofs/src/poly/kzg/msm.rs b/proofs/src/poly/kzg/msm.rs
+index f4e0111..7e0bd62 100644
+--- a/proofs/src/poly/kzg/msm.rs
++++ b/proofs/src/poly/kzg/msm.rs
+@@ -13,8 +13,7 @@ use rayon::iter::{IntoParallelRefMutIterator, ParallelIterator};
+ use super::params::ParamsVerifierKZG;
+ use crate::{
+     poly::{
+-        commitment::{Guard, PolynomialCommitmentScheme},
+-        kzg::KZGCommitmentScheme,
++        commitment::Guard,
+         CommitmentLabel, Error,
+     },
+     utils::{
+@@ -220,14 +219,14 @@ where
+     }
+ }
+ 
+-impl<E: MultiMillerLoop> Guard<E::Fr, KZGCommitmentScheme<E>> for DualMSM<E>
++impl<E: MultiMillerLoop> Guard<ParamsVerifierKZG<E>> for DualMSM<E>
+ where
+     E::G1: Default + CurveExt<ScalarExt = E::Fr> + ProcessedSerdeObject,
+     E::G1Affine: Default + CurveAffine<ScalarExt = E::Fr, CurveExt = E::G1>,
+ {
+     fn verify(
+         self,
+-        params: &<KZGCommitmentScheme<E> as PolynomialCommitmentScheme<E::Fr>>::VerifierParameters,
++        params: &ParamsVerifierKZG<E>,
+     ) -> Result<(), Error> {
+         self.check(params).then_some(()).ok_or(Error::OpeningError)
+     }
+diff --git a/proofs/src/poly/query.rs b/proofs/src/poly/query.rs
+index 958a6db..0eaddae 100644
+--- a/proofs/src/poly/query.rs
++++ b/proofs/src/poly/query.rs
+@@ -3,7 +3,7 @@ use std::fmt::{self, Debug};
+ use ff::PrimeField;
+ 
+ use crate::{
+-    poly::{commitment::PolynomialCommitmentScheme, Coeff, Polynomial},
++    poly::{Coeff, Polynomial},
+     utils::arithmetic::eval_polynomial,
+ };
+ 
+@@ -109,13 +109,12 @@ impl<'com, F: PrimeField> Query<F> for ProverQuery<'com, F> {
+ ///       `P(X) = 1`).
+ /// The linear combination is given in form of two vectors: one holds references
+ /// to the commitments, the other one holds the scalars.
+-pub enum CommitmentReference<'com, F: PrimeField, CS: PolynomialCommitmentScheme<F>> {
+-    OnePiece(&'com CS::Commitment),
+-    Linear(Vec<&'com CS::Commitment>, Vec<F>, Vec<CommitmentLabel>),
++pub enum CommitmentReference<'com, F: PrimeField, C> {
++    OnePiece(&'com C),
++    Linear(Vec<&'com C>, Vec<F>, Vec<CommitmentLabel>),
+ }
+ 
+-impl<F: PrimeField, CS: PolynomialCommitmentScheme<F>> PartialEq
+-    for CommitmentReference<'_, F, CS>
++impl<F: PrimeField, C: PartialEq> PartialEq for CommitmentReference<'_, F, C>
+ {
+     fn eq(&self, other: &Self) -> bool {
+         match (self, other) {
+@@ -132,7 +131,7 @@ impl<F: PrimeField, CS: PolynomialCommitmentScheme<F>> PartialEq
+     }
+ }
+ 
+-impl<F: PrimeField, CS: PolynomialCommitmentScheme<F>> CommitmentReference<'_, F, CS> {
++impl<F: PrimeField, C: Clone> CommitmentReference<'_, F, C> {
+     /// Returns the commitment as a list of `(scalar, commitment)` pairs.
+     ///
+     /// If the commitment is represented in one piece, this function returns
+@@ -145,7 +144,7 @@ impl<F: PrimeField, CS: PolynomialCommitmentScheme<F>> CommitmentReference<'_, F
+     ///
+     /// If the commitment is "linear" and the number of points and the number
+     /// of scalars are not equal.
+-    pub(crate) fn as_terms(&self) -> Vec<(F, CS::Commitment)> {
++    pub(crate) fn as_terms(&self) -> Vec<(F, C)> {
+         match self.clone() {
+             CommitmentReference::OnePiece(com) => {
+                 vec![(F::ONE, com.clone())]
+@@ -165,27 +164,26 @@ impl<F: PrimeField, CS: PolynomialCommitmentScheme<F>> CommitmentReference<'_, F
+ 
+ /// A polynomial query at a point.
+ #[derive(Debug, Clone)]
+-pub struct VerifierQuery<'com, F: PrimeField, CS: PolynomialCommitmentScheme<F>> {
++pub struct VerifierQuery<'com, F: PrimeField, C> {
+     /// Point at which polynomial is queried.
+     pub(crate) point: F,
+     /// Optional label identifying the commitment in this query.
+     pub(crate) commitment_label: CommitmentLabel,
+     /// Commitment to polynomial.
+-    pub(crate) commitment: CommitmentReference<'com, F, CS>,
++    pub(crate) commitment: CommitmentReference<'com, F, C>,
+     /// Evaluation of polynomial at query point.
+     pub(crate) eval: F,
+ }
+ 
+-impl<'com, F, CS> VerifierQuery<'com, F, CS>
++impl<'com, F, C> VerifierQuery<'com, F, C>
+ where
+     F: PrimeField,
+-    CS: PolynomialCommitmentScheme<F>,
+ {
+     /// Create a new verifier query based on an optionally labeled commitment.
+     pub fn new(
+         point: F,
+         commitment_label: CommitmentLabel,
+-        commitment: &'com CS::Commitment,
++        commitment: &'com C,
+         eval: F,
+     ) -> Self {
+         VerifierQuery {
+@@ -208,7 +206,7 @@ where
+     pub fn new_linear(
+         point: F,
+         commitment_label: CommitmentLabel,
+-        points: Vec<&'com CS::Commitment>,
++        points: Vec<&'com C>,
+         scalars: Vec<F>,
+         base_labels: Vec<CommitmentLabel>,
+         eval: F,
+@@ -232,10 +230,10 @@ where
+     }
+ }
+ 
+-impl<'com, F: PrimeField, CS: PolynomialCommitmentScheme<F>> Query<F>
+-    for VerifierQuery<'com, F, CS>
++impl<'com, F: PrimeField, C: Debug + PartialEq + Clone + Send + Sync> Query<F>
++    for VerifierQuery<'com, F, C>
+ {
+-    type Commitment = CommitmentReference<'com, F, CS>;
++    type Commitment = CommitmentReference<'com, F, C>;
+     type Eval = F;
+ 
+     fn get_point(&self) -> F {

@@ -1,0 +1,1034 @@
+diff --git a/proofs/src/plonk/linearization/verifier.rs b/proofs/src/plonk/linearization/verifier.rs
+index 3e4fc65..da6043f 100644
+--- a/proofs/src/plonk/linearization/verifier.rs
++++ b/proofs/src/plonk/linearization/verifier.rs
+@@ -1,5 +1,3 @@
+-use std::collections::BTreeMap;
+-
+ use ff::PrimeField;
+ 
+ use crate::{
+@@ -40,27 +38,60 @@ use crate::{
+ /// polynomial opens to `0` at the evaluation challenge `x`. The commitment
+ /// itself is an MSM represented as a vector of points and a vector
+ /// of scalars.
++/// `a < b` in the order `BTreeMap<Option<usize>, _>` keys by: `None` first, then `Some(i)`
++/// by `i`. Patch 03 (K4); `optionNatLt` of `formal/Midfall/Reference/Exec/Linearization.lean`.
++fn option_lt(a: Option<usize>, b: Option<usize>) -> bool {
++    match (a, b) {
++        (None, None) => false,
++        (None, Some(_)) => true,
++        (Some(_), None) => false,
++        (Some(i), Some(j)) => i < j,
++    }
++}
++
++/// Adds `v` to the entry of `key` in `acc`, kept sorted by [option_lt], inserting the entry
++/// when it is missing. Patch 03 (K4): the pinned `*grouped.entry(key).or_insert(F::ZERO) += v`
++/// on a `BTreeMap`; `groupedAdd` of the Reference. A new entry holds `v` (the pinned one holds
++/// `0 + v`, the same element).
++fn grouped_add<F: PrimeField>(acc: &mut Vec<(Option<usize>, F)>, key: Option<usize>, v: F) {
++    let mut i = 0;
++    while i < acc.len() {
++        if acc[i].0 == key {
++            acc[i].1 += v;
++            return;
++        }
++        if option_lt(key, acc[i].0) {
++            acc.insert(i, (key, v));
++            return;
++        }
++        i += 1;
++    }
++    acc.push((key, v));
++}
++
+ #[allow(clippy::type_complexity)]
+ #[allow(clippy::too_many_arguments)]
+ pub(crate) fn compute_linearization_commitment<
+-    'com,
+     F: PrimeField + ff::WithSmallOrderMulGroup<3> + ff::FromUniformBytes<64> + std::cmp::Ord,
+     CS: PolynomialCommitmentScheme<F>,
+ >(
+     expressions: Vec<(Option<usize>, F)>,
+-    vk: &'com VerifyingKey<F, CS>,
++    vk: &VerifyingKey<F, CS>,
+     x: F,
+     y: &F,
+     xn: &F,
+     splitting_factor: &F,
+-    quotient_limb_commitments: &'com [CS::Commitment],
+-) -> VerifierQuery<'com, F, CS::Commitment> {
++    quotient_limb_commitments: &[CS::Commitment],
++) -> VerifierQuery<F, CS::Commitment> {
+     let lin_com_len = vk.cs.num_simple_selectors() + quotient_limb_commitments.len() + 1;
+     let mut identities_points = Vec::with_capacity(lin_com_len);
+     let mut identities_scalars = Vec::with_capacity(lin_com_len);
+     let mut identities_labels = Vec::with_capacity(lin_com_len);
+ 
+-    identities_points.extend(quotient_limb_commitments);
++    // Patch 02 (K5): copies of the limb commitments (the pinned code extends with references).
++    for i in 0..quotient_limb_commitments.len() {
++        identities_points.push(quotient_limb_commitments[i].clone());
++    }
+ 
+     let mut splitting_pow = F::ONE - *xn;
+     for _ in 0..quotient_limb_commitments.len() {
+@@ -70,18 +101,23 @@ pub(crate) fn compute_linearization_commitment<
+     }
+ 
+     // Group multiples of the same point in the MSM
+-    let mut grouped_points: BTreeMap<Option<usize>, F> = BTreeMap::new();
++    // (patch 03, K2 and K4: a sorted vector for the BTreeMap, a loop for `rev().for_each`)
++    let mut grouped_points: Vec<(Option<usize>, F)> = vec![];
+     let mut y_pow = F::ONE;
+-    expressions.iter().rev().for_each(|(col_idx, eval)| {
+-        *grouped_points.entry(*col_idx).or_insert(F::ZERO) += y_pow * eval;
++    let mut n = expressions.len();
++    while n > 0 {
++        let (col_idx, eval) = expressions[n - 1];
++        grouped_add(&mut grouped_points, col_idx, y_pow * eval);
+         y_pow *= y;
+-    });
++        n -= 1;
++    }
+ 
+     let mut expected_eval = F::ZERO;
+-    grouped_points.into_iter().for_each(|(col_idx, eval)| {
++    for i in 0..grouped_points.len() {
++        let (col_idx, eval) = grouped_points[i];
+         match col_idx {
+             Some(col_idx) => {
+-                identities_points.push(&vk.fixed_commitments[col_idx]);
++                identities_points.push(vk.fixed_commitments[col_idx].clone());
+                 identities_labels.push(CommitmentLabel::Fixed(col_idx));
+                 identities_scalars.push(eval);
+             }
+@@ -91,7 +127,7 @@ pub(crate) fn compute_linearization_commitment<
+                 expected_eval -= eval;
+             }
+         }
+-    });
++    }
+ 
+     VerifierQuery::new_linear(
+         x,
+diff --git a/proofs/src/plonk/logup/verifier.rs b/proofs/src/plonk/logup/verifier.rs
+index 753fbdc..84d813c 100644
+--- a/proofs/src/plonk/logup/verifier.rs
++++ b/proofs/src/plonk/logup/verifier.rs
+@@ -13,8 +13,6 @@
+ 
+ //! Verifier implementation for the LogUp lookup argument.
+ 
+-use std::iter;
+-
+ use ff::{PrimeField, WithSmallOrderMulGroup};
+ 
+ use crate::{
+@@ -22,7 +20,7 @@ use crate::{
+         logup::{self, ChunkedArgument},
+         Error, VerifyingKey,
+     },
+-    poly::{commitment::PolynomialCommitmentScheme, CommitmentLabel, Rotation, VerifierQuery},
++    poly::{commitment::PolynomialCommitmentScheme, CommitSlot, CommitmentLabel, Rotation, VerifierQuery},
+     transcript::{Hashable, Transcript},
+ };
+ 
+@@ -60,11 +58,6 @@ impl<F: WithSmallOrderMulGroup<3>> ChunkedArgument<F> {
+             crate::transcript::TranscriptInputBytes,
+     {
+         let multiplicities = transcript.read()?;
+-        #[cfg(feature = "solidity-verifier-trace")]
+-        crate::plonk::solidity_trace::record_proof_commitment::<T::Hash, _>(
+-            "proof_lookup_multiplicity_commitment",
+-            &multiplicities,
+-        );
+         Ok(CommittedMultiplicities { multiplicities })
+     }
+ }
+@@ -74,6 +67,8 @@ impl<F: WithSmallOrderMulGroup<3>, CS: PolynomialCommitmentScheme<F>>
+ {
+     /// Reads `nb_chunks` helper commitments and one accumulator commitment
+     /// from the transcript.
++    ///
++    /// Patch 03 (K3, K10): a loop for `(0..nb_chunks).map(|_| transcript.read())`.
+     pub(in crate::plonk) fn read_commitment<T: Transcript>(
+         self,
+         nb_chunks: usize,
+@@ -84,23 +79,11 @@ impl<F: WithSmallOrderMulGroup<3>, CS: PolynomialCommitmentScheme<F>>
+         <T::Hash as crate::transcript::TranscriptHash>::Input:
+             crate::transcript::TranscriptInputBytes,
+     {
+-        let helper_polys =
+-            (0..nb_chunks).map(|_| transcript.read()).collect::<Result<Vec<_>, _>>()?;
+-        #[cfg(feature = "solidity-verifier-trace")]
+-        {
+-            for commitment in &helper_polys {
+-                crate::plonk::solidity_trace::record_proof_commitment::<T::Hash, _>(
+-                    "proof_lookup_helper_commitment",
+-                    commitment,
+-                );
+-            }
++        let mut helper_polys = Vec::with_capacity(nb_chunks);
++        for _ in 0..nb_chunks {
++            helper_polys.push(transcript.read()?);
+         }
+         let accumulator = transcript.read()?;
+-        #[cfg(feature = "solidity-verifier-trace")]
+-        crate::plonk::solidity_trace::record_proof_commitment::<T::Hash, _>(
+-            "proof_lookup_accumulator_commitment",
+-            &accumulator,
+-        );
+ 
+         Ok(Committed {
+             multiplicities: self.multiplicities,
+@@ -115,6 +98,8 @@ impl<F: PrimeField, CS: PolynomialCommitmentScheme<F>> Committed<F, CS> {
+     ///
+     /// Order: `m_eval`, then `hᵢ_eval` for each batched chunk, then `Z_eval`,
+     /// `Z(ωx)_eval`.
++    ///
++    /// Patch 03 (K3, K10): a loop for the helper evaluations.
+     pub(crate) fn evaluate<T: Transcript>(
+         self,
+         transcript: &mut T,
+@@ -127,34 +112,12 @@ impl<F: PrimeField, CS: PolynomialCommitmentScheme<F>> Committed<F, CS> {
+         let nb_chunks = self.helper_polys.len();
+ 
+         let multiplicities_eval = transcript.read()?;
+-        #[cfg(feature = "solidity-verifier-trace")]
+-        crate::plonk::solidity_trace::record_proof_eval::<T::Hash, _>(
+-            "proof_lookup_multiplicity_eval",
+-            &multiplicities_eval,
+-        );
+-        let helper_evals =
+-            (0..nb_chunks).map(|_| transcript.read()).collect::<Result<Vec<_>, _>>()?;
+-        #[cfg(feature = "solidity-verifier-trace")]
+-        {
+-            for eval in &helper_evals {
+-                crate::plonk::solidity_trace::record_proof_eval::<T::Hash, _>(
+-                    "proof_lookup_helper_eval",
+-                    eval,
+-                );
+-            }
++        let mut helper_evals = Vec::with_capacity(nb_chunks);
++        for _ in 0..nb_chunks {
++            helper_evals.push(transcript.read()?);
+         }
+         let accumulator_eval = transcript.read()?;
+-        #[cfg(feature = "solidity-verifier-trace")]
+-        crate::plonk::solidity_trace::record_proof_eval::<T::Hash, _>(
+-            "proof_lookup_accumulator_eval",
+-            &accumulator_eval,
+-        );
+         let accumulator_next_eval = transcript.read()?;
+-        #[cfg(feature = "solidity-verifier-trace")]
+-        crate::plonk::solidity_trace::record_proof_eval::<T::Hash, _>(
+-            "proof_lookup_accumulator_next_eval",
+-            &accumulator_next_eval,
+-        );
+ 
+         Ok(Evaluated {
+             committed: self,
+@@ -169,44 +132,57 @@ impl<F: PrimeField, CS: PolynomialCommitmentScheme<F>> Committed<F, CS> {
+ }
+ 
+ impl<F: WithSmallOrderMulGroup<3>, CS: PolynomialCommitmentScheme<F>> Evaluated<F, CS> {
+-    /// Returns verification queries for all committed polynomials.
++    /// Returns verification queries for all committed polynomials of lookup `lookup` of proof
++    /// `proof`.
++    ///
++    /// Patch 02 (K5, K2): a vector instead of the pinned chain, same order: `m` at `x`, the
++    /// helpers at `x` (the zip of commitments and evaluations stops at the shorter), `Z` at
++    /// `x` and at `omega x`. `proof` and `lookup` are new; they name the slots.
+     pub(in crate::plonk) fn queries(
+         &self,
+         vk: &VerifyingKey<F, CS>,
+         x: F,
+-    ) -> impl Iterator<Item = VerifierQuery<'_, F, CS::Commitment>> + Clone {
++        proof: usize,
++        lookup: usize,
++    ) -> Vec<VerifierQuery<F, CS::Commitment>> {
+         let x_next = vk.domain.rotate_omega(x, Rotation::next());
+ 
+-        let m_query = iter::once(VerifierQuery::new(
++        let mut queries = vec![VerifierQuery::new(
+             x,
+             CommitmentLabel::NoLabel,
+-            &self.committed.multiplicities,
++            CommitSlot::LookupM(proof, lookup),
++            self.committed.multiplicities.clone(),
+             self.evaluated.multiplicities_eval,
+-        ));
++        )];
+ 
+-        let helper_queries = self
+-            .committed
+-            .helper_polys
+-            .iter()
+-            .zip(self.evaluated.helper_evals.iter())
+-            .map(move |(com, &eval)| VerifierQuery::new(x, CommitmentLabel::NoLabel, com, eval))
+-            .collect::<Vec<_>>();
+-
+-        let z_queries = [
+-            VerifierQuery::new(
++        let n = std::cmp::min(
++            self.committed.helper_polys.len(),
++            self.evaluated.helper_evals.len(),
++        );
++        for j in 0..n {
++            queries.push(VerifierQuery::new(
+                 x,
+                 CommitmentLabel::NoLabel,
+-                &self.committed.accumulator,
+-                self.evaluated.accumulator_eval,
+-            ),
+-            VerifierQuery::new(
+-                x_next,
+-                CommitmentLabel::NoLabel,
+-                &self.committed.accumulator,
+-                self.evaluated.accumulator_next_eval,
+-            ),
+-        ];
++                CommitSlot::LookupHelper(proof, lookup, j),
++                self.committed.helper_polys[j].clone(),
++                self.evaluated.helper_evals[j],
++            ));
++        }
+ 
+-        m_query.chain(helper_queries).chain(z_queries)
++        queries.push(VerifierQuery::new(
++            x,
++            CommitmentLabel::NoLabel,
++            CommitSlot::LookupAcc(proof, lookup),
++            self.committed.accumulator.clone(),
++            self.evaluated.accumulator_eval,
++        ));
++        queries.push(VerifierQuery::new(
++            x_next,
++            CommitmentLabel::NoLabel,
++            CommitSlot::LookupAcc(proof, lookup),
++            self.committed.accumulator.clone(),
++            self.evaluated.accumulator_next_eval,
++        ));
++        queries
+     }
+ }
+diff --git a/proofs/src/plonk/permutation/verifier.rs b/proofs/src/plonk/permutation/verifier.rs
+index 86ec24d..ba8885f 100644
+--- a/proofs/src/plonk/permutation/verifier.rs
++++ b/proofs/src/plonk/permutation/verifier.rs
+@@ -1,11 +1,9 @@
+-use std::iter;
+-
+ use ff::{PrimeField, WithSmallOrderMulGroup};
+ 
+ use super::{Argument, VerifyingKey};
+ use crate::{
+     plonk::{self, permutation, Error},
+-    poly::{commitment::PolynomialCommitmentScheme, CommitmentLabel, Rotation, VerifierQuery},
++    poly::{commitment::PolynomialCommitmentScheme, CommitSlot, CommitmentLabel, Rotation, VerifierQuery},
+     transcript::{Hashable, Transcript},
+ };
+ 
+@@ -24,6 +22,12 @@ pub(crate) struct Evaluated<F: PrimeField, CS: PolynomialCommitmentScheme<F>> {
+ }
+ 
+ impl Argument {
++    /// Reads one product commitment per chunk of `chunk_len = vk.cs_degree - 2` columns.
++    ///
++    /// Patch 03 (K2, K3, K10): the pinned `self.columns.chunks(chunk_len).map(|_|
++    /// transcript.read()).collect()` reads `ceil(len / chunk_len)` commitments and panics
++    /// when `chunk_len` is 0 (`chunks`). The loop below reads the same number in the same
++    /// order and keeps the panic.
+     pub(crate) fn read_product_commitments<
+         F: PrimeField,
+         CS: PolynomialCommitmentScheme<F>,
+@@ -39,20 +43,16 @@ impl Argument {
+             crate::transcript::TranscriptInputBytes,
+     {
+         let chunk_len = vk.cs_degree - 2;
++        if chunk_len == 0 {
++            panic!()
++        }
++        // the number of chunks `chunks(chunk_len)` yields, without an addition that could wrap
++        let nb_chunks =
++            if self.columns.is_empty() { 0 } else { (self.columns.len() - 1) / chunk_len + 1 };
+ 
+-        let permutation_product_commitments = self
+-            .columns
+-            .chunks(chunk_len)
+-            .map(|_| transcript.read())
+-            .collect::<Result<Vec<_>, _>>()?;
+-        #[cfg(feature = "solidity-verifier-trace")]
+-        {
+-            for commitment in &permutation_product_commitments {
+-                crate::plonk::solidity_trace::record_proof_commitment::<T::Hash, _>(
+-                    "proof_permutation_product_commitment",
+-                    commitment,
+-                );
+-            }
++        let mut permutation_product_commitments = Vec::with_capacity(nb_chunks);
++        for _ in 0..nb_chunks {
++            permutation_product_commitments.push(transcript.read()?);
+         }
+ 
+         Ok(Committed {
+@@ -62,6 +62,9 @@ impl Argument {
+ }
+ 
+ impl<F: PrimeField, CS: PolynomialCommitmentScheme<F>> VerifyingKey<F, CS> {
++    /// Reads one evaluation per sigma commitment of the key.
++    ///
++    /// Patch 03 (K3, K10): a loop for `self.commitments.iter().map(|_| transcript.read())`.
+     pub(in crate::plonk) fn evaluate<T: Transcript>(
+         &self,
+         transcript: &mut T,
+@@ -71,19 +74,9 @@ impl<F: PrimeField, CS: PolynomialCommitmentScheme<F>> VerifyingKey<F, CS> {
+         <T::Hash as crate::transcript::TranscriptHash>::Input:
+             crate::transcript::TranscriptInputBytes,
+     {
+-        let permutation_evals = self
+-            .commitments
+-            .iter()
+-            .map(|_| transcript.read())
+-            .collect::<Result<Vec<_>, _>>()?;
+-        #[cfg(feature = "solidity-verifier-trace")]
+-        {
+-            for eval in &permutation_evals {
+-                crate::plonk::solidity_trace::record_proof_eval::<T::Hash, _>(
+-                    "proof_permutation_common_eval",
+-                    eval,
+-                );
+-            }
++        let mut permutation_evals = Vec::with_capacity(self.commitments.len());
++        for _ in 0..self.commitments.len() {
++            permutation_evals.push(transcript.read()?);
+         }
+ 
+         Ok(CommonEvaluated { permutation_evals })
+@@ -91,6 +84,11 @@ impl<F: PrimeField, CS: PolynomialCommitmentScheme<F>> VerifyingKey<F, CS> {
+ }
+ 
+ impl<F: PrimeField, CS: PolynomialCommitmentScheme<F>> Committed<F, CS> {
++    /// Reads, for each product commitment, its evaluations at `x` and `omega x`, and at
++    /// `omega^last x` for all sets but the last.
++    ///
++    /// Patch 03 (K2, K10): the pinned `while iter.next().is_some()` over the commitments, with
++    /// `iter.len() > 0` after the advance, is the loop over `i` below with `i + 1 < k`.
+     pub(crate) fn evaluate<T: Transcript>(
+         self,
+         transcript: &mut T,
+@@ -102,33 +100,13 @@ impl<F: PrimeField, CS: PolynomialCommitmentScheme<F>> Committed<F, CS> {
+             crate::transcript::TranscriptInputBytes,
+     {
+         let mut sets = vec![];
++        let k = self.permutation_product_commitments.len();
+ 
+-        let mut iter = self.permutation_product_commitments.iter();
+-
+-        while iter.next().is_some() {
++        for i in 0..k {
+             let permutation_product_eval = transcript.read()?;
+-            #[cfg(feature = "solidity-verifier-trace")]
+-            crate::plonk::solidity_trace::record_proof_eval::<T::Hash, _>(
+-                "proof_permutation_product_eval",
+-                &permutation_product_eval,
+-            );
+             let permutation_product_next_eval = transcript.read()?;
+-            #[cfg(feature = "solidity-verifier-trace")]
+-            crate::plonk::solidity_trace::record_proof_eval::<T::Hash, _>(
+-                "proof_permutation_product_next_eval",
+-                &permutation_product_next_eval,
+-            );
+-            let permutation_product_last_eval = if iter.len() > 0 {
+-                let eval = transcript.read()?;
+-                #[cfg(feature = "solidity-verifier-trace")]
+-                crate::plonk::solidity_trace::record_proof_eval::<T::Hash, _>(
+-                    "proof_permutation_product_last_eval",
+-                    &eval,
+-                );
+-                Some(eval)
+-            } else {
+-                None
+-            };
++            let permutation_product_last_eval =
++                if i + 1 < k { Some(transcript.read()?) } else { None };
+ 
+             sets.push(permutation::Evaluated {
+                 permutation_product_eval,
+@@ -142,57 +120,80 @@ impl<F: PrimeField, CS: PolynomialCommitmentScheme<F>> Committed<F, CS> {
+ }
+ 
+ impl<F: WithSmallOrderMulGroup<3>, CS: PolynomialCommitmentScheme<F>> Evaluated<F, CS> {
+-    pub(in crate::plonk) fn queries<'r>(
+-        &'r self,
+-        vk: &'r plonk::VerifyingKey<F, CS>,
++    /// The openings of the product commitments of proof `proof`.
++    ///
++    /// Patch 02 (K5, K2): a vector instead of the pinned iterator chain, with the same order:
++    /// per set the openings at `x` and `omega x`, then the openings at `omega^last x` for the
++    /// sets `k-2, k-3, ..., 0` (`.enumerate().rev().skip(1)` at the pin). The slot is
++    /// `PermProduct(proof, i)`; `proof` is new.
++    pub(in crate::plonk) fn queries(
++        &self,
++        vk: &plonk::VerifyingKey<F, CS>,
+         x: F,
+-    ) -> impl Iterator<Item = VerifierQuery<'r, F, CS::Commitment>> + Clone + 'r {
++        proof: usize,
++    ) -> Vec<VerifierQuery<F, CS::Commitment>> {
+         let blinding_factors = vk.cs.blinding_factors();
+         let x_next = vk.domain.rotate_omega(x, Rotation::next());
+         let x_last = vk.domain.rotate_omega(x, Rotation(-((blinding_factors + 1) as i32)));
+ 
+-        iter::empty()
+-            .chain(self.sets.iter().enumerate().flat_map(move |(i, set)| {
+-                iter::empty()
+-                    // Open permutation product commitments at x and \omega x
+-                    .chain(Some(VerifierQuery::new(
+-                        x,
+-                        CommitmentLabel::NoLabel,
+-                        &self.coms.permutation_product_commitments[i],
+-                        set.permutation_product_eval,
+-                    )))
+-                    .chain(Some(VerifierQuery::new(
+-                        x_next,
+-                        CommitmentLabel::NoLabel,
+-                        &self.coms.permutation_product_commitments[i],
+-                        set.permutation_product_next_eval,
+-                    )))
+-            }))
+-            // Open it at \omega^{last} x for all but the last set
+-            .chain(
+-                self.sets.iter().enumerate().rev().skip(1).flat_map(move |(i, set)| {
+-                    Some(VerifierQuery::new(
+-                        x_last,
+-                        CommitmentLabel::NoLabel,
+-                        &self.coms.permutation_product_commitments[i],
+-                        set.permutation_product_last_eval.unwrap(),
+-                    ))
+-                }),
+-            )
++        let mut queries = vec![];
++        // Open permutation product commitments at x and \omega x
++        for i in 0..self.sets.len() {
++            let set = &self.sets[i];
++            queries.push(VerifierQuery::new(
++                x,
++                CommitmentLabel::NoLabel,
++                CommitSlot::PermProduct(proof, i),
++                self.coms.permutation_product_commitments[i].clone(),
++                set.permutation_product_eval,
++            ));
++            queries.push(VerifierQuery::new(
++                x_next,
++                CommitmentLabel::NoLabel,
++                CommitSlot::PermProduct(proof, i),
++                self.coms.permutation_product_commitments[i].clone(),
++                set.permutation_product_next_eval,
++            ));
++        }
++        // Open it at \omega^{last} x for all but the last set
++        let mut n = self.sets.len();
++        while n > 1 {
++            let i = n - 2;
++            queries.push(VerifierQuery::new(
++                x_last,
++                CommitmentLabel::NoLabel,
++                CommitSlot::PermProduct(proof, i),
++                self.coms.permutation_product_commitments[i].clone(),
++                self.sets[i].permutation_product_last_eval.unwrap(),
++            ));
++            n -= 1;
++        }
++        queries
+     }
+ }
+ 
+ impl<F: PrimeField> CommonEvaluated<F> {
+-    pub(in crate::plonk) fn queries<'r, CS: PolynomialCommitmentScheme<F>>(
+-        &'r self,
+-        vkey: &'r VerifyingKey<F, CS>,
++    /// The openings of the sigma commitments at `x`.
++    ///
++    /// Patch 02 (K5, K2): a loop for the pinned `zip(...).enumerate().map(...)`; the zip stops
++    /// at the shorter of the two, and so does the loop. The slot is `Sigma(i)`.
++    pub(in crate::plonk) fn queries<CS: PolynomialCommitmentScheme<F>>(
++        &self,
++        vkey: &VerifyingKey<F, CS>,
+         x: F,
+-    ) -> impl Iterator<Item = VerifierQuery<'r, F, CS::Commitment>> + Clone {
++    ) -> Vec<VerifierQuery<F, CS::Commitment>> {
+         // Open permutation commitments for each permutation argument at x
+-        vkey.commitments.iter().zip(self.permutation_evals.iter()).enumerate().map(
+-            move |(i, (commitment, &eval))| {
+-                VerifierQuery::new(x, CommitmentLabel::Permutation(i), commitment, eval)
+-            },
+-        )
++        let n = std::cmp::min(vkey.commitments.len(), self.permutation_evals.len());
++        let mut queries = Vec::with_capacity(n);
++        for i in 0..n {
++            queries.push(VerifierQuery::new(
++                x,
++                CommitmentLabel::Permutation(i),
++                CommitSlot::Sigma(i),
++                vkey.commitments[i].clone(),
++                self.permutation_evals[i],
++            ));
++        }
++        queries
+     }
+ }
+diff --git a/proofs/src/plonk/trash/verifier.rs b/proofs/src/plonk/trash/verifier.rs
+index af40d97..a02575d 100644
+--- a/proofs/src/plonk/trash/verifier.rs
++++ b/proofs/src/plonk/trash/verifier.rs
+@@ -3,7 +3,7 @@ use ff::{PrimeField, WithSmallOrderMulGroup};
+ use super::Argument;
+ use crate::{
+     plonk::{trash, Error},
+-    poly::{commitment::PolynomialCommitmentScheme, CommitmentLabel, VerifierQuery},
++    poly::{commitment::PolynomialCommitmentScheme, CommitSlot, CommitmentLabel, VerifierQuery},
+     transcript::{Hashable, Transcript},
+ };
+ 
+@@ -29,11 +29,6 @@ impl<F: PrimeField> Argument<F> {
+             crate::transcript::TranscriptInputBytes,
+     {
+         let trash_commitment = transcript.read()?;
+-        #[cfg(feature = "solidity-verifier-trace")]
+-        crate::plonk::solidity_trace::record_proof_commitment::<T::Hash, _>(
+-            "proof_trash_commitment",
+-            &trash_commitment,
+-        );
+         Ok(Committed { trash_commitment })
+     }
+ }
+@@ -49,11 +44,6 @@ impl<F: PrimeField, CS: PolynomialCommitmentScheme<F>> Committed<F, CS> {
+             crate::transcript::TranscriptInputBytes,
+     {
+         let trash_eval = transcript.read()?;
+-        #[cfg(feature = "solidity-verifier-trace")]
+-        crate::plonk::solidity_trace::record_proof_eval::<T::Hash, _>(
+-            "proof_trash_eval",
+-            &trash_eval,
+-        );
+ 
+         Ok(Evaluated {
+             committed: self,
+@@ -63,13 +53,21 @@ impl<F: PrimeField, CS: PolynomialCommitmentScheme<F>> Committed<F, CS> {
+ }
+ 
+ impl<F: WithSmallOrderMulGroup<3>, CS: PolynomialCommitmentScheme<F>> Evaluated<F, CS> {
+-    pub(crate) fn queries(&self, x: F) -> impl Iterator<Item = VerifierQuery<'_, F, CS::Commitment>> + Clone {
++    /// The opening of the commitment of trashcan `idx` of proof `proof` at `x`.
++    ///
++    /// Patch 02 (K5): a vector of one query; `proof` and `idx` are new and name the slot.
++    pub(crate) fn queries(
++        &self,
++        x: F,
++        proof: usize,
++        idx: usize,
++    ) -> Vec<VerifierQuery<F, CS::Commitment>> {
+         vec![VerifierQuery::new(
+             x,
+             CommitmentLabel::NoLabel,
+-            &self.committed.trash_commitment,
++            CommitSlot::Trash(proof, idx),
++            self.committed.trash_commitment.clone(),
+             self.evaluated.trash_eval,
+         )]
+-        .into_iter()
+     }
+ }
+diff --git a/proofs/src/plonk/verifier.rs b/proofs/src/plonk/verifier.rs
+index b76fabe..3fc5ad1 100644
+--- a/proofs/src/plonk/verifier.rs
++++ b/proofs/src/plonk/verifier.rs
+@@ -1,9 +1,6 @@
+ #[cfg(feature = "solidity-verifier-trace")]
+ use std::collections::BTreeMap;
+-use std::{
+-    hash::Hash,
+-    iter::{self},
+-};
++use std::hash::Hash;
+ 
+ use ff::{FromUniformBytes, WithSmallOrderMulGroup};
+ 
+@@ -13,7 +10,7 @@ use crate::{
+         linearization::verifier::compute_linearization_commitment, partially_evaluate_identities,
+         traces::VerifierTrace,
+     },
+-    poly::{commitment::PolynomialCommitmentScheme, CommitmentLabel, VerifierQuery},
++    poly::{commitment::PolynomialCommitmentScheme, CommitSlot, CommitmentLabel, VerifierQuery},
+     transcript::{read_n, Hashable, Sampleable, Transcript, TranscriptInputBytes},
+     utils::arithmetic::compute_inner_product,
+ };
+@@ -577,74 +574,64 @@ where
+     //
+     // NB: Queries corresponding to simple, multiplicative selectors need not be
+     // checked
+-    let queries = committed_instances
+-        .iter()
+-        .zip(instance_evals.iter())
+-        .zip(advice_commitments.iter())
+-        .zip(advice_evals.iter())
+-        .zip(permutations_evaluated.iter())
+-        .zip(lookups_evaluated.iter())
+-        .zip(trashcans_evaluated.iter())
+-        .flat_map(
+-            |(
+-                (
+-                    (
+-                        (((committed_instances, instance_evals), advice_commitments), advice_evals),
+-                        permutation,
+-                    ),
+-                    lookups,
+-                ),
+-                trash,
+-            )| {
+-                iter::empty()
+-                    .chain(vk.cs.advice_queries.iter().enumerate().map(
+-                        move |(query_index, &(column, at))| {
+-                            VerifierQuery::new(
+-                                vk.domain.rotate_omega(x, at),
+-                                CommitmentLabel::Advice(column.index()),
+-                                &advice_commitments[column.index()],
+-                                advice_evals[query_index],
+-                            )
+-                        },
+-                    ))
+-                    .chain(vk.cs.instance_queries.iter().enumerate().filter_map(
+-                        move |(query_index, &(column, at))| {
+-                            if column.index() < nb_committed_instances {
+-                                Some(VerifierQuery::new(
+-                                    vk.domain.rotate_omega(x, at),
+-                                    CommitmentLabel::Instance(column.index()),
+-                                    &committed_instances[column.index()],
+-                                    instance_evals[query_index],
+-                                ))
+-                            } else {
+-                                None
+-                            }
+-                        },
+-                    ))
+-                    .chain(permutation.queries(vk, x))
+-                    .chain(lookups.iter().flat_map(move |p| p.queries(vk, x)))
+-                    .chain(trash.iter().flat_map(move |p| p.queries(x)))
+-            },
+-        )
+-        .chain(
+-            vk.cs
+-                .fixed_queries
+-                .iter()
+-                .enumerate()
+-                // Filter out queries for simple, multiplicative selectors
+-                .filter(|(_, (col, _))| !vk.cs.has_simple_selector_col(col.index()))
+-                .map(|(query_index, &(column, at))| {
+-                    VerifierQuery::new(
+-                        vk.domain.rotate_omega(x, at),
+-                        CommitmentLabel::Fixed(column.index()),
+-                        &vk.fixed_commitments[column.index()],
+-                        fixed_evals[query_index],
+-                    )
+-                }),
+-        )
+-        .chain(permutations_common.queries(&vk.permutation, x))
+-        .chain(iter::once(lin_com))
+-        .collect::<Vec<_>>();
++    // Patch 02 (K5, K2): loops for the pinned chain, in its order. Per proof (the pinned zip of
++    // the seven per-proof vectors stops at the shortest; so does `nb`): the advice openings,
++    // the committed-instance openings, the permutation, lookup and trashcan openings. Then
++    // the fixed openings but those of simple selectors, the sigma openings, the linearization.
++    let mut nb = committed_instances.len();
++    nb = std::cmp::min(nb, instance_evals.len());
++    nb = std::cmp::min(nb, advice_commitments.len());
++    nb = std::cmp::min(nb, advice_evals.len());
++    nb = std::cmp::min(nb, permutations_evaluated.len());
++    nb = std::cmp::min(nb, lookups_evaluated.len());
++    nb = std::cmp::min(nb, trashcans_evaluated.len());
++    let mut queries = vec![];
++    for proof in 0..nb {
++        for query_index in 0..vk.cs.advice_queries.len() {
++            let (column, at) = vk.cs.advice_queries[query_index];
++            queries.push(VerifierQuery::new(
++                vk.domain.rotate_omega(x, at),
++                CommitmentLabel::Advice(column.index()),
++                CommitSlot::Advice(proof, column.index()),
++                advice_commitments[proof][column.index()].clone(),
++                advice_evals[proof][query_index],
++            ));
++        }
++        for query_index in 0..vk.cs.instance_queries.len() {
++            let (column, at) = vk.cs.instance_queries[query_index];
++            if column.index() < nb_committed_instances {
++                queries.push(VerifierQuery::new(
++                    vk.domain.rotate_omega(x, at),
++                    CommitmentLabel::Instance(column.index()),
++                    CommitSlot::Instance(proof, column.index()),
++                    committed_instances[proof][column.index()].clone(),
++                    instance_evals[proof][query_index],
++                ));
++            }
++        }
++        queries.extend(permutations_evaluated[proof].queries(vk, x, proof));
++        for lookup in 0..lookups_evaluated[proof].len() {
++            queries.extend(lookups_evaluated[proof][lookup].queries(vk, x, proof, lookup));
++        }
++        for idx in 0..trashcans_evaluated[proof].len() {
++            queries.extend(trashcans_evaluated[proof][idx].queries(x, proof, idx));
++        }
++    }
++    for query_index in 0..vk.cs.fixed_queries.len() {
++        let (column, at) = vk.cs.fixed_queries[query_index];
++        // Filter out queries for simple, multiplicative selectors
++        if !vk.cs.has_simple_selector_col(column.index()) {
++            queries.push(VerifierQuery::new(
++                vk.domain.rotate_omega(x, at),
++                CommitmentLabel::Fixed(column.index()),
++                CommitSlot::Fixed(column.index()),
++                vk.fixed_commitments[column.index()].clone(),
++                fixed_evals[query_index],
++            ));
++        }
++    }
++    queries.extend(permutations_common.queries(&vk.permutation, x));
++    queries.push(lin_com);
+ 
+     // We are now convinced the circuit is satisfied so long as the
+     // polynomial commitments open to the correct values.
+diff --git a/proofs/src/poly/commitment.rs b/proofs/src/poly/commitment.rs
+index 573a7f6..f5d123a 100644
+--- a/proofs/src/poly/commitment.rs
++++ b/proofs/src/poly/commitment.rs
+@@ -62,13 +62,13 @@ pub trait PolynomialCommitmentScheme<F: PrimeField>: Clone + Debug {
+ 
+     /// Verify an multi-opening proof for a given set of [VerifierQuery]'s.
+     /// The function fails if the transcript has trailing bytes.
+-    fn multi_prepare<'com, T: Transcript>(
+-        verifier_query: &[VerifierQuery<'com, F, Self::Commitment>],
++    fn multi_prepare<T: Transcript>(
++        verifier_query: &[VerifierQuery<F, Self::Commitment>],
+         transcript: &mut T,
+     ) -> Result<Self::VerificationGuard, Error>
+     where
+         F: Sampleable<T::Hash> + Hash + Ord + Hashable<T::Hash>,
+-        Self::Commitment: 'com + Hashable<T::Hash>,
++        Self::Commitment: Hashable<T::Hash>,
+         <T::Hash as crate::transcript::TranscriptHash>::Input:
+             crate::transcript::TranscriptInputBytes;
+ }
+diff --git a/proofs/src/poly/kzg/mod.rs b/proofs/src/poly/kzg/mod.rs
+index ff963bf..ee3048f 100644
+--- a/proofs/src/poly/kzg/mod.rs
++++ b/proofs/src/poly/kzg/mod.rs
+@@ -318,13 +318,13 @@ where
+         transcript.write(&pi).map_err(|_| Error::OpeningError)
+     }
+ 
+-    fn multi_prepare<'com, T: Transcript>(
+-        queries: &[VerifierQuery<'com, E::Fr, E::G1>],
++    fn multi_prepare<T: Transcript>(
++        queries: &[VerifierQuery<E::Fr, E::G1>],
+         transcript: &mut T,
+     ) -> Result<DualMSM<E>, Error>
+     where
+         E::Fr: Sampleable<T::Hash> + Ord + Hash + Hashable<T::Hash>,
+-        E::G1: 'com + Hashable<T::Hash> + CurveExt<ScalarExt = E::Fr>,
++        E::G1: Hashable<T::Hash> + CurveExt<ScalarExt = E::Fr>,
+         <T::Hash as crate::transcript::TranscriptHash>::Input:
+             crate::transcript::TranscriptInputBytes,
+     {
+diff --git a/proofs/src/poly/mod.rs b/proofs/src/poly/mod.rs
+index f96b0f1..08e4e7f 100644
+--- a/proofs/src/poly/mod.rs
++++ b/proofs/src/poly/mod.rs
+@@ -26,7 +26,7 @@ pub mod kzg;
+ pub mod commitment;
+ 
+ pub use domain::*;
+-pub use query::{CommitmentLabel, ProverQuery, VerifierQuery};
++pub use query::{CommitSlot, CommitmentLabel, ProverQuery, VerifierQuery};
+ 
+ use crate::utils::{helpers::read_f, rational::Rational};
+ 
+diff --git a/proofs/src/poly/query.rs b/proofs/src/poly/query.rs
+index 0eaddae..31d04d1 100644
+--- a/proofs/src/poly/query.rs
++++ b/proofs/src/poly/query.rs
+@@ -96,8 +96,41 @@ impl<'com, F: PrimeField> Query<F> for ProverQuery<'com, F> {
+     }
+ }
+ 
+-#[derive(Clone, Debug)]
+-/// A reference to a polynomial commitment.
++/// The vector element a one-piece commitment of a verifier query is read from.
++///
++/// Patch 02 of `formal/extraction` (kind K5 of `formal/docs/EXTRACTION-PLAN.md`). The pinned
++/// code holds a `&CS::Commitment` and compares two one-piece references with `std::ptr::eq`
++/// (`poly/query.rs:117-133` at the pin). Two such references are equal exactly when they
++/// name the same element of the same vector (or the same struct field): every vector the
++/// queries borrow from lives for the whole of `multi_prepare`, its elements have distinct
++/// addresses, and no address is reused. The slot records which element that is, so a query
++/// can own a copy of the commitment and still compare as the pinned code does. The same type
++/// is `CommitSlot` of `formal/Midfall/Reference/Exec/Query.lean`, with the same cases.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum CommitSlot {
++    /// `advice_commitments[proof][col]` (`plonk/verifier.rs:604`).
++    Advice(usize, usize),
++    /// `committed_instances[proof][col]` (`plonk/verifier.rs:616`).
++    Instance(usize, usize),
++    /// The product commitment of set `set` of proof `proof` (`permutation/verifier.rs:161`).
++    PermProduct(usize, usize),
++    /// The multiplicities of lookup `lookup` of proof `proof` (`logup/verifier.rs:183`).
++    LookupM(usize, usize),
++    /// Helper commitment `j` of lookup `lookup` of proof `proof` (`logup/verifier.rs:192`).
++    LookupHelper(usize, usize, usize),
++    /// The accumulator of lookup `lookup` of proof `proof` (`logup/verifier.rs:199`).
++    LookupAcc(usize, usize),
++    /// The commitment of trashcan `idx` of proof `proof` (`trash/verifier.rs:70`).
++    Trash(usize, usize),
++    /// `vk.fixed_commitments[col]` (`plonk/verifier.rs:640`).
++    Fixed(usize),
++    /// `vk.permutation.commitments[i]` (`permutation/verifier.rs:192`).
++    Sigma(usize),
++    /// An element the caller numbers itself (tests).
++    Anon(usize),
++}
++
++/// A polynomial commitment of a verifier query.
+ ///
+ /// A commitment can either be a single piece (`OnePiece`) or a linear
+ /// combination of commitments (`Linear`). The linear form is used, e.g., for
+@@ -107,21 +140,26 @@ impl<'com, F: PrimeField> Query<F> for ProverQuery<'com, F> {
+ ///     * commitments (representing, either, commitments to simple,
+ ///       multiplicative selectors or the commitment to the constant polynomial
+ ///       `P(X) = 1`).
+-/// The linear combination is given in form of two vectors: one holds references
+-/// to the commitments, the other one holds the scalars.
+-pub enum CommitmentReference<'com, F: PrimeField, C> {
+-    OnePiece(&'com C),
+-    Linear(Vec<&'com C>, Vec<F>, Vec<CommitmentLabel>),
++/// The linear combination is given in form of two vectors: one holds
++/// the commitments, the other one holds the scalars.
++///
++/// Patch 02: the pinned type holds references (`&'com CS::Commitment`); this one owns copies,
++/// and `OnePiece` carries the slot the reference pointed to (see [CommitSlot]).
++#[derive(Clone, Debug)]
++pub enum CommitmentReference<F: PrimeField, C> {
++    OnePiece(CommitSlot, C),
++    Linear(Vec<C>, Vec<F>, Vec<CommitmentLabel>),
+ }
+ 
+-impl<F: PrimeField, C: PartialEq> PartialEq for CommitmentReference<'_, F, C>
+-{
++impl<F: PrimeField, C: PartialEq> PartialEq for CommitmentReference<F, C> {
++    /// One-piece commitments are equal when their slots are (the pinned `std::ptr::eq`);
++    /// linear ones when their points and scalars are, by value, as `Vec<&C> == Vec<&C>` is at
++    /// the pin. The labels are not compared, as at the pin.
+     fn eq(&self, other: &Self) -> bool {
+         match (self, other) {
+-            (
+-                &CommitmentReference::OnePiece(self_com),
+-                &CommitmentReference::OnePiece(other_com),
+-            ) => std::ptr::eq(self_com, other_com),
++            (CommitmentReference::OnePiece(self_slot, _), CommitmentReference::OnePiece(other_slot, _)) => {
++                self_slot == other_slot
++            }
+             (
+                 CommitmentReference::Linear(self_points, self_scalars, _),
+                 CommitmentReference::Linear(other_points, other_scalars, _),
+@@ -131,7 +169,7 @@ impl<F: PrimeField, C: PartialEq> PartialEq for CommitmentReference<'_, F, C>
+     }
+ }
+ 
+-impl<F: PrimeField, C: Clone> CommitmentReference<'_, F, C> {
++impl<F: PrimeField, C: Clone> CommitmentReference<F, C> {
+     /// Returns the commitment as a list of `(scalar, commitment)` pairs.
+     ///
+     /// If the commitment is represented in one piece, this function returns
+@@ -145,16 +183,16 @@ impl<F: PrimeField, C: Clone> CommitmentReference<'_, F, C> {
+     /// If the commitment is "linear" and the number of points and the number
+     /// of scalars are not equal.
+     pub(crate) fn as_terms(&self) -> Vec<(F, C)> {
+-        match self.clone() {
+-            CommitmentReference::OnePiece(com) => {
++        match self {
++            CommitmentReference::OnePiece(_, com) => {
+                 vec![(F::ONE, com.clone())]
+             }
+             CommitmentReference::Linear(points, scalars, _) => {
+                 assert_eq!(points.len(), scalars.len());
+ 
+                 let mut terms = Vec::with_capacity(points.len());
+-                for (&p, s) in points.iter().zip(scalars.iter()) {
+-                    terms.push((*s, p.clone()));
++                for i in 0..points.len() {
++                    terms.push((scalars[i], points[i].clone()));
+                 }
+                 terms
+             }
+@@ -164,32 +202,34 @@ impl<F: PrimeField, C: Clone> CommitmentReference<'_, F, C> {
+ 
+ /// A polynomial query at a point.
+ #[derive(Debug, Clone)]
+-pub struct VerifierQuery<'com, F: PrimeField, C> {
++pub struct VerifierQuery<F: PrimeField, C> {
+     /// Point at which polynomial is queried.
+     pub(crate) point: F,
+     /// Optional label identifying the commitment in this query.
+     pub(crate) commitment_label: CommitmentLabel,
+     /// Commitment to polynomial.
+-    pub(crate) commitment: CommitmentReference<'com, F, C>,
++    pub(crate) commitment: CommitmentReference<F, C>,
+     /// Evaluation of polynomial at query point.
+     pub(crate) eval: F,
+ }
+ 
+-impl<'com, F, C> VerifierQuery<'com, F, C>
++impl<F, C> VerifierQuery<F, C>
+ where
+     F: PrimeField,
+ {
+-    /// Create a new verifier query based on an optionally labeled commitment.
++    /// Create a new verifier query based on an optionally labeled commitment, read from
++    /// `slot` (patch 02: the slot is new; the pinned function takes a reference).
+     pub fn new(
+         point: F,
+         commitment_label: CommitmentLabel,
+-        commitment: &'com C,
++        slot: CommitSlot,
++        commitment: C,
+         eval: F,
+     ) -> Self {
+         VerifierQuery {
+             point,
+             commitment_label,
+-            commitment: CommitmentReference::OnePiece(commitment),
++            commitment: CommitmentReference::OnePiece(slot, commitment),
+             eval,
+         }
+     }
+@@ -206,7 +246,7 @@ where
+     pub fn new_linear(
+         point: F,
+         commitment_label: CommitmentLabel,
+-        points: Vec<&'com C>,
++        points: Vec<C>,
+         scalars: Vec<F>,
+         base_labels: Vec<CommitmentLabel>,
+         eval: F,
+@@ -230,10 +270,8 @@ where
+     }
+ }
+ 
+-impl<'com, F: PrimeField, C: Debug + PartialEq + Clone + Send + Sync> Query<F>
+-    for VerifierQuery<'com, F, C>
+-{
+-    type Commitment = CommitmentReference<'com, F, C>;
++impl<F: PrimeField, C: Debug + PartialEq + Clone + Send + Sync> Query<F> for VerifierQuery<F, C> {
++    type Commitment = CommitmentReference<F, C>;
+     type Eval = F;
+ 
+     fn get_point(&self) -> F {

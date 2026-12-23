@@ -1,0 +1,1621 @@
+diff --git a/proofs/src/poly/kzg/mod.rs b/proofs/src/poly/kzg/mod.rs
+index ee3048f..77b24f9 100644
+--- a/proofs/src/poly/kzg/mod.rs
++++ b/proofs/src/poly/kzg/mod.rs
+@@ -105,10 +105,10 @@ pub fn scoped_fewer_point_sets(enabled: bool) -> ScopedFewerPointSets {
+     }
+ }
+ 
+-#[cfg(feature = "solidity-verifier-trace")]
+-use crate::transcript::TranscriptInputBytes;
++#[cfg(not(feature = "truncated-challenges"))]
++use crate::utils::arithmetic::powers_vec;
+ #[cfg(feature = "truncated-challenges")]
+-use crate::utils::arithmetic::{truncate, truncated_powers};
++use crate::utils::arithmetic::{truncate, truncated_powers, truncated_powers_vec};
+ use crate::{
+     poly::{
+         commitment::PolynomialCommitmentScheme,
+@@ -120,11 +120,11 @@ use crate::{
+         query::{CommitmentLabel, CommitmentReference, VerifierQuery},
+         Coeff, Error, LagrangeCoeff, Polynomial, ProverQuery,
+     },
+-    transcript::{Hashable, Sampleable, Transcript},
++    transcript::{read_n, Hashable, Sampleable, Transcript},
+     utils::{
+         arithmetic::{
+-            eval_polynomial, evals_inner_product, inner_product, kate_division,
+-            lagrange_interpolate, msm_inner_product, powers, CurveAffine, CurveExt, MSM,
++            eval_polynomial, eval_polynomial_seq, evals_inner_product, inner_product,
++            kate_division, lagrange_interpolate, msm_inner_product, powers, MSM,
+         },
+         helpers::ProcessedSerdeObject,
+     },
+@@ -136,10 +136,15 @@ pub struct KZGCommitmentScheme<E: Engine> {
+     _marker: PhantomData<E>,
+ }
+ 
++/// Patch 04 of `formal/extraction` (kind K1 of `formal/docs/EXTRACTION-PLAN.md`): the pinned
++/// where-clause also asked `E::G1: CurveExt<ScalarExt = E::Fr>` and
++/// `E::G1Affine: CurveAffine<ScalarExt = E::Fr, CurveExt = E::G1>` (`poly/kzg/mod.rs:139-143` at
++/// the pin). Aeneas cannot translate those midnight-curves traits, and `E: MultiMillerLoop`
++/// already gives what the methods use (see the note at the top of `msm.rs`), so they are dropped.
+ impl<E: MultiMillerLoop> PolynomialCommitmentScheme<E::Fr> for KZGCommitmentScheme<E>
+ where
+-    E::G1: Default + CurveExt<ScalarExt = E::Fr> + ProcessedSerdeObject,
+-    E::G1Affine: Default + CurveAffine<ScalarExt = E::Fr, CurveExt = E::G1>,
++    E::G1: Default + ProcessedSerdeObject,
++    E::G1Affine: Default,
+ {
+     type Parameters = ParamsKZG<E>;
+     type VerifierParameters = ParamsVerifierKZG<E>;
+@@ -318,93 +323,98 @@ where
+         transcript.write(&pi).map_err(|_| Error::OpeningError)
+     }
+ 
++    /// Patch 04 (kinds K10, K2, K4, K1 of `formal/docs/EXTRACTION-PLAN.md`): replaces
++    /// `poly/kzg/mod.rs:321-574` at the pin, the verifier of the multi-point opening.
++    ///
++    /// The transcript is used as at the pin: squeeze `x1`, `x2`; read `f_com`; squeeze `x3`; read
++    /// one evaluation per point set; squeeze `x4`; read `pi`. The changes:
++    ///
++    /// - K10: the dummy queries of `fewer-point-sets` (pinned lines 331-359) and every record of
++    ///   `solidity-verifier-trace` are removed; neither feature is in Nightfall's build. The
++    ///   `truncated-challenges` alternatives stay, under their `cfg`.
++    /// - K4: [construct_intermediate_sets] works on vectors instead of maps (see there).
++    /// - K2: each iterator chain is a loop; the comments below give the pinned lines. `zip`s stop
++    ///   at the shortest input; where the inputs have equal lengths by construction this is said.
++    /// - K3: the loop that read the evaluations at `x3` is [read_n].
++    /// - The powers of `x1` and `x4` come from [truncated_powers_vec]. The pinned code builds the
++    ///   `x4` powers twice (for `final_com` and `v`), from the same infinite iterator, and uses the
++    ///   first `q_coms.len() + 1` of them each time (`take(size)`, and the `zip` with the
++    ///   `q_coms.len() + 1` evaluations); they are built once here.
++    /// - K1: the bound `E::G1: CurveExt<ScalarExt = E::Fr>` is dropped (see the impl).
+     fn multi_prepare<T: Transcript>(
+         queries: &[VerifierQuery<E::Fr, E::G1>],
+         transcript: &mut T,
+     ) -> Result<DualMSM<E>, Error>
+     where
+         E::Fr: Sampleable<T::Hash> + Ord + Hash + Hashable<T::Hash>,
+-        E::G1: Hashable<T::Hash> + CurveExt<ScalarExt = E::Fr>,
++        E::G1: Hashable<T::Hash>,
+         <T::Hash as crate::transcript::TranscriptHash>::Input:
+             crate::transcript::TranscriptInputBytes,
+     {
+-        #[cfg(feature = "fewer-point-sets")]
+-        let queries_with_dummies;
+-        #[cfg(feature = "fewer-point-sets")]
+-        let queries = if fewer_point_sets_enabled() {
+-            // Add dummy queries to reduce the number of distinct multi-open point sets.
+-            queries_with_dummies = {
+-                let mut queries = queries.to_vec();
+-                let pairs: Vec<_> =
+-                    queries.iter().map(|q| (q.commitment.clone(), q.point)).collect();
+-                for (idx, point) in compute_dummy_queries(&pairs) {
+-                    let eval = transcript.read().map_err(|_| Error::SamplingError)?;
+-                    #[cfg(feature = "solidity-verifier-trace")]
+-                    crate::plonk::solidity_trace::record_proof_eval::<T::Hash, _>(
+-                        "proof_dummy_eval",
+-                        &eval,
+-                    );
+-                    queries.push(VerifierQuery {
+-                        point,
+-                        commitment_label: queries[idx].commitment_label.clone(),
+-                        commitment: queries[idx].commitment.clone(),
+-                        eval,
+-                    });
+-                }
+-                queries
+-            };
+-            &queries_with_dummies
+-        } else {
+-            queries
+-        };
+-
+         // Refer to the halo2 book for docs:
+         // https://zcash.github.io/halo2/design/proving-system/multipoint-opening.html
+         let x1: E::Fr = transcript.squeeze_challenge();
+         let x2: E::Fr = transcript.squeeze_challenge();
+-        #[cfg(feature = "solidity-verifier-trace")]
+-        {
+-            crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(13, "x1", &x1);
+-            crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(14, "x2", &x2);
+-        }
+ 
+         let (commitment_map, point_sets) = construct_intermediate_sets(queries)?;
+ 
+-        let mut q_coms: Vec<_> = vec![vec![]; point_sets.len()];
+-        let mut q_eval_sets = vec![vec![]; point_sets.len()];
++        // Pinned lines 373-388. `vec![vec![]; n]` is `n` pushes of an empty vector. Each
++        // commitment becomes an MSM of its terms (`as_terms`), labelled by `term_labels`; the
++        // pinned `zip` of terms and labels stops at the shorter, so does the loop.
++        let mut q_coms: Vec<Vec<MSMKZG<E>>> = Vec::with_capacity(point_sets.len());
++        let mut q_eval_sets: Vec<Vec<Vec<E::Fr>>> = Vec::with_capacity(point_sets.len());
++        for _ in 0..point_sets.len() {
++            q_coms.push(vec![]);
++            q_eval_sets.push(vec![]);
++        }
+ 
+-        for com_data in commitment_map.into_iter() {
++        for com_data in commitment_map.iter() {
+             let mut msm = MSMKZG::init();
+             let terms = com_data.commitment.as_terms();
+             let term_labels: Vec<CommitmentLabel> = match &com_data.commitment {
+                 CommitmentReference::Linear(_, _, labels) => labels.clone(),
+                 _ => vec![com_data.commitment_label.clone(); terms.len()],
+             };
+-            for ((scalar, commitment), label) in terms.into_iter().zip(term_labels) {
+-                msm.append_term(scalar, commitment, label);
++            let nb_terms = std::cmp::min(terms.len(), term_labels.len());
++            for i in 0..nb_terms {
++                let (scalar, commitment) = terms[i];
++                msm.append_term(scalar, commitment, term_labels[i].clone());
+             }
+             q_coms[com_data.set_index].push(msm);
+-            q_eval_sets[com_data.set_index].push(com_data.evals);
++            q_eval_sets[com_data.set_index].push(com_data.evals.clone());
+         }
+ 
+-        let nb_x1_powers = q_coms.iter().map(|v| v.len()).max().unwrap_or(0);
+-        assert!(nb_x1_powers >= q_eval_sets.iter().map(|v| v.len()).max().unwrap_or(0));
++        // Pinned lines 390-391: the longest group of MSMs (0 if none), which must be at least
++        // the longest group of evaluations.
++        let mut nb_x1_powers = 0;
++        for msms in q_coms.iter() {
++            if msms.len() > nb_x1_powers {
++                nb_x1_powers = msms.len();
++            }
++        }
++        let mut nb_evals = 0;
++        for evals in q_eval_sets.iter() {
++            if evals.len() > nb_evals {
++                nb_evals = evals.len();
++            }
++        }
++        assert!(nb_x1_powers >= nb_evals);
+ 
+         #[cfg(feature = "truncated-challenges")]
+-        let powers_x1 = truncated_powers(x1).take(nb_x1_powers).collect::<Vec<_>>();
++        let powers_x1 = truncated_powers_vec(x1, nb_x1_powers);
+ 
+         #[cfg(not(feature = "truncated-challenges"))]
+-        let powers_x1 = powers(x1).take(nb_x1_powers).collect::<Vec<_>>();
+-
+-        let q_coms = q_coms
+-            .into_iter()
+-            .map(|msms| msm_inner_product(msms, &powers_x1))
+-            .collect::<Vec<_>>();
++        let powers_x1 = powers_vec(x1, nb_x1_powers);
+ 
+-        let q_eval_sets = q_eval_sets
+-            .iter()
+-            .map(|evals| evals_inner_product(evals, &powers_x1))
+-            .collect::<Vec<_>>();
++        // Pinned lines 399-407: one MSM and one evaluation vector per point set.
++        let mut q_coms_combined: Vec<MSMKZG<E>> = Vec::with_capacity(q_coms.len());
++        for msms in q_coms.iter() {
++            q_coms_combined.push(msm_inner_product(msms.clone(), &powers_x1));
++        }
++        let mut q_eval_sets_combined: Vec<Vec<E::Fr>> = Vec::with_capacity(q_eval_sets.len());
++        for evals in q_eval_sets.iter() {
++            q_eval_sets_combined.push(evals_inner_product(evals, &powers_x1));
++        }
+ 
+         // Sort point sets by ascending cardinality to ensure the first set is the one
+         // that contains fixed commitments (which are evaluated at x only). This
+@@ -414,79 +424,72 @@ where
+         //
+         // The (len, i) key provides a deterministic total order even when two sets
+         // share the same cardinality.
+-        let (q_coms, q_eval_sets, point_sets) = {
+-            let mut order: Vec<usize> = (0..point_sets.len()).collect();
+-            order.sort_by_key(|&i| (point_sets[i].len(), i));
+-            let q_coms: Vec<_> = order.iter().map(|&i| q_coms[i].clone()).collect();
+-            let q_eval_sets: Vec<_> = order.iter().map(|&i| q_eval_sets[i].clone()).collect();
+-            let point_sets: Vec<_> = order.iter().map(|&i| point_sets[i].clone()).collect();
+-            (q_coms, q_eval_sets, point_sets)
+-        };
+-        #[cfg(feature = "solidity-verifier-trace")]
+-        {
+-            for (idx, points) in point_sets.iter().enumerate() {
+-                let mut data = Vec::with_capacity(points.len() * 32);
+-                for point in points {
+-                    data.extend_from_slice(&point.to_input().into_trace_bytes());
+-                }
+-                crate::plonk::solidity_trace::record_bytes(
+-                    crate::plonk::solidity_trace::PCS_POINT_SET_TRACE_BASE + idx as u64,
+-                    "pcs_point_set",
+-                    data,
+-                );
+-            }
+-            for (idx, q_com) in q_coms.iter().enumerate() {
+-                crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(
+-                    crate::plonk::solidity_trace::PCS_Q_COM_TRACE_BASE + idx as u64,
+-                    "pcs_q_com",
+-                    &q_com.eval(),
+-                );
+-            }
++        //
++        // Pinned lines 417-424; [order_by_size] replaces `sort_by_key`.
++        let order = order_by_size(&point_sets);
++        let mut q_coms: Vec<MSMKZG<E>> = Vec::with_capacity(order.len());
++        let mut q_eval_sets: Vec<Vec<E::Fr>> = Vec::with_capacity(order.len());
++        let mut sorted_point_sets: Vec<Vec<E::Fr>> = Vec::with_capacity(order.len());
++        for k in 0..order.len() {
++            q_coms.push(q_coms_combined[order[k]].clone());
++            q_eval_sets.push(q_eval_sets_combined[order[k]].clone());
++            sorted_point_sets.push(point_sets[order[k]].clone());
+         }
++        let point_sets = sorted_point_sets;
+ 
+         let f_com: E::G1 = transcript.read().map_err(|_| Error::SamplingError)?;
+-        #[cfg(feature = "solidity-verifier-trace")]
+-        crate::plonk::solidity_trace::record_proof_commitment::<T::Hash, _>("proof_f_com", &f_com);
+-        #[cfg(feature = "solidity-verifier-trace")]
+-        crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(25, "f_com", &f_com);
+ 
+         // Sample a challenge x_3 for checking that f(X) was committed to
+         // correctly.
+         let x3: E::Fr = transcript.squeeze_challenge();
+         #[cfg(feature = "truncated-challenges")]
+         let x3 = truncate(x3);
+-        #[cfg(feature = "solidity-verifier-trace")]
+-        crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(15, "x3", &x3);
+-
+-        let mut q_evals_on_x3 = Vec::<E::Fr>::with_capacity(q_eval_sets.len());
+-        for _ in 0..q_eval_sets.len() {
+-            let eval = transcript.read().map_err(|_| Error::SamplingError)?;
+-            #[cfg(feature = "solidity-verifier-trace")]
+-            crate::plonk::solidity_trace::record_proof_eval::<T::Hash, _>("proof_q_eval", &eval);
+-            q_evals_on_x3.push(eval);
+-        }
++
++        // Pinned lines 461-467: one evaluation per point set, read in order; the first read
++        // that fails ends the function with `SamplingError`. [read_n] makes the same reads and
++        // fails at the same one (an early return inside this function's loop would not
++        // translate: Aeneas does not support it here).
++        let q_evals_on_x3: Vec<E::Fr> =
++            read_n(transcript, q_eval_sets.len()).map_err(|_| Error::SamplingError)?;
+ 
+         // We can compute the expected msm_eval at x_3 using the u provided
+         // by the prover and from x_2
+-        let f_eval =
+-            point_sets.iter().zip(q_eval_sets.iter()).zip(q_evals_on_x3.iter()).rev().fold(
+-                E::Fr::ZERO,
+-                |acc_eval, ((points, evals), proof_eval)| {
+-                    let r_poly = lagrange_interpolate(points, evals);
+-                    let r_eval = eval_polynomial(&r_poly, x3);
+-                    // eval = (proof_eval - r_eval) / prod_i (x3 - point_i)
+-                    let den = points.iter().fold(E::Fr::ONE, |acc, point| acc * &(x3 - point));
+-                    let eval = (*proof_eval - &r_eval) * den.invert().unwrap();
+-                    acc_eval * &(x2) + &eval
+-                },
+-            );
++        //
++        // Pinned lines 471-482: the fold over the reversed zip of the point sets, their
++        // evaluations and the read evaluations (three vectors of the same length), from the
++        // last set to the first. `eval_polynomial` is evaluated with [eval_polynomial_seq] (K6)
++        // and the product of `x3 - point` with a loop.
++        let mut f_eval = E::Fr::ZERO;
++        let mut nb_sets = std::cmp::min(point_sets.len(), q_eval_sets.len());
++        nb_sets = std::cmp::min(nb_sets, q_evals_on_x3.len());
++        let mut set = nb_sets;
++        while set > 0 {
++            set -= 1;
++            let points = &point_sets[set];
++            let evals = &q_eval_sets[set];
++            let proof_eval = q_evals_on_x3[set];
++            let r_poly = lagrange_interpolate(points, evals);
++            let r_eval = eval_polynomial_seq(&r_poly, x3);
++            // eval = (proof_eval - r_eval) / prod_i (x3 - point_i)
++            let mut den = E::Fr::ONE;
++            for point in points.iter() {
++                den = den * &(x3 - point);
++            }
++            let eval = (proof_eval - &r_eval) * den.invert().unwrap();
++            f_eval = f_eval * &(x2) + &eval;
++        }
+ 
+         let x4: E::Fr = transcript.squeeze_challenge();
+-        #[cfg(feature = "solidity-verifier-trace")]
+-        crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(16, "x4", &x4);
++
++        // The first `q_coms.len() + 1` powers of x4 (pinned lines 501-507 and 520-526).
++        let size = q_coms.len() + 1;
++        #[cfg(feature = "truncated-challenges")]
++        let powers_x4 = truncated_powers_vec(x4, size);
++
++        #[cfg(not(feature = "truncated-challenges"))]
++        let powers_x4 = powers_vec(x4, size);
+ 
+         let final_com = {
+-            let size = q_coms.len() + 1;
+             let mut coms = q_coms;
+             let mut f_com_as_msm = MSMKZG::init();
+ 
+@@ -494,48 +497,26 @@ where
+ 
+             // Collapse all MSMs before combining with x4 powers, to match the
+             // in-circuit verifier. Skip the first one since its x4 power is 1.
++            // (Pinned line 498, `coms.iter_mut().skip(1).for_each(MSMKZG::collapse)`.)
+             #[cfg(feature = "truncated-challenges")]
+-            coms.iter_mut().skip(1).for_each(MSMKZG::collapse);
++            {
++                for i in 1..coms.len() {
++                    coms[i].collapse();
++                }
++            }
+             coms.push(f_com_as_msm);
+ 
+-            #[cfg(feature = "truncated-challenges")]
+-            let powers = truncated_powers(x4);
+-
+-            #[cfg(not(feature = "truncated-challenges"))]
+-            let powers = powers(x4);
+-
+-            msm_inner_product(coms, &powers.take(size).collect::<Vec<_>>())
++            msm_inner_product(coms, &powers_x4)
+         };
+-        #[cfg(feature = "solidity-verifier-trace")]
+-        crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(
+-            33,
+-            "final_com",
+-            &final_com.eval(),
+-        );
+ 
+         let v = {
+             let mut evals = q_evals_on_x3;
+             evals.push(f_eval);
+ 
+-            #[cfg(feature = "truncated-challenges")]
+-            let powers = truncated_powers(x4);
+-
+-            #[cfg(not(feature = "truncated-challenges"))]
+-            let powers = powers(x4);
+-
+-            inner_product(&evals, powers)
++            inner_product(&evals, &powers_x4)
+         };
+-        #[cfg(feature = "solidity-verifier-trace")]
+-        {
+-            crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(31, "f_eval", &f_eval);
+-            crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(32, "v", &v);
+-        }
+ 
+         let pi: E::G1 = transcript.read().map_err(|_| Error::SamplingError)?;
+-        #[cfg(feature = "solidity-verifier-trace")]
+-        crate::plonk::solidity_trace::record_proof_commitment::<T::Hash, _>("proof_pi", &pi);
+-        #[cfg(feature = "solidity-verifier-trace")]
+-        crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(26, "pi", &pi);
+ 
+         let mut pi_msm = MSMKZG::<E>::init();
+         pi_msm.append_term(E::Fr::ONE, pi, CommitmentLabel::Custom("π".into()));
+@@ -556,24 +537,35 @@ where
+             right: final_com,
+         };
+         msm_accumulator.right.add_msm(&scaled_pi);
+-        #[cfg(feature = "solidity-verifier-trace")]
+-        {
+-            crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(
+-                27,
+-                "pairing_lhs",
+-                &msm_accumulator.left.eval(),
+-            );
+-            crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(
+-                28,
+-                "pairing_rhs",
+-                &msm_accumulator.right.eval(),
+-            );
+-        }
+ 
+         Ok(msm_accumulator)
+     }
+ }
+ 
++/// The indices `0..point_sets.len()` sorted by the key `(point_sets[i].len(), i)`.
++///
++/// Patch 04 (K2): replaces `order.sort_by_key(|&i| (point_sets[i].len(), i))` of
++/// `poly/kzg/mod.rs:418-419` at the pin by an insertion sort. The keys are pairwise distinct
++/// (their second components are), so every sort gives the same order. Index `i` is inserted
++/// before the first index already placed whose set is longer: the indices placed earlier are
++/// smaller, so their keys are smaller exactly when their sets are not longer. When there is none
++/// it is pushed (`Vec::insert` at the length is avoided, Aeneas issue #1288, kind K8).
++fn order_by_size<F>(point_sets: &[Vec<F>]) -> Vec<usize> {
++    let mut order: Vec<usize> = Vec::with_capacity(point_sets.len());
++    for i in 0..point_sets.len() {
++        let mut p = 0;
++        while p < order.len() && point_sets[order[p]].len() <= point_sets[i].len() {
++            p += 1;
++        }
++        if p == order.len() {
++            order.push(i);
++        } else {
++            order.insert(p, i);
++        }
++    }
++    order
++}
++
+ #[cfg(test)]
+ mod tests {
+     use std::hash::Hash;
+diff --git a/proofs/src/poly/kzg/msm.rs b/proofs/src/poly/kzg/msm.rs
+index 7e0bd62..309d3f1 100644
+--- a/proofs/src/poly/kzg/msm.rs
++++ b/proofs/src/poly/kzg/msm.rs
+@@ -1,27 +1,30 @@
+ use std::{any::TypeId, fmt::Debug};
+ 
+ use ff::Field;
+-use group::{Curve, Group};
++use group::{prime::PrimeCurveAffine, Curve, Group};
+ use itertools::izip;
+ use midnight_curves::{
+     msm::msm_best,
+     pairing::{Engine, MillerLoopResult, MultiMillerLoop},
+-    CurveAffine, Fq, G1Projective,
++    Fq, G1Projective,
+ };
+-use rayon::iter::{IntoParallelRefMutIterator, ParallelIterator};
+ 
+ use super::params::ParamsVerifierKZG;
+ use crate::{
+-    poly::{
+-        commitment::Guard,
+-        CommitmentLabel, Error,
+-    },
+-    utils::{
+-        arithmetic::{CurveExt, MSM},
+-        helpers::ProcessedSerdeObject,
+-    },
++    poly::{commitment::Guard, CommitmentLabel, Error},
++    utils::arithmetic::MSM,
+ };
+ 
++// Patch 04 of `formal/extraction` (`formal/docs/EXTRACTION-PLAN.md` §4). The pinned impls of this
++// file bound `E::G1Affine: CurveAffine<ScalarExt = E::Fr, CurveExt = E::G1>` and `E::G1: CurveExt`
++// (midnight-curves). Aeneas cannot translate those two traits: they form one recursive group with
++// the type `Coordinates` and their methods have signatures it rejects (the run stops on
++// `curves/src/curve.rs:14`). Every bound is dropped here (kind K1): `E: Engine` already gives
++// `E::G1Affine: PrimeCurveAffine<Scalar = E::Fr, Curve = E::G1>` and `E::G1: PrimeCurve`, which is
++// all the code below uses, and the only use of `CurveAffine` (`msm_best`) moved behind the concrete
++// type in [msm_specific]. Dropping bounds changes no value and no caller: every caller already
++// satisfies the weaker bounds.
++
+ /// A multi-scalar multiplication in the polynomial commitment scheme.
+ /// For every i, term (bases_i, scalars_i) may be have an optional
+ /// label_i for debugging or other purposes.
+@@ -73,10 +76,23 @@ impl<E: Engine> MSMKZG<E> {
+     }
+ }
+ 
+-impl<E: Engine + Debug> MSMKZG<E>
+-where
+-    E::G1Affine: CurveAffine<ScalarExt = E::Fr, CurveExt = E::G1>,
+-{
++/// Whether every label is `NoLabel` or `Advice`: the condition of the `debug_assert!` of
++/// [MSMKZG::collapse].
++///
++/// Patch 04 (K2): replaces the closure `self.labels.iter().all(|l| matches!(..))` of
++/// `poly/kzg/msm.rs:95-98` at the pin by a loop. `all` stops at the first label that does not
++/// match and answers `false`; the loop returns `false` there too, and `true` after the last label.
++fn labels_collapsible(labels: &[CommitmentLabel]) -> bool {
++    for label in labels.iter() {
++        match label {
++            CommitmentLabel::NoLabel | CommitmentLabel::Advice(_) => {}
++            _ => return false,
++        }
++    }
++    true
++}
++
++impl<E: Engine + Debug> MSMKZG<E> {
+     /// Evaluates the MSM to a single point and replaces all terms with that
+     /// single point (scalar = 1, label = `NoLabel`).
+     ///
+@@ -85,19 +101,17 @@ where
+     /// # Panics (in debug mode)
+     ///
+     /// If any term carries a label other than `NoLabel` or `Advice`.
++    ///
++    /// Patch 04 (K2, K7): replaces `poly/kzg/msm.rs:94-106` at the pin. The `debug_assert!` tests
++    /// the same condition through [labels_collapsible] and loses its message (which printed the
++    /// labels with `{:?}`); like the pinned one, it is evaluated only when debug assertions are on.
+     //
+     // We only allow `NoLabel` or `Advice` because these types of labels are
+     // not relevant for the `verifier_gadget` in `midnight-circuits` (at least for
+     // now). Other types of labels may carry information that we do not want to lose
+     // when "collapsing".
+     pub fn collapse(&mut self) {
+-        debug_assert!(
+-            self.labels
+-                .iter()
+-                .all(|l| matches!(l, CommitmentLabel::NoLabel | CommitmentLabel::Advice(_))),
+-            "collapse: all labels must be NoLabel or Advice, found: {:?}",
+-            self.labels,
+-        );
++        debug_assert!(labels_collapsible(&self.labels));
+         let point = self.eval();
+         self.scalars = vec![E::Fr::ONE];
+         self.bases = vec![point];
+@@ -105,39 +119,48 @@ where
+     }
+ }
+ 
+-impl<E: Engine + Debug> MSM<E::G1Affine> for MSMKZG<E>
+-where
+-    E::G1Affine: CurveAffine<ScalarExt = E::Fr, CurveExt = E::G1>,
+-{
++impl<E: Engine + Debug> MSM<E::G1Affine> for MSMKZG<E> {
+     fn append_term(&mut self, scalar: E::Fr, point: E::G1, label: CommitmentLabel) {
+         self.scalars.push(scalar);
+         self.bases.push(point);
+         self.labels.push(label);
+     }
+ 
++    /// Patch 04 (K2): replaces `poly/kzg/msm.rs:119-128` at the pin. The pinned code reserves
++    /// room and then appends copies of `other`'s three vectors (`extend_from_slice` of the
++    /// clones `other.scalars()`, `other.bases()`, `other.labels()`); the loops push the same
++    /// elements in the same order. `reserve` only changes the capacity, which nothing reads.
+     fn add_msm(&mut self, other: &Self) {
+-        self.scalars.reserve(other.scalars().len());
+-        self.scalars.extend_from_slice(&other.scalars());
+-
+-        self.bases.reserve(other.bases().len());
+-        self.bases.extend_from_slice(&other.bases());
+-
+-        self.labels.reserve(other.labels().len());
+-        self.labels.extend_from_slice(&other.labels());
++        for i in 0..other.scalars.len() {
++            self.scalars.push(other.scalars[i]);
++        }
++        for i in 0..other.bases.len() {
++            self.bases.push(other.bases[i]);
++        }
++        for i in 0..other.labels.len() {
++            self.labels.push(other.labels[i].clone());
++        }
+     }
+ 
++    /// Patch 04 (K6): replaces `poly/kzg/msm.rs:130-134` at the pin, a rayon `par_iter_mut`
++    /// that multiplies every scalar by `factor`, by the plain loop. Each element is updated
++    /// once and independently of the others, so the order of the updates does not matter.
+     fn scale(&mut self, factor: E::Fr) {
+-        self.scalars.par_iter_mut().for_each(|s| {
+-            *s *= &factor;
+-        })
++        for i in 0..self.scalars.len() {
++            self.scalars[i] *= &factor;
++        }
+     }
+ 
+     fn check(&self) -> bool {
+         bool::from(self.eval().is_identity())
+     }
+ 
++    /// Patch 04 (K2): replaces `poly/kzg/msm.rs:140-146` at the pin. The pinned test
++    /// `self.scalars == vec![E::Fr::ONE]` compares two vectors, which holds exactly when
++    /// `self.scalars` has length 1 and its element equals `ONE`; that is the test here (the
++    /// second comparison is evaluated only when the first holds, so the index is in bounds).
+     fn eval(&self) -> E::G1 {
+-        if self.scalars == vec![E::Fr::ONE] {
++        if self.scalars.len() == 1 && self.scalars[0] == E::Fr::ONE {
+             self.bases[0]
+         } else {
+             msm_specific::<E::G1Affine>(&self.scalars, &self.bases)
+@@ -159,7 +182,24 @@ where
+ 
+ #[allow(unsafe_code)]
+ /// Wrapper over the MSM function to use the blstrs underlying function
+-pub fn msm_specific<C: CurveAffine>(coeffs: &[C::Scalar], bases: &[C::Curve]) -> C::Curve {
++///
++/// Patch 04 (K1): replaces `poly/kzg/msm.rs:162-191` at the pin, whose bound was
++/// `C: CurveAffine`; here it is `C: PrimeCurveAffine`, which [MSMKZG] and the commitment scheme
++/// can give without `CurveAffine` (see the note at the top of this file). The value is
++/// unchanged: the sum of `coeffs[i] * bases[i]` over the pairs that `zip` forms.
++///
++/// - The zero coefficients are removed as at the pin, and an empty sum is the identity.
++/// - For the curve of Nightfall's build, `midnight_curves::G1Affine`, [msm_bls12_381] runs the
++///   two pinned paths (blst's `multi_exp` up to `2 << 18` terms, `msm_best` beyond), on the
++///   same slices, cast to the concrete types as the pinned code casts them.
++/// - For any other curve the pinned code calls `msm_best::<C>`, which needs `C: CurveAffine`;
++///   here the terms are added one by one. The two give the same group element; only the speed
++///   differs, and no build that Nightfall uses reaches this branch.
++///
++/// The extraction keeps this function opaque (Charon's `--opaque`): its model is the sum, as
++/// `formal/docs/EXTRACTION-PLAN.md` §4 says. That keeps the `TypeId` test and the casts out of
++/// the translated code.
++pub fn msm_specific<C: PrimeCurveAffine>(coeffs: &[C::Scalar], bases: &[C::Curve]) -> C::Curve {
+     // We remove zeros (keep only non-zero coefficients)
+     let (coeffs, bases): (Vec<C::Scalar>, Vec<C::Curve>) = coeffs
+         .iter()
+@@ -172,20 +212,34 @@ pub fn msm_specific<C: CurveAffine>(coeffs: &[C::Scalar], bases: &[C::Curve]) ->
+         return C::Curve::identity();
+     }
+ 
+-    // We empirically checked that for MSMs larger than 2**18, the blstrs
+-    // implementation regresses.
+-    if coeffs.len() <= (2 << 18) && TypeId::of::<C>() == TypeId::of::<midnight_curves::G1Affine>() {
++    if TypeId::of::<C>() == TypeId::of::<midnight_curves::G1Affine>() {
+         // Safe: we just checked type
+         let coeffs_slice = coeffs.as_slice();
+         let bases_slice = bases.as_slice();
+         let coeffs = unsafe { &*(coeffs_slice as *const _ as *const [Fq]) };
+         let bases = unsafe { &*(bases_slice as *const _ as *const [G1Projective]) };
+-        let res = G1Projective::multi_exp(bases, coeffs);
++        let res = msm_bls12_381(coeffs, bases);
+         unsafe { std::mem::transmute_copy(&res) }
+     } else {
+-        let mut affine_bases = vec![C::identity(); coeffs.len()];
+-        C::Curve::batch_normalize(&bases, &mut affine_bases);
+-        msm_best(&coeffs, &affine_bases)
++        let mut acc = C::Curve::identity();
++        for i in 0..coeffs.len() {
++            acc += bases[i] * coeffs[i];
++        }
++        acc
++    }
++}
++
++/// The two pinned MSM paths of [msm_specific] for BLS12-381 (`poly/kzg/msm.rs:175-189` at the
++/// pin, with `C = midnight_curves::G1Affine`), unchanged (patch 04, see [msm_specific]).
++fn msm_bls12_381(coeffs: &[Fq], bases: &[G1Projective]) -> G1Projective {
++    // We empirically checked that for MSMs larger than 2**18, the blstrs
++    // implementation regresses.
++    if coeffs.len() <= (2 << 18) {
++        G1Projective::multi_exp(bases, coeffs)
++    } else {
++        let mut affine_bases = vec![midnight_curves::G1Affine::identity(); coeffs.len()];
++        G1Projective::batch_normalize(bases, &mut affine_bases);
++        msm_best(coeffs, &affine_bases)
+     }
+ }
+ 
+@@ -210,32 +264,28 @@ pub type SplitDualMSM<'a, E> = (
+     )>,
+ );
+ 
+-impl<E: MultiMillerLoop + Debug> Default for DualMSM<E>
+-where
+-    E::G1Affine: CurveAffine<ScalarExt = E::Fr, CurveExt = E::G1>,
+-{
++impl<E: MultiMillerLoop + Debug> Default for DualMSM<E> {
+     fn default() -> Self {
+         Self::init()
+     }
+ }
+ 
+-impl<E: MultiMillerLoop> Guard<ParamsVerifierKZG<E>> for DualMSM<E>
+-where
+-    E::G1: Default + CurveExt<ScalarExt = E::Fr> + ProcessedSerdeObject,
+-    E::G1Affine: Default + CurveAffine<ScalarExt = E::Fr, CurveExt = E::G1>,
+-{
+-    fn verify(
+-        self,
+-        params: &ParamsVerifierKZG<E>,
+-    ) -> Result<(), Error> {
+-        self.check(params).then_some(()).ok_or(Error::OpeningError)
++impl<E: MultiMillerLoop> Guard<ParamsVerifierKZG<E>> for DualMSM<E> {
++    /// Patch 04 (K2): replaces `poly/kzg/msm.rs:228-233` at the pin,
++    /// `self.check(params).then_some(()).ok_or(Error::OpeningError)`: `Ok(())` when the check
++    /// holds, `Err(Error::OpeningError)` otherwise, written as an `if`. The where-clause of the
++    /// pinned impl (`CurveExt`, `CurveAffine`, `Default`, `ProcessedSerdeObject`) is dropped
++    /// (K1, see the top of this file); `check` needs only `E: MultiMillerLoop`.
++    fn verify(self, params: &ParamsVerifierKZG<E>) -> Result<(), Error> {
++        if self.check(params) {
++            Ok(())
++        } else {
++            Err(Error::OpeningError)
++        }
+     }
+ }
+ 
+-impl<E: MultiMillerLoop + Debug> DualMSM<E>
+-where
+-    E::G1Affine: CurveAffine<ScalarExt = E::Fr, CurveExt = E::G1>,
+-{
++impl<E: MultiMillerLoop + Debug> DualMSM<E> {
+     /// Create an empty two channel MSM accumulator instance
+     pub fn init() -> Self {
+         Self {
+@@ -280,6 +330,11 @@ where
+ 
+     /// Performs final pairing check with given verifier params and two channel
+     /// linear combination
++    ///
++    /// Patch 04 (K10, K2): replaces `poly/kzg/msm.rs:284-307` at the pin. The record of the
++    /// result for `solidity-verifier-trace`, not in Nightfall's build, is removed. `left.into()`
++    /// is written `E::G1Affine::from(left)`, the `From` impl that the blanket `Into` calls, and
++    /// the array of the two pairs is passed as a slice directly instead of through `&terms[..]`.
+     pub fn check(self, params: &ParamsVerifierKZG<E>) -> bool {
+         let left = if self.left.scalars.len() == 1 && self.left.scalars[0] == E::Fr::ONE {
+             self.left.bases[0]
+@@ -289,20 +344,13 @@ where
+ 
+         let right = self.right.eval();
+ 
+-        let (term_1, term_2) = (
+-            (&left.into(), &params.s_g2_prepared),
+-            (&right.into(), &params.n_g2_prepared),
+-        );
+-        let terms = &[term_1, term_2];
+-
+-        let result =
+-            bool::from(E::multi_miller_loop(&terms[..]).final_exponentiation().is_identity());
+-        #[cfg(feature = "solidity-verifier-trace")]
+-        crate::plonk::solidity_trace::record_u64(
+-            crate::plonk::solidity_trace::FINAL_RESULT_TRACE_ID,
+-            "final_result",
+-            result as u64,
+-        );
+-        result
++        let left_affine = E::G1Affine::from(left);
++        let right_affine = E::G1Affine::from(right);
++        let terms = [
++            (&left_affine, &params.s_g2_prepared),
++            (&right_affine, &params.n_g2_prepared),
++        ];
++
++        bool::from(E::multi_miller_loop(&terms).final_exponentiation().is_identity())
+     }
+ }
+diff --git a/proofs/src/poly/kzg/utils.rs b/proofs/src/poly/kzg/utils.rs
+index bd9498f..8ec3a56 100644
+--- a/proofs/src/poly/kzg/utils.rs
++++ b/proofs/src/poly/kzg/utils.rs
+@@ -1,8 +1,4 @@
+-use std::{
+-    collections::{BTreeMap, BTreeSet, HashMap},
+-    fmt::Debug,
+-    hash::Hash,
+-};
++use std::fmt::Debug;
+ 
+ use ff::Field;
+ 
+@@ -34,102 +30,296 @@ pub(super) type IntermediateSets<F, Q> = (
+     Vec<Vec<F>>,
+ );
+ 
+-pub fn construct_intermediate_sets<F: Field + Hash + Ord, Q: Query<F>>(
++/// Groups the queries by commitment and the commitments by the set of points they are opened at.
++///
++/// Returns one [CommitmentData] per distinct commitment, in the order of their first query,
++/// with `set_index` (the number of its point set) and `evals` (its evaluations, in the order of
++/// the points of the set), and the point sets, each in increasing order of point number, where
++/// points and sets are numbered in the order they are first seen. Fails with
++/// [Error::DuplicatedQuery] when a commitment is queried twice at the same point.
++///
++/// Patch 04 of `formal/extraction` (kinds K4 and K2 of `formal/docs/EXTRACTION-PLAN.md`):
++/// replaces `poly/kzg/utils.rs:37-133` at the pin, step for step, with vectors for its maps.
++///
++/// - `point_index_map: HashMap<F, usize>` gave each point the number of points seen before it;
++///   `points` holds the points in that order, so the number of a point is its position, found by
++///   linear search ([position]). The two agree because a hash map finds a key exactly when an
++///   equal key is stored (for a lawful `Hash`), and both number a new point with the count so far.
++///   The `HashMap` inverse of the pinned code is `points` itself.
++/// - `point_idx_sets: BTreeMap<BTreeSet<usize>, usize>` gave each distinct set of point numbers
++///   the number of sets seen before it; `sets` holds the sets in that order, each as a sorted
++///   vector without repeats ([insert_sorted], the order of `BTreeSet`), found by comparing the
++///   vectors ([position_of_set]). Two `BTreeSet`s are equal exactly when their sorted vectors are.
++///   The pinned loop that fills `point_sets` visits the map in key order but writes each set at
++///   its own number, so the order of the visit does not show in the result.
++/// - `commitment_set_map` (a vector of pairs at the pin) is kept as two vectors of the same length.
++/// - The iterator searches (`position`, `find`, `contains`) are loops; the pinned `unwrap`s and
++///   the `assert!` are kept where they were.
++///
++/// Comparisons keep the pinned order of their arguments: a stored commitment is on the left in
++/// the first search and in the search of `commitment_set_map`, the query's on the left in the
++/// last loop. The bound `F: Hash + Ord` of the pinned signature is dropped: nothing hashes or
++/// orders points any more.
++pub fn construct_intermediate_sets<F: Field, Q: Query<F>>(
+     queries: &[Q],
+ ) -> Result<IntermediateSets<F, Q>, Error> {
+     // Construct sets of unique commitments and corresponding information about
+-    // their queries.
++    // their queries, and the points in the order they are first seen.
++    let (mut commitment_map, points) = group_by_commitments::<F, Q>(queries)?;
++
++    // Construct the unique ordered point_idx_sets, numbered by their position, and the
++    // mapping from commitment to point_idx_set
++    let (sets, set_map_commitments, set_map_sets) = group_by_sets(&commitment_map);
++
++    // Initialise empty evals vec for each unique commitment
++    for i in 0..commitment_map.len() {
++        let len = commitment_map[i].point_indices.len();
++        commitment_map[i].evals = vec![Q::Eval::default(); len];
++    }
++
++    // Populate set_index, evals and points for each commitment using point_idx_sets
++    for query in queries.iter() {
++        // The index of the point at which the commitment is queried
++        let point_index = position(&points, &query.get_point()).unwrap();
++
++        // The point_index_set at which the commitment was queried
++        let point_index_set =
++            &set_map_sets[position(&set_map_commitments, &query.get_commitment()).unwrap()];
++        assert!(!point_index_set.is_empty());
++
++        // The set_index of the point_index_set
++        let set_index = position_of_set(&sets, point_index_set).unwrap();
++
++        // The offset of the point_index in the point_index_set
++        let point_index_in_set = position_of_index(point_index_set, point_index).unwrap();
++
++        set_eval(
++            &mut commitment_map,
++            &query.get_commitment(),
++            set_index,
++            point_index_in_set,
++            query.get_eval(),
++        );
++    }
++
++    // Get actual points in each point set
++    let mut point_sets: Vec<Vec<F>> = Vec::with_capacity(sets.len());
++    for set in sets.iter() {
++        point_sets.push(points_of_set(&points, set));
++    }
++
++    Ok((commitment_map, point_sets))
++}
++
++/// The position of the first element of `v` equal to `x` (`v[i] == *x`), if any.
++///
++/// Patch 04 (K2, K4): the linear search that replaces the `HashMap` lookups and the `find` of
++/// [construct_intermediate_sets], as a loop.
++fn position<T: PartialEq>(v: &[T], x: &T) -> Option<usize> {
++    for i in 0..v.len() {
++        if v[i] == *x {
++            return Some(i);
++        }
++    }
++    None
++}
++
++/// The position of the first entry of `map` whose commitment equals `c` (`entry == *c`), if any.
++///
++/// Patch 04 (K2): `commitment_map.iter().position(|comm| comm.commitment == query.get_commitment())`
++/// of `poly/kzg/utils.rs:54-55` at the pin, as a loop.
++fn position_of_commitment<E, C: PartialEq>(map: &[CommitmentData<E, C>], c: &C) -> Option<usize> {
++    for i in 0..map.len() {
++        if map[i].commitment == *c {
++            return Some(i);
++        }
++    }
++    None
++}
++
++/// The position of `x` in `v`, if any.
++///
++/// Patch 04 (K2): `point_index_set.iter().position(|i| i == point_index)` of
++/// `poly/kzg/utils.rs:112` at the pin, as a loop.
++fn position_of_index(v: &[usize], x: usize) -> Option<usize> {
++    for i in 0..v.len() {
++        if v[i] == x {
++            return Some(i);
++        }
++    }
++    None
++}
++
++/// Inserts `x` into the sorted vector `v` unless it is there already, keeping it sorted: the
++/// insertion into a `BTreeSet<usize>` of the pinned `iter().cloned().collect()`
++/// (`poly/kzg/utils.rs:78`), as a loop (patch 04, K4).
++///
++/// The new element goes before the first larger one, or at the end with `push` when there is
++/// none: `Vec::insert` at the length is avoided (Aeneas issue #1288, kind K8).
++fn insert_sorted(v: &mut Vec<usize>, x: usize) {
++    let mut p = 0;
++    while p < v.len() && v[p] < x {
++        p += 1;
++    }
++    if p == v.len() {
++        v.push(x);
++    } else if v[p] != x {
++        v.insert(p, x);
++    }
++}
++
++/// The distinct commitments of `queries`, in the order of their first query, each with the
++/// numbers of the points it is queried at (in the order of the queries); and the distinct
++/// points, in the order they are first seen (a point's number is its position). Fails with
++/// [Error::DuplicatedQuery] when a commitment is queried twice at the same point.
++///
++/// Patch 04 (K4, K2): the first loop of `poly/kzg/utils.rs:46-71` at the pin, moved to a
++/// function of its own (Aeneas does not join the states of a loop that returns early with the
++/// loops that follow it in [construct_intermediate_sets]). The early return is the pinned one.
++#[allow(clippy::type_complexity)]
++fn group_by_commitments<F: Field, Q: Query<F>>(
++    queries: &[Q],
++) -> Result<(Vec<CommitmentData<Q::Eval, Q::Commitment>>, Vec<F>), Error> {
+     let mut commitment_map: Vec<CommitmentData<Q::Eval, Q::Commitment>> = vec![];
+ 
+     // Also construct mapping from a unique point to a point_index. This defines
+-    // an ordering on the points.
+-    let mut point_index_map = HashMap::new();
++    // an ordering on the points: `points[i]` is the point of index `i`.
++    let mut points: Vec<F> = vec![];
+ 
+     // Iterate over all of the queries, computing the ordering of the points
+     // while also creating new commitment data.
+-    for query in queries {
+-        let num_points = point_index_map.len();
+-        let point_idx = point_index_map.entry(query.get_point()).or_insert(num_points);
+-
+-        if let Some(pos) =
+-            commitment_map.iter().position(|comm| comm.commitment == query.get_commitment())
+-        {
+-            if commitment_map[pos].point_indices.contains(point_idx) {
+-                return Err(Error::DuplicatedQuery);
++    for query in queries.iter() {
++        let point = query.get_point();
++        let point_idx = match position(&points, &point) {
++            Some(i) => i,
++            None => {
++                points.push(point);
++                points.len() - 1
++            }
++        };
++
++        match position_of_commitment(&commitment_map, &query.get_commitment()) {
++            Some(pos) => {
++                if commitment_map[pos].point_indices.contains(&point_idx) {
++                    return Err(Error::DuplicatedQuery);
++                }
++                commitment_map[pos].point_indices.push(point_idx);
++            }
++            None => {
++                let mut tmp =
++                    CommitmentData::new(query.get_commitment(), query.get_commitment_label());
++                tmp.point_indices.push(point_idx);
++                commitment_map.push(tmp);
+             }
+-            commitment_map[pos].point_indices.push(*point_idx);
+-        } else {
+-            let mut tmp = CommitmentData::new(query.get_commitment(), query.get_commitment_label());
+-            tmp.point_indices.push(*point_idx);
+-            commitment_map.push(tmp);
+         }
+     }
+ 
+-    // Also construct inverse mapping from point_index to the point
+-    let inverse_point_index_map: HashMap<_, _> =
+-        point_index_map.iter().map(|(&p, &i)| (i, p)).collect();
+-
+-    // Construct map of unique ordered point_idx_sets to their set_idx
+-    let mut point_idx_sets: BTreeMap<BTreeSet<usize>, usize> = BTreeMap::new();
+-    // Also construct mapping from commitment to point_idx_set
+-    let mut commitment_set_map = Vec::with_capacity(commitment_map.len());
++    Ok((commitment_map, points))
++}
+ 
+-    for commitment_data in commitment_map.iter() {
+-        let point_index_set: BTreeSet<_> = commitment_data.point_indices.iter().cloned().collect();
++/// The distinct sets of point numbers of the entries of `map`, in the order they are first
++/// seen, each as a sorted vector without repeats; and, entry by entry, its commitment and its
++/// set.
++///
++/// Patch 04 (K4, K2): the loop of `poly/kzg/utils.rs:74-91` at the pin, which filled
++/// `point_idx_sets` (numbering a set with the count of sets seen before it, which is its
++/// position in the first result here) and `commitment_set_map` (here the second and third
++/// results), moved to a function of its own (Aeneas does not join the states of this loop
++/// inside [construct_intermediate_sets]).
++#[allow(clippy::type_complexity)]
++fn group_by_sets<E, C: PartialEq + Clone>(
++    map: &[CommitmentData<E, C>],
++) -> (Vec<Vec<usize>>, Vec<C>, Vec<Vec<usize>>) {
++    let mut sets: Vec<Vec<usize>> = vec![];
++    let mut set_map_commitments: Vec<C> = Vec::with_capacity(map.len());
++    let mut set_map_sets: Vec<Vec<usize>> = Vec::with_capacity(map.len());
++    for i in 0..map.len() {
++        let point_index_set = sorted_set(&map[i].point_indices);
+ 
+         // Push point_index_set to CommitmentData for the relevant commitment
+-        commitment_set_map.push((commitment_data.commitment.clone(), point_index_set.clone()));
++        set_map_commitments.push(map[i].commitment.clone());
++        set_map_sets.push(point_index_set.clone());
+ 
+-        let num_sets = point_idx_sets.len();
+-        point_idx_sets.entry(point_index_set).or_insert(num_sets);
++        if position_of_set(&sets, &point_index_set).is_none() {
++            sets.push(point_index_set);
++        }
+     }
++    (sets, set_map_commitments, set_map_sets)
++}
+ 
+-    // Initialise empty evals vec for each unique commitment
+-    for commitment_data in commitment_map.iter_mut() {
+-        let len = commitment_data.point_indices.len();
+-        commitment_data.evals = vec![Q::Eval::default(); len];
++/// The sorted vector without repeats of `indices`: the pinned
++/// `commitment_data.point_indices.iter().cloned().collect::<BTreeSet<_>>()`
++/// (`poly/kzg/utils.rs:78` at the pin), by [insert_sorted] (patch 04, K4).
++fn sorted_set(indices: &[usize]) -> Vec<usize> {
++    let mut set: Vec<usize> = vec![];
++    for i in 0..indices.len() {
++        insert_sorted(&mut set, indices[i]);
+     }
++    set
++}
+ 
+-    // Populate set_index, evals and points for each commitment using point_idx_sets
+-    for query in queries {
+-        // The index of the point at which the commitment is queried
+-        let point_index = point_index_map.get(&query.get_point()).unwrap();
+-
+-        // The point_index_set at which the commitment was queried
+-        let point_index_set = commitment_set_map
+-            .iter()
+-            .find(|(c, _)| *c == query.get_commitment())
+-            .map(|(_, s)| s)
+-            .unwrap();
+-        assert!(!point_index_set.is_empty());
+-
+-        // The set_index of the point_index_set
+-        let set_index = point_idx_sets.get(point_index_set).unwrap();
+-
+-        let point_index_set: Vec<usize> = point_index_set.iter().cloned().collect();
++/// For every entry of `map` whose commitment `c` equals (`*c == entry`), records the set
++/// number and the evaluation at position `point_index_in_set`.
++///
++/// Patch 04 (K2): the loop over `commitment_map.iter_mut()` of `poly/kzg/utils.rs:114-120` at
++/// the pin, moved to a function of its own (Aeneas does not join the states of that loop
++/// inside the loop over the queries). The pinned loop called `query.get_commitment()` at every
++/// entry and `query.get_eval()` at every match; the caller here calls each once. Both are pure
++/// (they copy fields, or evaluate a polynomial), and there is always a match (every query's
++/// commitment is in the map), so the values, and the index that may panic, are the same.
++fn set_eval<E, C: PartialEq>(
++    map: &mut [CommitmentData<E, C>],
++    c: &C,
++    set_index: usize,
++    point_index_in_set: usize,
++    eval: E,
++) where
++    E: Clone,
++{
++    for k in 0..map.len() {
++        if *c == map[k].commitment {
++            map[k].set_index = set_index;
++            // Insert the eval using the ordering of the point_index_set
++            map[k].evals[point_index_in_set] = eval.clone();
++        }
++    }
++}
+ 
+-        // The offset of the point_index in the point_index_set
+-        let point_index_in_set = point_index_set.iter().position(|i| i == point_index).unwrap();
++/// The points of the set of point numbers `set`, in its order: the inner loop of
++/// `poly/kzg/utils.rs:124-130` at the pin, where `inverse_point_index_map[i]` is `points[i]`
++/// (patch 04, K4).
++fn points_of_set<F: Copy>(points: &[F], set: &[usize]) -> Vec<F> {
++    let mut res: Vec<F> = Vec::with_capacity(set.len());
++    for i in 0..set.len() {
++        res.push(points[set[i]]);
++    }
++    res
++}
+ 
+-        for commitment_data in commitment_map.iter_mut() {
+-            if query.get_commitment() == commitment_data.commitment {
+-                commitment_data.set_index = *set_index;
+-                // Insert the eval using the ordering of the point_index_set
+-                commitment_data.evals[point_index_in_set] = query.get_eval();
+-            }
++/// Whether the sorted vectors `a` and `b` are equal: the equality of the two `BTreeSet<usize>`
++/// they stand for (patch 04, K4).
++fn same_indices(a: &[usize], b: &[usize]) -> bool {
++    if a.len() != b.len() {
++        return false;
++    }
++    for i in 0..a.len() {
++        if a[i] != b[i] {
++            return false;
+         }
+     }
++    true
++}
+ 
+-    // Get actual points in each point set
+-    let mut point_sets: Vec<Vec<F>> = vec![Vec::new(); point_idx_sets.len()];
+-    for (point_idx_set, &set_idx) in point_idx_sets.iter() {
+-        for &point_idx in point_idx_set {
+-            let point = inverse_point_index_map.get(&point_idx).unwrap();
+-            point_sets[set_idx].push(*point);
++/// The position in `sets` of the set equal to `s`, if any: the lookup in the pinned
++/// `BTreeMap<BTreeSet<usize>, usize>` (`poly/kzg/utils.rs:84, 107`), whose values are the
++/// positions here (patch 04, K4).
++fn position_of_set(sets: &[Vec<usize>], s: &[usize]) -> Option<usize> {
++    for i in 0..sets.len() {
++        if same_indices(&sets[i], s) {
++            return Some(i);
+         }
+     }
+-
+-    Ok((commitment_map, point_sets))
++    None
+ }
+ 
+ /// Computes the dummy openings needed to reduce the number of distinct
+diff --git a/proofs/src/transcript/implementors.rs b/proofs/src/transcript/implementors.rs
+index 0f4b83f..0997dc9 100644
+--- a/proofs/src/transcript/implementors.rs
++++ b/proofs/src/transcript/implementors.rs
+@@ -302,13 +302,20 @@ impl Hashable<Keccak256> for midnight_curves::G1Projective {
+         <Self as GroupEncoding>::to_bytes(self).as_ref().to_vec()
+     }
+ 
++    /// Patch 04 of `formal/extraction` (kinds K2 and K7 of `formal/docs/EXTRACTION-PLAN.md`):
++    /// replaces `transcript/implementors.rs:305-312` at the pin. The pinned error,
++    /// `io::Error::other("Invalid BLS12-381 point encoding in proof")`, boxes its message as a
++    /// `dyn Error`, which Aeneas does not translate; this one has the same kind, `Other`, and no
++    /// message. `ok_or_else` with a closure is written as a `match`.
+     fn read(buffer: &mut impl Read) -> io::Result<Self> {
+         let mut bytes = <Self as GroupEncoding>::Repr::default();
+ 
+         buffer.read_exact(bytes.as_mut())?;
+ 
+-        Option::from(Self::from_bytes(&bytes))
+-            .ok_or_else(|| io::Error::other("Invalid BLS12-381 point encoding in proof"))
++        match Option::from(Self::from_bytes(&bytes)) {
++            Some(point) => Ok(point),
++            None => Err(io::Error::from(io::ErrorKind::Other)),
++        }
+     }
+ }
+ 
+@@ -324,13 +331,18 @@ impl Hashable<Keccak256> for midnight_curves::Fq {
+         self.to_repr().to_vec()
+     }
+ 
++    /// Patch 04 (K2, K7): replaces `transcript/implementors.rs:327-334` at the pin; the same
++    /// change as for the points above (the pinned message was "Invalid BLS12-381 scalar
++    /// encoding in proof").
+     fn read(buffer: &mut impl Read) -> io::Result<Self> {
+         let mut bytes = <Self as PrimeField>::Repr::default();
+ 
+         buffer.read_exact(bytes.as_mut())?;
+ 
+-        Option::from(Self::from_repr(bytes))
+-            .ok_or_else(|| io::Error::other("Invalid BLS12-381 scalar encoding in proof"))
++        match Option::from(Self::from_repr(bytes)) {
++            Some(scalar) => Ok(scalar),
++            None => Err(io::Error::from(io::ErrorKind::Other)),
++        }
+     }
+ }
+ 
+diff --git a/proofs/src/transcript/mod.rs b/proofs/src/transcript/mod.rs
+index 1bcbeca..27457f4 100644
+--- a/proofs/src/transcript/mod.rs
++++ b/proofs/src/transcript/mod.rs
+@@ -53,9 +53,20 @@ pub trait TranscriptHash: Clone {
+ }
+ 
+ /// Traits to represent values that can be hashed with a `TranscriptHash`
+-pub trait Hashable<H: TranscriptHash>: Sized {
++///
++/// Patch 04 of `formal/extraction` (kind K1 of `formal/docs/EXTRACTION-PLAN.md`): the bound
++/// `H: TranscriptHash`, on the trait's parameter at the pin (`transcript/mod.rs:56`), is on
++/// [Hashable::to_input], the one method that needs it. Charon makes a bound on a trait's
++/// parameter a part of every `T: Hashable<H>`, with its own copy of `H`'s associated types, and
++/// Aeneas then cannot see that `to_input`'s result is the `H::Input` that the caller's own
++/// `H: TranscriptHash` absorbs (`CircuitTranscript::common` did not translate). On the method,
++/// the bound is the caller's. No implementation or use changes: a bound on a trait's parameter
++/// is not implied at the uses, so every use already proves `H: TranscriptHash`.
++pub trait Hashable<H>: Sized {
+     /// Converts the hashable type to a format that can be hashed with `H`
+-    fn to_input(&self) -> H::Input;
++    fn to_input(&self) -> H::Input
++    where
++        H: TranscriptHash;
+ 
+     /// Converts the hashable type to bytes to be added to the transcript.
+     fn to_bytes(&self) -> Vec<u8>;
+@@ -65,9 +76,15 @@ pub trait Hashable<H: TranscriptHash>: Sized {
+ }
+ 
+ /// Trait to represent values that can be sampled from a `TranscriptHash`
+-pub trait Sampleable<H: TranscriptHash> {
++///
++/// Patch 04 (K1): the bound `H: TranscriptHash` moves from the trait (`transcript/mod.rs:68` at
++/// the pin) to [Sampleable::sample], for the reason given at [Hashable]
++/// (`CircuitTranscript::squeeze_challenge` did not translate).
++pub trait Sampleable<H> {
+     /// Converts `H`'s output to Self
+-    fn sample(hash_output: H::Output) -> Self;
++    fn sample(hash_output: H::Output) -> Self
++    where
++        H: TranscriptHash;
+ }
+ 
+ /// Generic transcript view
+@@ -163,22 +180,42 @@ impl<H: TranscriptHash> Transcript for CircuitTranscript<H> {
+         self.buffer.into_inner()
+     }
+ 
++    /// Patch 04 of `formal/extraction` (kind K7 of `formal/docs/EXTRACTION-PLAN.md`, for an
++    /// error's text): replaces `transcript/mod.rs:166-175` at the pin. The pinned error is
++    /// `io::Error::new(io::ErrorKind::NotFound, "Transcript has unexpected trailing bytes.")`,
++    /// whose message is a `Box<dyn Error>`, a trait object that Aeneas does not translate. The
++    /// error here has the same kind, `NotFound`, and no message; it is returned on the same
++    /// inputs.
+     fn assert_empty(&mut self) -> io::Result<()> {
+         if self.buffer.get_ref().len() == self.buffer.position() as usize {
+             return Ok(());
+         }
+ 
+-        Err(io::Error::new(
+-            io::ErrorKind::NotFound,
+-            "Transcript has unexpected trailing bytes.",
+-        ))
++        Err(io::Error::from(io::ErrorKind::NotFound))
+     }
+ }
+ 
+-pub(crate) fn read_n<C, T>(transcript: &mut T, n: usize) -> io::Result<Vec<C>>
++/// Reads `n` elements from the transcript, in order; fails with the first read that fails.
++///
++/// Patch 04 (K3): replaces `(0..n).map(|_| transcript.read()).collect()`
++/// (`transcript/mod.rs:178-184` at the pin) by a loop. Collecting an iterator of `Result`s into
++/// a `Result` pulls the reads one by one and stops at the first `Err`, which it returns; the
++/// loop makes the same reads in the same order and returns the same `Err` at the same read.
++///
++/// The parameter is `t`, not the pinned `transcript` (K8): Aeneas writes the call to the loop it
++/// makes of this function as `transcript.read_n_loop`, its module path, and Lean reads that as a
++/// field of a parameter called `transcript`.
++pub(crate) fn read_n<C, T>(t: &mut T, n: usize) -> io::Result<Vec<C>>
+ where
+     T: Transcript,
+     C: Hashable<T::Hash>,
+ {
+-    (0..n).map(|_| transcript.read()).collect()
++    let mut res = Vec::with_capacity(n);
++    for _ in 0..n {
++        match t.read() {
++            Ok(x) => res.push(x),
++            Err(e) => return Err(e),
++        }
++    }
++    Ok(res)
+ }
+diff --git a/proofs/src/utils/arithmetic.rs b/proofs/src/utils/arithmetic.rs
+index 103bac6..df38356 100644
+--- a/proofs/src/utils/arithmetic.rs
++++ b/proofs/src/utils/arithmetic.rs
+@@ -8,7 +8,7 @@ use std::{
+ 
+ pub use ff::Field;
+ use group::{
+-    ff::{BatchInvert, PrimeField},
++    ff::PrimeField,
+     prime::{PrimeCurve, PrimeCurveAffine},
+     GroupOpsOwned, ScalarMulOwned,
+ };
+@@ -75,6 +75,24 @@ pub fn eval_polynomial<F: Field>(poly: &[F], point: F) -> F {
+     }
+ }
+ 
++/// Evaluates the polynomial `poly` (in coefficient form) at `point`, by Horner's rule on one
++/// thread.
++///
++/// Patch 04 of `formal/extraction` (kinds K6 and K2 of `formal/docs/EXTRACTION-PLAN.md`): the
++/// verifier's replacement for [eval_polynomial] (`utils/arithmetic.rs:53-76` at the pin), which
++/// the prover keeps. The pinned function runs its inner `evaluate`, the fold
++/// `poly.iter().rev().fold(F::ZERO, |acc, coeff| acc * point + coeff)`, either on the whole
++/// polynomial or, with rayon, on chunks whose results it scales by `point^start` and adds up.
++/// Both give `sum_i poly[i] * point^i`, and field arithmetic is exact, so the two branches and
++/// this loop (the same fold) agree on every input; none of them panics.
++pub(crate) fn eval_polynomial_seq<F: Field>(poly: &[F], point: F) -> F {
++    let mut acc = F::ZERO;
++    for coeff in poly.iter().rev() {
++        acc = acc * point + coeff;
++    }
++    acc
++}
++
+ /// This computes the inner product of two vectors `a` and `b`.
+ ///
+ /// This function will panic if the two vectors are not the same size.
+@@ -169,65 +187,89 @@ pub fn parallelize<T: Send, F: Fn(&mut [T], usize) + Send + Sync + Clone>(v: &mu
+ /// Returns coefficients of an n - 1 degree polynomial given a set of n points
+ /// and their evaluations. This function will panic if two values in `points`
+ /// are the same.
++///
++/// Patch 04 (K2): replaces `utils/arithmetic.rs:172-226` at the pin, with loops for its
++/// iterator chains, in the same order of operations.
++///
++/// - The pinned test of distinct points sorts a copy and looks for two equal neighbours; here
++///   every pair `i < j` is compared. With a lawful `Ord` (consistent with `==`) a sorted copy has
++///   two equal neighbours exactly when two points are equal, so both panic on the same inputs.
++/// - The denominators `x_j - x_k` (`k != j`, in increasing `k`) are inverted in place. The pinned
++///   `batch_invert` (from `ff`) replaces each nonzero element by its inverse and leaves a zero
++///   as zero; `invert().unwrap_or(F::ZERO)` does that element by element. (After the test above
++///   no denominator is zero.)
++/// - The product `prod_{k != j} (X - x_k) / (x_j - x_k)` is built as at the pin: starting from
++///   `[1]`, each factor maps `tmp` (length `m`) to the vector of length `m + 1` whose entry `i` is
++///   `a_i * (-denom * x_k) + b_i * denom`, with `a_i = tmp[i]` (0 for `i = m`) and
++///   `b_i = tmp[i - 1]` (0 for `i = 0`): the pinned chain of `tmp` with a zero, zipped with a zero
++///   followed by `tmp`. The pinned `resize` and `swap` of the scratch vector `product` only hold
++///   this new vector, so a fresh vector is used.
++/// - The pinned `zip`s all pair vectors of equal length (`points.len() == evals.len()` is
++///   asserted, `denoms[j]` has one entry per `k != j`, `tmp` ends with `points.len()` entries),
++///   so plain index loops visit the same pairs. Of the two pinned `assert_eq!`s at the end of
++///   each `j`, which always hold, the one on `tmp` is kept.
++/// - With no points the pinned code returns the empty vector without evaluating
++///   `points.len() - 1`; so does this one (that subtraction is inside the loops).
+ pub fn lagrange_interpolate<F: Field + Ord>(points: &[F], evals: &[F]) -> Vec<F> {
+     assert_eq!(points.len(), evals.len());
+-    {
+-        let mut sorted_points = points.to_vec();
+-        sorted_points.sort();
+-        assert!(!sorted_points.windows(2).any(|w| w[0] == w[1]));
++    for i in 0..points.len() {
++        for j in (i + 1)..points.len() {
++            assert!(points[i] != points[j]);
++        }
+     }
+ 
+     if points.len() == 1 {
+         // Constant polynomial
+         vec![evals[0]]
+     } else {
+-        let mut denoms = Vec::with_capacity(points.len());
+-        for (j, x_j) in points.iter().enumerate() {
++        let mut denoms: Vec<Vec<F>> = Vec::with_capacity(points.len());
++        for j in 0..points.len() {
++            let x_j = points[j];
+             let mut denom = Vec::with_capacity(points.len() - 1);
+-            for x_k in points.iter().enumerate().filter(|&(k, _)| k != j).map(|a| a.1) {
+-                denom.push(*x_j - x_k);
++            for k in 0..points.len() {
++                if k != j {
++                    denom.push(x_j - points[k]);
++                }
+             }
+             denoms.push(denom);
+         }
+         // Compute (x_j - x_k)^(-1) for each j != i
+-        denoms.iter_mut().flat_map(|v| v.iter_mut()).batch_invert();
++        for j in 0..denoms.len() {
++            for k in 0..denoms[j].len() {
++                denoms[j][k] = denoms[j][k].invert().unwrap_or(F::ZERO);
++            }
++        }
+ 
+         let mut final_poly = vec![F::ZERO; points.len()];
+-        for (j, (denoms, eval)) in denoms.into_iter().zip(evals.iter()).enumerate() {
++        for j in 0..points.len() {
++            let eval = evals[j];
+             let mut tmp: Vec<F> = Vec::with_capacity(points.len());
+-            let mut product = Vec::with_capacity(points.len() - 1);
+             tmp.push(F::ONE);
+-            for (x_k, denom) in points
+-                .iter()
+-                .enumerate()
+-                .filter(|&(k, _)| k != j)
+-                .map(|a| a.1)
+-                .zip(denoms.into_iter())
+-            {
+-                product.resize(tmp.len() + 1, F::ZERO);
+-                for ((a, b), product) in tmp
+-                    .iter()
+-                    .chain(std::iter::once(&F::ZERO))
+-                    .zip(std::iter::once(&F::ZERO).chain(tmp.iter()))
+-                    .zip(product.iter_mut())
+-                {
+-                    *product = *a * (-denom * x_k) + *b * denom;
++            let mut d = 0;
++            for k in 0..points.len() {
++                if k != j {
++                    let x_k = points[k];
++                    let denom = denoms[j][d];
++                    d += 1;
++                    let m = tmp.len();
++                    let mut product = Vec::with_capacity(m + 1);
++                    for i in 0..(m + 1) {
++                        let a = if i < m { tmp[i] } else { F::ZERO };
++                        let b = if i == 0 { F::ZERO } else { tmp[i - 1] };
++                        product.push(a * (-denom * x_k) + b * denom);
++                    }
++                    tmp = product;
+                 }
+-                std::mem::swap(&mut tmp, &mut product);
+             }
+             assert_eq!(tmp.len(), points.len());
+-            assert_eq!(product.len(), points.len() - 1);
+-            for (final_coeff, interpolation_coeff) in final_poly.iter_mut().zip(tmp.into_iter()) {
+-                *final_coeff += interpolation_coeff * eval;
++            for i in 0..points.len() {
++                final_poly[i] += tmp[i] * eval;
+             }
+         }
+         final_poly
+     }
+ }
+ 
+-#[cfg(feature = "truncated-challenges")]
+-use num_bigint::BigUint;
+-
+ /// Truncates a scalar field element to half its byte size.
+ ///
+ /// This function reduces a scalar field element `scalar` to half its size by
+@@ -243,12 +285,33 @@ use num_bigint::BigUint;
+ /// 128 bits may not be enough entropy depending on the application. For
+ /// example, it makes a collision attack feasible with 2^64 memory and ~2^64
+ /// operations.
++///
++/// Patch 04 (no kind of the list; the reason follows): replaces `utils/arithmetic.rs:247-252`
++/// at the pin. The pinned code reads the first `nb_bytes` bytes `b_0, .., b_{nb-1}` of
++/// `scalar.to_repr()` as the little-endian integer `v = sum_i b_i * 256^i` (`BigUint`), prints
++/// `v` in decimal and parses that with `F::from_str_vartime`, which computes the field element
++/// `v mod p` digit by digit (the printed string has no leading zero, so the parse never fails
++/// and the `unwrap` never panics). Here the same `v mod p` is computed by Horner's rule on the
++/// bytes, from `b_{nb-1}` down to `b_0`, in `F` (`F::from(256)` and `F::from(b_i)`). Both are
++/// the image of the integer `v` in `F`, so they are equal; the decimal string, `BigUint` and
++/// `to_string` (Rust's formatting machinery) leave the translated code. Indexing the bytes
++/// panics, like the pinned slice `[..nb_bytes]`, exactly when `nb_bytes` exceeds their number.
++/// `div_ceil` is written with `/` and `%` (`ceil(a / b) = a / b + (a % b != 0)`), which never
++/// overflows either.
+ #[cfg(feature = "truncated-challenges")]
+ pub(crate) fn truncate<F: PrimeField>(scalar: F) -> F {
+-    let nb_bytes = F::NUM_BITS.div_ceil(8).div_ceil(2) as usize;
+-    let bytes = scalar.to_repr().as_ref()[..nb_bytes].to_vec();
+-    let bi = BigUint::from_bytes_le(&bytes);
+-    F::from_str_vartime(&BigUint::to_string(&bi)).unwrap()
++    let nb_bits_bytes = F::NUM_BITS / 8 + if F::NUM_BITS % 8 == 0 { 0 } else { 1 };
++    let nb_bytes = (nb_bits_bytes / 2 + if nb_bits_bytes % 2 == 0 { 0 } else { 1 }) as usize;
++    let repr = scalar.to_repr();
++    let bytes: &[u8] = repr.as_ref();
++    let base = F::from(256u64);
++    let mut acc = F::ZERO;
++    let mut i = nb_bytes;
++    while i > 0 {
++        i -= 1;
++        acc = acc * base + F::from(bytes[i] as u64);
++    }
++    acc
+ }
+ 
+ #[cfg(feature = "truncated-challenges")]
+@@ -256,40 +319,95 @@ pub(crate) fn truncated_powers<F: PrimeField>(base: F) -> impl Iterator<Item = F
+     powers(base).map(truncate)
+ }
+ 
++/// The first `n` truncated powers of `base`: `truncate(base^i)` for `i < n`.
++///
++/// Patch 04 (K2): the verifier's `truncated_powers(base).take(n).collect::<Vec<_>>()`
++/// (`poly/kzg/mod.rs:394, 507` at the pin) as a loop. `powers` yields `1`, then
++/// `base * power` of the previous one (`iter::successors`), and `take(n)` keeps the first `n`;
++/// the loop computes the same products in the same order.
++#[cfg(feature = "truncated-challenges")]
++pub(crate) fn truncated_powers_vec<F: PrimeField>(base: F, n: usize) -> Vec<F> {
++    let mut res = Vec::with_capacity(n);
++    let mut power = F::ONE;
++    for _ in 0..n {
++        res.push(truncate(power));
++        power = base * power;
++    }
++    res
++}
++
+ pub(crate) fn powers<F: Field>(base: F) -> impl Iterator<Item = F> {
+     std::iter::successors(Some(F::ONE), move |power| Some(base * power))
+ }
+ 
++/// The first `n` powers of `base`: `powers(base).take(n).collect::<Vec<_>>()` as a loop
++/// (patch 04, K2; the builds without `truncated-challenges`, see [truncated_powers_vec]).
++#[cfg(not(feature = "truncated-challenges"))]
++pub(crate) fn powers_vec<F: Field>(base: F, n: usize) -> Vec<F> {
++    let mut res = Vec::with_capacity(n);
++    let mut power = F::ONE;
++    for _ in 0..n {
++        res.push(power);
++        power = base * power;
++    }
++    res
++}
++
++/// The sum of `polys[i] * scalars[i]` over the pairs that `zip` forms, added from the left.
++///
++/// # Panics
++///
++/// If there is no pair.
++///
++/// Patch 04 (K2): replaces `utils/arithmetic.rs:263-273` at the pin, whose `scalars` was an
++/// iterator (its one caller, the verifier, passed the infinite `truncated_powers(x4)`; it now
++/// passes the vector of the first `polys.len()` of them, so the same pairs are formed). The
++/// pinned `zip(..).map(|(p, s)| p.clone() * s).reduce(|acc, p| acc + p).unwrap()` starts from
++/// the first product, adds the others in order, and panics (`unwrap` of `None`) when there is no
++/// pair; so does the loop.
+ pub(crate) fn inner_product<F: PrimeField, T: Mul<F, Output = T> + Add<T, Output = T> + Clone>(
+     polys: &[T],
+-    scalars: impl Iterator<Item = F>,
++    scalars: &[F],
+ ) -> T {
+-    polys
+-        .iter()
+-        .zip(scalars)
+-        .map(|(p, s)| p.clone() * s)
+-        .reduce(|acc, p| acc + p)
+-        .unwrap()
++    let n = std::cmp::min(polys.len(), scalars.len());
++    if n == 0 {
++        panic!()
++    }
++    let mut acc = polys[0].clone() * scalars[0];
++    for i in 1..n {
++        acc = acc + polys[i].clone() * scalars[i];
++    }
++    acc
+ }
+ 
++/// Patch 04 (K2, K1): replaces `utils/arithmetic.rs:275-299` at the pin. The pinned
++/// `msms.iter_mut().zip(scalars.iter()).for_each(..)` scales the `i`-th MSM by `scalars[i]` and
++/// appends its scalars, bases and labels, for the `i` below both lengths (`zip` stops at the
++/// shorter); the loop does the same. The pinned code first sums the lengths for the capacity of
++/// the new vectors, which nothing reads (and which cannot overflow: the vectors are in memory). The bound `E::G1Affine: CurveAffine` is dropped (K1, see
++/// `poly/kzg/msm.rs`).
+ pub(crate) fn msm_inner_product<E>(mut msms: Vec<MSMKZG<E>>, scalars: &[E::Fr]) -> MSMKZG<E>
+ where
+     E: MultiMillerLoop + Debug,
+-    E::G1Affine: CurveAffine<ScalarExt = E::Fr, CurveExt = E::G1>,
+     E::Fr: Ord,
+ {
+-    let len: usize = msms.iter().map(|m| m.scalars.len()).sum();
+-
+-    let mut new_scalars = Vec::with_capacity(len);
+-    let mut new_bases = Vec::with_capacity(len);
+-    let mut new_labels = Vec::with_capacity(len);
+-
+-    msms.iter_mut().zip(scalars.iter()).for_each(|(msm, s)| {
+-        msm.scale(*s);
+-        new_scalars.extend(&msm.scalars);
+-        new_bases.extend(&msm.bases);
+-        new_labels.extend(msm.labels.clone());
+-    });
++    let mut new_scalars = vec![];
++    let mut new_bases = vec![];
++    let mut new_labels = vec![];
++
++    let n = std::cmp::min(msms.len(), scalars.len());
++    for i in 0..n {
++        msms[i].scale(scalars[i]);
++        for j in 0..msms[i].scalars.len() {
++            new_scalars.push(msms[i].scalars[j]);
++        }
++        for j in 0..msms[i].bases.len() {
++            new_bases.push(msms[i].bases[j]);
++        }
++        for j in 0..msms[i].labels.len() {
++            new_labels.push(msms[i].labels[j].clone());
++        }
++    }
+ 
+     MSMKZG {
+         scalars: new_scalars,
+@@ -303,14 +421,21 @@ where
+ /// evaluations. Each vector in `evals_set` is multiplied element-wise by a
+ /// corresponding scalar from `scalars`, and the results are accumulated
+ /// into a single vector.
++///
++/// Patch 04 (K2): replaces `utils/arithmetic.rs:306-317` at the pin. The pinned
++/// `evals_set.iter().zip(scalars)` stops at the shorter of the two; the loop runs to that
++/// minimum. The result has the length of `evals_set[0]` (which panics when `evals_set` is
++/// empty, as at the pin), and indexing `poly_evals[i]` panics on the same inputs.
+ pub(crate) fn evals_inner_product<F: PrimeField + Clone>(
+     evals_set: &[Vec<F>],
+     scalars: &[F],
+ ) -> Vec<F> {
+     let mut res = vec![F::ZERO; evals_set[0].len()];
+-    for (poly_evals, s) in evals_set.iter().zip(scalars) {
++    let n = std::cmp::min(evals_set.len(), scalars.len());
++    for k in 0..n {
++        let s = &scalars[k];
+         for i in 0..res.len() {
+-            res[i] += poly_evals[i] * s;
++            res[i] += evals_set[k][i] * s;
+         }
+     }
+     res

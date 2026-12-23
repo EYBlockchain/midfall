@@ -1,0 +1,2635 @@
+diff --git a/aggregation/src/light_aggregator/mod.rs b/aggregation/src/light_aggregator/mod.rs
+index d78d350..6887fec 100644
+--- a/aggregation/src/light_aggregator/mod.rs
++++ b/aggregation/src/light_aggregator/mod.rs
+@@ -73,7 +73,7 @@ use midnight_proofs::{
+         ConstraintSystem, Error,
+     },
+     poly::{
+-        commitment::{Guard, Params},
++        commitment::{Guard, Params, ParamsFromCircuit},
+         kzg::{
+             msm::{DualMSM, MSMKZG},
+             params::{ParamsKZG, ParamsVerifierKZG},
+diff --git a/proofs/src/plonk/circuit.rs b/proofs/src/plonk/circuit.rs
+index 29b5724..d274ef7 100644
+--- a/proofs/src/plonk/circuit.rs
++++ b/proofs/src/plonk/circuit.rs
+@@ -901,6 +901,51 @@ impl<F: Field> Expression<F> {
+         };
+     }
+ 
++    /// Evaluates the polynomial at the verifier's point, from the evaluations the proof gives.
++    ///
++    /// Patch 03 (K2, K7) of `formal/extraction`: the four verifier calls of [Self::evaluate]
++    /// (`plonk/mod.rs:530`, `plonk/logup.rs:420`, `plonk/trash.rs:68`) pass the same ten
++    /// closures: a constant is itself, a selector panics (virtual selectors are removed by
++    /// the optimisation), a fixed, advice or instance query reads `evals[query.index.unwrap()]`,
++    /// a challenge reads `challenges[challenge.index()]`, and negation, sum, product and scaling
++    /// are the field's. This function is that instance of [Self::evaluate], with the same
++    /// recursion order (left operand first), without closures. The selector's panic message
++    /// is dropped; the panic is kept.
++    pub fn evaluate_field(
++        &self,
++        fixed_evals: &[F],
++        advice_evals: &[F],
++        instance_evals: &[F],
++        challenges: &[F],
++    ) -> F {
++        match self {
++            Expression::Constant(scalar) => *scalar,
++            Expression::Selector(_) => panic!(),
++            Expression::Fixed(query) => fixed_evals[query.index.unwrap()],
++            Expression::Advice(query) => advice_evals[query.index.unwrap()],
++            Expression::Instance(query) => instance_evals[query.index.unwrap()],
++            Expression::Challenge(value) => challenges[value.index()],
++            Expression::Negated(a) => {
++                let a = a.evaluate_field(fixed_evals, advice_evals, instance_evals, challenges);
++                -a
++            }
++            Expression::Sum(a, b) => {
++                let a = a.evaluate_field(fixed_evals, advice_evals, instance_evals, challenges);
++                let b = b.evaluate_field(fixed_evals, advice_evals, instance_evals, challenges);
++                a + &b
++            }
++            Expression::Product(a, b) => {
++                let a = a.evaluate_field(fixed_evals, advice_evals, instance_evals, challenges);
++                let b = b.evaluate_field(fixed_evals, advice_evals, instance_evals, challenges);
++                a * &b
++            }
++            Expression::Scaled(a, f) => {
++                let a = a.evaluate_field(fixed_evals, advice_evals, instance_evals, challenges);
++                a * f
++            }
++        }
++    }
++
+     /// Evaluate the polynomial using the provided closures to perform the
+     /// operations.
+     #[allow(clippy::too_many_arguments)]
+@@ -1836,14 +1881,25 @@ impl<F: Field> ConstraintSystem<F> {
+     /// Returns `true` if this constraint system contains a [SelectorFlag] of a
+     /// simple selector with the given column index.
+     pub fn has_simple_selector_col(&self, col_idx: usize) -> bool {
+-        self.selector_flags
+-            .iter()
+-            .any(|f| f.is_simple() && f.col_idx() == Some(col_idx))
++        // Patch 03 (K2): a loop for `iter().any(..)`, which stops at the first match.
++        for f in self.selector_flags.iter() {
++            if f.is_simple() && f.col_idx() == Some(col_idx) {
++                return true;
++            }
++        }
++        false
+     }
+ 
+     /// Returns the number of [SelectorFlag]s that track simple selectors.
+     pub fn num_simple_selectors(&self) -> usize {
+-        self.selector_flags.iter().filter(|f| f.is_simple()).count()
++        // Patch 03 (K2): a loop for `iter().filter(..).count()`.
++        let mut n = 0;
++        for f in self.selector_flags.iter() {
++            if f.is_simple() {
++                n += 1;
++            }
++        }
++        n
+     }
+ 
+     /// Obtain a pinned version of this constraint system; a structure with the
+@@ -2438,40 +2494,79 @@ impl<F: Field> ConstraintSystem<F> {
+         (0..=max_phase).map(sealed::Phase)
+     }
+ 
++    /// The number of phases [Self::phases] yields: the largest phase of an advice column, plus
++    /// one (one when there is no advice column). Patch 03 (K2): the verifier loops over
++    /// `0..num_phases()` and builds each `Phase(p)` itself.
++    pub(crate) fn num_phases(&self) -> usize {
++        let mut max_phase: u8 = 0;
++        for phase in self.advice_column_phase.iter() {
++            if phase.0 > max_phase {
++                max_phase = phase.0;
++            }
++        }
++        max_phase as usize + 1
++    }
++
++    /// The phase number `p`, as a [sealed::Phase]. Patch 03.
++    pub(crate) fn phase_of(p: usize) -> sealed::Phase {
++        sealed::Phase(p as u8)
++    }
++
+     /// Compute the degree of the constraint system (the maximum degree of all
+     /// constraints).
+     pub fn degree(&self) -> usize {
+-        let degree_without_lookup = [
+-            Some(self.permutation.required_degree()),
+-            self.trashcans.iter().map(|l| l.required_degree()).max(),
+-            self.gates
+-                .iter()
+-                .flat_map(|gate| gate.polynomials().iter().map(|poly| poly.degree()))
+-                .max(),
+-            self.minimum_degree,
+-        ]
+-        .iter()
+-        .filter_map(|&d| d)
+-        .max()
+-        .unwrap_or(1);
++        // Patch 03 (K2): loops for the maxima. The pinned maximum is over the values present
++        // among the permutation's degree, the trashcans' maximum (if any), the gates'
++        // maximum (if any) and `minimum_degree` (if set), and the permutation's is always
++        // present, so it starts the maximum here.
++        let mut degree_without_lookup = self.permutation.required_degree();
++        for l in self.trashcans.iter() {
++            let d = l.required_degree();
++            if d > degree_without_lookup {
++                degree_without_lookup = d;
++            }
++        }
++        for gate in self.gates.iter() {
++            for poly in gate.polynomials().iter() {
++                let d = poly.degree();
++                if d > degree_without_lookup {
++                    degree_without_lookup = d;
++                }
++            }
++        }
++        if let Some(d) = self.minimum_degree {
++            if d > degree_without_lookup {
++                degree_without_lookup = d;
++            }
++        }
+ 
+         // Logup may increase the degree as long as it does not go to the next
+-        // power of two.
+-        let degree = self
+-            .lookups
+-            .iter()
+-            .map(|lookup| lookup.degree_batched_argument(degree_without_lookup))
+-            .max()
+-            .unwrap_or(degree_without_lookup);
+-
+-        *[degree_without_lookup, degree].iter().max().unwrap()
++        // power of two. (The pinned `max().unwrap_or(degree_without_lookup)`, then the
++        // larger of the two: the larger of `degree_without_lookup` and every lookup's.)
++        let mut degree = degree_without_lookup;
++        for lookup in self.lookups.iter() {
++            let d = lookup.degree_batched_argument(degree_without_lookup);
++            if d > degree {
++                degree = d;
++            }
++        }
++        degree
+     }
+ 
+     /// Compute the number of blinding factors necessary to perfectly blind
+     /// each of the prover's witness polynomials.
+     pub fn blinding_factors(&self) -> usize {
+         // All of the prover's advice columns are evaluated at no more than
+-        let factors = *self.num_advice_queries.iter().max().unwrap_or(&1);
++        // (patch 03, K2: a loop for `iter().max().unwrap_or(&1)`)
++        let mut factors = 1;
++        if !self.num_advice_queries.is_empty() {
++            factors = self.num_advice_queries[0];
++            for q in self.num_advice_queries.iter() {
++                if *q > factors {
++                    factors = *q;
++                }
++            }
++        }
+         // distinct points during gate checks.
+ 
+         // - The permutation argument witness polynomials are evaluated at most 3 times.
+@@ -2488,8 +2583,12 @@ impl<F: Field> ConstraintSystem<F> {
+         // To account for this, we can increase the number of blinding factors of
+         // witness columns. One blinding factor per helper is enough as each helper is
+         // evaluated only once.
+-        let factors =
+-            factors + self.lookups.iter().map(|l| l.num_chunks(self.degree())).sum::<usize>();
++        // (patch 03, K2: a loop for the `map(..).sum()`; `self.degree()` is evaluated once per
++        // lookup, as at the pin)
++        let mut factors = factors;
++        for l in self.lookups.iter() {
++            factors += l.num_chunks(self.degree());
++        }
+ 
+         // Each polynomial is evaluated at most an additional time during
+         // multiopen (at x_3 to produce q_evals):
+diff --git a/proofs/src/plonk/logup.rs b/proofs/src/plonk/logup.rs
+index ee4242e..54220e1 100644
+--- a/proofs/src/plonk/logup.rs
++++ b/proofs/src/plonk/logup.rs
+@@ -193,6 +193,33 @@ impl<F: Field> Debug for BatchedArgument<F> {
+ /// Produced by [`BatchedArgument::chunk_by_degree`]. The selector `s(X)`, table
+ /// `t(X)`, multiplicity `m(X)`, and accumulator `Z(X)` are shared across all
+ /// chunks.
++/// The largest degree of the expressions, one if there are none (the pinned
++/// `iter().map(|e| e.degree()).max().unwrap_or(1)`). Patch 03 (K2).
++fn max_degree_or_one<F: Field>(expressions: &[Expression<F>]) -> usize {
++    if expressions.is_empty() {
++        return 1;
++    }
++    let mut d = expressions[0].degree();
++    for e in expressions.iter() {
++        let de = e.degree();
++        if de > d {
++            d = de;
++        }
++    }
++    d
++}
++
++/// `n.next_power_of_two()`: the least power of two at least `n` (one for zero). The pinned
++/// call panics on overflow in a debug build; the doubling here fails there too. Patch 03 (K2:
++/// a library function Aeneas has no model of, written as a loop).
++fn next_power_of_two(n: usize) -> usize {
++    let mut p = 1;
++    while p < n {
++        p *= 2;
++    }
++    p
++}
++
+ #[derive(Clone)]
+ pub struct ChunkedArgument<F: Field> {
+     pub(crate) name: String,
+@@ -221,15 +248,10 @@ impl<F: Field> BatchedArgument<F> {
+     /// degree `1 + lookup_degree × num_parallel_lookups`. This method returns
+     /// the maximum number of parallel lookups before exceeding `cs_degree`.
+     pub(crate) fn nb_parallel_lookups_per_chunk(&self, cs_degree: usize) -> usize {
+-        let max_degree = (cs_degree - 1).next_power_of_two() + 1;
++        let max_degree = next_power_of_two(cs_degree - 1) + 1;
+ 
+         // Find the maximum degree across all input expressions
+-        let lookup_degree = self
+-            .input_expressions
+-            .iter()
+-            .flat_map(|exprs| exprs.iter().map(|expr| expr.degree()))
+-            .max()
+-            .unwrap_or(1);
++        let lookup_degree = self.lookup_degree();
+ 
+         // The dominating factor of the lookup argument is:
+         // h(X) * ∏_j(f_j(X) + β) = Σ_j ∏_{k≠j}(f_k(X) + β)
+@@ -240,12 +262,7 @@ impl<F: Field> BatchedArgument<F> {
+     /// Returns the degree of the helper polynomial constraint after batching.
+     pub(crate) fn degree_batched_argument(&self, cs_degree: usize) -> usize {
+         // Find the maximum degree across all input expressions
+-        let lookup_degree = self
+-            .input_expressions
+-            .iter()
+-            .flat_map(|exprs| exprs.iter().map(|expr| expr.degree()))
+-            .max()
+-            .unwrap_or(1);
++        let lookup_degree = self.lookup_degree();
+ 
+         let helper_constraint_degree =
+             self.nb_parallel_lookups_per_chunk(cs_degree) * lookup_degree + 1;
+@@ -261,14 +278,36 @@ impl<F: Field> BatchedArgument<F> {
+         // helper degrees after chunking equal cs.degree().
+         // We therefore round the minimum required degree up to the next value where
+         // (x - 1) is a power of 2 using: (max_raw_degree - 1).next_power_of_two() + 1.
+-        let table_degree = self.table_expressions.iter().map(|e| e.degree()).max().unwrap_or(1);
++        let table_degree = max_degree_or_one(&self.table_expressions);
+         let accumulator_constraint_degree = 2 + self.selector.degree() + table_degree;
+ 
+-        (std::cmp::max(helper_constraint_degree, accumulator_constraint_degree) - 1)
+-            .next_power_of_two()
++        next_power_of_two(
++            std::cmp::max(helper_constraint_degree, accumulator_constraint_degree) - 1,
++        )
+             + 1
+     }
+ 
++    /// The largest degree of an input expression, one if there is none (the pinned
++    /// `flat_map(..).max().unwrap_or(1)`). Patch 03 (K2).
++    fn lookup_degree(&self) -> usize {
++        let mut found = false;
++        let mut d = 0;
++        for exprs in self.input_expressions.iter() {
++            for expr in exprs.iter() {
++                let de = expr.degree();
++                if !found || de > d {
++                    d = de;
++                }
++                found = true;
++            }
++        }
++        if found {
++            d
++        } else {
++            1
++        }
++    }
++
+     /// Constructs a new lookup argument.
+     ///
+     /// `table_map` is a sequence of `(input, table)` tuples. `selector`, if
+@@ -315,7 +354,15 @@ impl<F: Field> BatchedArgument<F> {
+     /// Each chunk gets its own committed helper polynomial.
+     pub fn num_chunks(&self, cs_degree: usize) -> usize {
+         let nb = self.nb_parallel_lookups_per_chunk(cs_degree);
+-        self.input_expressions.chunks(nb).count()
++        // Patch 03 (K2): the number of `chunks(nb)`, which panic for `nb = 0`.
++        if nb == 0 {
++            panic!()
++        }
++        if self.input_expressions.is_empty() {
++            0
++        } else {
++            (self.input_expressions.len() - 1) / nb + 1
++        }
+     }
+ 
+     /// Splits `input_expressions` into degree-bounded chunks and returns a
+@@ -325,8 +372,22 @@ impl<F: Field> BatchedArgument<F> {
+     /// entries and corresponds to one committed helper polynomial `hᵢ(X)`.
+     pub fn chunk_by_degree(&self, cs_degree: usize) -> ChunkedArgument<F> {
+         let nb = self.nb_parallel_lookups_per_chunk(cs_degree);
+-        let input_expression_chunks =
+-            self.input_expressions.chunks(nb).map(|chunk| chunk.to_vec()).collect();
++        // Patch 03 (K2): loops for `chunks(nb).map(|chunk| chunk.to_vec()).collect()`
++        // (`chunks(0)` panics).
++        if nb == 0 {
++            panic!()
++        }
++        let mut input_expression_chunks: Vec<Vec<Vec<Expression<F>>>> = vec![];
++        let mut start = 0;
++        while start < self.input_expressions.len() {
++            let end = std::cmp::min(start + nb, self.input_expressions.len());
++            let mut chunk = Vec::with_capacity(end - start);
++            for i in start..end {
++                chunk.push(self.input_expressions[i].clone());
++            }
++            input_expression_chunks.push(chunk);
++            start = end;
++        }
+ 
+         ChunkedArgument {
+             name: self.name.clone(),
+@@ -380,7 +441,6 @@ pub(crate) struct Evaluated<F: PrimeField> {
+ }
+ 
+ impl<F: PrimeField> Evaluated<F> {
+-    #[allow(clippy::too_many_arguments)]
+     /// Computes the constraint expressions.
+     ///
+     /// When a lookup involves multiple columns, `theta` is used as a random
+@@ -396,75 +456,80 @@ impl<F: PrimeField> Evaluated<F> {
+     ///   `(Z(ωx) - Z(x) - selector·h(x))·(t(x) + β) + m(x) = 0` where the
+     ///   selector gates only the input side (`h`); multiplicities are
+     ///   always subtracted so the table-side balance is maintained.
++    ///
++    /// Patch 03 (K2): a vector instead of the chain `once(boundary) ++ helpers ++
++    /// once(accumulator)`, in that order; loops for the maps, folds, product and sum;
++    /// [Expression::evaluate_field] for the closures. The order of evaluation is the pinned
++    /// one: the table, then the selector, then for each chunk (the zip with the helper
++    /// evaluations stops at the shorter) its inputs, their product, the partial products.
+     #[allow(clippy::too_many_arguments)]
+-    pub(in crate::plonk) fn expressions<'a>(
+-        &'a self,
++    pub(in crate::plonk) fn expressions(
++        &self,
+         l_0: F,
+         l_last: F,
+         l_blind: F,
+-        argument: &'a ChunkedArgument<F>,
++        argument: &ChunkedArgument<F>,
+         theta: F,
+         beta: F,
+         advice_evals: &[F],
+         fixed_evals: &[F],
+         instance_evals: &[F],
+         challenges: &[F],
+-    ) -> impl Iterator<Item = F> + 'a {
+-        use crate::plonk::circuit::Expression;
+-
++    ) -> Vec<F> {
+         let active_rows = F::ONE - (l_last + l_blind);
+-        let evaluate_expressions = |expressions: &[Expression<F>]| {
+-            expressions
+-                .iter()
+-                .map(|expression| {
+-                    expression.evaluate(
+-                        &|scalar| scalar,
+-                        &|_| panic!("virtual selectors are removed during optimization"),
+-                        &|query| fixed_evals[query.index.unwrap()],
+-                        &|query| advice_evals[query.index.unwrap()],
+-                        &|query| instance_evals[query.index.unwrap()],
+-                        &|challenge| challenges[challenge.index()],
+-                        &|a| -a,
+-                        &|a, b| a + b,
+-                        &|a, b| a * b,
+-                        &|a, scalar| a * scalar,
+-                    )
+-                })
+-                .collect::<Vec<_>>()
+-        };
+-        let compress_expressions = |expressions: &[Expression<F>]| {
+-            evaluate_expressions(expressions)
+-                .iter()
+-                .fold(F::ZERO, |acc, eval| acc * theta + eval)
+-        };
+ 
+-        let compressed_table = compress_expressions(&argument.table_expressions);
++        let compressed_table = compress_expressions(
++            &argument.table_expressions,
++            theta,
++            advice_evals,
++            fixed_evals,
++            instance_evals,
++            challenges,
++        );
+         let selector =
+-            evaluate_expressions(std::slice::from_ref(&argument.selector)).swap_remove(0);
++            argument.selector.evaluate_field(fixed_evals, advice_evals, instance_evals, challenges);
+ 
+         let boundary = (l_0 + l_last) * self.accumulator_eval;
+ 
+         let mut sum_helpers = F::ZERO;
+-        let helper_constraints: Vec<F> = argument
+-            .input_expression_chunks()
+-            .iter()
+-            .zip(self.helper_evals.iter())
+-            .map(|(chunk, &helper_eval)| {
+-                let compressed_inputs_with_beta: Vec<F> =
+-                    chunk.iter().map(|input| compress_expressions(input) + beta).collect();
+-
+-                // Helper constraint: h(x) · ∏ⱼ(fⱼ(x) + β) = Σⱼ ∏_{k≠j}(fₖ(x) + β)
+-                let product: F = compressed_inputs_with_beta.iter().product();
+-                let partial_products: Vec<F> = compressed_inputs_with_beta
+-                    .iter()
+-                    .map(|f| product * f.invert().unwrap())
+-                    .collect();
+-                let sum: F = partial_products.iter().sum();
+-
+-                sum_helpers += helper_eval;
+-                helper_eval * product - sum
+-            })
+-            .collect();
++        let mut helper_constraints: Vec<F> = vec![];
++        let chunks = argument.input_expression_chunks();
++        let nb = std::cmp::min(chunks.len(), self.helper_evals.len());
++        for c in 0..nb {
++            let chunk = &chunks[c];
++            let helper_eval = self.helper_evals[c];
++            let mut compressed_inputs_with_beta: Vec<F> = Vec::with_capacity(chunk.len());
++            for input in chunk.iter() {
++                compressed_inputs_with_beta.push(
++                    compress_expressions(
++                        input,
++                        theta,
++                        advice_evals,
++                        fixed_evals,
++                        instance_evals,
++                        challenges,
++                    ) + beta,
++                );
++            }
++
++            // Helper constraint: h(x) · ∏ⱼ(fⱼ(x) + β) = Σⱼ ∏_{k≠j}(fₖ(x) + β)
++            // (`iter().product()` and `iter().sum()` start from one and zero)
++            let mut product = F::ONE;
++            for f in compressed_inputs_with_beta.iter() {
++                product *= f;
++            }
++            let mut partial_products: Vec<F> = Vec::with_capacity(chunk.len());
++            for f in compressed_inputs_with_beta.iter() {
++                partial_products.push(product * f.invert().unwrap());
++            }
++            let mut sum = F::ZERO;
++            for f in partial_products.iter() {
++                sum += f;
++            }
++
++            sum_helpers += helper_eval;
++            helper_constraints.push(helper_eval * product - sum);
++        }
+ 
+         // LogUp accumulator constraint with shared m and Z:
+         // (Z(ωx) - Z(x) - s·Σᵢhᵢ)·(t(x) + β) + m(x) = 0, on active rows
+@@ -476,8 +541,37 @@ impl<F: PrimeField> Evaluated<F> {
+             diff * active_rows
+         };
+ 
+-        std::iter::once(boundary)
+-            .chain(helper_constraints)
+-            .chain(std::iter::once(accumulator_constraint))
++        let mut out = Vec::with_capacity(helper_constraints.len() + 2);
++        out.push(boundary);
++        for h in helper_constraints.iter() {
++            out.push(*h);
++        }
++        out.push(accumulator_constraint);
++        out
++    }
++}
++
++/// `e₁·θˡ⁻¹ + e₂·θˡ⁻² + ... + eₗ` for the evaluations `eᵢ` of `expressions`, all of them
++/// evaluated first and then folded, as at the pin (`evaluate_expressions(..).iter().fold(..)`
++/// in the closure `compress_expressions` of `Evaluated::expressions`). Patch 03 (K2).
++#[allow(clippy::too_many_arguments)]
++fn compress_expressions<F: PrimeField>(
++    expressions: &[Expression<F>],
++    theta: F,
++    advice_evals: &[F],
++    fixed_evals: &[F],
++    instance_evals: &[F],
++    challenges: &[F],
++) -> F {
++    let mut evals = Vec::with_capacity(expressions.len());
++    for expression in expressions.iter() {
++        let eval =
++            expression.evaluate_field(fixed_evals, advice_evals, instance_evals, challenges);
++        evals.push(eval);
++    }
++    let mut acc = F::ZERO;
++    for eval in evals.iter() {
++        acc = acc * theta + eval;
+     }
++    acc
+ }
+diff --git a/proofs/src/plonk/logup/verifier.rs b/proofs/src/plonk/logup/verifier.rs
+index 84d813c..43b32d4 100644
+--- a/proofs/src/plonk/logup/verifier.rs
++++ b/proofs/src/plonk/logup/verifier.rs
+@@ -81,7 +81,8 @@ impl<F: WithSmallOrderMulGroup<3>, CS: PolynomialCommitmentScheme<F>>
+     {
+         let mut helper_polys = Vec::with_capacity(nb_chunks);
+         for _ in 0..nb_chunks {
+-            helper_polys.push(transcript.read()?);
++            let value = transcript.read()?;
++            helper_polys.push(value);
+         }
+         let accumulator = transcript.read()?;
+ 
+@@ -99,7 +100,7 @@ impl<F: PrimeField, CS: PolynomialCommitmentScheme<F>> Committed<F, CS> {
+     /// Order: `m_eval`, then `hᵢ_eval` for each batched chunk, then `Z_eval`,
+     /// `Z(ωx)_eval`.
+     ///
+-    /// Patch 03 (K3, K10): a loop for the helper evaluations.
++    /// Patch 03 (K3, K10): `read_n` for the helper evaluations.
+     pub(crate) fn evaluate<T: Transcript>(
+         self,
+         transcript: &mut T,
+@@ -112,10 +113,9 @@ impl<F: PrimeField, CS: PolynomialCommitmentScheme<F>> Committed<F, CS> {
+         let nb_chunks = self.helper_polys.len();
+ 
+         let multiplicities_eval = transcript.read()?;
+-        let mut helper_evals = Vec::with_capacity(nb_chunks);
+-        for _ in 0..nb_chunks {
+-            helper_evals.push(transcript.read()?);
+-        }
++        // (`read_values` is `read_n`, the pinned `(0..n).map(|_| transcript.read()).collect()`; a loop here
++        // would sit between two reads that can fail, which Aeneas does not take)
++        let helper_evals = crate::plonk::read_values(transcript, nb_chunks)?;
+         let accumulator_eval = transcript.read()?;
+         let accumulator_next_eval = transcript.read()?;
+ 
+diff --git a/proofs/src/plonk/mod.rs b/proofs/src/plonk/mod.rs
+index 577fe1a..fbcd302 100644
+--- a/proofs/src/plonk/mod.rs
++++ b/proofs/src/plonk/mod.rs
+@@ -477,13 +477,9 @@ impl<F: PrimeField, CS: PolynomialCommitmentScheme<F>> VerifyingKey<F, CS> {
+ ///
+ /// # Returns
+ ///
+-/// The partially evaluated batched identity. It is given as a [Vec] of 2-tuples
+-/// `(Option<usize>, F)` containing an evaluation point (representing a
+-/// partially or fully evaluated identity at `x`) and an [Option] which
+-/// references:
+-///     * the fixed column index of a simple, multiplicative selector, if this
+-///       evaluation point is multiplied by such a selector,
+-///     * `None` otherwise.
++/// (Patch 03: the pinned function, kept for the prover; the verifier calls
++/// [partially_evaluate_identities_verifier]. The `.into_iter()` is new: the identities of the
++/// permutation are now a vector.)
+ #[allow(clippy::too_many_arguments)]
+ pub(crate) fn partially_evaluate_identities<'a, F, CS>(
+     vk: &'a VerifyingKey<F, CS>,
+@@ -565,6 +561,7 @@ where
+                             gamma,
+                             x,
+                         )
++                        .into_iter()
+                         .map(|e| (None, e)),
+                     )
+                     .chain(
+@@ -583,7 +580,6 @@ where
+                                     instance_evals,
+                                     challenges,
+                                 )
+-                                .collect::<Vec<_>>()
+                             })
+                             .map(|e| (None, e)),
+                     )
+@@ -606,3 +602,145 @@ where
+         )
+         .collect::<Vec<(Option<usize>, F)>>()
+ }
++
++/// The partially evaluated batched identity. It is given as a [Vec] of 2-tuples
++/// `(Option<usize>, F)` containing an evaluation point (representing a
++/// partially or fully evaluated identity at `x`) and an [Option] which
++/// references:
++///     * the fixed column index of a simple, multiplicative selector, if this
++///       evaluation point is multiplied by such a selector,
++///     * `None` otherwise.
++///
++/// Patch 03 (K2) of `formal/extraction`: slices instead of the pinned iterators over the
++/// per-proof evaluations (the caller passed `iter().map(|e| &e.sets)` and the like), loops for
++/// the chain. The order is the pinned one: per proof (the zip of the five per-proof inputs stops
++/// at the shortest), each gate's polynomials, with the column of the gate's first simple
++/// selector; the permutation's identities; each lookup's (the zip with `vk.cs.lookups` stops at
++/// the shorter); each trashcan's (likewise).
++#[allow(clippy::too_many_arguments)]
++pub(crate) fn partially_evaluate_identities_verifier<F, CS>(
++    vk: &VerifyingKey<F, CS>,
++    fixed_evals: &[F],
++    instance_evals: &[Vec<F>],
++    advice_evals: &[Vec<F>],
++    permutation_evals: &[permutation::verifier::Evaluated<F, CS>],
++    lookup_evals: &[Vec<logup::verifier::Evaluated<F, CS>>],
++    trashcan_evals: &[Vec<trash::verifier::Evaluated<F, CS>>],
++    permutations_common: &CommonEvaluated<F>,
++    x: F,
++    xn: F,
++    beta: F,
++    gamma: F,
++    theta: F,
++    trash_challenge: F,
++    challenges: &[F],
++) -> Vec<(Option<usize>, F)>
++where
++    F: WithSmallOrderMulGroup<3> + FromUniformBytes<64>,
++    CS: PolynomialCommitmentScheme<F>,
++{
++    let blinding_factors = vk.cs.blinding_factors();
++    let l_evals = vk.domain.l_i_range_between(x, xn, -((blinding_factors + 1) as i32), 1);
++    assert_eq!(l_evals.len(), 2 + blinding_factors);
++    let l_last = l_evals[0];
++    let mut l_blind: F = F::ZERO;
++    for i in 1..(1 + blinding_factors) {
++        l_blind = l_blind + l_evals[i];
++    }
++    let l_0 = l_evals[1 + blinding_factors];
++
++    let mut nb = advice_evals.len();
++    nb = std::cmp::min(nb, instance_evals.len());
++    nb = std::cmp::min(nb, permutation_evals.len());
++    nb = std::cmp::min(nb, lookup_evals.len());
++    nb = std::cmp::min(nb, trashcan_evals.len());
++    let mut out: Vec<(Option<usize>, F)> = vec![];
++    for proof in 0..nb {
++        let advice_evals = &advice_evals[proof];
++        let instance_evals = &instance_evals[proof];
++        // Evaluate the circuit using the custom gates provided
++        for gate in vk.cs.gates.iter() {
++            for poly in gate.polynomials().iter() {
++                let evaluation =
++                    poly.evaluate_field(fixed_evals, advice_evals, instance_evals, challenges);
++                out.push((first_simple_selector(gate.queried_selectors()), evaluation));
++            }
++        }
++        let permutation = permutation::expressions(
++            &permutation_evals[proof].sets,
++            vk,
++            &vk.cs.permutation,
++            permutations_common,
++            advice_evals,
++            fixed_evals,
++            instance_evals,
++            l_0,
++            l_last,
++            l_blind,
++            beta,
++            gamma,
++            x,
++        );
++        for e in permutation.iter() {
++            out.push((None, *e));
++        }
++        let nb_lookups = std::cmp::min(lookup_evals[proof].len(), vk.cs.lookups.len());
++        for l in 0..nb_lookups {
++            let argument = vk.cs.lookups[l].chunk_by_degree(vk.cs_degree);
++            let lookup = lookup_evals[proof][l].evaluated.expressions(
++                l_0,
++                l_last,
++                l_blind,
++                &argument,
++                theta,
++                beta,
++                advice_evals,
++                fixed_evals,
++                instance_evals,
++                challenges,
++            );
++            for e in lookup.iter() {
++                out.push((None, *e));
++            }
++        }
++        let nb_trashcans = std::cmp::min(trashcan_evals[proof].len(), vk.cs.trashcans.len());
++        for t in 0..nb_trashcans {
++            let trash = trashcan_evals[proof][t].evaluated.expressions(
++                &vk.cs.trashcans[t],
++                trash_challenge,
++                advice_evals,
++                fixed_evals,
++                instance_evals,
++                challenges,
++            );
++            for e in trash.iter() {
++                out.push((None, *e));
++            }
++        }
++    }
++    out
++}
++
++/// The column of the first simple selector among `selectors`, if any (the pinned
++/// `iter().filter(|s| s.is_simple()).map(|s| s.index()).next()`). Patch 03 (K2).
++fn first_simple_selector(selectors: &[Selector]) -> Option<usize> {
++    for s in selectors.iter() {
++        if s.is_simple() {
++            return Some(s.index());
++        }
++    }
++    None
++}
++
++/// `crate::transcript::read_n`, called through this module (patch 03, K8, of `formal/extraction`).
++///
++/// Aeneas writes a call to a free function as its module path, `transcript.read_n`. In a Lean
++/// function whose parameter is called `transcript`, as in the verifier's, Lean reads that as a field
++/// of the parameter, and the generated code does not compile. Here the parameter has another name.
++pub(crate) fn read_values<C, T>(t: &mut T, n: usize) -> std::io::Result<Vec<C>>
++where
++    T: crate::transcript::Transcript,
++    C: crate::transcript::Hashable<T::Hash>,
++{
++    crate::transcript::read_n(t, n)
++}
+diff --git a/proofs/src/plonk/permutation.rs b/proofs/src/plonk/permutation.rs
+index 979f257..afe3e43 100644
+--- a/proofs/src/plonk/permutation.rs
++++ b/proofs/src/plonk/permutation.rs
+@@ -13,7 +13,7 @@ pub(crate) mod keygen;
+ pub(crate) mod prover;
+ pub(crate) mod verifier;
+ 
+-use std::{io, iter};
++use std::io;
+ 
+ use ff::{PrimeField, WithSmallOrderMulGroup};
+ pub use keygen::Assembly;
+@@ -183,100 +183,116 @@ pub(crate) struct Evaluated<F: PrimeField> {
+     pub permutation_product_last_eval: Option<F>,
+ }
+ 
++/// The evaluation at the verifier's point of a column of the permutation argument, as the two
++/// pinned closures of [expressions] compute it (`permutation.rs:244-253` and `:264-273`).
++/// Patch 03 (K2); `columnEval` of `formal/Midfall/Reference/Exec/Permutation.lean`.
++fn column_eval<F: PrimeField, CS: PolynomialCommitmentScheme<F>>(
++    vk: &plonk::VerifyingKey<F, CS>,
++    column: Column<Any>,
++    advice_evals: &[F],
++    fixed_evals: &[F],
++    instance_evals: &[F],
++) -> F {
++    match column.column_type() {
++        Any::Advice(_) => advice_evals[vk.cs.get_any_query_index(column, Rotation::cur())],
++        Any::Fixed => fixed_evals[vk.cs.get_any_query_index(column, Rotation::cur())],
++        Any::Instance => instance_evals[vk.cs.get_any_query_index(column, Rotation::cur())],
++    }
++}
++
++/// The identities of the permutation argument at `x`, in the pinned order: the first set's
++/// boundary, the last set's, the links between consecutive sets, the grand product of each
++/// chunk.
++///
++/// Patch 03 (K2) of `formal/extraction`: a vector for the pinned chain of iterators. Each part
++/// is a loop over what its iterator visited: `sets.first()`, `sets.last()`,
++/// `sets.iter().skip(1).zip(sets.iter())` (the pairs `(sets[i], sets[i - 1])`), and the zip
++/// of the sets with the chunks of the columns and of the sigma evaluations (it stops at the
++/// shortest of the three). `chunks(0)` panics when the chain is built, before any element;
++/// the explicit panic below is that one. In the left product the pinned zip may evaluate one
++/// column more than it multiplies (`Zip` evaluates the left side first); that column is looked
++/// up by the right product anyway, so a panic happens in both or in neither, and the values
++/// are the same. `expressions` of `formal/Midfall/Reference/Exec/Permutation.lean` argues the
++/// same way.
+ #[allow(clippy::too_many_arguments)]
+-pub(in crate::plonk) fn expressions<'a, F: PrimeField, CS: PolynomialCommitmentScheme<F>>(
+-    sets: &'a [Evaluated<F>],
+-    vk: &'a plonk::VerifyingKey<F, CS>,
+-    p: &'a Argument,
+-    common: &'a CommonEvaluated<F>,
+-    advice_evals: &'a [F],
+-    fixed_evals: &'a [F],
+-    instance_evals: &'a [F],
++pub(in crate::plonk) fn expressions<F: PrimeField, CS: PolynomialCommitmentScheme<F>>(
++    sets: &[Evaluated<F>],
++    vk: &plonk::VerifyingKey<F, CS>,
++    p: &Argument,
++    common: &CommonEvaluated<F>,
++    advice_evals: &[F],
++    fixed_evals: &[F],
++    instance_evals: &[F],
+     l_0: F,
+     l_last: F,
+     l_blind: F,
+     beta: F,
+     gamma: F,
+     x: F,
+-) -> impl Iterator<Item = F> + 'a {
++) -> Vec<F> {
+     let chunk_len = vk.cs_degree - 2;
+-    iter::empty()
+-        // Enforce only for the first set.
+-        // l_0(X) * (1 - z_0(X)) = 0
+-        .chain(
+-            sets.first()
+-                .map(|first_set| l_0 * &(F::ONE - &first_set.permutation_product_eval)),
+-        )
+-        // Enforce only for the last set.
+-        // l_last(X) * (z_l(X)^2 - z_l(X)) = 0
+-        .chain(sets.last().map(|last_set| {
++    if chunk_len == 0 {
++        panic!()
++    }
++    let mut out = vec![];
++    // Enforce only for the first set.
++    // l_0(X) * (1 - z_0(X)) = 0
++    if !sets.is_empty() {
++        out.push(l_0 * &(F::ONE - &sets[0].permutation_product_eval));
++    }
++    // Enforce only for the last set.
++    // l_last(X) * (z_l(X)^2 - z_l(X)) = 0
++    if !sets.is_empty() {
++        let last_set = &sets[sets.len() - 1];
++        out.push(
+             (last_set.permutation_product_eval.square() - &last_set.permutation_product_eval)
+-                * &l_last
+-        }))
+-        // Except for the first set, enforce.
+-        // l_0(X) * (z_i(X) - z_{i-1}(\omega^(last) X)) = 0
+-        .chain(
+-            sets.iter()
+-                .skip(1)
+-                .zip(sets.iter())
+-                .map(|(set, last_set)| {
+-                    (
+-                        set.permutation_product_eval,
+-                        last_set.permutation_product_last_eval.unwrap(),
+-                    )
+-                })
+-                .map(move |(set, prev_last)| (set - &prev_last) * &l_0),
+-        )
+-        // And for all the sets we enforce:
+-        // (1 - (l_last(X) + l_blind(X))) * (
+-        //   z_i(\omega X) \prod (p(X) + \beta s_i(X) + \gamma)
+-        // - z_i(X) \prod (p(X) + \delta^i \beta X + \gamma)
+-        // )
+-        .chain(
+-            sets.iter()
+-                .zip(p.columns.chunks(chunk_len))
+-                .zip(common.permutation_evals.chunks(chunk_len))
+-                .enumerate()
+-                .map(move |(chunk_index, ((set, columns), permutation_evals))| {
+-                    let mut left = set.permutation_product_next_eval;
+-                    for (eval, permutation_eval) in columns
+-                        .iter()
+-                        .map(|&column| match column.column_type() {
+-                            Any::Advice(_) => {
+-                                advice_evals[vk.cs.get_any_query_index(column, Rotation::cur())]
+-                            }
+-                            Any::Fixed => {
+-                                fixed_evals[vk.cs.get_any_query_index(column, Rotation::cur())]
+-                            }
+-                            Any::Instance => {
+-                                instance_evals[vk.cs.get_any_query_index(column, Rotation::cur())]
+-                            }
+-                        })
+-                        .zip(permutation_evals.iter())
+-                    {
+-                        left *= &(eval + &(beta * permutation_eval) + &gamma);
+-                    }
++                * &l_last,
++        );
++    }
++    // Except for the first set, enforce.
++    // l_0(X) * (z_i(X) - z_{i-1}(\omega^(last) X)) = 0
++    for i in 1..sets.len() {
++        let prev_last = sets[i - 1].permutation_product_last_eval.unwrap();
++        out.push((sets[i].permutation_product_eval - &prev_last) * &l_0);
++    }
++    // And for all the sets we enforce:
++    // (1 - (l_last(X) + l_blind(X))) * (
++    //   z_i(\omega X) \prod (p(X) + \beta s_i(X) + \gamma)
++    // - z_i(X) \prod (p(X) + \delta^i \beta X + \gamma)
++    // )
++    let nb_column_chunks =
++        if p.columns.is_empty() { 0 } else { (p.columns.len() - 1) / chunk_len + 1 };
++    let nb_eval_chunks = if common.permutation_evals.is_empty() {
++        0
++    } else {
++        (common.permutation_evals.len() - 1) / chunk_len + 1
++    };
++    let n = std::cmp::min(sets.len(), std::cmp::min(nb_column_chunks, nb_eval_chunks));
++    for chunk_index in 0..n {
++        let set = &sets[chunk_index];
++        let start = chunk_index * chunk_len;
++        let columns_end = std::cmp::min(start + chunk_len, p.columns.len());
++        let evals_end = std::cmp::min(start + chunk_len, common.permutation_evals.len());
++
++        let mut left = set.permutation_product_next_eval;
++        let nb_pairs = std::cmp::min(columns_end - start, evals_end - start);
++        for k in 0..nb_pairs {
++            let eval =
++                column_eval(vk, p.columns[start + k], advice_evals, fixed_evals, instance_evals);
++            let permutation_eval = &common.permutation_evals[start + k];
++            left *= &(eval + &(beta * permutation_eval) + &gamma);
++        }
+ 
+-                    let mut right = set.permutation_product_eval;
+-                    let mut current_delta = (beta * &x)
+-                        * &(<F as PrimeField>::DELTA
+-                            .pow_vartime([(chunk_index * chunk_len) as u64]));
+-                    for eval in columns.iter().map(|&column| match column.column_type() {
+-                        Any::Advice(_) => {
+-                            advice_evals[vk.cs.get_any_query_index(column, Rotation::cur())]
+-                        }
+-                        Any::Fixed => {
+-                            fixed_evals[vk.cs.get_any_query_index(column, Rotation::cur())]
+-                        }
+-                        Any::Instance => {
+-                            instance_evals[vk.cs.get_any_query_index(column, Rotation::cur())]
+-                        }
+-                    }) {
+-                        right *= &(eval + &current_delta + &gamma);
+-                        current_delta *= &F::DELTA;
+-                    }
++        let mut right = set.permutation_product_eval;
++        let mut current_delta = (beta * &x)
++            * &(<F as PrimeField>::DELTA.pow_vartime([(chunk_index * chunk_len) as u64]));
++        for k in start..columns_end {
++            let eval = column_eval(vk, p.columns[k], advice_evals, fixed_evals, instance_evals);
++            right *= &(eval + &current_delta + &gamma);
++            current_delta *= &F::DELTA;
++        }
+ 
+-                    (left - &right) * (F::ONE - &(l_last + &l_blind))
+-                }),
+-        )
++        out.push((left - &right) * (F::ONE - &(l_last + &l_blind)));
++    }
++    out
+ }
+diff --git a/proofs/src/plonk/permutation/verifier.rs b/proofs/src/plonk/permutation/verifier.rs
+index ba8885f..d9d0bad 100644
+--- a/proofs/src/plonk/permutation/verifier.rs
++++ b/proofs/src/plonk/permutation/verifier.rs
+@@ -52,7 +52,8 @@ impl Argument {
+ 
+         let mut permutation_product_commitments = Vec::with_capacity(nb_chunks);
+         for _ in 0..nb_chunks {
+-            permutation_product_commitments.push(transcript.read()?);
++            let value = transcript.read()?;
++            permutation_product_commitments.push(value);
+         }
+ 
+         Ok(Committed {
+@@ -76,7 +77,8 @@ impl<F: PrimeField, CS: PolynomialCommitmentScheme<F>> VerifyingKey<F, CS> {
+     {
+         let mut permutation_evals = Vec::with_capacity(self.commitments.len());
+         for _ in 0..self.commitments.len() {
+-            permutation_evals.push(transcript.read()?);
++            let value = transcript.read()?;
++            permutation_evals.push(value);
+         }
+ 
+         Ok(CommonEvaluated { permutation_evals })
+diff --git a/proofs/src/plonk/trash.rs b/proofs/src/plonk/trash.rs
+index 7bf2664..8986ada 100644
+--- a/proofs/src/plonk/trash.rs
++++ b/proofs/src/plonk/trash.rs
+@@ -29,8 +29,15 @@ impl<F: Field> Argument<F> {
+     }
+ 
+     pub(crate) fn required_degree(&self) -> usize {
+-        let degrees = self.constraint_expressions.iter().map(|e| e.degree());
+-        max(2, degrees.max().unwrap_or(0)) // 2 comes from (1 - q) * trash
++        // Patch 03 (K2): a loop for `max(2, degrees.max().unwrap_or(0))`.
++        let mut d = 0;
++        for e in self.constraint_expressions.iter() {
++            let de = e.degree();
++            if de > d {
++                d = de;
++            }
++        }
++        max(2, d) // 2 comes from (1 - q) * trash
+     }
+ 
+     /// The name of this argument.
+@@ -55,35 +62,30 @@ pub struct Evaluated<F: PrimeField> {
+ }
+ 
+ impl<F: PrimeField> Evaluated<F> {
+-    pub(crate) fn expressions<'a>(
+-        &'a self,
+-        argument: &'a Argument<F>,
++    /// The one identity of the trash argument at `x`: the constraint expressions folded with
++    /// `trash_challenge`, minus `(1 - q) * trash`.
++    ///
++    /// Patch 03 (K2): a vector instead of an iterator over the same one-element vector, a loop
++    /// for the `map(..).fold(..)`, and [Expression::evaluate_field] for the closures. The
++    /// constraints are evaluated before the selector, as at the pin.
++    pub(crate) fn expressions(
++        &self,
++        argument: &Argument<F>,
+         trash_challenge: F,
+         advice_evals: &[F],
+         fixed_evals: &[F],
+         instance_evals: &[F],
+         challenges: &[F],
+-    ) -> impl Iterator<Item = F> + 'a {
+-        let evaluate_expression = |expr: &Expression<F>| {
+-            expr.evaluate(
+-                &|scalar| scalar,
+-                &|_| panic!("virtual selectors are removed during optimization"),
+-                &|query| fixed_evals[query.index.unwrap()],
+-                &|query| advice_evals[query.index.unwrap()],
+-                &|query| instance_evals[query.index.unwrap()],
+-                &|challenge| challenges[challenge.index()],
+-                &|a| -a,
+-                &|a, b| a + &b,
+-                &|a, b| a * &b,
+-                &|a, scalar| a * &scalar,
+-            )
+-        };
+-
+-        let compressed_expressions = (argument.constraint_expressions.iter())
+-            .map(evaluate_expression)
+-            .fold(F::ZERO, |acc, eval| acc * &trash_challenge + &eval);
++    ) -> Vec<F> {
++        let mut compressed_expressions = F::ZERO;
++        for expr in argument.constraint_expressions.iter() {
++            let eval = expr.evaluate_field(fixed_evals, advice_evals, instance_evals, challenges);
++            compressed_expressions = compressed_expressions * &trash_challenge + &eval;
++        }
+ 
+-        let q = evaluate_expression(argument.selector());
+-        vec![compressed_expressions - (F::ONE - q) * self.trash_eval].into_iter()
++        let q = argument
++            .selector()
++            .evaluate_field(fixed_evals, advice_evals, instance_evals, challenges);
++        vec![compressed_expressions - (F::ONE - q) * self.trash_eval]
+     }
+ }
+diff --git a/proofs/src/plonk/verifier.rs b/proofs/src/plonk/verifier.rs
+index 3fc5ad1..aac40cf 100644
+--- a/proofs/src/plonk/verifier.rs
++++ b/proofs/src/plonk/verifier.rs
+@@ -1,17 +1,19 @@
+-#[cfg(feature = "solidity-verifier-trace")]
+-use std::collections::BTreeMap;
+ use std::hash::Hash;
+ 
+ use ff::{FromUniformBytes, WithSmallOrderMulGroup};
+ 
+-use super::{Error, VerifyingKey};
++use super::{circuit::sealed::Phase, Error, VerifyingKey};
+ use crate::{
+     plonk::{
+-        linearization::verifier::compute_linearization_commitment, partially_evaluate_identities,
++        linearization::verifier::compute_linearization_commitment,
++        logup::{self, verifier::CommittedMultiplicities},
++        permutation,
++        partially_evaluate_identities_verifier, read_values,
+         traces::VerifierTrace,
++        trash, ConstraintSystem,
+     },
+     poly::{commitment::PolynomialCommitmentScheme, CommitSlot, CommitmentLabel, VerifierQuery},
+-    transcript::{read_n, Hashable, Sampleable, Transcript, TranscriptInputBytes},
++    transcript::{Hashable, Sampleable, Transcript, TranscriptInputBytes},
+     utils::arithmetic::compute_inner_product,
+ };
+ 
+@@ -25,193 +27,68 @@ pub fn parse_trace<F, CS, T>(
+     // instance columns is expected to be the sum of committed instances and
+     // normal instances for every proof. (Committed instances go first, that is,
+     // the first instance columns are devoted to committed instances.)
+-    #[cfg(feature = "committed-instances")] committed_instances: &[&[CS::Commitment]],
+-    instances: &[&[&[F]]],
++    //
++    // Patch 03 (K9) of `formal/extraction`: owned columns (`Vec`) where the pin borrows (`&[F]`),
++    // as Aeneas takes no borrow inside a borrow; and the committed instances always (the build
++    // without `committed-instances` passes no committed instance, see [prepare]).
++    committed_instances: &[Vec<CS::Commitment>],
++    instances: &[Vec<Vec<F>>],
+     transcript: &mut T,
+ ) -> Result<VerifierTrace<F, CS>, Error>
+ where
+-    CS: PolynomialCommitmentScheme<F>,
+-    T: Transcript,
+     F: WithSmallOrderMulGroup<3>
+         + Hashable<T::Hash>
+         + Sampleable<T::Hash>
+         + FromUniformBytes<64>
+         + Ord,
++    CS: PolynomialCommitmentScheme<F>,
++    T: Transcript,
+     CS::Commitment: Hashable<T::Hash>,
+     <T::Hash as crate::transcript::TranscriptHash>::Input: TranscriptInputBytes,
+ {
+-    #[cfg(not(feature = "committed-instances"))]
+-    let committed_instances: Vec<Vec<CS::Commitment>> = vec![vec![]; instances.len()];
+-
+-    if committed_instances.is_empty() {
+-        return Err(Error::InvalidInstances);
+-    }
+-
+-    let nb_committed_instances = committed_instances[0].len();
+-    for committed_instances in committed_instances.iter() {
+-        if committed_instances.len() != nb_committed_instances {
+-            return Err(Error::InvalidInstances);
+-        }
+-    }
+ 
+-    // Check that instances matches the expected number of instance columns
+-    for (committed_instances, instances) in committed_instances.iter().zip(instances.iter()) {
+-        if committed_instances.len() + instances.len() != vk.cs.num_instance_columns {
+-            return Err(Error::InvalidInstances);
+-        }
+-    }
++    // Patch 03 (K2, K3, K10) of `formal/extraction`: the pinned loops and iterator chains as
++    // plain loops, in the same order, each loop that can fail in a helper of its own below
++    // (Aeneas takes no early return from a nested loop, nor from a loop of a function that
++    // can also fail before and after it); the `solidity-verifier-trace` blocks are gone (they
++    // only record values).
++    check_instances(vk, committed_instances, instances)?;
+ 
+     let num_proofs = instances.len();
+ 
+     // Hash verification key into transcript
+     vk.hash_into(transcript)?;
+-    #[cfg(feature = "solidity-verifier-trace")]
+-    {
+-        crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(
+-            1,
+-            "vk_digest",
+-            &vk.transcript_repr(),
+-        );
+-        let num_instances = instances
+-            .first()
+-            .and_then(|cols| cols.first())
+-            .map(|values| values.len())
+-            .unwrap_or_default();
+-        crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(
+-            2,
+-            "num_instances",
+-            &F::from_u128(num_instances as u128),
+-        );
+-    }
+ 
+-    for committed_instances in committed_instances.iter() {
+-        for commitment in committed_instances.iter() {
+-            transcript.common(commitment)?
+-        }
+-    }
+-
+-    for instance in instances.iter() {
+-        for instance in instance.iter() {
+-            transcript.common(&F::from_u128(instance.len() as u128))?;
+-            for value in instance.iter() {
+-                transcript.common(value)?;
+-            }
+-        }
+-    }
++    common_committed_instances(committed_instances, transcript)?;
++    common_instances(instances, transcript)?;
+ 
+     // Hash the prover's advice commitments into the transcript and squeeze
+     // challenges
+-    let (advice_commitments, challenges) = {
+-        let mut advice_commitments =
+-            vec![vec![CS::Commitment::default(); vk.cs.num_advice_columns]; num_proofs];
+-        let mut challenges = vec![F::ZERO; vk.cs.num_challenges];
+-
+-        for current_phase in vk.cs.phases() {
+-            for advice_commitments in advice_commitments.iter_mut() {
+-                for (phase, commitment) in
+-                    vk.cs.advice_column_phase.iter().zip(advice_commitments.iter_mut())
+-                {
+-                    if current_phase == *phase {
+-                        *commitment = transcript.read()?;
+-                        #[cfg(feature = "solidity-verifier-trace")]
+-                        crate::plonk::solidity_trace::record_proof_commitment::<T::Hash, _>(
+-                            "proof_advice_commitment",
+-                            &*commitment,
+-                        );
+-                    }
+-                }
+-            }
+-            for (challenge_idx, (phase, challenge)) in
+-                vk.cs.challenge_phase.iter().zip(challenges.iter_mut()).enumerate()
+-            {
+-                #[cfg(not(feature = "solidity-verifier-trace"))]
+-                let _ = challenge_idx;
+-
+-                if current_phase == *phase {
+-                    *challenge = transcript.squeeze_challenge();
+-                    #[cfg(feature = "solidity-verifier-trace")]
+-                    crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(
+-                        crate::plonk::solidity_trace::USER_CHALLENGE_TRACE_BASE
+-                            + challenge_idx as u64,
+-                        "user_challenge",
+-                        &*challenge,
+-                    );
+-                }
+-            }
+-        }
+-
+-        (advice_commitments, challenges)
+-    };
++    let (advice_commitments, challenges) = read_phases(vk, num_proofs, transcript)?;
+ 
+     // Sample theta challenge for keeping lookup columns linearly independent
+     let theta: F = transcript.squeeze_challenge();
+-    #[cfg(feature = "solidity-verifier-trace")]
+-    crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(7, "theta", &theta);
+ 
+     // Read multiplicities
+-    let lookup_multiplicities = (0..num_proofs)
+-        .map(|_| -> Result<Vec<_>, _> {
+-            // Hash each lookup permuted commitment
+-            vk.cs
+-                .lookups
+-                .iter()
+-                .map(|l| l.chunk_by_degree(vk.cs_degree).read_multiplicities::<_, CS>(transcript))
+-                .collect::<Result<Vec<_>, _>>()
+-        })
+-        .collect::<Result<Vec<_>, _>>()?;
++    let lookup_multiplicities = read_multiplicities(vk, num_proofs, transcript)?;
+ 
+     // Sample beta challenge
+     let beta: F = transcript.squeeze_challenge();
+-    #[cfg(feature = "solidity-verifier-trace")]
+-    crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(8, "beta", &beta);
+ 
+     // Sample gamma challenge
+     let gamma: F = transcript.squeeze_challenge();
+-    #[cfg(feature = "solidity-verifier-trace")]
+-    crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(9, "gamma", &gamma);
+-
+-    let permutations_committed = (0..num_proofs)
+-        .map(|_| {
+-            // Hash each permutation product commitment
+-            vk.cs.permutation.read_product_commitments(vk, transcript)
+-        })
+-        .collect::<Result<Vec<_>, _>>()?;
+-
+-    let lookups_committed = lookup_multiplicities
+-        .into_iter()
+-        .map(|lookups| {
+-            lookups
+-                .into_iter()
+-                .zip(vk.cs.lookups.iter().map(|l| l.chunk_by_degree(vk.cs_degree)))
+-                .map(|(m, batch)| m.read_commitment(batch.num_chunks(), transcript))
+-                .collect::<Result<Vec<_>, _>>()
+-        })
+-        .collect::<Result<Vec<_>, _>>()?;
++
++    // Hash each permutation product commitment
++    let permutations_committed = read_product_commitments(vk, num_proofs, transcript)?;
++
++    let lookups_committed = read_lookup_commitments(vk, lookup_multiplicities, transcript)?;
+ 
+     let trash_challenge: F = transcript.squeeze_challenge();
+-    #[cfg(feature = "solidity-verifier-trace")]
+-    if !vk.cs.trashcans.is_empty() {
+-        crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(
+-            12,
+-            "trash_challenge",
+-            &trash_challenge,
+-        );
+-    }
+-
+-    let trashcans_committed = (0..num_proofs)
+-        .map(|_| -> Result<Vec<_>, _> {
+-            vk.cs
+-                .trashcans
+-                .iter()
+-                .map(|argument| argument.read_committed::<CS, _>(transcript))
+-                .collect::<Result<Vec<_>, _>>()
+-        })
+-        .collect::<Result<Vec<_>, _>>()?;
++
++    let trashcans_committed = read_trashcans(vk, num_proofs, transcript)?;
+ 
+     // Sample y challenge, which keeps the gates linearly independent.
+     let y: F = transcript.squeeze_challenge();
+-    #[cfg(feature = "solidity-verifier-trace")]
+-    crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(10, "y", &y);
+ 
+     Ok(VerifierTrace {
+         advice_commitments,
+@@ -232,7 +109,11 @@ where
+ /// evaluations. This function does not verify the PCS proof.
+ ///
+ /// The verifier will error if there are trailing bits in the transcript.
+-pub fn verify_algebraic_constraints<F, CS: PolynomialCommitmentScheme<F>, T: Transcript>(
++pub fn verify_algebraic_constraints<
++    F: WithSmallOrderMulGroup<3>,
++    CS: PolynomialCommitmentScheme<F>,
++    T: Transcript,
++>(
+     vk: &VerifyingKey<F, CS>,
+     trace: VerifierTrace<F, CS>,
+     // Unlike the prover, the verifier gets their instances in two arguments:
+@@ -240,13 +121,14 @@ pub fn verify_algebraic_constraints<F, CS: PolynomialCommitmentScheme<F>, T: Tra
+     // instance columns is expected to be the sum of committed instances and
+     // normal instances for every proof. (Committed instances go first, that is,
+     // the first instance columns are devoted to committed instances.)
+-    #[cfg(feature = "committed-instances")] committed_instances: &[&[CS::Commitment]],
+-    instances: &[&[&[F]]],
++    //
++    // Patch 03 (K9): owned columns, as in [parse_trace].
++    committed_instances: &[Vec<CS::Commitment>],
++    instances: &[Vec<Vec<F>>],
+     transcript: &mut T,
+ ) -> Result<CS::VerificationGuard, Error>
+ where
+-    F: WithSmallOrderMulGroup<3>
+-        + Hashable<T::Hash>
++    F: Hashable<T::Hash>
+         + Sampleable<T::Hash>
+         + FromUniformBytes<64>
+         + Hash
+@@ -254,8 +136,6 @@ where
+     CS::Commitment: Hashable<T::Hash>,
+     <T::Hash as crate::transcript::TranscriptHash>::Input: TranscriptInputBytes,
+ {
+-    #[cfg(not(feature = "committed-instances"))]
+-    let committed_instances: Vec<Vec<CS::Commitment>> = vec![vec![]; instances.len()];
+ 
+     if committed_instances.is_empty() {
+         return Err(Error::InvalidInstances);
+@@ -277,6 +157,8 @@ where
+         y,
+     } = trace;
+ 
++    // Patch 03 (K2, K3, K8, K10) of `formal/extraction`: as in [parse_trace].
++
+     // Read commitment(s) to the quotient polynomial h(X) = nu(X)/(X^n-1) from
+     // the transcript. When the `single-h-commitment` feature is enabled the prover
+     // commits to h(X) as a single polynomial (one commitment); otherwise it
+@@ -285,200 +167,84 @@ where
+     let nb_quotient_coms = vk.domain.get_quotient_poly_degree();
+     #[cfg(feature = "single-h-commitment")]
+     let nb_quotient_coms = 1;
+-    let quotient_limb_coms = read_n(transcript, nb_quotient_coms)?;
+-    #[cfg(feature = "solidity-verifier-trace")]
+-    {
+-        for commitment in &quotient_limb_coms {
+-            crate::plonk::solidity_trace::record_proof_commitment::<T::Hash, _>(
+-                "proof_quotient_commitment",
+-                commitment,
+-            );
+-        }
+-    }
++    let quotient_limb_coms = read_values(transcript, nb_quotient_coms)?;
+ 
+     // Sample x challenge, which is used to ensure the circuit is
+     // satisfied with high probability.
+     let x: F = transcript.squeeze_challenge();
+-    #[cfg(feature = "solidity-verifier-trace")]
+-    {
+-        crate::plonk::solidity_trace::record_u64(3, "k", vk.get_domain().k() as u64);
+-        crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(
+-            4,
+-            "n_inv",
+-            &F::from(vk.n()).invert().unwrap(),
+-        );
+-        crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(
+-            5,
+-            "omega",
+-            &vk.get_domain().get_omega(),
+-        );
+-        crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(
+-            6,
+-            "omega_inv",
+-            &vk.get_domain().get_omega_inv(),
+-        );
+-        crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(11, "x", &x);
+-    }
+ 
+     let splitting_factor = x.pow_vartime([vk.n() - 1]);
+     let xn = splitting_factor * x;
+ 
+-    let instance_evals = {
+-        let (min_rotation, max_rotation) =
+-            vk.cs.instance_queries.iter().fold((0, 0), |(min, max), (_, rotation)| {
+-                if rotation.0 < min {
+-                    (rotation.0, max)
+-                } else if rotation.0 > max {
+-                    (min, rotation.0)
+-                } else {
+-                    (min, max)
+-                }
+-            });
+-        let max_instance_len = instances
+-            .iter()
+-            .flat_map(|instance| instance.iter().map(|instance| instance.len()))
+-            .max_by(Ord::cmp)
+-            .unwrap_or_default();
+-        let l_i_s = &vk.domain.l_i_range(
+-            x,
+-            xn,
+-            -max_rotation..max_instance_len as i32 + min_rotation.abs(),
+-        );
+-        instances
+-            .iter()
+-            .map(|instances| {
+-                vk.cs
+-                    .instance_queries
+-                    .iter()
+-                    .map(|(column, rotation)| {
+-                        if column.index() < nb_committed_instances {
+-                            let eval = transcript.read()?;
+-                            #[cfg(feature = "solidity-verifier-trace")]
+-                            crate::plonk::solidity_trace::record_proof_eval::<T::Hash, _>(
+-                                "proof_committed_instance_eval",
+-                                &eval,
+-                            );
+-                            Ok::<F, Error>(eval)
+-                        } else {
+-                            let instances = instances[column.index() - nb_committed_instances];
+-                            let offset = (max_rotation - rotation.0) as usize;
+-                            Ok(compute_inner_product(
+-                                instances,
+-                                &l_i_s[offset..offset + instances.len()],
+-                            ))
+-                        }
+-                    })
+-                    .collect::<Result<Vec<_>, _>>()
+-            })
+-            .collect::<Result<Vec<_>, _>>()?
+-    };
+-
+-    let advice_evals = (0..num_proofs)
+-        .map(|_| -> Result<Vec<_>, _> {
+-            let evals = read_n(transcript, vk.cs.advice_queries.len())?;
+-            #[cfg(feature = "solidity-verifier-trace")]
+-            {
+-                for eval in &evals {
+-                    crate::plonk::solidity_trace::record_proof_eval::<T::Hash, _>(
+-                        "proof_advice_eval",
+-                        eval,
+-                    );
+-                }
++    // The smallest and the largest rotation of an instance query, each starting at 0 (the
++    // pinned `fold`), and the length of the longest instance column (0 if there is none).
++    let mut min_rotation = 0;
++    let mut max_rotation = 0;
++    for (_, rotation) in vk.cs.instance_queries.iter() {
++        if rotation.0 < min_rotation {
++            min_rotation = rotation.0;
++        } else if rotation.0 > max_rotation {
++            max_rotation = rotation.0;
++        }
++    }
++    let mut max_instance_len = 0;
++    for instance in instances.iter() {
++        for column in instance.iter() {
++            if column.len() > max_instance_len {
++                max_instance_len = column.len();
+             }
+-            Ok::<Vec<F>, Error>(evals)
+-        })
+-        .collect::<Result<Vec<_>, _>>()?;
++        }
++    }
++    let min_rotation_abs = if min_rotation < 0 { -min_rotation } else { min_rotation };
++    let l_i_s = vk.domain.l_i_range_between(
++        x,
++        xn,
++        -max_rotation,
++        max_instance_len as i32 + min_rotation_abs,
++    );
++    let instance_evals =
++        instance_evals(vk, instances, nb_committed_instances, max_rotation, &l_i_s, transcript)?;
++
++    let advice_evals = read_advice_evals(vk, num_proofs, transcript)?;
+ 
+     // Read (num_fixed_columns - num_simple_selectors) evals and from the transcript
+     // and fill up the "missing" places with 1 (the transcript doesn't contain evals
+     // corresponding to multiplicative, simple selectors)
+-    let mut fixed_evals = read_n(
++    let mut fixed_evals: Vec<F> = read_values(
+         transcript,
+         vk.cs.num_fixed_columns() - vk.cs.num_simple_selectors(),
+     )?;
+-    #[cfg(feature = "solidity-verifier-trace")]
+-    {
+-        for eval in &fixed_evals {
+-            crate::plonk::solidity_trace::record_proof_eval::<T::Hash, _>("proof_fixed_eval", eval);
+-        }
+-    }
+-    for (idx, (col, _)) in vk.cs.fixed_queries().iter().enumerate() {
++    for idx in 0..vk.cs.fixed_queries().len() {
++        let (col, _) = vk.cs.fixed_queries()[idx];
+         if vk.cs.has_simple_selector_col(col.index()) {
+-            fixed_evals.insert(idx, F::ONE)
++            // `Vec::insert` panics past the end and pushes at the end (K8: Aeneas issue #1288
++            // concerns an insert at the end, so that case is a push).
++            if idx > fixed_evals.len() {
++                panic!()
++            } else if idx == fixed_evals.len() {
++                fixed_evals.push(F::ONE)
++            } else {
++                fixed_evals.insert(idx, F::ONE)
++            }
+         }
+     }
+ 
+     let permutations_common = vk.permutation.evaluate(transcript)?;
+ 
+-    let permutations_evaluated = permutations
+-        .into_iter()
+-        .map(|permutation| permutation.evaluate(transcript))
+-        .collect::<Result<Vec<_>, _>>()?;
+-
+-    let lookups_evaluated = lookups
+-        .into_iter()
+-        .map(|lookups| -> Result<Vec<_>, _> {
+-            lookups
+-                .into_iter()
+-                .map(|lookup| lookup.evaluate(transcript))
+-                .collect::<Result<Vec<_>, _>>()
+-        })
+-        .collect::<Result<Vec<_>, _>>()?;
+-
+-    let trashcans_evaluated = trashcans
+-        .into_iter()
+-        .map(|trashcans| -> Result<Vec<_>, _> {
+-            trashcans
+-                .into_iter()
+-                .map(|trash| trash.evaluate(transcript))
+-                .collect::<Result<Vec<_>, _>>()
+-        })
+-        .collect::<Result<Vec<_>, _>>()?;
+-
+-    #[cfg(feature = "solidity-verifier-trace")]
+-    {
+-        let blinding_factors = vk.cs.blinding_factors();
+-        let l_evals = vk.domain.l_i_range(x, xn, (-((blinding_factors + 1) as i32))..=0);
+-        assert_eq!(l_evals.len(), 2 + blinding_factors);
+-        let l_last = l_evals[0];
+-        let l_blind =
+-            l_evals[1..(1 + blinding_factors)].iter().fold(F::ZERO, |acc, eval| acc + eval);
+-        let l_0 = l_evals[1 + blinding_factors];
+-        let x_n_minus_1_inv = (xn - F::ONE).invert().unwrap();
+-        let instance_eval = vk
+-            .cs
+-            .instance_queries
+-            .iter()
+-            .position(|(column, _)| column.index() >= nb_committed_instances)
+-            .map(|idx| instance_evals[0][idx])
+-            .unwrap_or(F::ZERO);
+-
+-        crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(17, "x_n", &xn);
+-        crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(
+-            18,
+-            "x_n_minus_1_inv",
+-            &x_n_minus_1_inv,
+-        );
+-        crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(19, "l_last", &l_last);
+-        crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(20, "l_blind", &l_blind);
+-        crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(21, "l_0", &l_0);
+-        crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(
+-            22,
+-            "instance_eval",
+-            &instance_eval,
+-        );
+-    }
++    let permutations_evaluated = evaluate_permutations(permutations, transcript)?;
++    let lookups_evaluated = evaluate_lookups(lookups, transcript)?;
++    let trashcans_evaluated = evaluate_trashcans(trashcans, transcript)?;
+ 
+     // Partially evaluate batched identities
+     // (without fixed columns corresponding to simple, multiplicative selectors)
+-    let expressions = partially_evaluate_identities(
++    let expressions = partially_evaluate_identities_verifier(
+         vk,
+         &fixed_evals,
+         &instance_evals,
+         &advice_evals,
+-        permutations_evaluated.iter().map(|e| &e.sets),
+-        lookups_evaluated.iter().map(|e| e.iter().map(|inner| &inner.evaluated)),
+-        trashcans_evaluated.iter().map(|e| e.iter().map(|inner| &inner.evaluated)),
++        &permutations_evaluated,
++        &lookups_evaluated,
++        &trashcans_evaluated,
+         &permutations_common,
+         x,
+         xn,
+@@ -488,46 +254,6 @@ where
+         trash_challenge,
+         &challenges,
+     );
+-    #[cfg(feature = "solidity-verifier-trace")]
+-    {
+-        for (idx, (_, eval)) in expressions.iter().enumerate() {
+-            crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(
+-                crate::plonk::solidity_trace::QUOTIENT_IDENTITY_TRACE_BASE + idx as u64,
+-                "quotient_identity_eval",
+-                eval,
+-            );
+-        }
+-    }
+-
+-    #[cfg(feature = "solidity-verifier-trace")]
+-    {
+-        let mut selector_folds = BTreeMap::<usize, F>::new();
+-        let mut quotient_numerator = F::ZERO;
+-        let mut y_pow = F::ONE;
+-        for (col_idx, eval) in expressions.iter().rev() {
+-            match col_idx {
+-                Some(col_idx) => {
+-                    *selector_folds.entry(*col_idx).or_insert(F::ZERO) += y_pow * eval;
+-                }
+-                None => {
+-                    quotient_numerator += y_pow * eval;
+-                }
+-            }
+-            y_pow *= y;
+-        }
+-        crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(
+-            crate::plonk::solidity_trace::QUOTIENT_NUMERATOR_TRACE_ID,
+-            "quotient_numerator",
+-            &quotient_numerator,
+-        );
+-        for (idx, (_, eval)) in selector_folds.iter().enumerate() {
+-            crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(
+-                crate::plonk::solidity_trace::SELECTOR_FOLD_TRACE_BASE + idx as u64,
+-                "selector_fold",
+-                eval,
+-            );
+-        }
+-    }
+ 
+     let lin_com = compute_linearization_commitment(
+         expressions,
+@@ -538,42 +264,7 @@ where
+         &splitting_factor,
+         &quotient_limb_coms,
+     );
+-    #[cfg(feature = "solidity-verifier-trace")]
+-    {
+-        crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(
+-            23,
+-            "linearization_expected_eval",
+-            &lin_com.eval,
+-        );
+-
+-        let linearization_commitment = lin_com
+-            .commitment
+-            .as_terms()
+-            .into_iter()
+-            .fold(CS::Commitment::default(), |acc, (scalar, commitment)| {
+-                acc + commitment * scalar
+-            });
+-        crate::plonk::solidity_trace::record_hashable::<T::Hash, _>(
+-            crate::plonk::solidity_trace::LINEARIZATION_COMMITMENT_TRACE_ID,
+-            "linearization_commitment",
+-            &linearization_commitment,
+-        );
+-
+-        let mut linearization_scalars = Vec::with_capacity(0x80);
+-        linearization_scalars.extend_from_slice(&splitting_factor.to_input().into_trace_bytes());
+-        linearization_scalars.extend_from_slice(&(F::ONE - xn).to_input().into_trace_bytes());
+-        linearization_scalars.extend_from_slice(&[0u8; 0x40]);
+-        crate::plonk::solidity_trace::record_bytes(
+-            24,
+-            "linearization_scalars",
+-            linearization_scalars,
+-        );
+-    }
+-
+-    // Collect queries that are checked in the multi-open argument
+-    //
+-    // NB: Queries corresponding to simple, multiplicative selectors need not be
+-    // checked
++
+     // Patch 02 (K5, K2): loops for the pinned chain, in its order. Per proof (the pinned zip of
+     // the seven per-proof vectors stops at the shortest; so does `nb`): the advice openings,
+     // the committed-instance openings, the permutation, lookup and trashcan openings. Then
+@@ -609,12 +300,12 @@ where
+                 ));
+             }
+         }
+-        queries.extend(permutations_evaluated[proof].queries(vk, x, proof));
++        push_all(&mut queries, permutations_evaluated[proof].queries(vk, x, proof));
+         for lookup in 0..lookups_evaluated[proof].len() {
+-            queries.extend(lookups_evaluated[proof][lookup].queries(vk, x, proof, lookup));
++            push_all(&mut queries, lookups_evaluated[proof][lookup].queries(vk, x, proof, lookup));
+         }
+         for idx in 0..trashcans_evaluated[proof].len() {
+-            queries.extend(trashcans_evaluated[proof][idx].queries(x, proof, idx));
++            push_all(&mut queries, trashcans_evaluated[proof][idx].queries(x, proof, idx));
+         }
+     }
+     for query_index in 0..vk.cs.fixed_queries.len() {
+@@ -630,12 +321,16 @@ where
+             ));
+         }
+     }
+-    queries.extend(permutations_common.queries(&vk.permutation, x));
++    push_all(&mut queries, permutations_common.queries(&vk.permutation, x));
+     queries.push(lin_com);
+ 
+     // We are now convinced the circuit is satisfied so long as the
+     // polynomial commitments open to the correct values.
+-    CS::multi_prepare(&queries, transcript).map_err(|_| Error::Opening)
++    // (patch 03: a match for the pinned `map_err(|_| Error::Opening)`)
++    match CS::multi_prepare(&queries, transcript) {
++        Ok(guard) => Ok(guard),
++        Err(_) => Err(Error::Opening),
++    }
+ }
+ 
+ /// Prepares a plonk proof into a PCS instance that can be finalized or
+@@ -643,7 +338,11 @@ where
+ /// instance columns.
+ ///
+ /// The verifier will error if there are trailing bytes in the transcript.
+-pub fn prepare<F, CS: PolynomialCommitmentScheme<F>, T: Transcript>(
++pub fn prepare<
++    F: WithSmallOrderMulGroup<3>,
++    CS: PolynomialCommitmentScheme<F>,
++    T: Transcript,
++>(
+     vk: &VerifyingKey<F, CS>,
+     // Unlike the prover, the verifier gets their instances in two arguments:
+     // committed and normal (non-committed). Note that the total number of
+@@ -654,30 +353,666 @@ pub fn prepare<F, CS: PolynomialCommitmentScheme<F>, T: Transcript>(
+     instances: &[&[&[F]]],
+     transcript: &mut T,
+ ) -> Result<CS::VerificationGuard, Error>
++where
++    F: Hashable<T::Hash>
++        + Sampleable<T::Hash>
++        + FromUniformBytes<64>
++        + Hash
++        + Ord,
++    CS::Commitment: Hashable<T::Hash>,
++    <T::Hash as crate::transcript::TranscriptHash>::Input: TranscriptInputBytes,
++{
++    // Patch 03 (K9) of `formal/extraction`: the pinned signature, for the other crates; the
++    // columns are copied into vectors for [prepare_owned], which is the pinned body.
++    #[cfg(feature = "committed-instances")]
++    let committed: Vec<Vec<CS::Commitment>> =
++        committed_instances.iter().map(|c| c.to_vec()).collect();
++    #[cfg(not(feature = "committed-instances"))]
++    let committed: Vec<Vec<CS::Commitment>> = vec![vec![]; instances.len()];
++    let owned: Vec<Vec<Vec<F>>> =
++        instances.iter().map(|p| p.iter().map(|c| c.to_vec()).collect()).collect();
++    prepare_owned(vk, &committed, &owned, transcript)
++}
++
++/// The body of [prepare], on owned columns (patch 03, K9, of `formal/extraction`): the function
++/// that `formal/extraction` translates.
++pub fn prepare_owned<
++    F: WithSmallOrderMulGroup<3>,
++    CS: PolynomialCommitmentScheme<F>,
++    T: Transcript,
++>(
++    vk: &VerifyingKey<F, CS>,
++    committed_instances: &[Vec<CS::Commitment>],
++    instances: &[Vec<Vec<F>>],
++    transcript: &mut T,
++) -> Result<CS::VerificationGuard, Error>
++where
++    F: Hashable<T::Hash>
++        + Sampleable<T::Hash>
++        + FromUniformBytes<64>
++        + Hash
++        + Ord,
++    CS::Commitment: Hashable<T::Hash>,
++    <T::Hash as crate::transcript::TranscriptHash>::Input: TranscriptInputBytes,
++{
++    let trace = parse_trace(vk, committed_instances, instances, transcript)?;
++
++    verify_algebraic_constraints(vk, trace, committed_instances, instances, transcript)
++}
++
++// Patch 03 of `formal/extraction`, on the order of the bounds: every function of this file names
++// the bound of `F` that gives `PrimeField` (here `WithSmallOrderMulGroup<3>`) before
++// `CS: PolynomialCommitmentScheme<F>`. Charon makes each associated type a type parameter, one per
++// path to it, so `<F as PrimeField>::Repr` has two (through `F`'s bound and through `CS`'s); a
++// type such as `VerifyingKey<F, CS>` is built with the first path in scope, and a call maps the
++// callee's parameters through its own bounds. The two only agree when `F` comes first in both,
++// as it does in the impl blocks of the callees. The bounds themselves are the pinned ones.
++//
++// Patch 03 of `formal/extraction`: the helpers below hold the inner loops of [parse_trace] and
++// [verify_algebraic_constraints] that end with a `?`, one loop each, in the pinned order.
++
++/// Adds each commitment to the transcript (`parse_trace`, the pinned inner loop over a proof's
++/// committed instances).
++fn common_all<C, T: Transcript>(values: &[C], transcript: &mut T) -> Result<(), Error>
++where
++    C: Hashable<T::Hash>,
++{
++    for value in values.iter() {
++        transcript.common(value)?;
++    }
++    Ok(())
++}
++
++/// Adds each instance column of one proof to the transcript: its length as a field element,
++/// then its values (`parse_trace`, the pinned two inner loops).
++fn common_instance_columns<F, T: Transcript>(
++    columns: &[Vec<F>],
++    transcript: &mut T,
++) -> Result<(), Error>
++where
++    F: FromUniformBytes<64> + Hashable<T::Hash>,
++{
++    for column in columns.iter() {
++        transcript.common(&F::from_u128(column.len() as u128))?;
++        common_all(column, transcript)?;
++    }
++    Ok(())
++}
++
++/// One phase of `parse_trace`: for each proof, the advice commitments of the columns of this
++/// phase (the zip of the column phases with the proof's commitments stops at the shorter),
++/// then the challenges of this phase.
++fn read_phase<F, CS, T>(
++    vk: &VerifyingKey<F, CS>,
++    current_phase: Phase,
++    advice_commitments: &mut Vec<Vec<CS::Commitment>>,
++    challenges: &mut Vec<F>,
++    transcript: &mut T,
++) -> Result<(), Error>
+ where
+     F: WithSmallOrderMulGroup<3>
+         + Hashable<T::Hash>
+         + Sampleable<T::Hash>
+         + FromUniformBytes<64>
+-        + Hash
+         + Ord,
++    CS: PolynomialCommitmentScheme<F>,
++    T: Transcript,
+     CS::Commitment: Hashable<T::Hash>,
+     <T::Hash as crate::transcript::TranscriptHash>::Input: TranscriptInputBytes,
+ {
+-    let trace = parse_trace(
+-        vk,
+-        #[cfg(feature = "committed-instances")]
+-        committed_instances,
+-        instances,
+-        transcript,
+-    )?;
++    for proof in 0..advice_commitments.len() {
++        read_advice_of_phase(vk, current_phase, &mut advice_commitments[proof], transcript)?;
++    }
++    let n = std::cmp::min(vk.cs.challenge_phase.len(), challenges.len());
++    for i in 0..n {
++        if current_phase == vk.cs.challenge_phase[i] {
++            challenges[i] = transcript.squeeze_challenge();
++        }
++    }
++    Ok(())
++}
+ 
+-    verify_algebraic_constraints(
+-        vk,
+-        trace,
+-        #[cfg(feature = "committed-instances")]
+-        committed_instances,
+-        instances,
+-        transcript,
+-    )
++/// The advice commitments of one proof for the columns of one phase (`read_phase`).
++fn read_advice_of_phase<F, CS, T>(
++    vk: &VerifyingKey<F, CS>,
++    current_phase: Phase,
++    commitments: &mut Vec<CS::Commitment>,
++    transcript: &mut T,
++) -> Result<(), Error>
++where
++    F: WithSmallOrderMulGroup<3>
++        + Hashable<T::Hash>
++        + Sampleable<T::Hash>
++        + FromUniformBytes<64>
++        + Ord,
++    CS: PolynomialCommitmentScheme<F>,
++    T: Transcript,
++    CS::Commitment: Hashable<T::Hash>,
++    <T::Hash as crate::transcript::TranscriptHash>::Input: TranscriptInputBytes,
++{
++    let n = std::cmp::min(vk.cs.advice_column_phase.len(), commitments.len());
++    for i in 0..n {
++        if current_phase == vk.cs.advice_column_phase[i] {
++            commitments[i] = transcript.read()?;
++        }
++    }
++    Ok(())
++}
++
++/// The multiplicity commitments of one proof, one per lookup (`parse_trace`).
++fn read_multiplicities_of_proof<F, CS, T>(
++    vk: &VerifyingKey<F, CS>,
++    transcript: &mut T,
++) -> Result<Vec<CommittedMultiplicities<F, CS>>, Error>
++where
++    F: WithSmallOrderMulGroup<3>
++        + Hashable<T::Hash>
++        + Sampleable<T::Hash>
++        + FromUniformBytes<64>
++        + Ord,
++    CS: PolynomialCommitmentScheme<F>,
++    T: Transcript,
++    CS::Commitment: Hashable<T::Hash>,
++    <T::Hash as crate::transcript::TranscriptHash>::Input: TranscriptInputBytes,
++{
++    let mut out = Vec::with_capacity(vk.cs.lookups.len());
++    for l in vk.cs.lookups.iter() {
++        let value = l.chunk_by_degree(vk.cs_degree).read_multiplicities::<_, CS>(transcript)?;
++        out.push(value);
++    }
++    Ok(out)
++}
++
++/// The helper and accumulator commitments of one proof, per lookup (`parse_trace`; the zip of
++/// the multiplicities with the lookups stops at the shorter).
++fn read_lookup_commitments_of_proof<F, CS, T>(
++    vk: &VerifyingKey<F, CS>,
++    lookups: Vec<CommittedMultiplicities<F, CS>>,
++    transcript: &mut T,
++) -> Result<Vec<logup::verifier::Committed<F, CS>>, Error>
++where
++    F: WithSmallOrderMulGroup<3>
++        + Hashable<T::Hash>
++        + Sampleable<T::Hash>
++        + FromUniformBytes<64>
++        + Ord,
++    CS: PolynomialCommitmentScheme<F>,
++    T: Transcript,
++    CS::Commitment: Hashable<T::Hash>,
++    <T::Hash as crate::transcript::TranscriptHash>::Input: TranscriptInputBytes,
++{
++    let n = std::cmp::min(lookups.len(), vk.cs.lookups.len());
++    let mut out = Vec::with_capacity(n);
++    let mut l = 0;
++    for m in lookups {
++        if l == n {
++            break;
++        }
++        let batch = vk.cs.lookups[l].chunk_by_degree(vk.cs_degree);
++        let value = m.read_commitment(batch.num_chunks(), transcript)?;
++        out.push(value);
++        l += 1;
++    }
++    Ok(out)
++}
++
++/// The trashcan commitments of one proof (`parse_trace`).
++fn read_trashcans_of_proof<F, CS, T>(
++    vk: &VerifyingKey<F, CS>,
++    transcript: &mut T,
++) -> Result<Vec<trash::verifier::Committed<F, CS>>, Error>
++where
++    F: WithSmallOrderMulGroup<3>
++        + Hashable<T::Hash>
++        + Sampleable<T::Hash>
++        + FromUniformBytes<64>
++        + Ord,
++    CS: PolynomialCommitmentScheme<F>,
++    T: Transcript,
++    CS::Commitment: Hashable<T::Hash>,
++    <T::Hash as crate::transcript::TranscriptHash>::Input: TranscriptInputBytes,
++{
++    let mut out = Vec::with_capacity(vk.cs.trashcans.len());
++    for argument in vk.cs.trashcans.iter() {
++        let value = argument.read_committed::<CS, _>(transcript)?;
++        out.push(value);
++    }
++    Ok(out)
++}
++
++/// The instance evaluations of one proof, one per instance query: read from the transcript for
++/// a committed column, else the inner product of the column with the Lagrange evaluations at
++/// its offset (`verify_algebraic_constraints`, the pinned map over the instance queries).
++fn instance_evals_of_proof<F, CS, T>(
++    vk: &VerifyingKey<F, CS>,
++    instances: &[Vec<F>],
++    nb_committed_instances: usize,
++    max_rotation: i32,
++    l_i_s: &[F],
++    transcript: &mut T,
++) -> Result<Vec<F>, Error>
++where
++    F: WithSmallOrderMulGroup<3>
++        + Hashable<T::Hash>
++        + Sampleable<T::Hash>
++        + FromUniformBytes<64>
++        + Ord,
++    CS: PolynomialCommitmentScheme<F>,
++    T: Transcript,
++    CS::Commitment: Hashable<T::Hash>,
++    <T::Hash as crate::transcript::TranscriptHash>::Input: TranscriptInputBytes,
++{
++    let mut out = Vec::with_capacity(vk.cs.instance_queries.len());
++    for (column, rotation) in vk.cs.instance_queries.iter() {
++        if column.index() < nb_committed_instances {
++            let value = transcript.read()?;
++            out.push(value);
++        } else {
++            let instances = &instances[column.index() - nb_committed_instances];
++            let offset = (max_rotation - rotation.0) as usize;
++            out.push(compute_inner_product(
++                instances,
++                &l_i_s[offset..offset + instances.len()],
++            ));
++        }
++    }
++    Ok(out)
++}
++
++/// The lookup evaluations of one proof (`verify_algebraic_constraints`).
++fn evaluate_lookups_of_proof<F, CS, T>(
++    lookups: Vec<logup::verifier::Committed<F, CS>>,
++    transcript: &mut T,
++) -> Result<Vec<logup::verifier::Evaluated<F, CS>>, Error>
++where
++    F: WithSmallOrderMulGroup<3>
++        + Hashable<T::Hash>
++        + Sampleable<T::Hash>
++        + FromUniformBytes<64>
++        + Ord,
++    CS: PolynomialCommitmentScheme<F>,
++    T: Transcript,
++    CS::Commitment: Hashable<T::Hash>,
++    <T::Hash as crate::transcript::TranscriptHash>::Input: TranscriptInputBytes,
++{
++    let mut out = Vec::with_capacity(lookups.len());
++    for lookup in lookups {
++        let value = lookup.evaluate(transcript)?;
++        out.push(value);
++    }
++    Ok(out)
++}
++
++/// The trashcan evaluations of one proof (`verify_algebraic_constraints`).
++fn evaluate_trashcans_of_proof<F, CS, T>(
++    trashcans: Vec<trash::verifier::Committed<F, CS>>,
++    transcript: &mut T,
++) -> Result<Vec<trash::verifier::Evaluated<F, CS>>, Error>
++where
++    F: WithSmallOrderMulGroup<3>
++        + Hashable<T::Hash>
++        + Sampleable<T::Hash>
++        + FromUniformBytes<64>
++        + Ord,
++    CS: PolynomialCommitmentScheme<F>,
++    T: Transcript,
++    CS::Commitment: Hashable<T::Hash>,
++    <T::Hash as crate::transcript::TranscriptHash>::Input: TranscriptInputBytes,
++{
++    let mut out = Vec::with_capacity(trashcans.len());
++    for trash in trashcans {
++        let value = trash.evaluate(transcript)?;
++        out.push(value);
++    }
++    Ok(out)
++}
++
++/// The three checks on the instances at the start of `parse_trace`: some proof, the same number
++/// of committed instances in every proof, and for each proof (the zip stops at the shorter) as
++/// many columns as the constraint system has instance columns.
++fn check_instances<F, CS, C>(
++    vk: &VerifyingKey<F, CS>,
++    committed_instances: &[Vec<C>],
++    instances: &[Vec<Vec<F>>],
++) -> Result<(), Error>
++where
++    F: WithSmallOrderMulGroup<3> + FromUniformBytes<64>,
++    CS: PolynomialCommitmentScheme<F>,
++{
++    if committed_instances.is_empty() {
++        return Err(Error::InvalidInstances);
++    }
++    let nb_committed_instances = committed_instances[0].len();
++    check_same_len(committed_instances, nb_committed_instances)?;
++
++    // Check that instances matches the expected number of instance columns
++    let nb = std::cmp::min(committed_instances.len(), instances.len());
++    for p in 0..nb {
++        if committed_instances[p].len() + instances[p].len() != vk.cs.num_instance_columns {
++            return Err(Error::InvalidInstances);
++        }
++    }
++    Ok(())
++}
++
++/// Every proof has `n` committed instances (`check_instances`).
++fn check_same_len<C>(committed_instances: &[Vec<C>], n: usize) -> Result<(), Error> {
++    for committed_instances in committed_instances.iter() {
++        if committed_instances.len() != n {
++            return Err(Error::InvalidInstances);
++        }
++    }
++    Ok(())
++}
++
++/// The committed instances of every proof into the transcript (`parse_trace`).
++fn common_committed_instances<C, T: Transcript>(
++    committed_instances: &[Vec<C>],
++    transcript: &mut T,
++) -> Result<(), Error>
++where
++    C: Hashable<T::Hash>,
++{
++    for committed_instances in committed_instances.iter() {
++        common_all(committed_instances, transcript)?;
++    }
++    Ok(())
++}
++
++/// The instances of every proof into the transcript (`parse_trace`).
++fn common_instances<F, T: Transcript>(
++    instances: &[Vec<Vec<F>>],
++    transcript: &mut T,
++) -> Result<(), Error>
++where
++    F: FromUniformBytes<64> + Hashable<T::Hash>,
++{
++    for instance in instances.iter() {
++        common_instance_columns(instance, transcript)?;
++    }
++    Ok(())
++}
++
++/// The advice commitments and the challenges, phase by phase (`parse_trace`): the commitments
++/// start at `Commitment::default()` and the challenges at zero, as at the pin.
++#[allow(clippy::type_complexity)]
++fn read_phases<F, CS, T>(
++    vk: &VerifyingKey<F, CS>,
++    num_proofs: usize,
++    transcript: &mut T,
++) -> Result<(Vec<Vec<CS::Commitment>>, Vec<F>), Error>
++where
++    F: WithSmallOrderMulGroup<3>
++        + Hashable<T::Hash>
++        + Sampleable<T::Hash>
++        + FromUniformBytes<64>
++        + Ord,
++    CS: PolynomialCommitmentScheme<F>,
++    T: Transcript,
++    CS::Commitment: Hashable<T::Hash>,
++    <T::Hash as crate::transcript::TranscriptHash>::Input: TranscriptInputBytes,
++{
++
++    let mut advice_commitments =
++        vec![vec![CS::Commitment::default(); vk.cs.num_advice_columns]; num_proofs];
++    let mut challenges = vec![F::ZERO; vk.cs.num_challenges];
++    for p in 0..vk.cs.num_phases() {
++        read_phase(
++            vk,
++            ConstraintSystem::<F>::phase_of(p),
++            &mut advice_commitments,
++            &mut challenges,
++            transcript,
++        )?;
++    }
++    Ok((advice_commitments, challenges))
++}
++
++/// The multiplicity commitments of every proof (`parse_trace`).
++fn read_multiplicities<F, CS, T>(
++    vk: &VerifyingKey<F, CS>,
++    num_proofs: usize,
++    transcript: &mut T,
++) -> Result<Vec<Vec<CommittedMultiplicities<F, CS>>>, Error>
++where
++    F: WithSmallOrderMulGroup<3>
++        + Hashable<T::Hash>
++        + Sampleable<T::Hash>
++        + FromUniformBytes<64>
++        + Ord,
++    CS: PolynomialCommitmentScheme<F>,
++    T: Transcript,
++    CS::Commitment: Hashable<T::Hash>,
++    <T::Hash as crate::transcript::TranscriptHash>::Input: TranscriptInputBytes,
++{
++
++    let mut out = Vec::with_capacity(num_proofs);
++    for _ in 0..num_proofs {
++        let value = read_multiplicities_of_proof(vk, transcript)?;
++        out.push(value);
++    }
++    Ok(out)
++}
++
++/// The permutation product commitments of every proof (`parse_trace`).
++fn read_product_commitments<F, CS, T>(
++    vk: &VerifyingKey<F, CS>,
++    num_proofs: usize,
++    transcript: &mut T,
++) -> Result<Vec<permutation::verifier::Committed<F, CS>>, Error>
++where
++    F: WithSmallOrderMulGroup<3>
++        + Hashable<T::Hash>
++        + Sampleable<T::Hash>
++        + FromUniformBytes<64>
++        + Ord,
++    CS: PolynomialCommitmentScheme<F>,
++    T: Transcript,
++    CS::Commitment: Hashable<T::Hash>,
++    <T::Hash as crate::transcript::TranscriptHash>::Input: TranscriptInputBytes,
++{
++
++    let mut out = Vec::with_capacity(num_proofs);
++    for _ in 0..num_proofs {
++        let value = vk.cs.permutation.read_product_commitments(vk, transcript)?;
++        out.push(value);
++    }
++    Ok(out)
++}
++
++/// The lookup commitments of every proof (`parse_trace`).
++fn read_lookup_commitments<F, CS, T>(
++    vk: &VerifyingKey<F, CS>,
++    lookup_multiplicities: Vec<Vec<CommittedMultiplicities<F, CS>>>,
++    transcript: &mut T,
++) -> Result<Vec<Vec<logup::verifier::Committed<F, CS>>>, Error>
++where
++    F: WithSmallOrderMulGroup<3>
++        + Hashable<T::Hash>
++        + Sampleable<T::Hash>
++        + FromUniformBytes<64>
++        + Ord,
++    CS: PolynomialCommitmentScheme<F>,
++    T: Transcript,
++    CS::Commitment: Hashable<T::Hash>,
++    <T::Hash as crate::transcript::TranscriptHash>::Input: TranscriptInputBytes,
++{
++
++    let mut out = Vec::with_capacity(lookup_multiplicities.len());
++    for lookups in lookup_multiplicities {
++        let value = read_lookup_commitments_of_proof(vk, lookups, transcript)?;
++        out.push(value);
++    }
++    Ok(out)
++}
++
++/// The trashcan commitments of every proof (`parse_trace`).
++fn read_trashcans<F, CS, T>(
++    vk: &VerifyingKey<F, CS>,
++    num_proofs: usize,
++    transcript: &mut T,
++) -> Result<Vec<Vec<trash::verifier::Committed<F, CS>>>, Error>
++where
++    F: WithSmallOrderMulGroup<3>
++        + Hashable<T::Hash>
++        + Sampleable<T::Hash>
++        + FromUniformBytes<64>
++        + Ord,
++    CS: PolynomialCommitmentScheme<F>,
++    T: Transcript,
++    CS::Commitment: Hashable<T::Hash>,
++    <T::Hash as crate::transcript::TranscriptHash>::Input: TranscriptInputBytes,
++{
++
++    let mut out = Vec::with_capacity(num_proofs);
++    for _ in 0..num_proofs {
++        let value = read_trashcans_of_proof(vk, transcript)?;
++        out.push(value);
++    }
++    Ok(out)
++}
++
++/// The instance evaluations of every proof (`verify_algebraic_constraints`).
++fn instance_evals<F, CS, T>(
++    vk: &VerifyingKey<F, CS>,
++    instances: &[Vec<Vec<F>>],
++    nb_committed_instances: usize,
++    max_rotation: i32,
++    l_i_s: &[F],
++    transcript: &mut T,
++) -> Result<Vec<Vec<F>>, Error>
++where
++    F: WithSmallOrderMulGroup<3>
++        + Hashable<T::Hash>
++        + Sampleable<T::Hash>
++        + FromUniformBytes<64>
++        + Ord,
++    CS: PolynomialCommitmentScheme<F>,
++    T: Transcript,
++    CS::Commitment: Hashable<T::Hash>,
++    <T::Hash as crate::transcript::TranscriptHash>::Input: TranscriptInputBytes,
++{
++
++    let mut out = Vec::with_capacity(instances.len());
++    for instances in instances.iter() {
++        let value = instance_evals_of_proof(
++            vk,
++            instances,
++            nb_committed_instances,
++            max_rotation,
++            l_i_s,
++            transcript,
++        )?;
++        out.push(value);
++    }
++    Ok(out)
++}
++
++/// The advice evaluations of every proof (`verify_algebraic_constraints`).
++fn read_advice_evals<F, CS, T>(
++    vk: &VerifyingKey<F, CS>,
++    num_proofs: usize,
++    transcript: &mut T,
++) -> Result<Vec<Vec<F>>, Error>
++where
++    F: WithSmallOrderMulGroup<3>
++        + Hashable<T::Hash>
++        + Sampleable<T::Hash>
++        + FromUniformBytes<64>
++        + Ord,
++    CS: PolynomialCommitmentScheme<F>,
++    T: Transcript,
++    CS::Commitment: Hashable<T::Hash>,
++    <T::Hash as crate::transcript::TranscriptHash>::Input: TranscriptInputBytes,
++{
++
++    let mut out = Vec::with_capacity(num_proofs);
++    for _ in 0..num_proofs {
++        let value = read_values(transcript, vk.cs.advice_queries.len())?;
++        out.push(value);
++    }
++    Ok(out)
++}
++
++/// The permutation evaluations of every proof (`verify_algebraic_constraints`).
++fn evaluate_permutations<F, CS, T>(
++    permutations: Vec<permutation::verifier::Committed<F, CS>>,
++    transcript: &mut T,
++) -> Result<Vec<permutation::verifier::Evaluated<F, CS>>, Error>
++where
++    F: WithSmallOrderMulGroup<3>
++        + Hashable<T::Hash>
++        + Sampleable<T::Hash>
++        + FromUniformBytes<64>
++        + Ord,
++    CS: PolynomialCommitmentScheme<F>,
++    T: Transcript,
++    CS::Commitment: Hashable<T::Hash>,
++    <T::Hash as crate::transcript::TranscriptHash>::Input: TranscriptInputBytes,
++{
++
++    let mut out = Vec::with_capacity(permutations.len());
++    for permutation in permutations {
++        let value = permutation.evaluate(transcript)?;
++        out.push(value);
++    }
++    Ok(out)
++}
++
++/// The lookup evaluations of every proof (`verify_algebraic_constraints`).
++fn evaluate_lookups<F, CS, T>(
++    lookups: Vec<Vec<logup::verifier::Committed<F, CS>>>,
++    transcript: &mut T,
++) -> Result<Vec<Vec<logup::verifier::Evaluated<F, CS>>>, Error>
++where
++    F: WithSmallOrderMulGroup<3>
++        + Hashable<T::Hash>
++        + Sampleable<T::Hash>
++        + FromUniformBytes<64>
++        + Ord,
++    CS: PolynomialCommitmentScheme<F>,
++    T: Transcript,
++    CS::Commitment: Hashable<T::Hash>,
++    <T::Hash as crate::transcript::TranscriptHash>::Input: TranscriptInputBytes,
++{
++
++    let mut out = Vec::with_capacity(lookups.len());
++    for lookups in lookups {
++        let value = evaluate_lookups_of_proof(lookups, transcript)?;
++        out.push(value);
++    }
++    Ok(out)
++}
++
++/// The trashcan evaluations of every proof (`verify_algebraic_constraints`).
++fn evaluate_trashcans<F, CS, T>(
++    trashcans: Vec<Vec<trash::verifier::Committed<F, CS>>>,
++    transcript: &mut T,
++) -> Result<Vec<Vec<trash::verifier::Evaluated<F, CS>>>, Error>
++where
++    F: WithSmallOrderMulGroup<3>
++        + Hashable<T::Hash>
++        + Sampleable<T::Hash>
++        + FromUniformBytes<64>
++        + Ord,
++    CS: PolynomialCommitmentScheme<F>,
++    T: Transcript,
++    CS::Commitment: Hashable<T::Hash>,
++    <T::Hash as crate::transcript::TranscriptHash>::Input: TranscriptInputBytes,
++{
++
++    let mut out = Vec::with_capacity(trashcans.len());
++    for trashcans in trashcans {
++        let value = evaluate_trashcans_of_proof(trashcans, transcript)?;
++        out.push(value);
++    }
++    Ok(out)
++}
++
++/// Appends `items` to `out` in order: `out.extend(items)` (patch 03 of `formal/extraction`; a loop
++/// needs no model of `Extend` and its iterator).
++fn push_all<Q>(out: &mut Vec<Q>, items: Vec<Q>) {
++    for q in items {
++        out.push(q);
++    }
+ }
+diff --git a/proofs/src/poly/commitment.rs b/proofs/src/poly/commitment.rs
+index f5d123a..73358c0 100644
+--- a/proofs/src/poly/commitment.rs
++++ b/proofs/src/poly/commitment.rs
+@@ -11,6 +11,34 @@ use crate::{
+     utils::helpers::ProcessedSerdeObject,
+ };
+ 
++/// The pinned bounds of [PolynomialCommitmentScheme::Commitment], as one trait with an impl for
++/// every type that has them (patch 03, K8, of `formal/extraction`).
++pub trait CommitmentBounds<F>:
++    Clone
++    + Debug
++    + Default
++    + PartialEq
++    + ProcessedSerdeObject
++    + Send
++    + Sync
++    + Add<Output = Self>
++    + Mul<F, Output = Self>
++{
++}
++
++impl<F, C> CommitmentBounds<F> for C where
++    C: Clone
++        + Debug
++        + Default
++        + PartialEq
++        + ProcessedSerdeObject
++        + Send
++        + Sync
++        + Add<Output = C>
++        + Mul<F, Output = C>
++{
++}
++
+ /// Public interface for a additively homomorphic Polynomial Commitment Scheme
+ /// (PCS)
+ pub trait PolynomialCommitmentScheme<F: PrimeField>: Clone + Debug {
+@@ -21,15 +49,13 @@ pub trait PolynomialCommitmentScheme<F: PrimeField>: Clone + Debug {
+     type VerifierParameters;
+ 
+     /// Type of a committed polynomial
+-    type Commitment: Clone
+-        + Debug
+-        + Default
+-        + PartialEq
+-        + ProcessedSerdeObject
+-        + Send
+-        + Sync
+-        + Add<Output = Self::Commitment>
+-        + Mul<F, Output = Self::Commitment>;
++    ///
++    /// (Patch 03, K8, of `formal/extraction`: the pinned bounds, gathered in [CommitmentBounds].
++    /// Aeneas names the field of each bound in the Lean structure of this trait after the bound's
++    /// trait, so the pinned `Clone` and `Debug` here and on the trait itself gave two fields of
++    /// one name, which Lean refuses. Rust sees the same bounds, as supertraits of
++    /// [CommitmentBounds].)
++    type Commitment: CommitmentBounds<F>;
+ 
+     /// Verification guard. Allows for batch verification
+     type VerificationGuard: Guard<Self::VerifierParameters>;
+@@ -77,7 +103,13 @@ pub trait PolynomialCommitmentScheme<F: PrimeField>: Clone + Debug {
+ pub trait Guard<VP>: Sized {
+     /// Finalize the verification guard
+     fn verify(self, params: &VP) -> Result<(), Error>;
++}
+ 
++/// The pinned provided method `Guard::batch_verify`, in a trait of its own with an impl for every
++/// [Guard] (patch 03, K8, of `formal/extraction`). As a method of `Guard` it is translated with
++/// the trait, and its generic `ExactSizeIterator::len` and `Iterator::zip` have no model in
++/// Aeneas's Lean library. Nothing in the workspace calls it; a caller would import this trait.
++pub trait GuardBatch<VP>: Guard<VP> {
+     /// Finalize a batch of verification guards
+     fn batch_verify<'a, I, J>(guards: I, params: J) -> Result<(), Error>
+     where
+@@ -86,13 +118,12 @@ pub trait Guard<VP>: Sized {
+         VP: 'a,
+     {
+         assert_eq!(guards.len(), params.len());
+-        guards
+-            .into_iter()
+-            .zip(params)
+-            .try_for_each(|(guard, params)| guard.verify(params))
++        guards.into_iter().zip(params).try_for_each(|(guard, params)| guard.verify(params))
+     }
+ }
+ 
++impl<VP, G: Guard<VP>> GuardBatch<VP> for G {}
++
+ /// Interface for PCS params
+ pub trait Params {
+     /// Returns the size of the Lagrange basis, expressed as the exponent `k`
+@@ -112,7 +143,13 @@ pub trait Params {
+ 
+     /// Downsize the params to work with a circuit of size `new_k`
+     fn downsize(&mut self, new_k: u32);
++}
+ 
++/// The pinned provided method `Params::downsize_from_circuit`, in a trait of its own with an
++/// impl for every [Params] (patch 03 of `formal/extraction`). Inside `Params`, its signature drew
++/// the prover's `Circuit`, `FloorPlanner` and `Layouter` traits into the translation of the
++/// verifier, and Aeneas refuses `Layouter::get_root`. A caller now imports this trait too.
++pub trait ParamsFromCircuit: Params {
+     /// Downsize the params to work with a circuit of unknown length. The
+     /// function first computes the `k` of the provided circuit, and then
+     /// downsizes the SRS.
+@@ -127,3 +164,5 @@ pub trait Params {
+         self.downsize(k);
+     }
+ }
++
++impl<P: Params> ParamsFromCircuit for P {}
+diff --git a/proofs/src/poly/domain.rs b/proofs/src/poly/domain.rs
+index dccaea8..19fb092 100644
+--- a/proofs/src/poly/domain.rs
++++ b/proofs/src/poly/domain.rs
+@@ -472,6 +472,34 @@ impl<F: WithSmallOrderMulGroup<3>> EvaluationDomain<F> {
+         results
+     }
+ 
++    /// [Self::l_i_range] for the rotations `start, start + 1, ..., end - 1` (none if
++    /// `end <= start`).
++    ///
++    /// Patch 03 (K2) of `formal/extraction`: the verifier calls `l_i_range` with a `Range` and
++    /// a `RangeInclusive` of `i32` (`plonk/verifier.rs:340`, `plonk/mod.rs:510`; the second is
++    /// `start..end` with `end = 1`). The pinned `batch_invert` inverts every non-zero element
++    /// and leaves zeros at zero (`ff::BatchInvert`), which is `invert().unwrap_or(ZERO)` on
++    /// each element.
++    pub fn l_i_range_between(&self, x: F, xn: F, start: i32, end: i32) -> Vec<F> {
++        let mut results = vec![];
++        let mut r = start;
++        while r < end {
++            let result = x - self.rotate_omega(F::ONE, Rotation(r));
++            results.push(result.invert().unwrap_or(F::ZERO));
++            r += 1;
++        }
++
++        let common = (xn - F::ONE) * self.barycentric_weight;
++        let mut i = 0;
++        while i < results.len() {
++            let rotation = Rotation(start + i as i32);
++            results[i] = self.rotate_omega(results[i] * common, rotation);
++            i += 1;
++        }
++
++        results
++    }
++
+     /// Gets the quotient polynomial's degree (as a multiple of n)
+     pub fn get_quotient_poly_degree(&self) -> usize {
+         self.quotient_poly_degree as usize
+diff --git a/proofs/src/poly/query.rs b/proofs/src/poly/query.rs
+index 31d04d1..61adc34 100644
+--- a/proofs/src/poly/query.rs
++++ b/proofs/src/poly/query.rs
+@@ -146,7 +146,11 @@ pub enum CommitSlot {
+ /// Patch 02: the pinned type holds references (`&'com CS::Commitment`); this one owns copies,
+ /// and `OnePiece` carries the slot the reference pointed to (see [CommitSlot]).
+ #[derive(Clone, Debug)]
+-pub enum CommitmentReference<F: PrimeField, C> {
++// (Patch 03 of `formal/extraction`: no bound on `F` in the declarations of this enum and of
++// [VerifierQuery], only on their impls. Charon makes `<F as PrimeField>::Repr` a type parameter
++// of any type declared with the bound; a caller with `F: WithSmallOrderMulGroup<3>` and the trait
++// method `multi_prepare` (whose `F: PrimeField` comes from `CS`) then name two different ones.)
++pub enum CommitmentReference<F, C> {
+     OnePiece(CommitSlot, C),
+     Linear(Vec<C>, Vec<F>, Vec<CommitmentLabel>),
+ }
+@@ -202,7 +206,7 @@ impl<F: PrimeField, C: Clone> CommitmentReference<F, C> {
+ 
+ /// A polynomial query at a point.
+ #[derive(Debug, Clone)]
+-pub struct VerifierQuery<F: PrimeField, C> {
++pub struct VerifierQuery<F, C> {
+     /// Point at which polynomial is queried.
+     pub(crate) point: F,
+     /// Optional label identifying the commitment in this query.

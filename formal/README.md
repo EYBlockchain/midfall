@@ -28,7 +28,7 @@ Put the toolchain first on `PATH`:
 
 ```sh
 cd formal
-export PATH="$PWD/.toolchain/lean-4.35.0-darwin_aarch64/bin:$PATH"
+export PATH="$PWD/.toolchain/lean-4.36.0-darwin_aarch64/bin:$PATH"
 lake build                                              # library and conformance runner
 lake exe midfall-conformance corpus/conformance/poseidon   # replay a Rust trace
 lake exe midfall-accumulator-proofs corpus/pin-outputs/public-words-8--acc-point-pair \
