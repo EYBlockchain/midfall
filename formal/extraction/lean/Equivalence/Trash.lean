@@ -49,15 +49,6 @@ structure RelTrashArg {F : Type} {p : ℕ} (RF : F → Midfall.Fr p → Prop)
   selector : RelExpr RF arg.selector arg'.selector
   constraints : List.Forall₂ (RelExpr RF) arg.constraint_expressions.val arg'.constraintExpressions.toList
 
-/-- `Aeneas.Std.bind` taken apart on the left (`(x >>= f) >>= K`) against the Reference's `y >>= g`: the
-    first steps agree, and the rest on related values. -/
-theorem SameV.std_bind_bind {α β γ δ ε : Type} {R1 : α → β → Prop} {R : δ → ε → Prop} {x : Result α}
-    {y : Except Fault β} {f : α → Result γ} {K : γ → Result δ} {g : β → Except Fault ε}
-    (h : SameV R1 x y) (hk : ∀ a b, R1 a b → SameV R (Aeneas.Std.bind (f a) K) (g b)) :
-    SameV R (Aeneas.Std.bind (Aeneas.Std.bind x f) K) (y >>= g) := by
-  rw [Std.bind_assoc]
-  exact SameV.std_bind h hk
-
 variable {F CS T Repr Par VPar C VG CRepr CRepr2 H I O : Type} {p : ℕ} [Fact (Nat.Prime p)]
 
 /-! ## The identity -/
@@ -94,7 +85,7 @@ theorem trash_loop_same (pf : Extracted.ff.PrimeField F Repr) (RF : F → Midfal
     have hk : ¬ k < (s.len : Nat) := by simp; omega
     rw [loop.eq_1, List.drop_eq_nil_of_le (by omega)]
     simp only [Extracted.plonk.trash.Evaluated.expressions_loop.body,
-      core.slice.iter.IteratorSliceIter.next, dif_neg hk, bind_ok, uncurry_apply_pair, List.foldlM_nil]
+      core.slice.iter.IteratorSliceIter.next, dite_eq_right hk, bind_ok, uncurry_apply_pair, List.foldlM_nil]
     exact ⟨acc, rfl, hacc⟩
   | succ m ih =>
     intro k acc acc' hm hacc
@@ -102,7 +93,7 @@ theorem trash_loop_same (pf : Extracted.ff.PrimeField F Repr) (RF : F → Midfal
     have hk' : k < (s.len : Nat) := by simpa using hk
     rw [loop.eq_1, List.drop_eq_getElem_cons (by omega), List.foldlM_cons]
     simp only [Extracted.plonk.trash.Evaluated.expressions_loop.body,
-      core.slice.iter.IteratorSliceIter.next, dif_pos hk', bind_ok, uncurry_apply_pair, bind_assoc,
+      core.slice.iter.IteratorSliceIter.next, dite_eq_left hk', bind_ok, uncurry_apply_pair, bind_assoc,
       pure_bind]
     refine SameV.std_bind_bind (evaluate_field_same pf RF hF hcb hadv hfix hinst hch _ _
       (forall₂_getElem hl k hk (by omega))) fun v v' hv => ?_

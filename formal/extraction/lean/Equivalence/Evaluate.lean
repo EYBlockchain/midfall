@@ -171,6 +171,15 @@ theorem SameV.std_bind {α β γ δ : Type} {R1 : α → β → Prop} {R2 : γ �
   | .ok b, ⟨a, hx, hR⟩ => rw [hx, bind_ok]; exact hk a b hR
   | .error e, ⟨e', hx⟩ => rw [hx, bind_fail]; exact ⟨e', rfl⟩
 
+/-- `Aeneas.Std.bind` taken apart on the left (`(x >>= f) >>= K`) against the Reference's `y >>= g`: the
+    first steps agree, and the rest on related values. -/
+theorem SameV.std_bind_bind {α β γ δ ε : Type} {R1 : α → β → Prop} {R : δ → ε → Prop} {x : Result α}
+    {y : Except Fault β} {f : α → Result γ} {K : γ → Result δ} {g : β → Except Fault ε}
+    (h : SameV R1 x y) (hk : ∀ a b, R1 a b → SameV R (Aeneas.Std.bind (f a) K) (g b)) :
+    SameV R (Aeneas.Std.bind (Aeneas.Std.bind x f) K) (y >>= g) := by
+  rw [Std.bind_assoc]
+  exact SameV.std_bind h hk
+
 /-- A value of Rust's field operation against the Reference's `pure`: what `FieldAs` gives, as `SameV`. -/
 theorem SameV.of_ok {α β : Type} {R : α → β → Prop} {x : Result α} {b : β}
     (h : ∃ a, x = .ok a ∧ R a b) : SameV R x (pure b) := h

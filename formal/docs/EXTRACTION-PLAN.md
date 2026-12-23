@@ -116,6 +116,9 @@ theorems are in `extraction/lean/Equivalence/`; `lake build` in `extraction/lean
 | `evaluate_field_same` | `Evaluate.lean` | Lean's three | `FieldAs`, `EvalShape`, `RelExpr` (decision 134) |
 | `trash_read_committed_same`, `trash_Committed_evaluate_same` | `Trash.lean` | Lean's three | `ReadAs` |
 | `trash_expressions_same` | `Trash.lean` | Lean's three | `FieldAs`, `RelTrashArg` |
+| `first_simple_selector_same` | `Gates.lean` | Lean's three | `RelSel`: the selectors |
+| `gates_same` | `Gates.lean` | Lean's three | `FieldAs`, `RelGate`, a size bound (decision 135) |
+| `partiallyEvaluateIdentities_eq` | `Gates.lean` | Lean's three | none: the Reference with its closures named, by `rfl` |
 
 The five functions are the `Debug::fmt` of `str` and of the column kinds. The query lookup carries them in
 dictionaries and never calls them; Aeneas declares them with their types and no body, they are functions,
@@ -132,6 +135,11 @@ against `Expression.evaluate` with any closures of the verifier's shape (the gat
 argument's are shown to have it), and on top of it the trash argument's two reads and its identity
 (decision 134). Its `queries` is left to the multi-open slice.
 
+**The fourth slice, the gates (2026-12-23):** the loop over the gates and their polynomials and
+`first_simple_selector` (`plonk/mod.rs` 662-668 and 726-733 of the patched crate, patch 03), against the
+Reference's gate fold, named by `rfl` (decision 135). Started from the terms of the proofs before, Rust's
+loop gives those terms followed by the Reference's `gateTerms`.
+
 **Size, against the stop rule of stage 6** (10 lines of proof per line of Rust): `Expressions.lean` has 715
 lines of Lean without comments for the 81 lines of `expressions` (8.8 a line); `Permutation.lean` 379 for
 about 100 lines of `permutation/verifier.rs` (3.8 a line); `Same.lean` and `Rules.lean`, shared by every
@@ -140,6 +148,15 @@ slice, about 220 more. `Queries.lean` has 400 for the 43 lines of the four looku
 comparison, loop body and lookup, as three copies of about 80 lines each, which Lean's types keep apart.
 `Evaluate.lean` and `Trash.lean` have 367 for 82 lines (`evaluate_field`, 34; the trash argument's reads,
 28, and identity, 20): 4.5 a line.
+`Gates.lean` has 301, of which 62 are the Reference written again with its closures named (no proof:
+`rfl` checks it), so 239 for the 15 lines of the two loops and `first_simple_selector` and the four
+accessors they call (`Gate::polynomials`, `queried_selectors`, `Selector::is_simple`, `index`, 12 lines):
+8.9 a line, or 16 for the 15 lines alone, **over the rule** counted that way. The Rust is dense (two nested
+loops, a call and a push in five lines), and the Reference computes in another order (all of a gate's
+values, then the selector on each), so the loop invariants carry the terms before, the values so far and
+the room left in Rust's vector. Of the 239, the two loops and the statement take 127, the selector 62,
+the Reference's gate step and its two append lemmas 26, and the relations, imports and one `SameV` lemma
+the other 24.
 
 ## 6. What is trusted afterwards, for the slice
 

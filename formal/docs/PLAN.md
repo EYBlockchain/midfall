@@ -1587,6 +1587,27 @@ then "apply the fixes from the roast" (2026-12-22). What they cannot fix is list
     - **`Evaluated::queries` is left out**: it builds the opening of the trash commitment, a
       `VerifierQuery`, which belongs with the other openings to the multi-open slice.
 
+135. **The gates, proved, against the Reference's gate step named by `rfl`** (my decision, for veto). The
+    fourth slice is the first part of each proof's terms in `partially_evaluate_identities_verifier`: the
+    loop over the gates and their polynomials (`plonk/mod.rs` 662-668 of the patched crate) and
+    `first_simple_selector` (726-733), both from patch 03
+    (`extraction/lean/Equivalence/Gates.lean`). It reuses the evaluator of decision 134. Three choices:
+    - **The Reference's closure gets a name, checked by `rfl`.** The Reference's gate step is a closure
+      inside `partiallyEvaluateIdentities`, which a theorem cannot name, and the trusted file is not to
+      change. `Gates.lean` writes the function again with its closures as definitions (`refGateStep`,
+      `refOneProof`, `refPartiallyEvaluateIdentities`) and proves the result equal to the Reference's by
+      `rfl` (`partiallyEvaluateIdentities_eq`). Lean checks the copy, so it adds nothing to what is trusted.
+      The later slices of the per-proof body (and the composition of all of them) state against
+      `refOneProof`.
+    - **The statement is the one the composition needs.** Rust pushes the gate terms onto the terms of the
+      proofs before; the Reference folds them from nothing and appends. `gates_same` starts Rust's loop from
+      any `out` related to `acc`, and gives `acc` followed by the Reference's `gateTerms`
+      (`foldlM_refGateStep_append` turns one into the other).
+    - **A bound on the number of terms**, as decision 131's: `out`'s length plus the number of polynomials
+      is at most `usize::MAX`, for `Vec::push`.
+    The relation on gates (`RelGate`) ties the polynomials (`RelExpr`) and the queried selectors, and leaves
+    the name, the constraint names and the queried cells free: the verifier does not read them.
+
 ## 4. Who does what
 
 | Work | Model |

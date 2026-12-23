@@ -24,3 +24,6 @@ open Midfall.Extraction
 #print axioms trash_expressions_same
 #print axioms trash_read_committed_same
 #print axioms trash_Committed_evaluate_same
+#print axioms first_simple_selector_same
+#print axioms gates_same
+#print axioms partiallyEvaluateIdentities_eq
