@@ -113,6 +113,9 @@ theorems are in `extraction/lean/Equivalence/`; `lake build` in `extraction/lean
 | `expressions_same` | `Expressions.lean` | Lean's three, and five functions of `FunsExternal.lean` | `FieldAs`, `QueryIndexAs`, a size bound (decision 131) |
 | `get_any_query_index_same`, `queryIndexAs` | `Queries.lean` | the same | `RelQueries`: the query lists (decision 133) |
 | `expressions_same_of_queries` | `Queries.lean` | the same | `FieldAs`, `RelQueries`, a size bound |
+| `evaluate_field_same` | `Evaluate.lean` | Lean's three | `FieldAs`, `EvalShape`, `RelExpr` (decision 134) |
+| `trash_read_committed_same`, `trash_Committed_evaluate_same` | `Trash.lean` | Lean's three | `ReadAs` |
+| `trash_expressions_same` | `Trash.lean` | Lean's three | `FieldAs`, `RelTrashArg` |
 
 The five functions are the `Debug::fmt` of `str` and of the column kinds. The query lookup carries them in
 dictionaries and never calls them; Aeneas declares them with their types and no body, they are functions,
@@ -124,12 +127,19 @@ call, is a model (decision 133). The theorems are conditional: `ReadAs` stands f
 **The second slice, the query lookup (2026-12-23):** `get_any_query_index` and the three lookups it
 dispatches to, proved against the Reference's `getAnyQueryIndex` and `findIdx?` (decision 133).
 
+**The third slice, the expression evaluator and the trash argument (2026-12-23):** `evaluate_field`,
+against `Expression.evaluate` with any closures of the verifier's shape (the gates' and the trash
+argument's are shown to have it), and on top of it the trash argument's two reads and its identity
+(decision 134). Its `queries` is left to the multi-open slice.
+
 **Size, against the stop rule of stage 6** (10 lines of proof per line of Rust): `Expressions.lean` has 715
 lines of Lean without comments for the 81 lines of `expressions` (8.8 a line); `Permutation.lean` 379 for
 about 100 lines of `permutation/verifier.rs` (3.8 a line); `Same.lean` and `Rules.lean`, shared by every
 slice, about 220 more. `Queries.lean` has 400 for the 43 lines of the four lookups (2123-2165 of
 `plonk/circuit.rs`, 9.3 a line), under the rule but near it: the three kinds of column repeat the same
 comparison, loop body and lookup, as three copies of about 80 lines each, which Lean's types keep apart.
+`Evaluate.lean` and `Trash.lean` have 367 for 82 lines (`evaluate_field`, 34; the trash argument's reads,
+28, and identity, 20): 4.5 a line.
 
 ## 6. What is trusted afterwards, for the slice
 

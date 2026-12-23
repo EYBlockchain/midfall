@@ -4,7 +4,7 @@ import Equivalence
 # The axioms of the extraction's theorems
 
 `tools/gates.py` runs this file (`lake env lean Checks.lean` in `formal/extraction/lean`) and reads the
-reports: every theorem of the permutation slice may name Lean's three axioms (`propext`,
+reports: every theorem of the proved slices may name Lean's three axioms (`propext`,
 `Classical.choice`, `Quot.sound`) and nothing else, except those whose statement reaches the query
 lookup (`expressions_same` and the theorems of `Equivalence/Queries.lean`), which may also name the five
 `Debug::fmt` that Aeneas could not translate and that the lookup names without calling (decisions 131
@@ -20,3 +20,7 @@ open Midfall.Extraction
 #print axioms get_any_query_index_same
 #print axioms queryIndexAs
 #print axioms expressions_same_of_queries
+#print axioms evaluate_field_same
+#print axioms trash_expressions_same
+#print axioms trash_read_committed_same
+#print axioms trash_Committed_evaluate_same

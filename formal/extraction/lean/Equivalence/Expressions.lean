@@ -43,18 +43,24 @@ open Midfall.Halo2 (ConstraintSystem Fault Rotation powVartime)
 /-! ## The hypotheses -/
 
 /-- **The field dictionary computes `Fr p`'s operations.** For elements related by `RF`, each method that
-    `expressions` calls succeeds and gives the element related to the Reference's result: `ONE` is `1`,
-    `DELTA` is the Reference's `delta`, the sums, differences and products (by value, by reference, and
-    in place) are those of `Fr p`, `square a` is `a * a`, and `pow_vartime` on one 64-bit limb `e` is the
-    Reference's `powVartime a e`. -/
+    the proved slices call succeeds and gives the element related to the Reference's result: `ZERO` is
+    `0`, `ONE` is `1`, `DELTA` is the Reference's `delta`, `neg` is `-`, the sums, differences and products
+    (by value, by reference, and in place, as the slices call them) are those of `Fr p`, `square a` is
+    `a * a`, and `pow_vartime` on one 64-bit limb `e` is the Reference's `powVartime a e`. `zero`, `neg`
+    and `sub_val` were added for the expression evaluator and the trash argument (decision 134 of
+    `docs/PLAN.md`). -/
 structure FieldAs {F Repr : Type} {p : ℕ} [Fact (Nat.Prime p)] (pf : Extracted.ff.PrimeField F Repr)
     (RF : F → Midfall.Fr p → Prop) (delta : Midfall.Fr p) : Prop where
+  zero : ∃ z, pf.FieldInst.ZERO = .ok z ∧ RF z 0
   one : ∃ o, pf.FieldInst.ONE = .ok o ∧ RF o 1
   delta : ∃ d, pf.DELTA = .ok d ∧ RF d delta
   add : ∀ {a a' b b'}, RF a a' → RF b b' →
     ∃ c, pf.FieldInst.coreopsarithAddSelfSharedSelfSelfInst.add a b = .ok c ∧ RF c (a' + b')
+  neg : ∀ {a a'}, RF a a' → ∃ c, pf.FieldInst.coreopsarithNegInst.neg a = .ok c ∧ RF c (-a')
   sub : ∀ {a a' b b'}, RF a a' → RF b b' →
     ∃ c, pf.FieldInst.coreopsarithSubSelfSharedSelfSelfInst.sub a b = .ok c ∧ RF c (a' - b')
+  sub_val : ∀ {a a' b b'}, RF a a' → RF b b' →
+    ∃ c, pf.FieldInst.coreopsarithSubInst.sub a b = .ok c ∧ RF c (a' - b')
   mul : ∀ {a a' b b'}, RF a a' → RF b b' →
     ∃ c, pf.FieldInst.coreopsarithMulSelfSharedSelfSelfInst.mul a b = .ok c ∧ RF c (a' * b')
   mul_val : ∀ {a a' b b'}, RF a a' → RF b b' →

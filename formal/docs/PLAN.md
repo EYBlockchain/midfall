@@ -1567,6 +1567,26 @@ then "apply the fixes from the roast" (2026-12-22). What they cannot fix is list
     The five `Debug::fmt` stay axioms: they are named, never called, and a model of formatting would be
     trusted text with nothing to check it against.
 
+134. **The expression evaluator and the trash argument, proved** (my decision, for veto). The third slice
+    is `Expression::evaluate_field` (`plonk/circuit.rs` 914-947, patch 03's closure-free instance of
+    `evaluate`) and the trash argument on top of it: its two reads and its identity
+    (`extraction/lean/Equivalence/Evaluate.lean`, `Equivalence/Trash.lean`). The evaluator comes first
+    because the gates, the trash argument and the lookup argument all call it. Four choices:
+    - **One evaluator theorem for the three copies of the closures.** The Reference writes the verifier's
+      closures three times (the gates' `verifierCallbacks`, `Trash.evalCallbacks`, the lookup argument's),
+      identical but for their panic sites, which rule R4 of the port keeps per file. The theorem takes any
+      record of that shape (`EvalShape`: errors left free), and each copy is shown to have it; the gates'
+      and the trash argument's are, the lookup argument's will be with its slice.
+    - **The expressions' relation reads only what the evaluation reads** (`RelExpr`): the tree, the
+      constants, the query and challenge indices. A query's column, rotation and phase are left free, so
+      the theorem holds for any of them; a slice that needs them tied (the gates' degrees, the verifying
+      key) can define a stronger relation, which implies this one.
+    - **`FieldAs` gains `zero`, `neg` and the by-value `sub`**, which the evaluator and the trash identity
+      call. The hypothesis of `expressions_same` grows by three operations it does not use; `FieldAs` is
+      what the real field's dictionary must satisfy, and the field slice will prove all of it.
+    - **`Evaluated::queries` is left out**: it builds the opening of the trash commitment, a
+      `VerifierQuery`, which belongs with the other openings to the multi-open slice.
+
 ## 4. Who does what
 
 | Work | Model |
