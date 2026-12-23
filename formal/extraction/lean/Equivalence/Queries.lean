@@ -17,7 +17,7 @@ walks the list with `iter().enumerate()` and compares with the tuple's `==`, the
 **What the theorems assume.** Only that Rust's query lists are the Reference's (`RelQueries`): data, not
 behaviour. The tuple's `==`, which Aeneas leaves as an axiom, is given by its model
 (`Extracted/FunsExternal.lean`), Rust's own definition `self.0 == other.0 && self.1 == other.1`
-(decision 133 of `docs/PLAN.md`).
+(decision 149 of `docs/PLAN.md`).
 
 **What it gives.** `queryIndexAs`: the hypothesis `QueryIndexAs` of `expressions_same`
 (`Equivalence/Expressions.lean`) holds whenever the query lists are related; `expressions_same_of_queries`

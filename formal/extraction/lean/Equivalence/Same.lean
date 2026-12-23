@@ -4,7 +4,7 @@ import Midfall.Reference.Exec.Transcript
 /-!
 # The relations between the extracted verifier and the Reference
 
-`docs/EXTRACTION-PLAN.md` §5 (decision 130 of `docs/PLAN.md`). The extracted verifier is the Lean text that
+`docs/EXTRACTION-PLAN.md` §5 (decision 146 of `docs/PLAN.md`). The extracted verifier is the Lean text that
 Charon and Aeneas make from the patched Rust crate (`formal/extraction`); the Reference is
 `Midfall/Reference`, the port that the certified generator is proved against. This file says what "the
 same" means between the two, for a function that reads the transcript.

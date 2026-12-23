@@ -22,8 +22,8 @@ The two reads are `SameM`, as the permutation slice's (`Equivalence/Permutation.
 `SameV`, as its `expressions`.
 
 **What the theorems assume.** The reads: a read through the dictionaries given is the Reference's read
-(`ReadAs`, the transcript slice, decision 130 of `docs/PLAN.md`). The identity: the field (`FieldAs`), and
-the argument's expressions related to the Reference's (`RelTrashArg`). The slice is decision 134.
+(`ReadAs`, the transcript slice, decision 146 of `docs/PLAN.md`). The identity: the field (`FieldAs`), and
+the argument's expressions related to the Reference's (`RelTrashArg`). The slice is decision 150.
 
 **Axioms.** Lean's three.
 

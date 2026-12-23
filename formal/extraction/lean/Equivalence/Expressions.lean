@@ -13,7 +13,7 @@ it from the patched crate (patch 03 writes its iterator chains as index loops), 
 computes the permutation's identities, a list of field elements, from evaluations already read. The theorem
 says `SameV`: the same list, or a panic in both.
 
-**What the theorem assumes** (decision 131 of `docs/PLAN.md`):
+**What the theorem assumes** (decision 147 of `docs/PLAN.md`):
 
 * `FieldAs`: the field dictionary computes the operations of `Fr p`, up to a relation `RF` between Rust's field
   elements and the Reference's. That is what the dictionary of the real field must satisfy; it is a
@@ -47,7 +47,7 @@ open Midfall.Halo2 (ConstraintSystem Fault Rotation powVartime)
     `0`, `ONE` is `1`, `DELTA` is the Reference's `delta`, `neg` is `-`, the sums, differences and products
     (by value, by reference, and in place, as the slices call them) are those of `Fr p`, `square a` is
     `a * a`, and `pow_vartime` on one 64-bit limb `e` is the Reference's `powVartime a e`. `zero`, `neg`
-    and `sub_val` were added for the expression evaluator and the trash argument (decision 134 of
+    and `sub_val` were added for the expression evaluator and the trash argument (decision 150 of
     `docs/PLAN.md`). -/
 structure FieldAs {F Repr : Type} {p : ℕ} [Fact (Nat.Prime p)] (pf : Extracted.ff.PrimeField F Repr)
     (RF : F → Midfall.Fr p → Prop) (delta : Midfall.Fr p) : Prop where

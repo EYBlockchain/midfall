@@ -14,10 +14,10 @@ against `Expression.evaluate` of `Midfall/Reference/Exec/Circuit.lean` run with 
 verifier evaluates expressions in three places, each with its own copy of the closures in the Reference
 (they differ only in the panic sites): the gates (`Expression.verifierCallbacks`, `plonk/mod.rs:530-541`),
 the trash argument (`Trash.evalCallbacks`, `trash.rs:67-80`) and the lookup argument. The theorem here takes
-any record of closures of that shape (`EvalShape`), and the first two are shown to have it (decision 134 of
+any record of closures of that shape (`EvalShape`), and the first two are shown to have it (decision 150 of
 `docs/PLAN.md`).
 
-**What the theorem assumes.** The field (`FieldAs`, decision 131 of `docs/PLAN.md`); the expressions related
+**What the theorem assumes.** The field (`FieldAs`, decision 147 of `docs/PLAN.md`); the expressions related
 (`RelExpr`: the same tree, with related constants and the same query and challenge indices); the evaluation
 vectors related item by item.
 

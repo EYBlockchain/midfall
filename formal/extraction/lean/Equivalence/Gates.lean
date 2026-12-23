@@ -37,10 +37,10 @@ a definition of its own, and `partiallyEvaluateIdentities_eq` proves, by `rfl`, 
 Reference's function. Lean checks the copy: a reader need not compare it with the Reference by eye. The
 trusted file is unchanged.
 
-**What the theorems assume.** The field (`FieldAs`, decision 131 of `docs/PLAN.md`); the gates related
+**What the theorems assume.** The field (`FieldAs`, decision 147 of `docs/PLAN.md`); the gates related
 (`RelGate`: related polynomials, and the same selectors); the evaluation vectors related item by item; a
 bound on the number of terms, since Rust's `Vec::push` fails past `usize::MAX` items and the Reference's
-`Array` has no bound (as decision 131's bound for the permutation). The slice is decision 135.
+`Array` has no bound (as decision 147's bound for the permutation). The slice is decision 151.
 
 **What they give.** `gates_same`: started from terms `out` already pushed (those of the proofs before),
 Rust's loop gives `out` followed by the Reference's gate terms, related term by term (the same selector

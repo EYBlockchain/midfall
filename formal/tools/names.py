@@ -260,7 +260,9 @@ def find_file(p, files):
     there to be asked."""
     if p in files: return True
     if p in prototype_files(): return True
-    lean = next((ROOT / ".toolchain").glob("lean-*/src/lean"), None)
+    # the Lean of `lean-toolchain`: `.toolchain` may hold several versions (PLAN §3, decision 138)
+    v = (ROOT / "lean-toolchain").read_text().strip().rsplit(":v", 1)[-1]
+    lean = next((ROOT / ".toolchain").glob(f"lean-{v}-*/src/lean"), None)
     pkgs = ROOT / ".lake/packages"
     if lean and (lean / p).exists(): return True
     if not pkgs.is_dir(): return None

@@ -1,6 +1,6 @@
 # Plan: extract a patched Rust verifier with Aeneas, and prove it equal to the Reference
 
-Written 2026-12-23, after the user's answers to a grilling (PLAN §3, decisions 117 to 121). It reopens the
+Written 2026-12-23, after the user's answers to a grilling (PLAN §3, decisions 133 to 137). It reopens the
 track that decision 109 closed. `docs/AENEAS-PLAN.md` stays the record of the first attempt: its tables of
 what the tools accept (§1.0, §1.3), of the differences between the two programs (§3) and its theorems (§4) are
 used here and not repeated.
@@ -41,7 +41,7 @@ Then the user decides whether to go on to the whole proof.
 | Slice | **The permutation argument** | §5 |
 | Merge | **Merge into the parent branch, ask before pushing** | §3, stage 8 |
 
-**Decided by me, for veto (PLAN §3, decision 121):** Aeneas `nightly-2026.12.23-6aaefc2`, the newest build,
+**Decided by me, for veto (PLAN §3, decision 137):** Aeneas `nightly-2026.12.23-6aaefc2`, the newest build,
 whose commit is the head of `main` on 2026-12-23; no bug report on Aeneas's public pages without the user's
 yes; a tool bug on our path is worked around in the patch (kind K8) or in our own model, never by editing
 the generated files.
@@ -51,12 +51,12 @@ the generated files.
 | # | Stage | Done when | Stop and ask when |
 |---|---|---|---|
 | 1 | **Lean 4.36.** `lean-toolchain`, Mathlib, ArkLib, the Yul semantics; fix what breaks | the full check (`tools/gates.py`) passes except the fingerprints; the diff of the trusted files is shown to the user | a trusted file needs a change of *meaning*, not a rename |
-| 2 | **Tools.** Aeneas and Charon of the nightly, Rust `nightly-2026-11-25`, all under `formal/.toolchain/` | Charon and Aeneas run on last time's wrappers (`prototype-extraction/rust/ex2.rs`) | – |
+| 2 | **Tools.** Aeneas and Charon of the nightly, Rust `nightly-2026-11-25`, all under `formal/.toolchain/` | Charon and Aeneas run on last time's wrappers (`prototype-extraction/rust/ex2.rs`, kept at commit a268dc8e since the prototypes left the tree) | – |
 | 3 | **The patch** (§4), written in the order in which Charon and Aeneas refuse things | `extraction/apply.sh` makes the patched crate; it compiles with Rust 1.90.0 and with the nightly; Charon and Aeneas accept the whole verifier | the patch changes more than half of the verifier's lines (then the copy is a second port, `AENEAS-PLAN.md` §0) |
 | 4 | **The link from the patched crate to the real one**: a Rust test that runs both on the recorded calls and on changed ones | the same verdict everywhere | a difference that the patch cannot explain |
 | 5 | **The Lean package** `formal/extraction/lean`: the generated files, the models, the dictionaries; a runner | the extracted verifier gives the Reference's verdict on the recorded calls | – |
 | 6 | **The permutation slice, proved** (§5) | theorems with Lean's three axioms (done; `expressions` also names five untranslated `Debug::fmt`, §5) | a proof passes 10 lines per line of Rust |
-| 7 | **A gate.** `tools/gates.py` regenerates the extraction and compares, when the tools are present; otherwise it says "skipped" | done (decision 132): the build and the axioms on every check, the regeneration with `--regenerate` (on 2026-12-23 it gave the installed files byte for byte) | – |
+| 7 | **A gate.** `tools/gates.py` regenerates the extraction and compares, when the tools are present; otherwise it says "skipped" | done (decision 148): the build and the axioms on every check, the regeneration with `--regenerate` (on 2026-12-23 it gave the installed files byte for byte) | – |
 | 8 | **Merge** into `claude/solidity-verifier-lean4-review-f84076`, through the session that has it checked out; the full check there | it passes | before any push |
 
 Stages 1 and 2 are independent. Stage 3 needs 2; stage 5 needs 1 and 3.
@@ -108,36 +108,36 @@ theorems are in `extraction/lean/Equivalence/`; `lake build` in `extraction/lean
 
 | Theorem | File | Axioms (`#print axioms`) | Hypotheses |
 |---|---|---|---|
-| `read_product_commitments_same` | `Permutation.lean` | Lean's three | `ReadAs` (decision 130) |
+| `read_product_commitments_same` | `Permutation.lean` | Lean's three | `ReadAs` (decision 146) |
 | `VerifyingKey_evaluate_same`, `Committed_evaluate_same` | `Permutation.lean` | Lean's three | `ReadAs` |
-| `expressions_same` | `Expressions.lean` | Lean's three, and five functions of `FunsExternal.lean` | `FieldAs`, `QueryIndexAs`, a size bound (decision 131) |
-| `get_any_query_index_same`, `queryIndexAs` | `Queries.lean` | the same | `RelQueries`: the query lists (decision 133) |
+| `expressions_same` | `Expressions.lean` | Lean's three, and five functions of `FunsExternal.lean` | `FieldAs`, `QueryIndexAs`, a size bound (decision 147) |
+| `get_any_query_index_same`, `queryIndexAs` | `Queries.lean` | the same | `RelQueries`: the query lists (decision 149) |
 | `expressions_same_of_queries` | `Queries.lean` | the same | `FieldAs`, `RelQueries`, a size bound |
-| `evaluate_field_same` | `Evaluate.lean` | Lean's three | `FieldAs`, `EvalShape`, `RelExpr` (decision 134) |
+| `evaluate_field_same` | `Evaluate.lean` | Lean's three | `FieldAs`, `EvalShape`, `RelExpr` (decision 150) |
 | `trash_read_committed_same`, `trash_Committed_evaluate_same` | `Trash.lean` | Lean's three | `ReadAs` |
 | `trash_expressions_same` | `Trash.lean` | Lean's three | `FieldAs`, `RelTrashArg` |
 | `first_simple_selector_same` | `Gates.lean` | Lean's three | `RelSel`: the selectors |
-| `gates_same` | `Gates.lean` | Lean's three | `FieldAs`, `RelGate`, a size bound (decision 135) |
+| `gates_same` | `Gates.lean` | Lean's three | `FieldAs`, `RelGate`, a size bound (decision 151) |
 | `partiallyEvaluateIdentities_eq` | `Gates.lean` | Lean's three | none: the Reference with its closures named, by `rfl` |
 
 The five functions are the `Debug::fmt` of `str` and of the column kinds. The query lookup carries them in
 dictionaries and never calls them; Aeneas declares them with their types and no body, they are functions,
 not facts, and the theorems hold whatever they compute. The tuple's `PartialEq::eq`, which the lookup does
-call, is a model (decision 133). The theorems are conditional: `ReadAs` stands for the transcript slice and
+call, is a model (decision 149). The theorems are conditional: `ReadAs` stands for the transcript slice and
 `FieldAs` for the field slice, neither proved; `QueryIndexAs` is discharged by `queryIndexAs`, so
 `expressions_same_of_queries` assumes only data (`RelQueries`), the field and the size bound.
 
 **The second slice, the query lookup (2026-12-23):** `get_any_query_index` and the three lookups it
-dispatches to, proved against the Reference's `getAnyQueryIndex` and `findIdx?` (decision 133).
+dispatches to, proved against the Reference's `getAnyQueryIndex` and `findIdx?` (decision 149).
 
 **The third slice, the expression evaluator and the trash argument (2026-12-23):** `evaluate_field`,
 against `Expression.evaluate` with any closures of the verifier's shape (the gates' and the trash
 argument's are shown to have it), and on top of it the trash argument's two reads and its identity
-(decision 134). Its `queries` is left to the multi-open slice.
+(decision 150). Its `queries` is left to the multi-open slice.
 
 **The fourth slice, the gates (2026-12-23):** the loop over the gates and their polynomials and
 `first_simple_selector` (`plonk/mod.rs` 662-668 and 726-733 of the patched crate, patch 03), against the
-Reference's gate fold, named by `rfl` (decision 135). Started from the terms of the proofs before, Rust's
+Reference's gate fold, named by `rfl` (decision 151). Started from the terms of the proofs before, Rust's
 loop gives those terms followed by the Reference's `gateTerms`.
 
 **Size, against the stop rule of stage 6** (10 lines of proof per line of Rust): `Expressions.lean` has 715
@@ -170,7 +170,7 @@ the other 24.
   slice's theorems do not look inside them.
 - The hypotheses of the slices' theorems (§5): until the slices they stand for are proved, the theorems
   say "if the transcript and the field behave as the Reference's, then …".
-- The models of `Extracted/FunsExternal.lean`: the tuple's `PartialEq::eq` and `ne` (decision 133).
+- The models of `Extracted/FunsExternal.lean`: the tuple's `PartialEq::eq` and `ne` (decision 149).
 
 ## 7. Risks
 

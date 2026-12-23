@@ -20,7 +20,7 @@ same number of values in the same order, keep them in the same places, fail with
 read, and panic on the same keys.
 
 **What each theorem assumes.** A read through the dictionaries it is given is the Reference's read (`ReadAs`
-below): that is the transcript slice, which these theorems do not prove (decision 130 of `docs/PLAN.md`). The
+below): that is the transcript slice, which these theorems do not prove (decision 146 of `docs/PLAN.md`). The
 field and commitment-scheme dictionaries are arbitrary, since the reading functions never use them.
 -/
 

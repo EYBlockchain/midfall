@@ -20,7 +20,7 @@ All paths are relative to `formal/` unless they start with `proofs/`, `circuits/
 
 ## 1. Setup
 
-- Toolchain: Lean v4.36.0 (`lean-toolchain`; v4.35.0 until PLAN §3 decision 119), binaries in `.toolchain/`.
+- Toolchain: Lean v4.36.0 (`lean-toolchain`; v4.35.0 until PLAN §3 decision 135), binaries in `.toolchain/`.
 - Dependencies: `.lake/packages/` is an APFS copy-on-write clone (`cp -cR`) of the
   earlier project's built packages. `lake-manifest.json` is byte-identical to the earlier
   project's, and every package directory is checked out at its manifest revision with a

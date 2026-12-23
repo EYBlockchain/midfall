@@ -26,7 +26,7 @@
    (`tools/Reach.lean`, against `tools/unused.txt`; `--write-unused` writes the list).
 5. The extraction (`extraction/`, docs/EXTRACTION-PLAN.md stage 7), when the Aeneas library is in
    `.toolchain`, and reported as skipped without it: its Lean package builds, and the theorems of
-   `extraction/lean/Checks.lean` name only the axioms they may (decision 131). With `--regenerate`
+   `extraction/lean/Checks.lean` name only the axioms they may (decision 147). With `--regenerate`
    it also applies the patches to a copy of the pin, runs Charon and Aeneas (about four minutes) and
    compares their output with the files in `extraction/lean`.
 
@@ -489,7 +489,7 @@ def definitions_check(report, changed_files, write):
 EXTRACTION = ROOT / "extraction"
 # The functions that Aeneas leaves as declarations with no body and that the theorems reaching the query
 # lookup name without calling: the `Debug::fmt` of the dictionaries of `Result::unwrap` and of the column
-# kinds (decisions 131 and 133). The tuple's `PartialEq::eq`, once among them, is now a model.
+# kinds (decisions 147 and 149). The tuple's `PartialEq::eq`, once among them, is now a model.
 UNTRANSLATED = {"Str.Insts.CoreFmtDebug.fmt",
                 "plonk.circuit.Advice.Insts.CoreFmtDebug.fmt", "plonk.circuit.Any.Insts.CoreFmtDebug.fmt",
                 "plonk.circuit.Fixed.Insts.CoreFmtDebug.fmt", "plonk.circuit.Instance.Insts.CoreFmtDebug.fmt"}

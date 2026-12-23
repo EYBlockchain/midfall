@@ -33,7 +33,7 @@ proof that does not close is first treated as a possible bug (SPEC.md §13.3).
 - **No departure from the Rust output.** Where the Rust generator would emit a broken contract, the
   Lean generator refuses the key: a Lagrange table that does not fit (`contract-improvements.md`, F1;
   decision 90), a first transcript run that does not fit (F38).
-- **Toolchain:** Lean 4.36.0, mathlib `fc4f59e5` (tag v4.36.0), ArkLib `608f550b` (tag v4.36.0) (decision 119; before: Lean 4.35.0, mathlib `56a00585`, ArkLib `d023c5d3`), vendored powdr `yul-semantics`
+- **Toolchain:** Lean 4.36.0, mathlib `fc4f59e5` (tag v4.36.0), ArkLib `608f550b` (tag v4.36.0) (decision 135; before: Lean 4.35.0, mathlib `56a00585`, ArkLib `d023c5d3`), vendored powdr `yul-semantics`
   at `c9914c1`, the set `formal/baseline` already resolves. Lean itself is unpacked in the
   git-ignored `formal/.toolchain`; no toolchain manager is installed on this machine.
 - **Own design.** `formal/baseline` is not continued. A short list of its audited pieces is reused
@@ -1439,65 +1439,68 @@ then "apply the fixes from the roast" (2026-12-22). What they cannot fix is list
      definitions.
    - Not in it: removing the 234 unused declarations of the trusted files.
 
-117. **The extraction track is reopened** (2026-12-23; the user: "work on aeneas, patching the rust verifier
+133. **The extraction track is reopened** (2026-12-23; the user: "work on aeneas, patching the rust verifier
     … so that we remove the generics/unsupported rust constructs, and use latest unreleased aeneas for
     extraction. The goal is to extract and then prove equivalence of extracted code with Reference lean4
     verifier"). It reverses the first part of decision 109; the function runs of 109 stay. The plan is
     `docs/EXTRACTION-PLAN.md`; `docs/AENEAS-PLAN.md` stays the record of the first attempt.
-118. **The Rust is changed by patch files only, and the traits are flattened, not removed** (the user's
+134. **The Rust is changed by patch files only, and the traits are flattened, not removed** (the user's
     answers, 2026-12-23). The patch files are applied to a copy at the pin; each is of a named kind
     (`EXTRACTION-PLAN.md` §4). Type parameters stay, so that the Lean dictionaries can be built from the
     Reference's mathematics and the equality holds for every group. Aeneas still refuses Charon's
     `--monomorphize` (its issue 1240, closed as not planned).
-119. **The project moves to Lean 4.36.0** (the user's answer, 2026-12-23): Mathlib `v4.36.0` (`fc4f59e`), the
+135. **The project moves to Lean 4.36.0** (the user's answer, 2026-12-23): Mathlib `v4.36.0` (`fc4f59e`), the
     commit that Aeneas pins, ArkLib and VCVio at their `v4.36.0` tags, the vendored Yul semantics bumped. A
     trusted file that must change for it is shown to the user before its fingerprint is written.
-120. **The prototype: the whole verifier extracted, the permutation argument proved** (the user's answers,
+136. **The prototype: the whole verifier extracted, the permutation argument proved** (the user's answers,
     2026-12-23). Then the user decides whether to go on to `verify_same`. When the work is done it is merged
     into the parent branch, and pushed only after the user's yes.
-121. **Tools and bugs** (my decision, for veto). Aeneas `nightly-2026.12.23-6aaefc2`, the head of `main` on
+137. **Tools and bugs** (my decision, for veto). Aeneas `nightly-2026.12.23-6aaefc2`, the head of `main` on
     that day, with Charon's pinned Rust `nightly-2026-11-25`; all under `formal/.toolchain/`. A tool bug on
     our path is avoided in the patch (kind K8) or in our own model, never by editing generated files. No report
     on Aeneas's public pages without the user's yes.
-122. **The scripts take the Lean of `lean-toolchain`** (my decision, for veto). `tools/gates.py` and
+138. **The scripts take the Lean of `lean-toolchain`** (my decision, for veto). `tools/gates.py` and
     `tools/release.py` took the first `.toolchain/lean-*` they found; with 4.35.0 and 4.36.0 both there, that
     could be the old one. They now take the version that `lean-toolchain` names. On 4.36.0 the library builds
     with no error (86 warnings, all deprecations or unused names; those in trusted files are left as they
     are, so no trusted file changed). The full check: 64 pass, none fail, and the three on Nightfall's
     proofs are skipped in this worktree, which has no copy of that data; they run at the merge.
-123. **Charon's monomorphisation is tried and dropped** (my decision, for veto; confirms decision 118).
+    On the rebase onto the review's 2a12e7b6, two of its new picks did the same and now take
+    `lean-toolchain`'s version too: `lean_env` in `tools/gates.py` (which builds and runs everything) and
+    the lookup of Lean's sources in `tools/names.py`.
+139. **Charon's monomorphisation is tried and dropped** (my decision, for veto; confirms decision 134).
     `--monomorphize` cannot be combined with `--preset=aeneas` (Charon refuses the pair), Aeneas refuses a
     file made without the preset, and with the preset's tag forced onto a probe it makes slices and vectors
     axioms and stops on an internal error. The traits stay.
-124. **The field's bound is named before the scheme's** (my decision, for veto; patch 03). Charon makes each
+140. **The field's bound is named before the scheme's** (my decision, for veto; patch 03). Charon makes each
     associated type a type parameter, one per path, so `<F as PrimeField>::Repr` has two in a function with
     `F: WithSmallOrderMulGroup<3>` and `CS: PolynomialCommitmentScheme<F>`. A type is built with the first
     path in scope, and a call maps the callee's parameters through the callee's own bounds; Aeneas refused
     five calls ("the input arguments don't have the proper type"). With `F`'s bound first in the
     verifier's functions, and no bound in the declarations of `VerifierQuery` and `CommitmentReference`,
     both sides take the same path. Only the order and those two declarations change, not the bounds.
-125. **The extracted entry takes owned columns** (my decision, for veto; patch 03). Aeneas takes no borrow
+141. **The extracted entry takes owned columns** (my decision, for veto; patch 03). Aeneas takes no borrow
     inside a borrow, so `&[&[&[F]]]` and `&[&[C]]` become `&[Vec<Vec<F>>]` and `&[Vec<C>]` in the verifier's
     functions. `prepare` keeps the pinned signature for the other crates: it copies the columns and calls
     `prepare_owned`, which is the pinned body and where Charon starts. `parse_trace` and
     `verify_algebraic_constraints` always take the committed instances; the build without
     `committed-instances` passes none, as the pin does.
-126. **What the translation leaves out** (my decision, for veto). Charon makes `crate::circuit`, `crate::dev`
+142. **What the translation leaves out** (my decision, for veto). Charon makes `crate::circuit`, `crate::dev`
     and every `Debug` impl opaque: the verifier reaches them only through trait bounds, and Aeneas refuses
     `Layouter::get_root` and the formatter's borrows. `Params::downsize_from_circuit`, the one provided method
     that drew the prover's `Circuit` trait in, moves to a trait of its own, `ParamsFromCircuit`, with an impl
     for every `Params` (patch 03); the one caller, in `aggregation`, imports it.
-127. **The pairing traits are flattened into one trait of ours** (my decision, for veto; patch 05, kind K1). Aeneas
+143. **The pairing traits are flattened into one trait of ours** (my decision, for veto; patch 05, kind K1). Aeneas
     `6aaefc2` stops on a fatal internal error at any trait whose associated type is bounded by the same trait with
     an equality, when the trait also has a method (`pairing::Engine` through `PairingCurveAffine`, and
     `group::prime::PrimeCurveAffine` and `PrimeCurve`); no Charon option avoids it. The KZG code is bounded instead
     by `KzgEngine` (the scalar field, G₁ as a `Group`, the prepared G₂ point and one pairing check), with an impl for
     every `MultiMillerLoop` that runs the real Miller loop, so callers and proofs are unchanged.
-128. **Patch 04 and what it gives up** (my decision, for veto). The bound `H: TranscriptHash` moves from the traits
+144. **Patch 04 and what it gives up** (my decision, for veto). The bound `H: TranscriptHash` moves from the traits
     `Hashable<H>` and `Sampleable<H>` to their methods: at the level of the trait, Aeneas made its own copy of `H`'s
     associated types and could not match them. Two error messages are dropped, their kinds kept (`assert_empty`;
     the Keccak reads of BLS12-381 points and scalars): kind K7 covers error texts as it covers panic texts.
-129. **Three naming faults of the generated Lean, avoided in patch 03** (my decision, for veto; kind K8). Found
+145. **Three naming faults of the generated Lean, avoided in patch 03** (my decision, for veto; kind K8). Found
     by compiling the generated code against Aeneas's library: Aeneas reported no error, Lean did.
     - Aeneas names the field of each bound in a trait's structure after the bound's trait, so
       `PolynomialCommitmentScheme`'s own `Clone` and its `Commitment`'s `Clone` gave two fields `corecloneCloneInst`.
@@ -1507,8 +1510,8 @@ then "apply the fixes from the roast" (2026-12-22). What they cannot fix is list
       through `plonk::read_values`.
     - A provided method is translated with its trait even when unused: `Guard::batch_verify` needs
       `ExactSizeIterator::len` and `Iterator::zip` on generic iterators, which the library does not model. It moves,
-      with its pinned body, to `GuardBatch`, as `downsize_from_circuit` moved to `ParamsFromCircuit` (decision 126).
-130. **The permutation slice's statements** (my decision, for veto). Each theorem says that an extracted function
+      with its pinned body, to `GuardBatch`, as `downsize_from_circuit` moved to `ParamsFromCircuit` (decision 142).
+146. **The permutation slice's statements** (my decision, for veto). Each theorem says that an extracted function
     is the Reference's under the relation `SameM` (`extraction/lean/Equivalence/Same.lean`): from related
     transcripts, both return related values, or Rust returns an `Err` where the Reference has `Fault.error`,
     or Rust panics where the Reference has `Fault.panic`, and Rust never diverges. This is
@@ -1523,7 +1526,7 @@ then "apply the fixes from the roast" (2026-12-22). What they cannot fix is list
       hypothesis for them. Until then, the slice's theorems are conditional on it, and say so.
     - **The other dictionaries are universally quantified.** The field and commitment-scheme dictionaries are
       arguments the reading functions never use, so the theorems hold for every one of them.
-131. **The hypotheses of `expressions`** (my decision, for veto). `permutation::expressions` computes field
+147. **The hypotheses of `expressions`** (my decision, for veto). `permutation::expressions` computes field
     elements and reads no transcript, so its theorem (`extraction/lean/Equivalence/Expressions.lean`) relates a
     plain result: `SameV`, the same list or a panic in both. Three hypotheses, each stated in that file:
     - **`FieldAs`: the field dictionary computes `Fr p`.** The field is a parameter of the extracted code, a
@@ -1535,23 +1538,23 @@ then "apply the fixes from the roast" (2026-12-22). What they cannot fix is list
       `plonk/circuit.rs`. It compares queries with the tuple `PartialEq`, which Aeneas leaves as an axiom
       (a declaration with no body). So the lookup is not proved here: the theorem assumes it finds the
       Reference's index, or fails where the Reference panics. Proving it needs a model of the tuple's `eq` (the
-      `&&` of the two components); decision 133 does it. The lookup also names five `Debug::fmt`, which
+      `&&` of the two components); decision 149 does it. The lookup also names five `Debug::fmt`, which
       Aeneas leaves as axioms too, in the dictionaries it carries; it never calls them. They appear in
       `#print axioms expressions_same`; they declare functions, not facts, and the theorem holds whatever they
       compute. (This entry said at first that the panic message formats columns with them: it does not.)
     - **A size bound.** Rust's `Vec::push` fails when the vector is full and its `+` is checked; the Reference's
       `Array` and `Nat` do not overflow. The theorem assumes `2·#sets + 1 ≤ usize::MAX` (the output's length) and
       `#columns + cs_degree ≤ usize::MAX` (a chunk's end). No input that fits in memory comes near either.
-132. **The extraction's gate** (my decision, for veto). `tools/gates.py` checks the extraction when the Aeneas
+148. **The extraction's gate** (my decision, for veto). `tools/gates.py` checks the extraction when the Aeneas
     library that `extraction/lean` requires is in `.toolchain`, and prints "extraction: SKIPPED" without it, so
     a checkout without the download still passes. The check builds the package and reads the axioms of the
     theorems listed in `extraction/lean/Checks.lean`: Lean's three, and for the theorems that reach the query
-    lookup the five untranslated `Debug::fmt` of decisions 131 and 133, by name; any other name fails. Regenerating the Lean (the patches
+    lookup the five untranslated `Debug::fmt` of decisions 147 and 149, by name; any other name fails. Regenerating the Lean (the patches
     on a copy of the pin, then Charon and Aeneas, and a byte comparison with the files in `extraction/lean`)
     takes about four minutes (3 min 29 s on 2026-12-23) and needs the Rust nightly, so it runs only with `--regenerate`, not on every check.
-133. **The query lookup, proved, with a model of the tuple's `==`** (my decision, for veto). The second slice
+149. **The query lookup, proved, with a model of the tuple's `==`** (my decision, for veto). The second slice
     is `ConstraintSystem::get_any_query_index` and the three lookups it dispatches to
-    (`extraction/lean/Equivalence/Queries.lean`): it discharges the hypothesis `QueryIndexAs` of decision 131,
+    (`extraction/lean/Equivalence/Queries.lean`): it discharges the hypothesis `QueryIndexAs` of decision 147,
     and every later slice that finds a query (the lookup argument, the gates) calls it. Three choices:
     - **The tuple's `PartialEq::eq` and `ne` are models, not axioms.** `core`'s `tuple.rs` defines them as
       `self.0 == other.0 && self.1 == other.1` and `self.0 != other.0 || self.1 != other.1`; the models are
@@ -1567,7 +1570,7 @@ then "apply the fixes from the roast" (2026-12-22). What they cannot fix is list
     The five `Debug::fmt` stay axioms: they are named, never called, and a model of formatting would be
     trusted text with nothing to check it against.
 
-134. **The expression evaluator and the trash argument, proved** (my decision, for veto). The third slice
+150. **The expression evaluator and the trash argument, proved** (my decision, for veto). The third slice
     is `Expression::evaluate_field` (`plonk/circuit.rs` 914-947, patch 03's closure-free instance of
     `evaluate`) and the trash argument on top of it: its two reads and its identity
     (`extraction/lean/Equivalence/Evaluate.lean`, `Equivalence/Trash.lean`). The evaluator comes first
@@ -1587,11 +1590,11 @@ then "apply the fixes from the roast" (2026-12-22). What they cannot fix is list
     - **`Evaluated::queries` is left out**: it builds the opening of the trash commitment, a
       `VerifierQuery`, which belongs with the other openings to the multi-open slice.
 
-135. **The gates, proved, against the Reference's gate step named by `rfl`** (my decision, for veto). The
+151. **The gates, proved, against the Reference's gate step named by `rfl`** (my decision, for veto). The
     fourth slice is the first part of each proof's terms in `partially_evaluate_identities_verifier`: the
     loop over the gates and their polynomials (`plonk/mod.rs` 662-668 of the patched crate) and
     `first_simple_selector` (726-733), both from patch 03
-    (`extraction/lean/Equivalence/Gates.lean`). It reuses the evaluator of decision 134. Three choices:
+    (`extraction/lean/Equivalence/Gates.lean`). It reuses the evaluator of decision 150. Three choices:
     - **The Reference's closure gets a name, checked by `rfl`.** The Reference's gate step is a closure
       inside `partiallyEvaluateIdentities`, which a theorem cannot name, and the trusted file is not to
       change. `Gates.lean` writes the function again with its closures as definitions (`refGateStep`,
@@ -1603,7 +1606,7 @@ then "apply the fixes from the roast" (2026-12-22). What they cannot fix is list
       proofs before; the Reference folds them from nothing and appends. `gates_same` starts Rust's loop from
       any `out` related to `acc`, and gives `acc` followed by the Reference's `gateTerms`
       (`foldlM_refGateStep_append` turns one into the other).
-    - **A bound on the number of terms**, as decision 131's: `out`'s length plus the number of polynomials
+    - **A bound on the number of terms**, as decision 147's: `out`'s length plus the number of polynomials
       is at most `usize::MAX`, for `Vec::push`.
     The relation on gates (`RelGate`) ties the polynomials (`RelExpr`) and the queried selectors, and leaves
     the name, the constraint names and the queried cells free: the verifier does not read them.
