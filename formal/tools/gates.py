@@ -487,12 +487,14 @@ def definitions_check(report, changed_files, write):
         f"{DEFS_DOC.relative_to(ROOT)} is not the list of the tree: tools/gates.py "
         "--write-definitions writes it (after the definitions are approved)"])
 EXTRACTION = ROOT / "extraction"
-# The functions that Aeneas leaves as declarations with no body and that `expressions_same` names: the
-# tuple's `PartialEq::eq` and the `Debug::fmt` of the query lookup's panic message (decision 131).
-UNTRANSLATED = {"Pair.Insts.CoreCmpPartialEqPair.eq", "Str.Insts.CoreFmtDebug.fmt",
+# The functions that Aeneas leaves as declarations with no body and that the theorems reaching the query
+# lookup name without calling: the `Debug::fmt` of the dictionaries of `Result::unwrap` and of the column
+# kinds (decisions 131 and 133). The tuple's `PartialEq::eq`, once among them, is now a model.
+UNTRANSLATED = {"Str.Insts.CoreFmtDebug.fmt",
                 "plonk.circuit.Advice.Insts.CoreFmtDebug.fmt", "plonk.circuit.Any.Insts.CoreFmtDebug.fmt",
                 "plonk.circuit.Fixed.Insts.CoreFmtDebug.fmt", "plonk.circuit.Instance.Insts.CoreFmtDebug.fmt"}
-MAY_NAME = {"Midfall.Extraction.expressions_same": STANDARD | UNTRANSLATED}
+MAY_NAME = {f"Midfall.Extraction.{t}": STANDARD | UNTRANSLATED for t in
+            ("expressions_same", "get_any_query_index_same", "queryIndexAs", "expressions_same_of_queries")}
 
 
 def extraction(regenerate):

@@ -55,7 +55,7 @@ the generated files.
 | 3 | **The patch** (§4), written in the order in which Charon and Aeneas refuse things | `extraction/apply.sh` makes the patched crate; it compiles with Rust 1.90.0 and with the nightly; Charon and Aeneas accept the whole verifier | the patch changes more than half of the verifier's lines (then the copy is a second port, `AENEAS-PLAN.md` §0) |
 | 4 | **The link from the patched crate to the real one**: a Rust test that runs both on the recorded calls and on changed ones | the same verdict everywhere | a difference that the patch cannot explain |
 | 5 | **The Lean package** `formal/extraction/lean`: the generated files, the models, the dictionaries; a runner | the extracted verifier gives the Reference's verdict on the recorded calls | – |
-| 6 | **The permutation slice, proved** (§5) | theorems with Lean's three axioms (done; `expressions` also names six untranslated Rust functions, §5) | a proof passes 10 lines per line of Rust |
+| 6 | **The permutation slice, proved** (§5) | theorems with Lean's three axioms (done; `expressions` also names five untranslated `Debug::fmt`, §5) | a proof passes 10 lines per line of Rust |
 | 7 | **A gate.** `tools/gates.py` regenerates the extraction and compares, when the tools are present; otherwise it says "skipped" | done (decision 132): the build and the axioms on every check, the regeneration with `--regenerate` (on 2026-12-23 it gave the installed files byte for byte) | – |
 | 8 | **Merge** into `claude/solidity-verifier-lean4-review-f84076`, through the session that has it checked out; the full check there | it passes | before any push |
 
@@ -110,17 +110,26 @@ theorems are in `extraction/lean/Equivalence/`; `lake build` in `extraction/lean
 |---|---|---|---|
 | `read_product_commitments_same` | `Permutation.lean` | Lean's three | `ReadAs` (decision 130) |
 | `VerifyingKey_evaluate_same`, `Committed_evaluate_same` | `Permutation.lean` | Lean's three | `ReadAs` |
-| `expressions_same` | `Expressions.lean` | Lean's three, and six functions of `FunsExternal.lean` | `FieldAs`, `QueryIndexAs`, a size bound (decision 131) |
+| `expressions_same` | `Expressions.lean` | Lean's three, and five functions of `FunsExternal.lean` | `FieldAs`, `QueryIndexAs`, a size bound (decision 131) |
+| `get_any_query_index_same`, `queryIndexAs` | `Queries.lean` | the same | `RelQueries`: the query lists (decision 133) |
+| `expressions_same_of_queries` | `Queries.lean` | the same | `FieldAs`, `RelQueries`, a size bound |
 
-The six functions of the last row are the tuple `PartialEq::eq` and five `Debug::fmt`, which the query
-lookup `get_any_query_index` calls. Aeneas declares them with their types and no body; they are functions,
-not facts, and the theorem holds whatever they compute. The theorems are conditional: each hypothesis is
-the interface to a slice not yet proved (the transcript, the field, the constraint system).
+The five functions are the `Debug::fmt` of `str` and of the column kinds. The query lookup carries them in
+dictionaries and never calls them; Aeneas declares them with their types and no body, they are functions,
+not facts, and the theorems hold whatever they compute. The tuple's `PartialEq::eq`, which the lookup does
+call, is a model (decision 133). The theorems are conditional: `ReadAs` stands for the transcript slice and
+`FieldAs` for the field slice, neither proved; `QueryIndexAs` is discharged by `queryIndexAs`, so
+`expressions_same_of_queries` assumes only data (`RelQueries`), the field and the size bound.
+
+**The second slice, the query lookup (2026-12-23):** `get_any_query_index` and the three lookups it
+dispatches to, proved against the Reference's `getAnyQueryIndex` and `findIdx?` (decision 133).
 
 **Size, against the stop rule of stage 6** (10 lines of proof per line of Rust): `Expressions.lean` has 715
 lines of Lean without comments for the 81 lines of `expressions` (8.8 a line); `Permutation.lean` 379 for
 about 100 lines of `permutation/verifier.rs` (3.8 a line); `Same.lean` and `Rules.lean`, shared by every
-slice, about 220 more.
+slice, about 220 more. `Queries.lean` has 400 for the 43 lines of the four lookups (2123-2165 of
+`plonk/circuit.rs`, 9.3 a line), under the rule but near it: the three kinds of column repeat the same
+comparison, loop body and lookup, as three copies of about 80 lines each, which Lean's types keep apart.
 
 ## 6. What is trusted afterwards, for the slice
 
@@ -132,8 +141,9 @@ slice, about 220 more.
 - The models of the external types, `extraction/lean/Extracted/TypesExternal.lean` (`Cursor`, `io::Error`,
   `HashMap`, `subtle`'s `Choice` and `CtOption`, …): written by hand in place of nine type axioms. The
   slice's theorems do not look inside them.
-- The hypotheses of the slice's theorems (§5): until the slices they stand for are proved, the theorems
-  say "if the transcript, the field and the query lookup behave as the Reference's, then …".
+- The hypotheses of the slices' theorems (§5): until the slices they stand for are proved, the theorems
+  say "if the transcript and the field behave as the Reference's, then …".
+- The models of `Extracted/FunsExternal.lean`: the tuple's `PartialEq::eq` and `ne` (decision 133).
 
 ## 7. Risks
 

@@ -19,19 +19,20 @@ says `SameV`: the same list, or a panic in both.
   elements and the Reference's. That is what the dictionary of the real field must satisfy; it is a
   hypothesis because the dictionary is a parameter of the extracted code.
 * `QueryIndexAs`: the constraint system's `get_any_query_index` finds the index the Reference finds, or fails
-  where the Reference panics. The lookup is code of `plonk/circuit.rs`, a slice of its own; it compares
-  queries with the tuple `PartialEq`, which Aeneas leaves as an axiom (`FunsExternal.lean`).
+  where the Reference panics. The lookup is code of `plonk/circuit.rs`, a slice of its own, proved in
+  `Equivalence/Queries.lean`: `queryIndexAs` gives this hypothesis from the query lists alone, and
+  `expressions_same_of_queries` is this theorem without it.
 * A size bound: the output vector and `chunk_index * chunk_len + chunk_len` fit in a `usize`. Rust fails on an
   overflow there (`Vec::push`, a checked `+`); the Reference's `Nat` and `Array` cannot overflow. No input that
   fits in memory comes near the bound.
 
 **Axioms.** `#print axioms expressions_same` lists Lean's three (`propext`, `Classical.choice`, `Quot.sound`)
-and six constants of `Extracted/FunsExternal.lean`: the tuple `PartialEq::eq` and the `Debug::fmt` of `str`,
-`Advice`, `Fixed`, `Instance` and `Any`. They are not facts but Rust functions Aeneas could not translate,
-declared with their types only; `get_any_query_index` calls them (the comparison of queries, and the message of
-its panic). The proof never looks inside them, so the theorem holds whatever they compute; their behaviour
-enters only through the hypothesis `QueryIndexAs`. The three theorems of `Equivalence/Permutation.lean`
-depend on Lean's three axioms alone.
+and five constants of `Extracted/FunsExternal.lean`: the `Debug::fmt` of `str`, `Advice`, `Fixed`, `Instance`
+and `Any`. They are not facts but Rust functions Aeneas could not translate, declared with their types only.
+The statement reaches them through `get_any_query_index`, which carries them in dictionaries (that of
+`Result::unwrap`, and the column kinds' `ColumnType`) and never calls them: Aeneas's `Result::unwrap` panics
+without formatting. The theorem holds whatever they compute. The three theorems of
+`Equivalence/Permutation.lean` depend on Lean's three axioms alone.
 -/
 
 namespace Midfall.Extraction

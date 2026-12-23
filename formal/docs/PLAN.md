@@ -1532,22 +1532,40 @@ then "apply the fixes from the roast" (2026-12-22). What they cannot fix is list
       `Fr p` gives. This is what the dictionary of the real field must satisfy; proving it for `midnight-curves`'
       `Fq` is the field slice, out of this one's scope.
     - **`QueryIndexAs`: the query lookup is the Reference's.** `ConstraintSystem::get_any_query_index` is code of
-      `plonk/circuit.rs`. It compares queries with the tuple `PartialEq`, and its panic message formats columns
-      with `Debug`; Aeneas leaves those six functions as axioms (declarations with no body). So the lookup is not
-      proved here: the theorem assumes it finds the Reference's index, or fails where the Reference panics.
-      Proving it needs a model of the tuple's `eq` (the `&&` of the two components) and is the constraint-system
-      slice. The six axioms appear in `#print axioms expressions_same`; they declare functions, not facts, and
-      the theorem holds whatever they compute.
+      `plonk/circuit.rs`. It compares queries with the tuple `PartialEq`, which Aeneas leaves as an axiom
+      (a declaration with no body). So the lookup is not proved here: the theorem assumes it finds the
+      Reference's index, or fails where the Reference panics. Proving it needs a model of the tuple's `eq` (the
+      `&&` of the two components); decision 133 does it. The lookup also names five `Debug::fmt`, which
+      Aeneas leaves as axioms too, in the dictionaries it carries; it never calls them. They appear in
+      `#print axioms expressions_same`; they declare functions, not facts, and the theorem holds whatever they
+      compute. (This entry said at first that the panic message formats columns with them: it does not.)
     - **A size bound.** Rust's `Vec::push` fails when the vector is full and its `+` is checked; the Reference's
       `Array` and `Nat` do not overflow. The theorem assumes `2·#sets + 1 ≤ usize::MAX` (the output's length) and
       `#columns + cs_degree ≤ usize::MAX` (a chunk's end). No input that fits in memory comes near either.
 132. **The extraction's gate** (my decision, for veto). `tools/gates.py` checks the extraction when the Aeneas
     library that `extraction/lean` requires is in `.toolchain`, and prints "extraction: SKIPPED" without it, so
     a checkout without the download still passes. The check builds the package and reads the axioms of the
-    theorems listed in `extraction/lean/Checks.lean`: Lean's three, and for `expressions_same` the six
-    untranslated functions of decision 131, by name; any other name fails. Regenerating the Lean (the patches
+    theorems listed in `extraction/lean/Checks.lean`: Lean's three, and for the theorems that reach the query
+    lookup the five untranslated `Debug::fmt` of decisions 131 and 133, by name; any other name fails. Regenerating the Lean (the patches
     on a copy of the pin, then Charon and Aeneas, and a byte comparison with the files in `extraction/lean`)
     takes about four minutes (3 min 29 s on 2026-12-23) and needs the Rust nightly, so it runs only with `--regenerate`, not on every check.
+133. **The query lookup, proved, with a model of the tuple's `==`** (my decision, for veto). The second slice
+    is `ConstraintSystem::get_any_query_index` and the three lookups it dispatches to
+    (`extraction/lean/Equivalence/Queries.lean`): it discharges the hypothesis `QueryIndexAs` of decision 131,
+    and every later slice that finds a query (the lookup argument, the gates) calls it. Three choices:
+    - **The tuple's `PartialEq::eq` and `ne` are models, not axioms.** `core`'s `tuple.rs` defines them as
+      `self.0 == other.0 && self.1 == other.1` and `self.0 != other.0 || self.1 != other.1`; the models are
+      that, with Rust's lazy `&&` and `||`. So `Extracted/FunsExternal.lean` is no longer the template as Aeneas
+      wrote it but the template with two models, written by hand as `TypesExternal.lean` is, and
+      `install.sh` no longer overwrites it. A model is trusted; these are one line each.
+    - **The hypothesis is data.** The theorems assume that the query lists of Rust's constraint system are
+      the Reference's, item by item (`RelQueries`), and nothing about behaviour. `queryIndexAs` turns that into
+      `QueryIndexAs`; `expressions_same_of_queries` is `expressions_same` with `RelQueries` in its place.
+    - **One loop lemma for the three lookups.** The generated loop bodies differ only in their types, but
+      Lean will not identify them with one generic body (each has its own `match` helper), so the loop lemma
+      takes the body through two of its behaviours (`LookupBody`), which each body has by `simp`.
+    The five `Debug::fmt` stay axioms: they are named, never called, and a model of formatting would be
+    trusted text with nothing to check it against.
 
 ## 4. Who does what
 
