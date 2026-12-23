@@ -305,7 +305,7 @@ Five are not fixed here, and the reasons are the scope of the work, not its diff
 
 \begin{itemize}
 \item Every audit was by a language model. An audit by a person outside the project is still needed.
-\item ``Same as Rust'' means ``same as the Lean port''. That the port is the Rust program is tested (Section~\ref{sec:found}), not proved. The test is now much wider: 6{,}095 calls of 193 generated keys gave Rust's verdict (decision 127).
+\item ``Same as Rust'' means ``same as the Lean port''. That the port is the Rust program is tested (Section~\ref{sec:found}), not proved. The test is now much wider: 6{,}095 calls of 193 generated keys gave Rust's verdict (decision 127). Four parts of the port are now proved equal to Aeneas's translation of a patched copy of the Rust code (decisions 133 to 152); the patch is tested, not proved, and the rest of the verifier is not done.
 \item The direct quotient can not be deployed: the Rust generator that prints it is on a branch that is not merged, and the Rust crates are not ours to change.
 \item Four trees of code for the same program, and loops with one annotated copy per pass (Section~\ref{sec:repr}, and the paragraph on loops above). Changing either is a rewrite (decision 128).
 \item \code{Coverage} is large for what a user gets from it. We stopped adding to it.

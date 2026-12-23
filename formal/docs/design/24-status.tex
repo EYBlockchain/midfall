@@ -44,9 +44,15 @@ in what the two accept would contradict the theorem. Four kinds of error lie out
   Nightfall's block sizes 8 and 64, on the paths that ran. It is not proved.
 \item \textbf{The deployment.} The bytecode on the chain was not compared with the files, nor the key with the intended circuit.
 \end{enumerate}
-The best next step for the first gap is to run Rust and the port on proofs for many more circuits, above all changed ones. The other way would be to translate the Rust code to Lean by a tool and
-to prove the port equal to the translation. We tried this with Aeneas and gave it up: the tool refuses the verifier as a whole, and about 235 of its 2,503 lines translate
-unchanged. For the rest one would have to write a changed copy of the Rust code first, and only a test would tie that copy to the real code.
+Two ways narrow the first gap. The first is to run Rust and the port on proofs for many more circuits, above all changed ones: this is done for 376 keys, 370 of them generated, with 6{,}095 calls of 193 of them checked in Lean, all with Rust's verdict (PLAN \S3, decision 127). The second is to translate the Rust code to Lean by a tool and to prove the port equal to the translation. A first try with Aeneas was given up (decision 109): the tool refused the verifier as a whole. It is now taken up again (decisions 133 to 152, \code{docs/EXTRACTION-PLAN.md}):
+\begin{itemize}
+\item Five patch files change a copy of the Rust code at the pin, each change of a named kind, until Charon and Aeneas translate the whole verifier into 16{,}435 lines of Lean, with no error and no \code{sorry}. The real crates are not changed.
+\item The patched copy gives the recorded verdict on all 784 recorded calls; only the text of one panic differs. That it means what the real code means is tested this way, not proved.
+\item Four parts of the translation are proved equal to the port: the permutation argument, the lookup of a query, the evaluation of expressions with the trash argument, and the terms of the gates. The theorems assume that the transcript and the field behave as the port's, until those parts are proved too.
+\item Besides the patch, the translation trusts Charon and Aeneas themselves, and what Aeneas does not translate. 27 functions are left as declarations with no body (\code{extraction/lean/Extracted/FunsExternal.lean}). Four of the theorems, those that reach the lookup of a query, name five of them (the \code{Debug::fmt} of strings and of the column kinds) without calling them; the other ten theorems use only Lean's three axioms. Nine types are modelled by hand (\code{TypesExternal.lean}): five from \code{core} and \code{std}, two from \code{subtle}, one from \code{rand\_core} and one of the crate's own.
+\item Not done yet: running the translated verifier against the port, and the proofs of the lookup argument, the opening, the transcript and the field.
+\end{itemize}
+So the first gap is narrower in four places, and closed in none of them, since the patch and the tools stand between the translation and the real code.
 
 \need{9.8}
 \subsection{Building and checking}
@@ -59,7 +65,7 @@ tools/gates.py                  # all checks: axioms, imports, fingerprints, bui
 tools/listings.py               # the listings of this document against the library
 \end{yul}
 
-\code{README.md} says how to set up the dependencies. The last build step prints the axioms of 447 theorems (\code{Midfall/Proofs/Checks.lean}).
+\code{README.md} says how to set up the dependencies. The last build step prints the axioms of 479 theorems (\code{Midfall/Proofs/Checks.lean}).
 
 \paragraph{Before a deployment.} What goes on chain is the text of the Rust generator, so every new contract needs a comparison of its own. One command makes it:
 \need{3.4}
@@ -68,7 +74,7 @@ tools/release.py KEY_DIR KEY.sol VERIFIER.sol --solc SOLC
 \end{yul}
 It answers \code{MAY BE DEPLOYED} only if the proofs build, $\gen$ prints the same two files for the key, the setup is an approved one, and \code{tools/spillcheck} finds no clash
 between \code{solc}'s memory and the verifier's. The question about the setup is one that no theorem can answer. Someone who knows the secret of a setup can make a proof of anything, and
-the Rust verifier accepts it. The recorded contracts of our corpus are of this kind: their secret is in the repository, and the nine theorems hold of all that $\gen$ prints. The deployed Nightfall contract has the point of the Filecoin
+the Rust verifier accepts it. The recorded contracts of our corpus are of this kind: their secret is in the repository, and the eleven theorems hold of all that $\gen$ prints. The deployed Nightfall contract has the point of the Filecoin
 ceremony, as far as a file in this repository says.
 
 \subsection{Reading order}
