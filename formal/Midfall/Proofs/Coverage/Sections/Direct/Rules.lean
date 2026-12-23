@@ -85,8 +85,10 @@ theorem check_withCall_ok {S : SState} {decl : Bool} {x h f : String} {e : AExpr
     (hok : e.ok C.L { S with ns := h :: S.ns } = true) (hvx : C.L.varFree x = true)
     (hx : x ∈ S.ns ↔ decl = false) :
     (ACode.withCall decl x h e f args inst).check C fs S =
-      .ok ⟨some ⟨if decl then x :: S.ns else S.ns, kset S.K x none, S.D, S.clean,
-        setFlag S x false⟩, none⟩ := by
+      .ok
+        ⟨some
+          { ns := if decl then x :: S.ns else S.ns, K := kset S.K x none, D := S.D,
+            clean := S.clean, flags := setFlag S x false }, none⟩ := by
   simp only [ACode.check, hl]
   rw [ite_eq_right (by simp [ha]),
     ite_eq_right (by simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true,
@@ -243,7 +245,9 @@ theorem call_ok {ns : List String} {K K0 K1 : List (String × U256)} {D D1 V : D
   -- values do not change, because there is no result.
   refine (Acc1.call (S0 := lb sig.params K0 D) (T := lb (xs ++ sig.params) K1 D1)
     (V := lb sig.params [] V)
-    (T' := ⟨sig.params, scopeK sig.params K1, D1, false, scopeF sig.params []⟩) hl
+    (T' :=
+        { ns := sig.params, K := scopeK sig.params K1, D := D1, clean := false,
+          flags := scopeF sig.params [] }) hl
     (List.all_eq_true.mpr ha) hn (by simpa [hr] using hnd)
     (List.all_eq_true.mpr (by simpa [hr] using hvf)) he (by simp [hr]) List.nodup_nil (by simp)
     ⟨by simp [fnStart, hr], by simpa [fnStart, hr] using hK0, DLe.refl _ _, FLe.of_bot rfl rfl⟩

@@ -65,7 +65,7 @@ theorem lower_correct (hp : p < 2 ^ 256) (hE : EvalWords cfg len cs L ae fe ie c
 \rd{t.AllMem (Readable p cfg len L dat)}{Every address in \code{t} is that of a word in the data region.}
 \end{reading}
 
-The left side of the equation is Rust's evaluator, ported. This is where the compiler is tied to the Reference. The proof is an induction on the expression. After this theorem, the circuit is gone, and the other passes to bytecode are about \code{QExpr}. The gates that are printed as Yul use a second form, \code{NExpr}, which keeps the name of each column. \code{lowerN} makes it, and \code{lowerN\_lower} says that both functions give the same expression. So \code{lower\_correct} serves for both.
+The left side of the equation is Rust's evaluator, ported. This is where the compiler is tied to the Reference. After this theorem, the circuit is gone, and the other passes to bytecode are about \code{QExpr}. There is one lowering. \code{lowerN} makes \code{NExpr}, which keeps the column of each query, because the gates that are printed as Yul are named after their columns; \code{lower} is \code{lowerN} with the columns forgotten (\code{NExpr.toQ}), so the tests and the errors are written once (PLAN \S3, decision 126). The induction on the expression is \code{lowerN\_correct}, and \code{lower\_correct} is its corollary. \code{lower\_eqns} proves that \code{lower} has, case by case, the equations of Rust's \code{quotient\_expr\_from\_expression}.
 
 \paragraph{Flatten, sort, group.} An expression is written as a constant plus a list of terms $c_i\cdot t_i$. The terms that go into one instruction are grouped, zeros are dropped, and the rest is sorted by address. The value of a list is the sum of its products, so each step is a fact about sums:
 
@@ -228,8 +228,8 @@ theorem compile_correct (hp : p = frMod) {cs : ConstraintSystem (Fr p)} {deg : N
     {prog : List QInstr} (hq : toQL P.code = some prog) {cfg : QCfg} {len : Nat}
     (ht : P.consts <+: cfg.pre.drop cfg.chead) (hs : (selectorCols cs).length ≤ cfg.nsel)
     {ae fe ie ch : Array (Fr p)} {σ : Store}
-    (hE : EvalWords cfg len cs L ae fe ie ch fun i => σ (.mem "data" i))
-    {y : Fr p} (hy : ∀ g, g ≠ 0 → g ≤ P.maxPower → σ (.mem "spow" g) = frWord (y ^ g))
+    (hE : EvalWords cfg len cs L ae fe ie ch fun i => σ (.mem .data i))
+    {y : Fr p} (hy : ∀ g, g ≠ 0 → g ≤ P.maxPower → σ (.mem .spow g) = frWord (y ^ g))
     {K : Slot → Prop} (hK : Scratch K) :
     ∃ vs : List (Fr p), vs.length = P.gates.length ∧
       refGates (Expression.verifierCallbacks ae fe ie ch) cs.gates =
@@ -262,7 +262,7 @@ The first gates are computed before the interpreter starts, so \code{A} already 
 
 \subsection{The direct quotient}\label{sec:directproof}
 
-The second compiler starts with \code{lowerN}, and so with \code{lower\_correct}. Its own part is the recognition of long sums (Section~\ref{sec:direct}). Its theorem is one line, and so is most of its proof:
+The second compiler starts with \code{lowerN}, and so with \code{lowerN\_correct}. Its own part is the recognition of long sums (Section~\ref{sec:direct}). Its theorem is one line, and so is most of its proof:
 
 \need{8.0}
 \src{Midfall/Proofs/Quotient/Direct/Recognize.lean}

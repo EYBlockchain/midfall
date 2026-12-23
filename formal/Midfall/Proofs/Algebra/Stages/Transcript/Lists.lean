@@ -64,14 +64,14 @@ theorem WordsAt.append {i : ℕ} {l l' : List (Fr r)} (h : WordsAt i l σ)
     rwa [show i + l.length + (k - l.length) = i + k by omega] at this
 
 /-- One field element. -/
-theorem WordsAt.one {i : ℕ} {a : Fr r} (h : σ (.mem "data" i) = wd a) : WordsAt i [a] σ := by
+theorem WordsAt.one {i : ℕ} {a : Fr r} (h : σ (.mem .data i) = wd a) : WordsAt i [a] σ := by
   intro k hk
   have hk : k = 0 := by simpa using hk
   subst hk
   exact h
 
 /-- One field element in front of others. -/
-theorem WordsAt.cons {i : ℕ} {a : Fr r} {l : List (Fr r)} (h : σ (.mem "data" i) = wd a)
+theorem WordsAt.cons {i : ℕ} {a : Fr r} {l : List (Fr r)} (h : σ (.mem .data i) = wd a)
     (h' : WordsAt (i + 1) l σ) : WordsAt i (a :: l) σ := (WordsAt.one h).append h'
 
 omit [One G] in
@@ -82,13 +82,13 @@ theorem RepPt.keep {reg : RegionName} {i : ℕ} {Q : G} (h : RepPt g1 reg i Q σ
 
 /-- A list of `n` points stays when its `4 n` words do. -/
 theorem PtsAt.keep {i : ℕ} {l : List G} (h : PtsAt g1 i l σ)
-    (hk : ∀ j < 4 * l.length, σ' (.mem "data" (i + j)) = σ (.mem "data" (i + j))) :
+    (hk : ∀ j < 4 * l.length, σ' (.mem .data (i + j)) = σ (.mem .data (i + j))) :
     PtsAt g1 i l σ' :=
   fun k hl => (h k hl).keep fun j hj => by rw [Nat.add_assoc]; exact hk _ (by omega)
 
 /-- A list of field elements stays when its words do. -/
 theorem WordsAt.keep {i : ℕ} {l : List (Fr r)} (h : WordsAt i l σ)
-    (hk : ∀ j < l.length, σ' (.mem "data" (i + j)) = σ (.mem "data" (i + j))) : WordsAt i l σ' :=
+    (hk : ∀ j < l.length, σ' (.mem .data (i + j)) = σ (.mem .data (i + j))) : WordsAt i l σ' :=
   fun k hl => (hk k hl).trans (h k hl)
 
 /-- The helpers up to and with lookup `i` are not more than all helpers. -/
@@ -106,8 +106,8 @@ theorem take_sum_le (ns : List ℕ) (i : ℕ) (hi : i < ns.length) :
 
 /-- The points of the lookups stay when the words of the helpers and of the running sums do. -/
 theorem LookupsAt.keep {h z : ℕ} {ns : List ℕ} {l : List G} (hl : LookupsAt g1 h z ns l σ)
-    (h1 : ∀ j < 4 * ns.sum, σ' (.mem "data" (h + j)) = σ (.mem "data" (h + j)))
-    (h2 : ∀ j < 4 * ns.length, σ' (.mem "data" (z + j)) = σ (.mem "data" (z + j))) :
+    (h1 : ∀ j < 4 * ns.sum, σ' (.mem .data (h + j)) = σ (.mem .data (h + j)))
+    (h2 : ∀ j < 4 * ns.length, σ' (.mem .data (z + j)) = σ (.mem .data (z + j))) :
     LookupsAt g1 h z ns l σ' := by
   intro i hi
   have hs := take_sum_le ns i hi
@@ -119,7 +119,7 @@ theorem LookupsAt.keep {h z : ℕ} {ns : List ℕ} {l : List G} (hl : LookupsAt 
     the list it comes first; in memory the other lookups' helpers are behind its helpers, and their
     running sums behind its running sum. -/
 theorem LookupsAt.cons {h z n : ℕ} {ns : List ℕ} {hs l : List G} {Z : G} (hn : hs.length = n)
-    (h1 : PtsAt g1 h hs σ) (h2 : RepPt g1 "data" z Z σ)
+    (h1 : PtsAt g1 h hs σ) (h2 : RepPt g1 .data z Z σ)
     (h3 : LookupsAt g1 (h + 4 * n) (z + 4) ns l σ) :
     LookupsAt g1 h z (n :: ns) (hs ++ Z :: l) σ := by
   subst hn

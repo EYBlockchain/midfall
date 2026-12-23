@@ -330,7 +330,7 @@ structure _root_.Midfall.Gen.QuotientBlock where
 
 /-- The interpreter's part for the main block: the helpers right before the block. -/
 def _root_.Midfall.Gen.QuotientBlock.section (q : QuotientBlock) : QuotientSection where
-  intro := qHelpersTrivia
+  intro := Comments.Quotient.helpers
   helpers := q.helpers
   glue := some bar
   code := quotientBlockPC q.cfg q.prog q.parts

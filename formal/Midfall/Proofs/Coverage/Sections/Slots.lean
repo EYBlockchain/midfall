@@ -44,49 +44,49 @@ open Midfall.Ir Midfall.Gen
 /-! ### The layout of a main block -/
 
 /-- The names of the scratch regions below the payload: one region, one name for each user. -/
-def lowNames : List RegionName := ["tr", "acc", "pcs", "bat", "pair", "out"]
+def lowNames : List RegionName := [.tr, .acc, .pcs, .bat, .pair, .out]
 
 /-- **`L` is the layout of a main block with the memory map `m`**: each name of `MainMap.table` has
     its region, the read-only region is `vk` with the address variable `vk`, and the fixed tables
     are among the opening's eight. -/
 structure IsMain (L : Layout) (m : MainMap) : Prop where
   /-- The words that outlive a block. -/
-  dat : L.region "data" = ⟨m.dataBase, (m.sel - m.dataBase) / 32⟩
+  dat : L.region .data = ⟨m.dataBase, (m.sel - m.dataBase) / 32⟩
   /-- The key's payload. -/
-  vk : L.region "vk" = ⟨m.vk, (m.dataBase - m.vk) / 32⟩
+  vk : L.region .vk = ⟨m.vk, (m.dataBase - m.vk) / 32⟩
   /-- The selector sums. -/
-  sel : L.region "sel" = ⟨m.sel, m.nsel⟩
+  sel : L.region .sel = ⟨m.sel, m.nsel⟩
   /-- The interpreter's accumulator. -/
-  numer : L.region "numer" = ⟨m.numer, 1⟩
+  numer : L.region .numer = ⟨m.numer, 1⟩
   /-- The powers of `y`. -/
-  spow : L.region "spow" = ⟨m.spow, m.npow⟩
+  spow : L.region .spow = ⟨m.spow, m.npow⟩
   /-- The interpreter's stack. -/
-  stack : L.region "stack" = ⟨m.stack, (m.top - m.stack) / 32⟩
+  stack : L.region .stack = ⟨m.stack, (m.top - m.stack) / 32⟩
   /-- The scratch of `batch_invert`. -/
-  inv : L.region "inv" = ⟨m.sel, (m.top - m.sel) / 32⟩
+  inv : L.region .inv = ⟨m.sel, (m.top - m.sel) / 32⟩
   /-- The frame of the last multiplication. -/
-  msm : L.region "msm" = ⟨m.numer, (m.top - m.numer) / 32⟩
+  msm : L.region .msm = ⟨m.numer, (m.top - m.numer) / 32⟩
   /-- The scratch below the payload. -/
   low : ∀ r ∈ lowNames, L.region r = ⟨m.low, (m.vk - m.low) / 32⟩
   /-- The frame of `scalar_inv`. -/
-  fr : L.region "fr" = ⟨m.frame, 6⟩
+  fr : L.region .fr = ⟨m.frame, 6⟩
   /-- Solidity's free-memory pointer. -/
-  fmp : L.region "fmp" = ⟨0x40, 1⟩
+  fmp : L.region .fmp = ⟨0x40, 1⟩
   /-- The opening's tables. -/
   ptr : ∀ s < 8, L.region (evalTab s) = ⟨m.numer, (m.top - m.numer) / 32⟩
   /-- The read-only region is the payload, and the variable of its address is `vk`. -/
-  rom : ∃ pay, L.rom = some ⟨"vk", "vk", pay⟩
+  rom : ∃ pay, L.rom = some ⟨.vk, "vk", pay⟩
   /-- The fixed tables are among the opening's eight. -/
   tabs : ∀ t ∈ L.tabs, ∃ s < 8, t.1 = evalTab s
 
 /-- The names of the opening's tables, written out. -/
 theorem evalTab_names :
-    (List.range 8).map evalTab = ["ptr0", "ptr1", "ptr2", "ptr3", "ptr4", "ptr5", "ptr6", "ptr7"] :=
+    (List.range 8).map evalTab = [.ptr 0, .ptr 1, .ptr 2, .ptr 3, .ptr 4, .ptr 5, .ptr 6, .ptr 7] :=
   by decide
 
 /-- A table's name is one of the eight. -/
 theorem evalTab_mem {s : Nat} (hs : s < 8) :
-    evalTab s ∈ ["ptr0", "ptr1", "ptr2", "ptr3", "ptr4", "ptr5", "ptr6", "ptr7"] := by
+    evalTab s ∈ [.ptr 0, .ptr 1, .ptr 2, .ptr 3, .ptr 4, .ptr 5, .ptr 6, .ptr 7] := by
   rw [← evalTab_names]; exact List.mem_map.mpr ⟨s, List.mem_range.mpr hs, rfl⟩
 
 /-- **The layout the assembler builds is the layout of a main block** (`assembleParts`): the
@@ -95,20 +95,20 @@ theorem evalTab_mem {s : Nat} (hs : s < 8) :
 theorem isMain_ofRegions (m : MainMap) (pay : Array UInt8)
     (h : m.table.all (fun p => decide (p.2.base + 32 * p.2.words < 2 ^ 32)) = true)
     (tabs : List (RegionName × List Nat)) (ht : ∀ t ∈ tabs, ∃ s < 8, t.1 = evalTab s) :
-    IsMain (Layout.ofRegions m.table (some ⟨"vk", "vk", pay⟩) h tabs) m := by
-  have e : m.table = [("data", ⟨m.dataBase, (m.sel - m.dataBase) / 32⟩),
-      ("vk", ⟨m.vk, (m.dataBase - m.vk) / 32⟩), ("sel", ⟨m.sel, m.nsel⟩), ("numer", ⟨m.numer, 1⟩),
-      ("spow", ⟨m.spow, m.npow⟩), ("stack", ⟨m.stack, (m.top - m.stack) / 32⟩),
-      ("inv", ⟨m.sel, (m.top - m.sel) / 32⟩), ("msm", ⟨m.numer, (m.top - m.numer) / 32⟩),
-      ("tr", ⟨m.low, (m.vk - m.low) / 32⟩), ("acc", ⟨m.low, (m.vk - m.low) / 32⟩),
-      ("pcs", ⟨m.low, (m.vk - m.low) / 32⟩), ("bat", ⟨m.low, (m.vk - m.low) / 32⟩),
-      ("pair", ⟨m.low, (m.vk - m.low) / 32⟩), ("out", ⟨m.low, (m.vk - m.low) / 32⟩),
-      ("fr", ⟨m.frame, 6⟩), ("fmp", ⟨0x40, 1⟩)] ++
-      ["ptr0", "ptr1", "ptr2", "ptr3", "ptr4", "ptr5", "ptr6", "ptr7"].map fun n =>
-        (n, ⟨m.numer, (m.top - m.numer) / 32⟩) := by
+    IsMain (Layout.ofRegions m.table (some ⟨.vk, "vk", pay⟩) h tabs) m := by
+  have e : m.table = [(.data, ⟨m.dataBase, (m.sel - m.dataBase) / 32⟩),
+      (.vk, ⟨m.vk, (m.dataBase - m.vk) / 32⟩), (.sel, ⟨m.sel, m.nsel⟩), (.numer, ⟨m.numer, 1⟩),
+      (.spow, ⟨m.spow, m.npow⟩), (.stack, ⟨m.stack, (m.top - m.stack) / 32⟩),
+      (.inv, ⟨m.sel, (m.top - m.sel) / 32⟩), (.msm, ⟨m.numer, (m.top - m.numer) / 32⟩),
+      (.tr, ⟨m.low, (m.vk - m.low) / 32⟩), (.acc, ⟨m.low, (m.vk - m.low) / 32⟩),
+      (.pcs, ⟨m.low, (m.vk - m.low) / 32⟩), (.bat, ⟨m.low, (m.vk - m.low) / 32⟩),
+      (.pair, ⟨m.low, (m.vk - m.low) / 32⟩), (.out, ⟨m.low, (m.vk - m.low) / 32⟩),
+      (.fr, ⟨m.frame, 6⟩), (.fmp, ⟨0x40, 1⟩)] ++
+      ([.ptr 0, .ptr 1, .ptr 2, .ptr 3, .ptr 4, .ptr 5, .ptr 6, .ptr 7] : List RegionName).map
+        fun n => (n, ⟨m.numer, (m.top - m.numer) / 32⟩) := by
     rw [← evalTab_names]
     simp [MainMap.table, List.map_map, Function.comp_def]
-  have hp : ∀ s < 8, (Layout.ofRegions m.table (some ⟨"vk", "vk", pay⟩) h tabs).region (evalTab s) =
+  have hp : ∀ s < 8, (Layout.ofRegions m.table (some ⟨.vk, "vk", pay⟩) h tabs).region (evalTab s) =
       ⟨m.numer, (m.top - m.numer) / 32⟩ := by
     intro s hs
     have := evalTab_mem hs
@@ -138,7 +138,7 @@ variable {L : Layout} {m : MainMap}
 
 /-- The read-only region and its variable are called `vk`, and no table has an ordinary name: what
     the older triples ask of the layout. -/
-theorem romNamed (h : IsMain L m) : L.RomNamed "vk" "vk" := by
+theorem romNamed (h : IsMain L m) : L.RomNamed .vk "vk" := by
   obtain ⟨pay, hp⟩ := h.rom
   refine ⟨fun ro hr => by rw [hp] at hr; cases hr; exact ⟨rfl, rfl⟩, fun t ht => ?_⟩
   obtain ⟨s, hs, e⟩ := h.tabs t ht
@@ -152,15 +152,15 @@ theorem varFree (h : IsMain L m) {y : String} (hy : y ≠ "vk") : L.varFree y = 
   h.romNamed.varFree hy
 
 /-- An ordinary region other than `vk` may be written. -/
-theorem isRom (h : IsMain L m) {q : RegionName} (hq : q ≠ "vk")
+theorem isRom (h : IsMain L m) {q : RegionName} (hq : q ≠ .vk)
     (hp : q ∈ Layout.plainNames := by decide) : L.isRom q = false :=
   h.romNamed.isRom hq hp
 
 /-- The facts about `data`, `vk` and `sel` that reading `persD` needs, as numbers: their bases and
     sizes, in order. -/
 theorem zone (h : IsMain L m) (hm : m.ok = true) :
-    (L.region "vk").base + 32 * (L.region "vk").words ≤ (L.region "data").base ∧
-    (L.region "data").base + 32 * (L.region "data").words ≤ (L.region "sel").base := by
+    (L.region .vk).base + 32 * (L.region .vk).words ≤ (L.region .data).base ∧
+    (L.region .data).base + 32 * (L.region .data).words ≤ (L.region .sel).base := by
   obtain ⟨⟨_, _, _, _, _, _, _, _, _⟩, _, _, _, _, _, _, _, _, _⟩ := (MainMap.ok_iff m).mp hm
   simp only [h.vk, h.dat, h.sel]
   refine ⟨by omega, by omega⟩
@@ -178,8 +178,8 @@ theorem has_noneD (L : Layout) (r : RegionName) (i : Nat) :
     sum; or a slot whose address is not one of memory. -/
 theorem persD_elim {L : Layout} (sel : Bool)
     {r : RegionName} {i : Nat} (hh : (persD L sel).has L r i = true) :
-    (r = "data" ∧ i < (L.region "data").words) ∨ (r = "vk" ∧ i < (L.region "vk").words) ∨
-      (sel = true ∧ r = "sel" ∧ i < (L.region "sel").words) ∨ 2 ^ 256 ≤ L.addr r i := by
+    (r = .data ∧ i < (L.region .data).words) ∨ (r = .vk ∧ i < (L.region .vk).words) ∨
+      (sel = true ∧ r = .sel ∧ i < (L.region .sel).words) ∨ 2 ^ 256 ≤ L.addr r i := by
   have w1 : ∀ (D : DSet) (r₀ : RegionName) (n : Nat), (D.write L r₀ 0 n).has L r i = true →
       (r = r₀ ∧ i < n) ∨ D.has L r i = true := by
     intro D r₀ n hw
@@ -207,23 +207,23 @@ theorem persD_elim {L : Layout} (sel : Bool)
 
 /-- Every word of `data` is meaningful in `persD`. -/
 theorem persD_data {L : Layout} {m : MainMap} (h : IsMain L m) (hm : m.ok = true) (sel : Bool)
-    {i : Nat} (hi : i < (L.region "data").words) : (persD L sel).has L "data" i = true := by
+    {i : Nat} (hi : i < (L.region .data).words) : (persD L sel).has L .data i = true := by
   have hz := h.zone hm
   cases sel <;>
     simp only [persD, Bool.false_eq_true, ite_false, ite_true, DSet.has_write_iff, true_and,
-      Nat.zero_le, Nat.zero_add, String.reduceEq, false_and, false_or] <;> omega
+      Nat.zero_le, Nat.zero_add] <;> omega
 
 /-- Every word of the payload is meaningful in `persD`. -/
 theorem persD_vk {L : Layout} {m : MainMap} (h : IsMain L m) (hm : m.ok = true) (sel : Bool)
-    {i : Nat} (hi : i < (L.region "vk").words) : (persD L sel).has L "vk" i = true := by
+    {i : Nat} (hi : i < (L.region .vk).words) : (persD L sel).has L .vk i = true := by
   have hz := h.zone hm
   cases sel <;>
     simp only [persD, Bool.false_eq_true, ite_false, ite_true, DSet.has_write_iff, true_and,
-      Nat.zero_le, Nat.zero_add, String.reduceEq, false_and, false_or] <;> omega
+      Nat.zero_le, Nat.zero_add] <;> omega
 
 /-- Every selector sum is meaningful in `persD` with `sel`. -/
-theorem persD_sel {L : Layout} {i : Nat} (hi : i < (L.region "sel").words) :
-    (persD L true).has L "sel" i = true := by
+theorem persD_sel {L : Layout} {i : Nat} (hi : i < (L.region .sel).words) :
+    (persD L true).has L .sel i = true := by
   simp only [persD, ite_true, DSet.has_write_iff, true_and, Nat.zero_le, Nat.zero_add]; omega
 
 /-- **A write keeps `persD`.** If `D` has every slot of `persD` and the words `r[i … i+w-1]` are
@@ -237,10 +237,10 @@ theorem persD_sel {L : Layout} {i : Nat} (hi : i < (L.region "sel").words) :
     one of these kinds, given the order of the regions (`MainMap.ok`). -/
 theorem persD_write {L : Layout} {m : MainMap} (h : IsMain L m) (hm : m.ok = true) {sel : Bool}
     {D : DSet} (hD : DLe L (persD L sel) D) (r : RegionName) (i w : Nat)
-    (hw : (r = "data" ∧ i + w ≤ (L.region "data").words) ∨
-      (r = "vk" ∧ i + w ≤ (L.region "vk").words) ∨
-      L.addr r i + 32 * w ≤ (L.region "vk").base ∨
-      ((L.region "sel").base + (if sel then 32 * (L.region "sel").words else 0) ≤ L.addr r i ∧
+    (hw : (r = .data ∧ i + w ≤ (L.region .data).words) ∨
+      (r = .vk ∧ i + w ≤ (L.region .vk).words) ∨
+      L.addr r i + 32 * w ≤ (L.region .vk).base ∨
+      ((L.region .sel).base + (if sel then 32 * (L.region .sel).words else 0) ≤ L.addr r i ∧
         L.addr r i + 32 * w ≤ 2 ^ 256)) :
     DLe L (persD L sel) (D.write L r i w) := by
   intro q j hq
@@ -271,9 +271,9 @@ theorem persD_write {L : Layout} {m : MainMap} (h : IsMain L m) (hm : m.ok = tru
   · refine Or.inr ⟨hDq, ?_⟩
     simp only [Layout.addr] at ha
     rcases hw with ⟨rfl, hw⟩ | ⟨rfl, hw⟩ | hw | ⟨_, hw⟩
-    · have := L.bounded "data"; omega
-    · have := L.bounded "vk"; omega
-    · have := L.bounded "vk"; omega
+    · have := L.bounded .data; omega
+    · have := L.bounded .vk; omega
+    · have := L.bounded .vk; omega
     · omega
 
 end Midfall.Proofs.Coverage

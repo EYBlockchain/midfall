@@ -83,10 +83,14 @@ theorem Acc1.call_new {C : Ctx} {G : Folding} {fs : Option (List String)} {ns : 
     rw [hT] at hnx
     have hle : SLe C.L (lb (xs ++ (sig.params ++ [z])) [] D) T := hnx
     have hex := exitTo_cons (xs := xs) (ns := sig.params ++ [z]) hle.1
-    let Sr : SState := ⟨sig.params ++ [z], scopeK (sig.params ++ [z]) T.K, T.D, T.clean,
-      scopeF (sig.params ++ [z]) T.flags⟩
-    refine ⟨⟨some ⟨x :: ns, known [(x, look Sr.K z)] ++ K.filter (fun p => decide (p.1 ∉ [x])),
-      T.D, callClean inst (lb ns K D) Sr, callFlags inst (lb ns K D) Sr [x] [z]⟩, none⟩, ?_, rfl,
+    let Sr : SState :=
+      { ns := sig.params ++ [z], K := scopeK (sig.params ++ [z]) T.K, D := T.D, clean := T.clean,
+        flags := scopeF (sig.params ++ [z]) T.flags }
+    refine
+      ⟨⟨some
+        { ns := x :: ns, K := known [(x, look Sr.K z)] ++ K.filter (fun p => decide (p.1 ∉ [x])),
+          D := T.D, clean := callClean inst (lb ns K D) Sr,
+          flags := callFlags inst (lb ns K D) Sr [x] [z] }, none⟩, ?_, rfl,
       rfl, fun y v hy => ?_, hle.D, .of_bot rfl rfl⟩
     · simp only [ACode.check, hF, hall, hz, hl, hnd, hfr, hbody, stmtsBeq_refl, decide_true,
         Bool.and_self, Bool.not_true, Bool.false_eq_true, ite_false, hR, hns, atE, bindE,

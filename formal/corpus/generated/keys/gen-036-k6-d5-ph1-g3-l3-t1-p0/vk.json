@@ -1,0 +1,207 @@
+{
+  "advice_column_phase": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "advice_queries": [
+    [
+      3,
+      0
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      4,
+      0
+    ],
+    [
+      0,
+      1
+    ],
+    [
+      1,
+      -1
+    ],
+    [
+      1,
+      1
+    ],
+    [
+      5,
+      1
+    ],
+    [
+      2,
+      0
+    ],
+    [
+      6,
+      0
+    ],
+    [
+      7,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      8,
+      1
+    ],
+    [
+      2,
+      -1
+    ],
+    [
+      6,
+      1
+    ]
+  ],
+  "blinding_factors": 10,
+  "cs_degree": 5,
+  "extended_k": 8,
+  "fixed_commitments_compressed_hex": [
+    "b79a4d8dd1e165983d400307973c2f192e0191052b404eb8a9c0ac4d78e01bea02aae7d04792c32f4d9c1fa3e765efcc",
+    "a0aedf6e082184298d33e9763287d7f436316af93891d0298be9129e48858814385c82e131058c8307f507ef7b7975fc",
+    "8220040dabb8c1a9f3f1ca94c2538b5262bb5b4679db7846be453a8d5d846e566a40bc53984debf46ad5ba31bb1e455a",
+    "8b318a57290196b5f174f9adbad5f8b43090241e47394ef13a545c535d93c6f1cae81b8bf2399f0dc88c725a780337a6",
+    "b92067f8a23855bd6eca1a1b58cc5ed15256880fc90f76da54a8ae4d4022b22eb23e9ef3c424acc6594d0cd6af47172c",
+    "80bd79d4822e9fb82c45e488ffd6dc53ff4728f989fb891b96328b597627e79bb5a2564f9f6b2c586e436476d201ad51",
+    "8d58e9c20d7023cd68f21f6ff15386bf3864bf597b90f1f9e0b3c052306e6808d28656f6b609a24534b6e459bcac2b53",
+    "8fd5ccece13d50d1fb2d1628ce88f225a944e24fcde4cd3779129696eb478fa6c6f49e140343561f1363d73a7233f13a",
+    "80d49df22967bd773e79a38cba74ee315ca018628daf55a28d6c3393f00954a86e53e238c64748d62ec7b051981005e7",
+    "b763856883150ed1b047b0bd3dad5afa8014cffdfdb57fdc807a3f4b39b3dc6baa432535129ca1955006e15227e43ab3",
+    "99433d727124505d4cd0845c64ff15979b8e445c6ef475b024d1f358135749f3c4f8d2519d6b2b376fa16fc93e42b193"
+  ],
+  "fixed_queries": [
+    [
+      1,
+      0
+    ],
+    [
+      0,
+      -1
+    ],
+    [
+      2,
+      -1
+    ],
+    [
+      3,
+      0
+    ],
+    [
+      4,
+      0
+    ],
+    [
+      5,
+      0
+    ],
+    [
+      6,
+      0
+    ],
+    [
+      7,
+      0
+    ],
+    [
+      8,
+      0
+    ],
+    [
+      9,
+      0
+    ],
+    [
+      10,
+      0
+    ]
+  ],
+  "instance_queries": [
+    [
+      0,
+      0
+    ],
+    [
+      1,
+      0
+    ]
+  ],
+  "k": 6,
+  "n": 64,
+  "nb_public_inputs": 3,
+  "num_advice_columns": 9,
+  "num_challenges": 0,
+  "num_committed_instances": 1,
+  "num_fixed_columns": 11,
+  "num_instance_columns": 2,
+  "num_lookups": 3,
+  "num_trashcans": 1,
+  "omega_be_hex": "45af6345ec055e4d14a1e27164d8fdbd2d967f4be2f951558140d032f0a9ee53",
+  "omega_inv_be_hex": "640d097461a2eeaf4e84b3cd7dc75b61db872ef3dce28e788d28c143168bba2c",
+  "permutation_commitments_compressed_hex": [],
+  "quotient_poly_degree": 4,
+  "scalar_num_bits": 255,
+  "schema": 1,
+  "selector_flags": [
+    {
+      "col_idx": 0,
+      "is_simple": false
+    },
+    {
+      "col_idx": 1,
+      "is_simple": false
+    },
+    {
+      "col_idx": 2,
+      "is_simple": false
+    },
+    {
+      "col_idx": 3,
+      "is_simple": false
+    },
+    {
+      "col_idx": 4,
+      "is_simple": false
+    },
+    {
+      "col_idx": 5,
+      "is_simple": false
+    },
+    {
+      "col_idx": 6,
+      "is_simple": false
+    },
+    {
+      "col_idx": 7,
+      "is_simple": false
+    },
+    {
+      "col_idx": 8,
+      "is_simple": false
+    },
+    {
+      "col_idx": 9,
+      "is_simple": false
+    },
+    {
+      "col_idx": 10,
+      "is_simple": false
+    }
+  ],
+  "transcript_repr_be_hex": "5df74267771c1576d8edd3ca7e3a9e89cb810d35d5d46f7c25ba6653886eaa9d",
+  "truncated_challenges": true
+}

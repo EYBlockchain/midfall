@@ -45,7 +45,7 @@ variable {C : Ctx} {m : MainMap}
 /-- What is known in a point's decoder once its sizes are set: the destination, the number of limbs
     and the limbs per word. -/
 abbrev ptK (L : Layout) (n i : Nat) : List (String × U256) :=
-  [("limbs_per_word", BitVec.ofNat 256 4), ("dst", BitVec.ofNat 256 (L.addr "data" i)),
+  [("limbs_per_word", BitVec.ofNat 256 4), ("dst", BitVec.ofNat 256 (L.addr .data i)),
    ("n", BitVec.ofNat 256 n)]
 
 /-- **The call of `load_acc_coord`.** -/
@@ -53,14 +53,14 @@ theorem coord_call (hv : ∀ y, y ≠ "vk" → C.L.varFree y = true) {kind : Acc
     (hF : DecTab C kind n) (hn : n + 3 < 2 ^ 256) {fs : Option (List String)} {ns : List String}
     {D : DSet} {i : Nat} {a : AExpr} {x y z : String}
     (hin : ∀ x ∈ ["bits", "n", "base", "limbs_per_word"], x ∈ ns)
-    (ha : a.ok C.L ⟨ns, ptK C.L n i, D, false, []⟩ = true)
+    (ha : a.ok C.L { ns := ns, K := ptK C.L n i, D := D, clean := false, flags := [] } = true)
     (hxyz : ∀ w ∈ [x, y, z], w ∉ ns ∧ w ≠ "vk" ∧ look (ptK C.L n i) w = none)
     (hnd : [x, y, z].Nodup) :
-    Acc1 C fs ⟨ns, ptK C.L n i, D, false, []⟩
+    Acc1 C fs { ns := ns, K := ptK C.L n i, D := D, clean := false, flags := [] }
       (.call true [x, y, z] "load_acc_coord"
         [a, .var "bits", .var "n", .var "base", .var "limbs_per_word"]
         (toACodeL (accCoordPF kind n).body))
-      ⟨[x, y, z] ++ ns, ptK C.L n i, D, false, []⟩ := by
+      { ns := [x, y, z] ++ ns, K := ptK C.L n i, D := D, clean := false, flags := [] } := by
   simp only [List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true, and_true]
     at hin hxyz
   obtain ⟨h1, h2, h3, h4⟩ := hin
@@ -81,17 +81,19 @@ def coreN : List String :=
 
 /-- **The common part of a point's decoder.** -/
 theorem core_ok (h : IsMain C.L m) (hm : m.ok = true) {kind : AccKind} {n i : Nat}
-    (hF : DecTab C kind n) (hn : n + 3 < 2 ^ 256) (hi : i + 4 ≤ (C.L.region "data").words)
+    (hF : DecTab C kind n) (hn : n + 3 < 2 ^ 256) (hi : i + 4 ≤ (C.L.region .data).words)
     {fs : Option (List String)} {ns : List String} {ok2 : PExpr} {t : List Trivia}
     (hin : ∀ x ∈ ["dst", "src", "bits", "n", "base", "limbs_per_word", "coord_words", "ok"], x ∈ ns)
     (hout : ∀ x ∈ coreN, x ∉ ns)
     (hok : ∀ K D F, ok2.toAExpr.ok C.L
-      ⟨["y_ok", "y_hi", "y_lo", "x_ok", "x_hi", "x_lo"] ++ ns, K, D, false, F⟩ = true) :
-    Acc C fs ⟨ns, ptK C.L n i, persD C.L false, false, []⟩
+      { ns := ["y_ok", "y_hi", "y_lo", "x_ok", "x_hi", "x_lo"] ++ ns, K := K, D := D,
+        clean := false, flags := F } = true) :
+    Acc C fs { ns := ns, K := ptK C.L n i, D := persD C.L false, clean := false, flags := [] }
       (toACodeL (accPointCorePC kind n i ok2 t))
-      ⟨coreN ++ ns, ptK C.L n i, persD C.L false, false, []⟩ := by
+      { ns := coreN ++ ns, K := ptK C.L n i, D := persD C.L false, clean := false, flags := [] } :=
+        by
   have hv : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
-  have b1 := C.L.bounded "data"
+  have b1 := C.L.bounded .data
   simp only [coreN, List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true, and_true]
     at hin hout
   obtain ⟨i1, i2, i3, i4, i5, i6, i7, i8⟩ := hin
@@ -116,15 +118,16 @@ def ptX : AccKind → List String
 
 /-- **`load_acc_point` is accepted**, for both encodings. -/
 theorem point_ok (h : IsMain C.L m) (hm : m.ok = true) {kind : AccKind} {n i : Nat}
-    (hF : DecTab C kind n) (hn : n + 3 < 2 ^ 256) (hi : i + 4 ≤ (C.L.region "data").words)
+    (hF : DecTab C kind n) (hn : n + 3 < 2 ^ 256) (hi : i + 4 ≤ (C.L.region .data).words)
     {fs : Option (List String)} :
-    Acc C fs ⟨(accPointPF kind n i).params ++ (accPointPF kind n i).rets,
-        [("dst", BitVec.ofNat 256 (C.L.addr "data" i)), ("n", BitVec.ofNat 256 n)],
-        persD C.L false, false, []⟩ (toACodeL (accPointPF kind n i).body)
-      ⟨ptX kind ++ ((accPointPF kind n i).params ++ (accPointPF kind n i).rets), ptK C.L n i,
-        persD C.L false, false, []⟩ := by
+    Acc C fs
+      { ns := (accPointPF kind n i).params ++ (accPointPF kind n i).rets,
+        K := [("dst", BitVec.ofNat 256 (C.L.addr .data i)), ("n", BitVec.ofNat 256 n)],
+        D := persD C.L false, clean := false, flags := [] } (toACodeL (accPointPF kind n i).body)
+      { ns := ptX kind ++ ((accPointPF kind n i).params ++ (accPointPF kind n i).rets),
+        K := ptK C.L n i, D := persD C.L false, clean := false, flags := [] } := by
   have hv : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
-  have b1 := C.L.bounded "data"
+  have b1 := C.L.bounded .data
   cases kind
   case pointPair =>
     simp only [accPointPF, accPointWordsPC, List.cons_append, List.nil_append, ptX]
@@ -170,19 +173,19 @@ theorem point_noFlag (kind : AccKind) (n i : Nat) :
 /-- **The call of `load_acc_point`** for one side. -/
 theorem point_call (h : IsMain C.L m) (hm : m.ok = true) {kind : AccKind} {n i : Nat}
     (hF : DecTab C kind n) (hP : C.F.lookup "load_acc_point" = some (accPointPF kind n i).sig.2)
-    (hn : n + 3 < 2 ^ 256) (hi : i + 4 ≤ (C.L.region "data").words)
+    (hn : n + 3 < 2 ^ 256) (hi : i + 4 ≤ (C.L.region .data).words)
     {fs : Option (List String)} {ns F : List String} {K : List (String × U256)} {cl : Bool}
     {side : String} {a b : AExpr} (hs : side = "lhs" ∨ side = "rhs")
-    (ha : a.ok C.L ⟨ns, K, persD C.L false, cl, F⟩ = true)
-    (hb : b.ok C.L ⟨ns, K, persD C.L false, cl, F⟩ = true)
+    (ha : a.ok C.L { ns := ns, K := K, D := persD C.L false, clean := cl, flags := F } = true)
+    (hb : b.ok C.L { ns := ns, K := K, D := persD C.L false, clean := cl, flags := F } = true)
     (hin : ∀ x ∈ ["bits", "n", "limb_base"], x ∈ ns)
     (hout : ∀ x ∈ ptR kind side, x ∉ ns ∧ x ∉ F ∧ look K x = none)
-    (ea : a.stat K = some (BitVec.ofNat 256 (C.L.addr "data" i)))
+    (ea : a.stat K = some (BitVec.ofNat 256 (C.L.addr .data i)))
     (en : look K "n" = some (BitVec.ofNat 256 n)) :
-    Acc1 C fs ⟨ns, K, persD C.L false, cl, F⟩
+    Acc1 C fs { ns := ns, K := K, D := persD C.L false, clean := cl, flags := F }
       (.call true (ptR kind side) "load_acc_point"
         [a, b, .var "bits", .var "n", .var "limb_base"] (toACodeL (accPointPF kind n i).body))
-      ⟨ptR kind side ++ ns, K, persD C.L false, cl, F⟩ := by
+      { ns := ptR kind side ++ ns, K := K, D := persD C.L false, clean := cl, flags := F } := by
   have hv : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
   simp only [List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true, and_true] at hin
   obtain ⟨h1, h2, h3⟩ := hin

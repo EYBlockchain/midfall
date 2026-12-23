@@ -123,11 +123,18 @@ theorem acc_ok {C : Ctx} {m : MainMap} (h : IsMain C.L m) (hm : m.ok = true) (M 
         ⟨["success", "r"], ["out"], emitL (accValidateI A 0)⟩ := rfl
       rw [hsig] at hl
       generalize accValidateI A 0 = inst at hl hb ⊢
-      refine Acc.cons (T1 := ⟨baseNames, [("r", BitVec.ofNat 256 frMod)], persD C.L false, false,
-        ["success"]⟩) ((Acc1.call (S := cutS C.L baseNames false true) (decl := false)
+      refine Acc.cons
+        (T1 :=
+          { ns := baseNames, K := [("r", BitVec.ofNat 256 frMod)], D := persD C.L false,
+            clean := false, flags := ["success"] })
+        ((Acc1.call (S := cutS C.L baseNames false true) (decl := false)
           (rets := ["success"])
-          (S0 := ⟨["success", "r", "out"], [], persD C.L false, true, []⟩)
-          (V := ⟨["success", "r", "out"], [], persD C.L false, false, ["out"]⟩) hl ?_ rfl (by simp)
+          (S0 :=
+              { ns := ["success", "r", "out"], K := [], D := persD C.L false, clean := true,
+                flags := [] })
+          (V :=
+              { ns := ["success", "r", "out"], K := [], D := persD C.L false, clean := false,
+                flags := ["out"] }) hl ?_ rfl (by simp)
           ?_ (stmtsBeq_refl _) rfl (by simp) (by simp [baseNames, cutS]) ?_ (hb.toV _)
           (exitTo_cons rfl) ?_).weaken ?_)
         (Acc.cons (Acc1.guardS (by simp [baseNames]) (Or.inr (by simp)) rfl) (Acc.nil ?_))

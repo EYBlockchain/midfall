@@ -56,17 +56,23 @@ def vaN (kind : AccKind) : List String :=
 theorem setup_ok (h : IsMain C.L m) (hm : m.ok = true) {P : AccPlan} (hA : AccAt C.L P)
     (hl : P.limbs + 3 < 2 ^ 256) (hF : DecTab C P.kind P.limbs)
     (hP : C.F.lookup "load_acc_point" = some (accPointPF P.kind P.limbs P.lhs.ix).sig.2) :
-    Acc C fs ⟨["success", "r", "out"], [], persD C.L false, true, []⟩ (toACodeL (accSetupPC P))
-      ⟨vaN P.kind, [("n", BitVec.ofNat 256 P.limbs)], persD C.L false, true, []⟩ := by
+    Acc C fs
+      { ns := ["success", "r", "out"], K := [], D := persD C.L false, clean := true, flags := [] }
+      (toACodeL (accSetupPC P))
+      { ns := vaN P.kind, K := [("n", BitVec.ofNat 256 P.limbs)], D := persD C.L false,
+        clean := true, flags := [] } := by
   have hv : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
   obtain ⟨hla, hlw⟩ := And.intro hA.la hA.lw
   have ea : (P.lhs.e.toAExpr).stat [("n", BitVec.ofNat 256 P.limbs)] =
-      some (BitVec.ofNat 256 (C.L.addr "data" P.lhs.ix)) := by
+      some (BitVec.ofNat 256 (C.L.addr .data P.lhs.ix)) := by
     rw [← hla]; rfl
   rw [accSetupPC, toACodeL_append]
-  refine Acc.append (T1 := ⟨["lhs_scalar_ptr", "acc_instance_ptr", "point_words", "coord_words",
-    "limbs_per_word", "limb_base", "n", "bits", "success", "r", "out"],
-    [("n", BitVec.ofNat 256 P.limbs)], persD C.L false, true, []⟩) ?_ ?_
+  refine Acc.append
+    (T1 :=
+      { ns := ["lhs_scalar_ptr", "acc_instance_ptr", "point_words", "coord_words",
+          "limbs_per_word", "limb_base", "n", "bits", "success", "r", "out"],
+        K := [("n", BitVec.ofNat 256 P.limbs)], D := persD C.L false, clean := true,
+        flags := [] }) ?_ ?_
   · cases hk : P.kind <;> simp only [toACodeL, PCode.toACode, PExpr.toAExpr]
     all_goals
       ssetU
@@ -95,15 +101,18 @@ theorem setup_ok (h : IsMain C.L m) (hm : m.ok = true) {P : AccPlan} (hA : AccAt
 
 /-- What is known once the scratch's address is set. -/
 abbrev vaK (L : Layout) (P : AccPlan) : List (String × U256) :=
-  [("acc_scratch", BitVec.ofNat 256 (L.addr "inv" P.scratchIx)),
+  [("acc_scratch", BitVec.ofNat 256 (L.addr .inv P.scratchIx)),
    ("n", BitVec.ofNat 256 P.limbs)]
 
 /-- **The left point's multiplication**, with the call number `s`: it starts clean and leaves the
     flag `out` untested. -/
 theorem lhs_ok (h : IsMain C.L m) (hm : m.ok = true) {P : AccPlan} (hA : AccAt C.L P) (s : Nat) :
-    Acc1 C fs ⟨"acc_scratch" :: vaN P.kind, vaK C.L P, persD C.L false, true, []⟩
+    Acc1 C fs
+      { ns := "acc_scratch" :: vaN P.kind, K := vaK C.L P, D := persD C.L false, clean := true,
+        flags := [] }
       (accLhsMsmPC P s).toACode
-      ⟨"acc_scratch" :: vaN P.kind, vaK C.L P, persD C.L false, false, ["out"]⟩ := by
+      { ns := "acc_scratch" :: vaN P.kind, K := vaK C.L P, D := persD C.L false, clean := false,
+        flags := ["out"] } := by
   have hv : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
   cases hk : P.kind <;>
     simp only [accLhsMsmPC, hk, vaN, ptR, PCode.toACode, toACodeL, List.cons_append,
@@ -136,11 +145,15 @@ def vbN (kind : AccKind) : List String :=
 theorem rhsLoad_ok (h : IsMain C.L m) (hm : m.ok = true) {P : AccPlan} (hA : AccAt C.L P)
     (hl : P.limbs + 3 < 2 ^ 256) (hF : DecTab C P.kind P.limbs)
     (hP : C.F.lookup "load_acc_point" = some (accPointPF P.kind P.limbs P.rhs.ix).sig.2) :
-    Acc C fs ⟨"acc_scratch" :: vaN P.kind, vaK C.L P, persD C.L false, false, ["out"]⟩
-      (toACodeL (accRhsPC P)) ⟨vbN P.kind, vaK C.L P, persD C.L false, false, ["out"]⟩ := by
+    Acc C fs
+      { ns := "acc_scratch" :: vaN P.kind, K := vaK C.L P, D := persD C.L false, clean := false,
+        flags := ["out"] }
+      (toACodeL (accRhsPC P))
+        { ns := vbN P.kind, K := vaK C.L P, D := persD C.L false, clean := false,
+          flags := ["out"] } := by
   have hv : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
   have ea : (P.rhs.e.toAExpr).stat (vaK C.L P) =
-      some (BitVec.ofNat 256 (C.L.addr "data" P.rhs.ix)) := by
+      some (BitVec.ofNat 256 (C.L.addr .data P.rhs.ix)) := by
     rw [← hA.ra]; rfl
   have key : ∀ ns : List String, "rhs_instance_ptr" ∈ ns →
       (∀ x ∈ ["bits", "n", "limb_base"], x ∈ ns) → (∀ x ∈ ptR P.kind "rhs", x ∉ ns) → _ :=
@@ -170,12 +183,13 @@ theorem rhsLoad_ok (h : IsMain C.L m) (hm : m.ok = true) {P : AccPlan} (hA : Acc
 /-- **The pair of the right side**: the point and its scalar go to the scratch, over those of the
     left side, and the pointer moves past them. -/
 theorem rhsPair_ok (h : IsMain C.L m) (hm : m.ok = true) {P : AccPlan} (hA : AccAt C.L P) :
-    Acc1 C fs ⟨"acc_pair_ptr" :: vbN P.kind,
-        ("acc_pair_ptr", BitVec.ofNat 256 (C.L.addr "inv" P.scratchIx)) :: vaK C.L P,
-        persD C.L false, false, ["out"]⟩ (accRhsPairPC P).toACode
-      ⟨"acc_pair_ptr" :: vbN P.kind,
-        ("acc_pair_ptr", BitVec.ofNat 256 (C.L.addr "inv" P.scratchIx + 0xa0)) :: vaK C.L P,
-        scrD C.L P.scratchIx 5, false, ["out"]⟩ := by
+    Acc1 C fs
+      { ns := "acc_pair_ptr" :: vbN P.kind,
+        K := ("acc_pair_ptr", BitVec.ofNat 256 (C.L.addr .inv P.scratchIx)) :: vaK C.L P,
+        D := persD C.L false, clean := false, flags := ["out"] } (accRhsPairPC P).toACode
+      { ns := "acc_pair_ptr" :: vbN P.kind,
+        K := ("acc_pair_ptr", BitVec.ofNat 256 (C.L.addr .inv P.scratchIx + 0xa0)) :: vaK C.L P,
+        D := scrD C.L P.scratchIx 5, clean := false, flags := ["out"] } := by
   have hv : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
   cases hk : P.kind <;>
     simp only [accRhsPairPC, hk, vbN, vaN, ptR, PCode.toACode, toACodeL, List.cons_append,
@@ -186,14 +200,14 @@ theorem rhsPair_ok (h : IsMain C.L m) (hm : m.ok = true) {P : AccPlan} (hA : Acc
     · sletU
       step (Acc1.popS (ok_var (by simp)))
       refine pair_ok h hm (by simp) (by simp) rfl hA.ra hA.rw hA.scw ?_
-      sset (C.L.addr "inv" P.scratchIx + 0xa0)
+      sset (C.L.addr .inv P.scratchIx + 0xa0)
       exact Acc.nil (SLe.refl _ _)
     · kle []
     · simp
   · apply Acc1.blockS ["rhs_scalar"]
     · sletU
       refine pair_ok h hm (by simp) (by simp) rfl hA.ra hA.rw hA.scw ?_
-      sset (C.L.addr "inv" P.scratchIx + 0xa0)
+      sset (C.L.addr .inv P.scratchIx + 0xa0)
       exact Acc.nil (SLe.refl _ _)
     · kle []
     · simp
@@ -211,10 +225,11 @@ theorem vcN_eq (kind : AccKind) :
     be that of one pair. The two guards, on the length and on `out`, add nothing to the bound. -/
 theorem rhsMsm_ok (h : IsMain C.L m) (hm : m.ok = true) {P : AccPlan} (hA : AccAt C.L P)
     (ht : P.tail = []) (s : Nat) :
-    Acc C fs ⟨"acc_pair_ptr" :: vbN P.kind,
-        ("acc_pair_ptr", BitVec.ofNat 256 (C.L.addr "inv" P.scratchIx + 0xa0)) :: vaK C.L P,
-        scrD C.L P.scratchIx 5, false, ["out"]⟩ (toACodeL (accRhsMsmPC P s))
-      ⟨vcN P.kind, [], persD C.L false, false, ["out"]⟩ := by
+    Acc C fs
+      { ns := "acc_pair_ptr" :: vbN P.kind,
+        K := ("acc_pair_ptr", BitVec.ofNat 256 (C.L.addr .inv P.scratchIx + 0xa0)) :: vaK C.L P,
+        D := scrD C.L P.scratchIx 5, clean := false, flags := ["out"] } (toACodeL (accRhsMsmPC P s))
+      { ns := vcN P.kind, K := [], D := persD C.L false, clean := false, flags := ["out"] } := by
   have hv : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
   have m1 : "acc_scratch" ∈ vbN P.kind := by cases P.kind <;> simp [vbN]
   have m2 : "out" ∈ vbN P.kind := by cases P.kind <;> simp [vbN, vaN]
@@ -225,13 +240,13 @@ theorem rhsMsm_ok (h : IsMain C.L m) (hm : m.ok = true) {P : AccPlan} (hA : AccA
   have key := msm_ok (fs := fs) h hm (n := s) (g := P.rhs) (a := P.scratchIx)
     (ns := "acc_msm_len" :: "acc_pair_ptr" :: vbN P.kind) (cl := false) (F := ["out"])
     (K := ("acc_msm_len", BitVec.ofNat 256 0xa0) ::
-      ("acc_pair_ptr", BitVec.ofNat 256 (C.L.addr "inv" P.scratchIx + 0xa0)) :: vaK C.L P)
+      ("acc_pair_ptr", BitVec.ofNat 256 (C.L.addr .inv P.scratchIx + 0xa0)) :: vaK C.L P)
     (il := some (.var "acc_msm_len")) (Or.inr (by simp)) (by simp [m1]) (by simp [m2]) rfl rfl
     (by kle [m1, m4]) hA.ra hA.rw hA.scw (Or.inr ⟨_, rfl, by simp, rfl⟩)
   obtain ⟨T', he, hle⟩ := sle_exit (L := C.L) (ns := "acc_msm_len" :: "acc_pair_ptr" :: vbN P.kind)
     (xs := []) (D := persD C.L false) (cl := false) (F := ["out"]) (F' := ["out"]) (K' := [])
     (K := ("acc_msm_len", BitVec.ofNat 256 0xa0) ::
-      ("acc_pair_ptr", BitVec.ofNat 256 (C.L.addr "inv" P.scratchIx + 0xa0)) :: vaK C.L P)
+      ("acc_pair_ptr", BitVec.ofNat 256 (C.L.addr .inv P.scratchIx + 0xa0)) :: vaK C.L P)
     (fun _ _ hh => by cases hh) (by simp [m2])
   refine Acc.cons (Acc1.ifNZ (ok_var (by simp))
     ((Acc.cons key (Acc.nil (SLe.refl _ _))).strengthen (SLe.bodyS _ _ _)) he hle
@@ -248,8 +263,10 @@ theorem rhsMsm_ok (h : IsMain C.L m) (hm : m.ok = true) {P : AccPlan} (hA : AccA
 theorem validate_ok (h : IsMain C.L m) (hm : m.ok = true) {P : AccPlan} (hA : AccAt C.L P)
     (ht : P.tail = []) (hl : P.limbs + 3 < 2 ^ 256) (hF : DecTab C P.kind P.limbs)
     (hP : ∀ i, C.F.lookup "load_acc_point" = some (accPointPF P.kind P.limbs i).sig.2) (s : Nat) :
-    Acc C fs ⟨["success", "r", "out"], [], persD C.L false, true, []⟩ (accValidateI P s)
-      ⟨vcN P.kind, [], persD C.L false, false, ["out"]⟩ := by
+    Acc C fs
+      { ns := ["success", "r", "out"], K := [], D := persD C.L false, clean := true, flags := [] }
+      (accValidateI P s)
+      { ns := vcN P.kind, K := [], D := persD C.L false, clean := false, flags := ["out"] } := by
   have hv : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
   have m1 : "acc_scratch" ∉ vaN P.kind := by cases P.kind <;> simp [vaN, ptR]
   have m2 : "acc_pair_ptr" ∉ vbN P.kind := by cases P.kind <;> simp [vbN, vaN, ptR]
@@ -258,11 +275,14 @@ theorem validate_ok (h : IsMain C.L m) (hm : m.ok = true) {P : AccPlan} (hA : Ac
   simp only [accValidateI, accValidatePF, htl, toACodeL_append, List.append_assoc]
   refine (setup_ok h hm hA hl hF (hP _)).append ?_
   simp only [toACodeL, PCode.toACode, PExpr.toAExpr, List.cons_append, List.nil_append]
-  refine Acc.cons (T1 := ⟨"acc_scratch" :: vaN P.kind, vaK C.L P, persD C.L false, true, []⟩) ?_ ?_
+  refine Acc.cons
+    (T1 :=
+      { ns := "acc_scratch" :: vaN P.kind, K := vaK C.L P, D := persD C.L false, clean := true,
+        flags := [] }) ?_ ?_
   · rw [hA.sc]
     exact Acc1.letV _ rfl rfl m1 (hv _ (by decide)) (by simp)
   refine Acc.cons (lhs_ok h hm hA s) ((rhsLoad_ok h hm hA hl hF (hP _)).append ?_)
-  refine Acc.cons (Acc1.letV (C.L.addr "inv" P.scratchIx) (ok_var m3) rfl m2 (hv _ (by decide))
+  refine Acc.cons (Acc1.letV (C.L.addr .inv P.scratchIx) (ok_var m3) rfl m2 (hv _ (by decide))
     (by simp)) (Acc.cons (rhsPair_ok h hm hA) (rhsMsm_ok h hm hA ht _))
 
 end Midfall.Proofs.Coverage.AccCheck

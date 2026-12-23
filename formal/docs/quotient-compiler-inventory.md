@@ -377,7 +377,7 @@ What follows from the counts and the code:
 1. **Compile to `List QInstr`, then encode.** Decision 47 needs no decoder: the check compares the instruction's encoding with the bytes.
 2. **Compile in `Except`.** Each Rust `expect` and assertion becomes a named error. Slot and pointer bounds then come from success, not from assumptions.
 3. **One denotation for all recognisers.** Let `Aff = (constant, list of (coefficient, term))` with `Aff.den`. Every recogniser returns a shape and the used indices, and satisfies: shape value = sum of used terms.
-4. **Prove modarith7 directly** against its closed form (`ma7Val`, `prototype-qvm/Midfall/Proofs/Algebra/Qvm/Ma7Sem.lean:135`). SPEC §7.1 proposes expansion into basic instructions; for modarith7 the direct statement is shorter, because its value already is an affine sum.
+4. **Prove modarith7 directly** against its closed form (`ma7Val`, `prototype-qvm/Midfall/Proofs/Algebra/Qvm/Ma7Sem.lean:135`, at commit a268dc8e). SPEC §7.1 proposes expansion into basic instructions; for modarith7 the direct statement is shorter, because its value already is an affine sum.
 5. **Native choice is a parameter.** Prove the plan correct for every set of indices. Port the choice separately.
 6. **Do the `q_limb7` fusion on structured lines.** SPEC §7.3 already has `bind` and `limb7`. The fusion must also check that removed names are unused, or return an error (finding 2).
 7. **The certificate needs no semantic theorem.** Only byte identity.

@@ -301,7 +301,7 @@ proof system is sound when no event occurs is a separate claim, and this documen
 
 \subsection{Which keys are supported}\label{sec:class}
 
-\code{Coverage} promises an answer for the inputs that satisfy \code{Supported}. This is a structure with 23 fields, each a condition on the input alone:
+\code{Coverage} promises an answer for the inputs that satisfy \code{Supported}. This is a structure with 24 fields. Twenty-three are conditions on the input alone; the last, \code{compiler}, runs the generator's quotient compiler (PLAN \S3, decision 123):
 
 \need{8.0}
 \src{Midfall/Spec/Supported.lean}
@@ -319,10 +319,12 @@ structure Supported (I : GenInput) : Prop where
   blinding : I.vk.cs.blindingFactors.toOption.isSome = true
   counts : CountsAgree I.vk (Features.of I.render)
   ...
-  firstRun : I.ni ≤ 67 ∨ I.vk.cs.phases.length ≤ 1 ∨ phaseChallenges I.vk.cs ⟨0⟩ ≠ []
-  ...
-  size : keySize I.vk ≤ 2 ^ 15
-  quotient : Gen.QuotientSupported I
+  firstRun : I.ni ≤ firstRunInputs ∨ I.vk.cs.phases.length ≤ 1 ∨
+    ∃ i < I.vk.cs.numChallenges, I.vk.cs.challengePhase[i]?.map (·.val) = some 0
+  gateReads : GatesRead I.vk.cs
+  size : keySize I.vk ≤ maxKeySize
+  quotient : QuotientReadable I
+  compiler : Gen.CompilerAccepts I
 \end{lean}
 
 Every condition can be computed. For a given key a program says which one fails (\code{midfall-corpus -{}-supported}). They have four origins:
@@ -334,6 +336,6 @@ Every condition can be computed. For a given key a program says which one fails 
 \item \textbf{Our generator or our proof does not do more yet.} For example, a scalar for each fixed base after the accumulator.
 \end{itemize}
 
-Appendix~\ref{app:supported} lists all 23. Of the 25 circuits whose Rust output we recorded, 23 are supported, and so is Nightfall's. One of the other two is \code{ethereum-signature}, for which the Rust verifier panics on honest proofs. The other has an accumulator with such extra scalars.
+Appendix~\ref{app:supported} lists all 24. Of the 25 circuits whose Rust output we recorded, 23 are supported, and so is Nightfall's. One of the other two is \code{ethereum-signature}, for which the Rust verifier panics on honest proofs. The other has an accumulator with such extra scalars.
 
 A condition that is stronger than necessary makes \code{Coverage} promise less. It never makes a wrong contract.

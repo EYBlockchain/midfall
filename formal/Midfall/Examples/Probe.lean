@@ -61,7 +61,7 @@ def probeYul : List (Stmt EVM.Op) :=
 /-- The code as an IR value; the flag call is site 3 (the loop's calls are sites 0, 1, 2). -/
 def probeIR : List ACode :=
   excCIR ++
-  [.ifNZ (av "success") [.callFlag 3 "success" (cio 0x05 (al 0x2600) "fr" 0 6 (al 0x2600) "fr" 0
+  [.ifNZ (av "success") [.callFlag 3 "success" (cio 0x05 (al 0x2600) .fr 0 6 (al 0x2600) .fr 0
       1)]]
 
 /-- Erasure is the transcription. -/

@@ -44,7 +44,7 @@ theorem erase_same {x y : List ACode} (h : emitL x = emitL y) :
 
 /-- **The bound `T` with the counter `i` declared and known to be `j`.** No flag information. -/
 def cnt (i : String) (j : Nat) (T : SState) : SState :=
-  ⟨i :: T.ns, (i, BitVec.ofNat 256 j) :: T.K, T.D, false, []⟩
+  { ns := i :: T.ns, K := (i, BitVec.ofNat 256 j) :: T.K, D := T.D, clean := false, flags := [] }
 
 open YulSemantics.SyntaxEq in
 /-- **The counted-loop rule.** Hypotheses: the bounds `B j` share the start's scope, have no flag

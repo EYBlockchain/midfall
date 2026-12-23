@@ -1,5 +1,6 @@
 import Midfall.Ir.Blocks.Opening.Plan
 import Midfall.Ir.Blocks.Transcript.Segment
+import Midfall.Ir.Blocks.Comments.Opening
 
 /-!
 # Midfall.Ir.Blocks.Opening.Rotations: the rotation points and the powers of `x1`
@@ -9,6 +10,9 @@ The first two sub-blocks of the multi-open section: the points `x · ω^k` at wh
 opened, and the powers of the challenge `x1` that batch the commitments of a point set. Each is
 written once, as decorated code (`PCode`) that is printed and checked, for every opening schedule.
 Layer 2 (`Ir`) of SPEC §5.3.
+
+The comment lines it prints are data, in `Midfall.Ir.Blocks.Comments.Opening`; the code
+refers to them by name.
 
 ## Main definitions
 * `rotationsPC S`: sub-block 1. `stepRot`, `storeRot`: one step of the walk, one store.
@@ -103,9 +107,9 @@ def stepRot (w : String) (r : Int) : List PCode :=
 def rotationsPC : List PCode :=
   let top := (S.distinctRots.foldl max 0).toNat
   let low := (S.distinctRots.foldl min 0).natAbs
-  [.pre [c' s!"{S.distinctRots.length} distinct rotation(s)"] (.letE "x" (S.ld .x)),
-   .letE "omega" (.load (S.keyAdr "OMEGA_MPTR" 4) "vk" 4),
-   .letE "omega_inv" (.load (S.keyAdr "OMEGA_INV_MPTR" 5) "vk" 5),
+  [.pre (Comments.Opening.rotations S.distinctRots.length) (.letE "x" (S.ld .x)),
+   .letE "omega" (.load (S.keyAdr "OMEGA_MPTR" 4) .vk 4),
+   .letE "omega_inv" (.load (S.keyAdr "OMEGA_INV_MPTR" 5) .vk 5),
    .letE "x_pow_of_omega" (pv "x")] ++ S.storeRot 0 ++
   ((List.range top).flatMap fun (k : Nat) => S.stepRot "omega" (k + 1)) ++
   if low = 0 then [] else
@@ -116,8 +120,8 @@ def rotationsPC : List PCode :=
     (`mod.rs:947-994`). With one power there is no loop. -/
 def x1PowersPC : List PCode :=
   let n := S.x1Count
-  [.pre [c' s!"pre-compute {n} x1 power(s)"] (.letE "x1" (S.ld .x1)),
-   .store (S.adr .x1Powers) "data" (S.ix .x1Powers) (pd 1)] ++
+  [.pre (Comments.Opening.x1Powers n) (.letE "x1" (S.ld .x1)),
+   .store (S.adr .x1Powers) .data (S.ix .x1Powers) (pd 1)] ++
   if n ≤ 1 then [] else
     [.letE "acc" (pd 1),
      .letE "p" (S.adr .x1Powers),
@@ -125,7 +129,7 @@ def x1PowersPC : List PCode :=
        (fun _ => [.assign "i" (padd (pv "i") (pd 1))])
        (fun i => [.assign "p" (padd (pv "p") (pm 32)),
          .assign "acc" (pmulmod (pv "acc") (pv "x1") (pv "r")),
-         .store (pv "p") "data" (S.ix .x1Powers + (i + 1))
+         .store (pv "p") .data (S.ix .x1Powers + (i + 1))
            (if S.truncated then .op2 .and (pv "acc") (pm mask128) else pv "acc")])
        .line]
 

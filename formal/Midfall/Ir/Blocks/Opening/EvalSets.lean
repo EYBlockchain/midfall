@@ -1,6 +1,7 @@
 import Midfall.Ir.Blocks.Opening.Plan
 import Midfall.Ir.Names
 import Midfall.Ir.Blocks.Transcript.Segment
+import Midfall.Ir.Blocks.Comments.Opening
 
 /-!
 # Midfall.Ir.Blocks.Opening.EvalSets: the batched evaluations of a point set
@@ -11,12 +12,15 @@ commitments, batched with the powers of `x1`, one sum per rotation (the Referenc
 `qEvalSets`, `Midfall.Halo2.MultiPrepare.buildQ`). Written once, as decorated code (`PCode`) that
 is printed and checked, for every opening schedule. Layer 2 (`Ir`) of SPEC §5.3.
 
+The comment lines it prints are data, in `Midfall.Ir.Blocks.Comments.Opening`; the code
+refers to them by name.
+
 ## Main definitions
 * `evalSetPC S s P`: the sub-block of the set `P`, the `s`-th. It is `rolledPC` (a loop) when the
   set has four commitments or more, `unrolledPC` (straight-line code) otherwise.
 * `qName k`: the name of the sum at rotation `k`. `seedPC`, `persistPC`: how both forms start and
   end. `addEvalPC`: one more commitment in one sum.
-* `stagePC`: the table of addresses the loop reads.
+* `stagePC`: the table of addresses the loop reads. `rollBodyPC`: the body of the loop.
 
 For a set of two commitments and two rotations, `unrolledPC` prints
 
@@ -74,10 +78,10 @@ ordinary read of `data`. Loop invariant: before iteration `i` (commitment `i + 1
 the table, `n` being the number of rotations.
 
 ## Main statements
-None (definitions only).
+* `rolledPC_eq`: the loop form with its loop body as `rollBodyPC` (`rfl`), for the proofs.
 
 ## Proof strategy
-Not applicable.
+`rfl`.
 
 ## Assumptions
 `OpeningSchedule.wf`: every commitment has one evaluation per rotation of its set. Rust loops over
@@ -119,7 +123,7 @@ def addEvalPC (k : Nat) (e pow : PExpr) : PCode :=
 
 /-- **The straight-line form** (`mod.rs:1128-1152`). -/
 def unrolledPC (s : Nat) (P : OpeningSet) : List PCode :=
-  withPre [c' s!"q_eval_set[{s}]: {P.coms.length} commitment(s)"] (S.seedPC P) ++
+  withPre (Comments.Opening.evalSet s P.coms.length) (S.seedPC P) ++
   ((P.coms.zipIdx.drop 1).flatMap fun (c, i) => c.evals.zipIdx.map fun (e, k) =>
     addEvalPC k (S.evalLd e) (S.winLd .x1Powers i)) ++
   S.persistPC s P
@@ -136,15 +140,14 @@ def rolledPC (s : Nat) (P : OpeningSet) : List PCode :=
   let T := S.tab P
   -- the read of entry `j` of the table at address `a`, and of the evaluation it points to
   let viaTab (a : PExpr) (j : Nat) : PExpr :=
-    .load (.rom .word a (T.getD j 0)) "data" (dataIx S.challengeMptr (T.getD j 0))
-  withPre [c' s!"q_eval_set[{s}]: {m} commitment(s) (rolled, m>={rollThreshold})",
-      c' "stage per-(commit, rotation) eval source addresses"] (S.stagePC s P) ++
+    .load (.rom .word a (T.getD j 0)) .data (dataIx S.challengeMptr (T.getD j 0))
+  withPre (Comments.Opening.evalSetRolled s m) (S.stagePC s P) ++
   S.seedPC P ++
   [.letE "pow_p" (S.winA .x1Powers 1),
    .letE "eval_p" (padd (pm S.scratch) (pm (32 * n))),
    .forN (m - 1) [.letE "i" (pd 1)] (.op2 .lt (pv "i") (pm m))
      (fun _ => [.assign "i" (padd (pv "i") (pd 1))])
-     (fun i => [.letE "pow" (.load (pv "pow_p") "data" (S.ix .x1Powers + (i + 1)))] ++
+     (fun i => [.letE "pow" (.load (pv "pow_p") .data (S.ix .x1Powers + (i + 1)))] ++
        ((List.range n).map fun k =>
          addEvalPC k (viaTab (if k = 0 then pv "eval_p" else padd (pv "eval_p") (pm (32 * k)))
            ((i + 1) * n + k)) (pv "pow")) ++
@@ -152,6 +155,28 @@ def rolledPC (s : Nat) (P : OpeningSet) : List PCode :=
         .assign "eval_p" (padd (pv "eval_p") (pm (32 * n)))])
      .line] ++
   S.persistPC s P
+
+/-- **The body of the loop form's loop** at iteration `i`, which treats commitment `i + 1`: its
+    power of `x1`, one addition per rotation through entry `(i + 1) · n + k` of the table, and
+    the steps of the two cursors. It is the body of `rolledPC` (`rolledPC_eq`). -/
+def rollBodyPC (P : OpeningSet) (i : Nat) : List PCode :=
+  [.letE "pow" (.load (pv "pow_p") .data (S.ix .x1Powers + (i + 1)))] ++
+    ((List.range P.rots.length).map fun k => addEvalPC k
+      (.load (.rom .word (if k = 0 then pv "eval_p" else padd (pv "eval_p") (pm (32 * k)))
+        ((S.tab P).getD ((i + 1) * P.rots.length + k) 0)) .data
+        (dataIx S.challengeMptr ((S.tab P).getD ((i + 1) * P.rots.length + k) 0))) (pv "pow")) ++
+    [.assign "pow_p" (padd (pv "pow_p") (pm 32)),
+     .assign "eval_p" (padd (pv "eval_p") (pm (32 * P.rots.length)))]
+
+/-- **The loop form, with its loop body named**: the table, the first sums, the two cursors, the
+    loop over the other commitments with the body `rollBodyPC`, and the stores of the sums. -/
+theorem rolledPC_eq (s : Nat) (P : OpeningSet) : S.rolledPC s P =
+    withPre (Comments.Opening.evalSetRolled s P.coms.length) (S.stagePC s P) ++ S.seedPC P ++
+    [.letE "pow_p" (S.winA .x1Powers 1),
+     .letE "eval_p" (padd (pm S.scratch) (pm (32 * P.rots.length))),
+     .forN (P.coms.length - 1) [.letE "i" (pd 1)] (.op2 .lt (pv "i") (pm P.coms.length))
+       (fun _ => [.assign "i" (padd (pv "i") (pd 1))]) (S.rollBodyPC P) .line] ++
+    S.persistPC s P := rfl
 
 /-- **The sub-block of the `s`-th point set** (`mod.rs:1032-1156`). -/
 def evalSetPC (s : Nat) (P : OpeningSet) : List PCode :=

@@ -89,9 +89,9 @@ variable {G : Type} {C : Ctx} {env : ExecEnv} {ω : Oracle} {Pc : Precompiles}
 def RotsAt (p : Plan) (vk : VerifyingKey (Fr r) G) (x : Fr r) (σ : Store) (D : ℤ → Prop)
     (τ : Store) : Prop :=
   (∀ k < p.opening.distinctRots.length, D (p.opening.distinctRots.getD k 0) →
-    τ (.mem "data" (p.opening.ix .rotPoints + k)) =
+    τ (.mem .data (p.opening.ix .rotPoints + k)) =
       wd (rotPoint vk x (p.opening.distinctRots.getD k 0))) ∧
-  ∀ k, ¬ rotationsW p k → τ k = σ k
+  SameOut (rotationsW p) σ τ
 
 /-- Fewer rotations. -/
 theorem RotsAt.mono {p : Plan} {vk : VerifyingKey (Fr r) G} {x : Fr r} {σ τ : Store}
@@ -119,7 +119,7 @@ theorem storeRot_sem {p : Plan} {vk : VerifyingKey (Fr r) G} {x : Fr r} {σ τ :
   | some n =>
       obtain ⟨hn, he, -⟩ := List.idxOf?_eq_some_iff.mp hi
       have hv : (pv "x_pow_of_omega").toAExpr.eval env V τ = wd (rotPoint vk x i) := Ev.var hV
-      refine ⟨τ.set (.mem "data" (p.opening.ix .rotPoints + n)) (wd (rotPoint vk x i)), ?_,
+      refine ⟨τ.set (.mem .data (p.opening.ix .rotPoints + n)) (wd (rotPoint vk x i)), ?_,
         fun k hk hD => ?_, fun k hk => ?_⟩
       · simp only [toACodeL, OpeningSchedule.winSt, PCode.toACode, semL, ACode.sem, hv]
       · by_cases hkn : k = n
@@ -133,7 +133,7 @@ theorem storeRot_sem {p : Plan} {vk : VerifyingKey (Fr r) G} {x : Fr r} {σ τ :
             exact fun h => hkn (hnd.getElem_inj_iff.mp h)
           simp only [Store.set, Slot.mem.injEq, true_and, Nat.add_left_cancel_iff, hkn, ite_false]
           exact h.1 k hk (hD.resolve_right hne)
-      · have hne : k ≠ .mem "data" (p.opening.ix .rotPoints + n) := fun h => hk ⟨n, hn, h⟩
+      · have hne : k ≠ .mem .data (p.opening.ix .rotPoints + n) := fun h => hk ⟨n, hn, h⟩
         simp only [Store.set, hne, ite_false]
         exact h.2 k hk
 
@@ -172,8 +172,8 @@ theorem stepRot_sem {p : Plan} {vk : VerifyingKey (Fr r) G} {x : Fr r} {σ τ : 
 theorem rotations_refines (C : Ctx) (env : ExecEnv) (p : Plan)
     (vk : VerifyingKey (Fr r) G) :
     RefinesIn (rotationsW p)
-      (fun (x : Fr r) σ => σ (.mem "data" (p.opening.ix .x)) = wd x ∧
-        σ (.mem "vk" 4) = wd vk.domain.omega ∧ σ (.mem "vk" 5) = wd vk.domain.omegaInv)
+      (fun (x : Fr r) σ => σ (.mem .data (p.opening.ix .x)) = wd x ∧
+        σ (.mem .vk 4) = wd vk.domain.omega ∧ σ (.mem .vk 5) = wd vk.domain.omegaInv)
       (RepRots p vk) some (semL C env (Oracle.ordinary Pc) (rotationsC p)) := by
   refine refinesIn_own (f := id) fun x V σ hV ⟨hx, ho, hi⟩ => ?_
   set L := p.opening.distinctRots with hL
@@ -185,10 +185,10 @@ theorem rotations_refines (C : Ctx) (env : ExecEnv) (p : Plan)
   have h0 : rotPoint vk x 0 = x := by simpa using rotPoint_nat vk x 0
   -- the four variables
   have e₁ : semL C env (Oracle.ordinary Pc) (toACodeL
-      [.pre [c' s!"{p.opening.distinctRots.length} distinct rotation(s)"]
+      [.pre (Comments.Opening.rotations p.opening.distinctRots.length)
           (.letE "x" (p.opening.ld .x)),
-        .letE "omega" (.load (p.opening.keyAdr "OMEGA_MPTR" 4) "vk" 4),
-        .letE "omega_inv" (.load (p.opening.keyAdr "OMEGA_INV_MPTR" 5) "vk" 5),
+        .letE "omega" (.load (p.opening.keyAdr "OMEGA_MPTR" 4) .vk 4),
+        .letE "omega_inv" (.load (p.opening.keyAdr "OMEGA_INV_MPTR" 5) .vk 5),
         .letE "x_pow_of_omega" (pv "x")]) V σ =
       .next (("x_pow_of_omega", wd (rotPoint vk x 0)) :: V₀) σ := by
     simp [toACodeL, PCode.toACode, PExpr.toAExpr, OpeningSchedule.ld, semL, ACode.sem, AExpr.eval,

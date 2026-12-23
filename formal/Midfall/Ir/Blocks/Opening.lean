@@ -59,7 +59,6 @@ Zero reverts before the call; a failed call or a short answer reverts after it.
 ## Main statements
 * `x4BlockPC_toACode`: the `x4` block, decorations dropped, is `x4Pows`, `let v`, the middle
   terms and the last term.
-* `siCallPC_toACode`, `x4GluePC_toACode`: the call site and the glue, decorations dropped (`rfl`).
 
 ## Proof strategy
 `toACodeL` distributes over the list operations (`toACodeL_append`, `toACodeL_map`,
@@ -79,7 +78,7 @@ namespace Midfall.Ir
 
 /-- The `x4` powers and `v`. Rust parameters: `n_sets` (`nSets`) and `truncated_challenges`
     (`trunc`); `fEval` is `F_EVAL_MPTR`'s value, the address of `rf[i]`. -/
-def x4BlockPC (nSets : Nat) (trunc : Bool) (fEval : Nat) (rf : RegionName := "fEval")
+def x4BlockPC (nSets : Nat) (trunc : Bool) (fEval : Nat) (rf : RegionName := .fEval)
     (i : Nat := 0) : List PCode :=
   let pows : List PCode :=
     if trunc then
@@ -100,7 +99,7 @@ def x4BlockPC (nSets : Nat) (trunc : Bool) (fEval : Nat) (rf : RegionName := "fE
 
 /-- `let x4 := mload(X4_MPTR)`: the read of the challenge `x4` from its slot `rc[ic]`, whose
     address is the constant `X4_MPTR` of value `cA`. -/
-def x4GluePC (cA ic : Nat) (rc : RegionName := "ch") : PCode :=
+def x4GluePC (cA ic : Nat) (rc : RegionName := .ch) : PCode :=
   .letE "x4" (.load (pn "X4_MPTR" cA) rc ic)
 
 /-- The call site `let y := scalar_inv(x)`; the helper's precompile call is site `s`, and its frame
@@ -140,16 +139,8 @@ theorem x4BlockPC_toACode (nSets : Nat) (trunc : Bool) (fA : Nat) :
     toACodeL (x4BlockPC nSets trunc fA) = x4Pows trunc nSets ++
       [.letE "v" (.cd (av "Q_EVAL_CPTR"))] ++
       (List.range (nSets - 1)).map (fun k => vTerm (qEval (k + 1)) (k + 1)) ++
-      [vTerm (.load (al fA) "fEval" 0) nSets] := by
+      [vTerm (.load (al fA) .fEval 0) nSets] := by
   cases trunc <;> simp only [x4BlockPC, x4Pows, toACodeL_append, toACodeL_map, toACodeL_flatMap,
     toACodeL, Bool.false_eq_true, ite_true, ite_false] <;> rfl
-
-/-- The glue, decorations dropped. -/
-theorem x4GluePC_toACode (cA ic : Nat) :
-    (x4GluePC cA ic).toACode = .letE "x4" (.load (al cA) "ch" ic) := rfl
-
-/-- The `scalar_inv` call site, decorations dropped. -/
-theorem siCallPC_toACode (y x : String) (s A : Nat) :
-    (siCallPC y x s A).toACode = .call true [y] "scalar_inv" [av x] (siI s A) := rfl
 
 end Midfall.Ir

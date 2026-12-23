@@ -85,8 +85,7 @@ theorem refinesIn_own {α β : Type} {W : Slot → Prop} {Sin : α → Store →
     RefinesIn W Sin Sout (fun a => some (f a)) (semL C env ω [.block cs]) := by
   intro a V σ hV ha
   obtain ⟨A, σ', h₁, h₂, h₃⟩ := h a V σ hV ha
-  refine ⟨σ', ?_, h₂, h₃⟩
-  rw [semL_single, ACode.sem, h₁, blockRes_next, restoreV_own _ _ _ rfl]
+  exact RunsTo.block ⟨A ++ V, σ', h₁, ⟨⟨A, rfl⟩, h₂⟩, h₃⟩
 
 /-- **A run of stores**: word `b + k` of the region `reg` gets the value `a k` of the expression
     `e k`, for `k < n`, when no value depends on the store. Nothing else changes. -/

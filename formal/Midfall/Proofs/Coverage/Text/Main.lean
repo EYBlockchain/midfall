@@ -172,7 +172,7 @@ theorem vm_text {H : Hash} {q : CompiledQuotient} (hq : p.compile H = .ok q) {b 
       fns := fun f h => fnOk_qHelper (hf f h)
       code := hB
       early := fun _ h => absurd h List.not_mem_nil
-      between := by simp only [QuotientBlock.section, emptyInclude, qHelpersTrivia, text_ok]
+      between := by simp only [QuotientBlock.section, emptyInclude, text_ok]
       glue := fun s h => by
         obtain rfl : bar = s := Option.some.inj h
         simp only [bar, noteLit] }

@@ -51,25 +51,17 @@ open Midfall.Gen (Plan ThetaSlot comRef)
 
 /-! ### Names and numbers -/
 
-/-- The name of a table of addresses starts with `ptr`, so it is not another region's name that
-    starts with another letter. -/
-theorem evalTab_ne (s : ℕ) (n : RegionName) (c : Char) (l : List Char) (hn : n.toList = c :: l)
-    (hc : c ≠ 'p') : evalTab s ≠ n := by
-  intro h
-  have h1 : (evalTab s).toList = 'p' :: 't' :: 'r' :: (toString s).toList := by
-    simp [evalTab]
-    rfl
-  rw [h, hn] at h1
-  exact hc (List.cons.inj h1).1
+/-- The name of a table of addresses is `ptr s`, so it is no other region's name. -/
+theorem evalTab_ne (s : ℕ) {n : RegionName} (hn : ∀ t, n ≠ .ptr t) : evalTab s ≠ n :=
+  fun h => hn s h.symm
 
 /-! ### Where the section writes -/
 
 /-- **The section writes in `data` only from word 38 after `THETA_MPTR` on.** No hypothesis on the
     plan: every window starts after word 38. -/
-theorem openingW_data {p : Plan} {i : ℕ} (h : openingW p (.mem "data" i)) :
+theorem openingW_data {p : Plan} {i : ℕ} (h : openingW p (.mem .data i)) :
     p.layout.userChallenges + 38 ≤ i := by
-  have tab : ∀ s, "data" ≠ evalTab s := fun s =>
-    (evalTab_ne s "data" 'd' ['a', 't', 'a'] (by decide) (by decide)).symm
+  have tab : ∀ s, RegionName.data ≠ evalTab s := fun s => (evalTab_ne s (by simp)).symm
   simp only [openingW, rotationsW, x1PowersW, evalSetsW, evalSetW, fEvalW, finalMsmW,
     pairingInputsW, dataW_mem, regionW_mem, openIx_word, OpeningWord.entry] at h
   rcases h with h | h | ⟨s, S, -, h | h⟩ | h | h | h
@@ -92,11 +84,10 @@ theorem openingW_data {p : Plan} {i : ℕ} (h : openingW p (.mem "data" i)) :
 /-- **The section writes in `data` only before word 201 after `THETA_MPTR`**, because the tables fit
     in their windows (`hs`). Word 201 is `Q_EVAL_CPTR_MPTR`; the evaluations and the commitments of
     the proof start at word 220. -/
-theorem openingW_later {p : Plan} (hs : OpenShape p) {i : ℕ} (h : openingW p (.mem "data" i)) :
+theorem openingW_later {p : Plan} (hs : OpenShape p) {i : ℕ} (h : openingW p (.mem .data i)) :
     i < p.layout.userChallenges + 201 := by
   obtain ⟨w1, w2, w3⟩ := hs.windows
-  have tab : ∀ s, "data" ≠ evalTab s := fun s =>
-    (evalTab_ne s "data" 'd' ['a', 't', 'a'] (by decide) (by decide)).symm
+  have tab : ∀ s, RegionName.data ≠ evalTab s := fun s => (evalTab_ne s (by simp)).symm
   simp only [openingW, rotationsW, x1PowersW, evalSetsW, evalSetW, fEvalW, finalMsmW,
     pairingInputsW, dataW_mem, regionW_mem, openIx_word, OpeningWord.entry] at h
   rcases h with h | h | ⟨s, S, hS, h | h⟩ | h | h | h
@@ -118,15 +109,12 @@ theorem openingW_later {p : Plan} (hs : OpenShape p) {i : ℕ} (h : openingW p (
     · omega
 
 /-- **The section writes only regions of its own and `data`**: a region whose name is none of
-    theirs, and does not start like a table's, is not written. Used for `vk` and `sel`. -/
-theorem openingW_other {p : Plan} {n : RegionName} {i : ℕ} (c : Char) (l : List Char)
-    (hn : n.toList = c :: l) (hc : c ≠ 'p')
-    (h1 : n ≠ "data") (h2 : n ≠ "fr") (h3 : n ≠ "msm") : ¬ openingW p (.mem n i) := by
-  have h4 : n ≠ "pcs" := by
-    rintro rfl
-    have h : "pcs".toList = 'p' :: ['c', 's'] := by decide
-    exact hc (List.cons.inj (h.symm.trans hn)).1.symm
-  have tab : ∀ s, n ≠ evalTab s := fun s => (evalTab_ne s n c l hn hc).symm
+    theirs (`data`, `fr`, `msm`, `pcs`, a table's `ptr s`) is not written. Used for `vk` and
+    `sel`. -/
+theorem openingW_other {p : Plan} {n : RegionName} {i : ℕ} (hn : ∀ t, n ≠ .ptr t)
+    (h1 : n ≠ .data) (h2 : n ≠ .fr) (h3 : n ≠ .msm) (h4 : n ≠ .pcs) :
+    ¬ openingW p (.mem n i) := by
+  have tab : ∀ s, n ≠ evalTab s := fun s => (evalTab_ne s hn).symm
   intro h
   simp only [openingW, rotationsW, x1PowersW, evalSetsW, evalSetW, fEvalW, finalMsmW,
     pairingInputsW, dataW_mem, regionW_mem] at h
@@ -148,12 +136,12 @@ theorem openingW_other {p : Plan} {n : RegionName} {i : ℕ} (c : Char) (l : Lis
     · exact h1 h.1
 
 /-- The section writes no word of the key. -/
-theorem openingW_vk (p : Plan) (i : ℕ) : ¬ openingW p (.mem "vk" i) :=
-  openingW_other 'v' ['k'] (by decide) (by decide) (by decide) (by decide) (by decide)
+theorem openingW_vk (p : Plan) (i : ℕ) : ¬ openingW p (.mem .vk i) :=
+  openingW_other (by simp) (by decide) (by decide) (by decide) (by decide)
 
 /-- The section writes no selector bucket. -/
-theorem openingW_sel (p : Plan) (i : ℕ) : ¬ openingW p (.mem "sel" i) :=
-  openingW_other 's' ['e', 'l'] (by decide) (by decide) (by decide) (by decide) (by decide)
+theorem openingW_sel (p : Plan) (i : ℕ) : ¬ openingW p (.mem .sel i) :=
+  openingW_other (by simp) (by decide) (by decide) (by decide) (by decide)
 
 /-! ### Where the commitments of the proof are -/
 
@@ -226,21 +214,21 @@ theorem openingIn_stable [One G] {env : ExecEnv} {p : Plan} (hs : OpenShape p)
     Stable (openingW p) (RepOpenIn g1 env p vk g a) := by
   intro σ σ' hf h
   -- a word of `data` before word 38 or from word 201 on is unchanged
-  have lo : ∀ i, i < p.layout.userChallenges + 38 → σ' (.mem "data" i) = σ (.mem "data" i) :=
+  have lo : ∀ i, i < p.layout.userChallenges + 38 → σ' (.mem .data i) = σ (.mem .data i) :=
     fun i hi => hf _ fun hw => by have := openingW_data hw; omega
-  have hi : ∀ i, p.layout.userChallenges + 201 ≤ i → σ' (.mem "data" i) = σ (.mem "data" i) :=
+  have hi : ∀ i, p.layout.userChallenges + 201 ≤ i → σ' (.mem .data i) = σ (.mem .data i) :=
     fun i hi => hf _ fun hw => by have := openingW_later hs hw; omega
   have sl : ∀ s : ThetaSlot, s.word < 38 →
-      σ' (.mem "data" (slotIx p s)) = σ (.mem "data" (slotIx p s)) :=
+      σ' (.mem .data (slotIx p s)) = σ (.mem .data (slotIx p s)) :=
     fun s h => lo _ (by rw [slotIx_word]; omega)
-  have key : ∀ i, σ' (.mem "vk" i) = σ (.mem "vk" i) := fun i => hf _ (openingW_vk p i)
+  have key : ∀ i, σ' (.mem .vk i) = σ (.mem .vk i) := fun i => hf _ (openingW_vk p i)
   have ptLo : ∀ (s : ThetaSlot) (Q : G), s.word + 4 ≤ 38 →
-      RepPt g1 "data" (slotIx p s) Q σ → RepPt g1 "data" (slotIx p s) Q σ' :=
+      RepPt g1 .data (slotIx p s) Q σ → RepPt g1 .data (slotIx p s) Q σ' :=
     fun s Q h hQ j hj => by rw [lo _ (by rw [slotIx_word]; omega), hQ j hj]
   have ptHi : ∀ i (Q : G), p.layout.userChallenges + 220 ≤ i →
-      RepPt g1 "data" i Q σ → RepPt g1 "data" i Q σ' :=
+      RepPt g1 .data i Q σ → RepPt g1 .data i Q σ' :=
     fun i Q h hQ j hj => by rw [hi _ (by omega), hQ j hj]
-  have ptKey : ∀ i (Q : G), RepPt g1 "vk" i Q σ → RepPt g1 "vk" i Q σ' :=
+  have ptKey : ∀ i (Q : G), RepPt g1 .vk i Q σ → RepPt g1 .vk i Q σ' :=
     fun i Q hQ j hj => by rw [key, hQ j hj]
   have R := h.reads
   have K := h.key
@@ -284,13 +272,13 @@ theorem openingIn_stable [One G] {env : ExecEnv} {p : Plan} (hs : OpenShape p)
 
 /-- A word of `data` that a set's sub-block does not write: one before the window of the batched
     evaluations. The tables of addresses are in other regions. -/
-theorem evalSetsW_data {p : Plan} {i : ℕ} (h : evalSetsW p (.mem "data" i)) :
+theorem evalSetsW_data {p : Plan} {i : ℕ} (h : evalSetsW p (.mem .data i)) :
     p.layout.userChallenges + 145 ≤ i := by
   obtain ⟨s, S, -, h | h⟩ := h
   · simp only [regionW_mem, openIx_word, OpeningWord.entry] at h
     omega
   · have h1 := (regionW_mem _ _ _ _ _).mp h.2
-    exact absurd h1.1.symm (evalTab_ne s "data" 'd' ['a', 't', 'a'] (by decide) (by decide))
+    exact absurd h1.1.symm (evalTab_ne s (n := .data) (by simp))
 
 /-- **What the section keeps while it runs.**
 
@@ -346,7 +334,7 @@ theorem opening_stable [Group G] [PrimeOrderWith G r] [Module (ZMod r) (Additive
     25. -/
 theorem opening_stable_later (p : Plan) (A : Option (G × G)) :
     Stable (openingW p) (RepAcc g1 p A) ∧
-    ∀ R : Store → Prop, (∀ σ σ' : Store, (∀ j, σ' (.mem "vk" j) = σ (.mem "vk" j)) → R σ → R σ') →
+    ∀ R : Store → Prop, (∀ σ σ' : Store, (∀ j, σ' (.mem .vk j) = σ (.mem .vk j)) → R σ → R σ') →
       Stable (openingW p) R := by
   refine ⟨?_, fun R hR σ σ' hf h => hR σ σ' (fun j => hf _ (openingW_vk p j)) h⟩
   intro σ σ' hf h

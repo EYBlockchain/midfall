@@ -1,0 +1,4 @@
+shape 5 (complex-selector second-phase permutation) with the switch additive-selector turned over
+k 5
+seed 505
+spec ShapeFuzzSpec { next_rotation: false, second_phase: true, permutation: true, lookup: false, additive_selector: true, complex_selector: true, fixed_scale: true, tag: 5 }

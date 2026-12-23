@@ -1,0 +1,19 @@
+seed 32
+k 7
+notes ["blinding factors 7, usable rows 120, margin 1, cs degree 3"]
+public inputs 8
+advice phases [0, 1, 2, 0, 1, 0, 2, 0] (aN below is advice column N of this list; in vk.json and cs.json it has the index of N in [0, 3, 5, 7, 1, 4, 2, 6])
+fixed columns 2
+challenges after phases [0]
+selectors (simple?) [false, false]
+equality [A(3), A(4), A(7)]
+copies []
+selector rows [[33, 73, 84, 107, 111, 112], [35, 84, 111]]
+gate 0: Add(0)
+  out 3 at 0: degree 1, ((a0[0])*0x21a890dd.. + (a0[-1] + -(a0[0])))
+  out 4 at 0: degree 2, ch0*a1[1]*f0[1]
+gate 1: Factor(1, 0)
+  out 5 at 1: degree 1, (((((f0[1])*15 + 13*1) + (11)*1) + (19)*18) + -1)
+  out 6 at 0: degree 1, ((1*a1[-1] + i1) + a2[0])
+gate 2: Mul(1)
+  out 7 at 0: degree 1, (-1*-((a0[0] + f0[1])))*0x17f98908..

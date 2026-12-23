@@ -206,7 +206,7 @@ theorem pointBytes_getD (hn : p.layout.commitmentG1s = p.protocol.advicePhases.f
     way. -/
 theorem CdCopied.point {env : ExecEnv} {i o m : ℕ} {σ : Store} (h : CdCopied env i o m σ) (k : ℕ)
     (hk : 4 * k + 4 ≤ m) {a b : ℕ} (ha : a = i + 4 * k) (hb : b = o + 128 * k) :
-    ∀ j < 4, σ (.mem "data" (a + j)) = wordFrom env.calldata (b + 32 * j) := by
+    ∀ j < 4, σ (.mem .data (a + j)) = wordFrom env.calldata (b + 32 * j) := by
   intro j hj
   have := h (4 * k + j) (by omega)
   rwa [show i + (4 * k + j) = a + j by omega, show o + 32 * (4 * k + j) = b + 32 * j by omega]

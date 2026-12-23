@@ -58,7 +58,7 @@ structure Done (g1 : G1Codec G) (env : ExecEnv) (tp : TranscriptPlan) (W : Slot 
   /-- The variables. -/
   keeps : StaysBound V V'
   /-- The slots. -/
-  frame : ∀ k, ¬ W k → σ' k = σ k
+  frame : SameOut W σ σ'
 
 omit [Group G] in
 /-- Two steps in a row. Used by the inductions over the phases and the lookups. -/
@@ -87,7 +87,7 @@ theorem TrCtx.cptr (cx : TrCtx g1 H C env tp) {s s' : Sponge (Fr r) G} {w : ℕ}
 theorem ptsAt_of (hc : G1CodecLaws g1) {cd : List UInt8} {l : List G} {q i : ℕ} {σ : Store}
     (h : (cd.drop q).take (32 * (4 * l.length)) =
       (encodeContractProof g1 (l.map (Msg.g1 (Fr := Fr r)))).data.toList)
-    (hw : ∀ j < 4 * l.length, σ (.mem "data" (i + j)) = wordFrom cd (q + 32 * j)) :
+    (hw : ∀ j < 4 * l.length, σ (.mem .data (i + j)) = wordFrom cd (q + 32 * j)) :
     PtsAt g1 i l σ := by
   intro k hk j hj
   rw [show i + 4 * k + j = i + (4 * k + j) by omega, hw _ (by omega), ptWord,
@@ -102,7 +102,7 @@ theorem g1Loop_step (cx : TrCtx g1 H C env tp) (ω : Oracle) {s s' : Sponge (Fr 
     (hwk : wk ∉ ["buf_len", "proof_cptr", "end", "success", "r"])
     (h : AtWalk g1 env tp s w V σ) (ha : (look V wk).isSome)
     (hr : (timesT (pointT g1) n).run s = some (l, s')) :
-    ∃ V' σ', (g1LoopP wk "data" n w a0).sem C env ω V σ = .next V' σ' ∧
+    ∃ V' σ', (g1LoopP wk .data n w a0).sem C env ω V σ = .next V' σ' ∧
       Done g1 env tp (fun k => TrW (w + 4 * n) k ∨ DataW a0 (4 * n) k) s' (w + 4 * n) V σ V' σ' ∧
       l.length = n ∧ PtsAt g1 a0 l σ' := by
   obtain ⟨hl, ht⟩ := timesT_took (fun _ _ _ => pointT_took) n hr
@@ -115,11 +115,11 @@ theorem g1Loop_step (cx : TrCtx g1 H C env tp) (ω : Oracle) {s s' : Sponge (Fr 
     g1Ok_of_toEip cx.codec _ _ _ (points_at cx.codec l _ t1 j (by omega))
   subst hl
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hwk
-  have hsem := g1Loop_sem C env ω V σ _ aw wk "data" l.length (nextCptr g1 tp s) w a0 cx.helpers.g1
+  have hsem := g1Loop_sem C env ω V σ _ aw wk .data l.length (nextCptr g1 tp s) w a0 cx.helpers.g1
     (by simp only [List.mem_cons, List.not_mem_nil, or_false, not_or]
         exact ⟨hwk.1, hwk.2.1, hwk.2.2.1⟩) h.buf h.cursor ha (by omega)
   rw [ite_eq_left hok, loopStore_eq _ _ (by decide)] at hsem
-  obtain ⟨c1, c2, c3⟩ := cdStore_at env.calldata σ (rg := "data") (by decide) (nextCptr g1 tp s) w
+  obtain ⟨c1, c2, c3⟩ := cdStore_at env.calldata σ (rg := .data) (by decide) (nextCptr g1 tp s) w
     a0 (4 * l.length)
   have hb := mem_of_look h.buf
   have hp := mem_of_look h.cursor
@@ -153,9 +153,9 @@ theorem g1Read_step (cx : TrCtx g1 H C env tp) (ω : Oracle) {s s' : Sponge (Fr 
     {V : Vars} {σ : Store} {P : G} (pre note : List Trivia) (dst : PExpr) (wk : Option String)
     (a0 : ℕ) (hwk : ∀ x ∈ wk, x ∉ ["buf_len", "proof_cptr", "success", "r"])
     (h : AtWalk g1 env tp s w V σ) (hr : (pointT g1).run s = some (P, s')) :
-    ∃ V' σ', semL C env ω (toACodeL (g1ReadPC pre note dst wk "data" w a0)) V σ = .next V' σ' ∧
+    ∃ V' σ', semL C env ω (toACodeL (g1ReadPC pre note dst wk .data w a0)) V σ = .next V' σ' ∧
       Done g1 env tp (fun k => TrW (w + 4) k ∨ DataW a0 4 k) s' (w + 4) V σ V' σ' ∧
-      RepPt g1 "data" a0 P σ' := by
+      RepPt g1 .data a0 P σ' := by
   have ht := pointT_took hr
   have hm := size_points cx.codec [P]
   have hcp := cx.cptr h ht
@@ -169,9 +169,9 @@ theorem g1Read_step (cx : TrCtx g1 H C env tp) (ω : Oracle) {s s' : Sponge (Fr 
     have := hwk x hx
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at this
     exact ⟨⟨this.1, this.2.1⟩, this.2.2⟩
-  obtain ⟨V', hsem, hb, hp, -, hv, hk⟩ := g1Read_sem C env ω V σ _ pre note dst wk "data"
+  obtain ⟨V', hsem, hb, hp, -, hv, hk⟩ := g1Read_sem C env ω V σ _ pre note dst wk .data
     (nextCptr g1 tp s) w a0 cx.helpers.g1 h.buf h.cursor (fun x hx => (hwk' x hx).1) (by omega) hok
-  obtain ⟨c1, c2, c3⟩ := cdStore_at env.calldata σ (rg := "data") (by decide) (nextCptr g1 tp s) w
+  obtain ⟨c1, c2, c3⟩ := cdStore_at env.calldata σ (rg := .data) (by decide) (nextCptr g1 tp s) w
     a0 4
   refine ⟨_, _, hsem, ⟨h.next ht hm ⟨?_, ?_⟩ ?_ hp (fun j hj => c3 _ ?_ ?_) c1, hk, fun k hk =>
     c3 k ?_ ?_⟩, ?_⟩
@@ -194,7 +194,7 @@ theorem g1Read_step (cx : TrCtx g1 H C env tp) (ω : Oracle) {s s' : Sponge (Fr 
     word `e0` of `rg` on. -/
 theorem frLoop_step (cx : TrCtx g1 H C env tp) (ω : Oracle) {s s' : Sponge (Fr r) G} {w : ℕ}
     {V : Vars} {σ : Store} {n : ℕ} {l : List (Fr r)} (chk : List Trivia) (spill : Bool)
-    {rg : RegionName} (hrg : rg ≠ "tr") (e0 : ℕ)
+    {rg : RegionName} (hrg : rg ≠ .tr) (e0 : ℕ)
     (h : AtWalk g1 env tp s w V σ) (he : spill = true → (look V "eval_buf").isSome)
     (hr : ((timesT scalarT n : SpongeM (Fr r) G (List (Fr r)))).run s = some (l, s')) :
     ∃ V' σ', (frLoopPC chk spill n w e0 rg).toACode.sem C env ω V σ = .next V' σ' ∧
@@ -263,13 +263,13 @@ theorem frLoop_step (cx : TrCtx g1 H C env tp) (ω : Oracle) {s s' : Sponge (Fr 
 theorem squeeze_step (cx : TrCtx g1 H C env tp) (ω : Oracle) {s s' : Sponge (Fr r) G} {w : ℕ}
     {V : Vars} {σ : Store} {c : Fr r} (a : PExpr) (ic : ℕ)
     (h : AtWalk g1 env tp s w V σ) (hr : (squeezeT H).run s = some (c, s')) :
-    ∃ V' σ', (sqCallPC a tp.transcriptMptr w ic "data").toACode.sem C env ω V σ = .next V' σ' ∧
+    ∃ V' σ', (sqCallPC a tp.transcriptMptr w ic .data).toACode.sem C env ω V σ = .next V' σ' ∧
       Done g1 env tp (fun k => TrW 1 k ∨ DataW ic 1 k) s' 1 V σ V' σ' ∧
-      σ' (.mem "data" ic) = wd c := by
+      σ' (.mem .data ic) = wd c := by
   cases hr
   have hq : sqHash env σ w = H s.state := by rw [sqHash, h.state, cx.keccak]
   have hb := mem_of_look h.buf
-  refine ⟨_, _, squeezeAt_sem C env ω V σ a tp.transcriptMptr w ic "data" cx.helpers.squeeze,
+  refine ⟨_, _, squeezeAt_sem C env ω V σ a tp.transcriptMptr w ic .data cx.helpers.squeeze,
     ⟨⟨⟨⟨?_, ?_⟩, ?_, ?_⟩, h.fits, ?_, h.unread⟩, StaysBound.vset _ _ _, fun k hk => ?_⟩, ?_⟩
   · rw [look_vset_ne _ _ _ _ (by decide)]; exact h.flags.1
   · rw [look_vset_ne _ _ _ _ (by decide)]; exact h.flags.2
@@ -279,7 +279,7 @@ theorem squeeze_step (cx : TrCtx g1 H C env tp) (ω : Oracle) {s s' : Sponge (Fr
     simp [hq, wordBytes_word]
   · rw [look_vset_ne _ _ _ _ (by decide)]; exact h.cursor
   · rw [Store.set, Store.set]
-    rw [ite_eq_right fun e : k = .mem "data" ic => hk (.inr ⟨0, by omega, e⟩),
+    rw [ite_eq_right fun e : k = .mem .data ic => hk (.inr ⟨0, by omega, e⟩),
       ite_eq_right fun e => hk (.inl ⟨0, by omega, e⟩)]
   · rw [Store.set, ite_eq_left rfl, hq]
     apply BitVec.eq_of_toNat_eq

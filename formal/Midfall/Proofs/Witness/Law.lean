@@ -19,7 +19,7 @@ mathlib, and that the first group is finite with at most `2 p + 1` elements.
 * `models₁`, `models₂`: `fpOps` computes in `Fp`, `fp2Ops` computes in `Fp2`.
 * `xy₁_canon`, `xy₁_onCurve`, `xy₁_injective`, `xy₁_surj` and the same for `xy₂`: the points of
   the curve are the canonical pairs that pass the curve check, each written once.
-* `xy₁_add`, `xy₁_smul`, `xy₂_add`, `xy₂_smul`, `xy₂_neg`: the operations agree.
+* `xy₁_add`, `xy₁_smul`, `xy₂_smul`, `xy₂_neg`: the operations agree.
 * `card_E₁`: the first curve has at most `2 p + 1` points.
 
 ## Proof strategy
@@ -196,10 +196,6 @@ theorem xy₂_surj (P : AffinePt (Nat × Nat)) (hc : Canon₂ P)
     Prod.ext (ZMod.val_cast_of_lt hu.1).symm (ZMod.val_cast_of_lt hu.2).symm
   have e : P = (val₂ ⟨P.1.1, P.1.2⟩, val₂ ⟨P.2.1, P.2.2⟩) := Prod.ext (k hc.1) (k hc.2)
   rw [e, xy₂_eq]; exact models₂.xy_surj _ _ (e ▸ h)
-
-/-- `affineAdd` is the sum of the second group. Proof: `Models.xy_add`. -/
-theorem xy₂_add (P Q : E₂) : xy₂ (P + Q) = affineAdd fp2Ops (xy₂ P) (xy₂ Q) := by
-  rw [xy₂_eq]; exact models₂.xy_add P Q
 
 /-- `affineSmul` is the multiple in the second group. Proof: `Models.xy_smul`. -/
 theorem xy₂_smul (n : Nat) (P : E₂) : xy₂ (n • P) = affineSmul fp2Ops n (xy₂ P) := by

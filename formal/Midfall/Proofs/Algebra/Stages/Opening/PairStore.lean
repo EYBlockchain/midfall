@@ -57,8 +57,8 @@ theorem regionW_sub {reg : RegionName} {a b m n : ℕ} {k : Slot} (h : regionW r
 
 /-- Membership of a memory slot in the words after a named word. -/
 theorem dataW_mem (p : Plan) (w : OpeningWord) (reg : RegionName) (n i : ℕ) :
-    dataW p w n (.mem reg i) ↔ reg = "data" ∧ p.opening.ix w ≤ i ∧ i < p.opening.ix w + n :=
-  regionW_mem "data" reg _ n i
+    dataW p w n (.mem reg i) ↔ reg = .data ∧ p.opening.ix w ≤ i ∧ i < p.opening.ix w + n :=
+  regionW_mem .data reg _ n i
 
 /-- What a copy of `w` words does not change. -/
 theorem setM_frame (σ : Store) (reg : RegionName) (i : ℕ) (reg' : RegionName) (i' w : ℕ) (k : Slot)

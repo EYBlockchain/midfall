@@ -1,0 +1,15 @@
+{
+  "advice": 11,
+  "committed_instance": 0,
+  "computed_instance": 1,
+  "dummy": 0,
+  "fixed": 8,
+  "lookup_accumulator": 2,
+  "lookup_helper": 1,
+  "lookup_multiplicity": 1,
+  "permutation_common": 0,
+  "permutation_product": 0,
+  "permutation_sets": 0,
+  "simple_selector_fixed": 0,
+  "trash": 2
+}

@@ -47,8 +47,8 @@ open Midfall.Ir Midfall.Proofs.Yul Midfall.Proofs.Lowering
 
 /-- The regions. -/
 def excCRegion (r : RegionName) : Region :=
-  if r = "xs" then ⟨0x6ce0, 3⟩
-  else if r = "fr" then ⟨0x2600, 6⟩
+  if r = .ex "xs" then ⟨0x6ce0, 3⟩
+  else if r = .fr then ⟨0x2600, 6⟩
   else ⟨0, 0⟩
 
 /-- The layout. -/
@@ -57,7 +57,7 @@ def excCL : Layout where
   bounded := by
     intro r
     simp only [excCRegion]
-    by_cases h1 : r = "xs" <;> by_cases h2 : r = "fr" <;> simp [h1, h2]
+    by_cases h1 : r = .ex "xs" <;> by_cases h2 : r = .fr <;> simp [h1, h2]
 
 section Yul
 
@@ -93,8 +93,8 @@ def excCC : Ctx := ⟨excCL, excCF⟩
 
 /-- Iteration `j`: invert `xs[j]`, the call is site `j`. -/
 def invBody (j : Nat) : List ACode :=
-  [.call true ["v"] "scalar_inv" [.load (av "ptr") "xs" j] (siI j),
-   .store (av "ptr") "xs" j (av "v")]
+  [.call true ["v"] "scalar_inv" [.load (av "ptr") (.ex "xs") j] (siI j),
+   .store (av "ptr") (.ex "xs") j (av "v")]
 
 /-- **The loop as an IR value.** -/
 def excCIR : List ACode :=
@@ -102,8 +102,9 @@ def excCIR : List ACode :=
      (fun _ => [.assign "ptr" (aadd (av "ptr") (al 0x20))]) invBody]
 
 /-- The start state: as `excAS0` (not clean, `success` a flag). -/
-def excCS0 : SState := ⟨["success", "r"], [("r", BitVec.ofNat 256 frMod)], DSet.all, false,
-    ["success"]⟩
+def excCS0 : SState :=
+  { ns := ["success", "r"], K := [("r", BitVec.ofNat 256 frMod)], D := DSet.all, clean := false,
+    flags := ["success"] }
 
 /-- Erasure of the helper instance is the printed body. -/
 theorem si_erase (s : Nat) : emitL (siI s) = siYul := rfl

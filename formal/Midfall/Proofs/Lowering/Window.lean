@@ -188,7 +188,8 @@ def RomLinked (L : Layout) (W : ExecEnv) : Prop :=
     `windowUntouched_of_check`. -/
 theorem inv_entry (L : Layout) (D : DSet) (hE : RomEntry L D) (st : EvmState)
     (hh : st.halted = none) (hL : RomLinked L st.env) :
-    Inv L st.env ⟨["vk", "shell_selector"], [], D, true, []⟩ (Store.ofMem L st.memory)
+    Inv L st.env { ns := ["vk", "shell_selector"], K := [], D := D, clean := true, flags := [] }
+      (Store.ofMem L st.memory)
       (Midfall.Spec.Shell.entryVars st.env) st := by
   refine ⟨entryVars_names _, (by decide : ["vk", "shell_selector"].Nodup),
     fun _ _ h => by simp [look] at h, ⟨fun _ _ _ => rfl, fun ro hr i hi hD => ?_,
@@ -222,7 +223,9 @@ theorem windowUntouched_of_check (C : Ctx) (World : ExecEnv → Prop)
     (hW : ∀ W, World W → RomLinked C.L W)
     (p : List ACode) (b : List (Stmt EVM.Op)) (hb : IsBlockOf C.F p b) (D : DSet)
     (hE : RomEntry C.L D)
-    (R : CRes) (h : checkL C none ⟨["vk", "shell_selector"], [], D, true, []⟩ 0 p = .ok R)
+    (R : CRes)
+    (h : checkL C none
+        { ns := ["vk", "shell_selector"], K := [], D := D, clean := true, flags := [] } 0 p = .ok R)
     (n : Nat) (hs : sitesL p 0 = some n) (lo hi : Nat)
     (hfp : ∀ a, lo ≤ a → a < hi → ¬ C.L.InFootprint a)
     (hD : ∀ r i, D.has C.L r i = true → ivDisjoint (C.L.addr r i, 32) (lo, hi - lo) = true) :
@@ -323,7 +326,9 @@ theorem entryD_tab (L : Layout) (lo hi : Nat) (t : RegionName × List Nat) (ht :
 theorem windowUntouched_of_check_kill (C : Ctx) (World : ExecEnv → Prop)
     (hW : ∀ W, World W → RomLinked C.L W) (hv : ∀ ro, C.L.rom = some ro → ro.var = "vk")
     (p : List ACode) (b : List (Stmt EVM.Op)) (hb : IsBlockOf C.F p b) (lo hi : Nat) (R : CRes)
-    (h : checkL C none ⟨["vk", "shell_selector"], [], C.L.entryD lo hi, true, []⟩ 0 p = .ok R)
+    (h : checkL C none
+        { ns := ["vk", "shell_selector"], K := [], D := C.L.entryD lo hi, clean := true,
+          flags := [] } 0 p = .ok R)
     (n : Nat) (hs : sitesL p 0 = some n) (hfp : ∀ a, lo ≤ a → a < hi → ¬ C.L.InFootprint a) :
     WindowUntouched World lo hi b := by
   by_cases hlh : hi ≤ lo
@@ -371,7 +376,8 @@ structure MainChecked (I : Midfall.Spec.GenInput) (A : Midfall.Spec.Artifacts) :
       the window `[0x80, I.layoutBase)` nor the read-only region is meaningful (`Layout.entryD`;
       PLAN §3 decision 38). -/
   checked   : ∃ R, checkL A.ctx none
-    ⟨["vk", "shell_selector"], [], A.ctx.L.entryD 0x80 I.layoutBase, true, []⟩ 0 A.code = .ok R
+    { ns := ["vk", "shell_selector"], K := [], D := A.ctx.L.entryD 0x80 I.layoutBase, clean := true,
+      flags := [] } 0 A.code = .ok R
   /-- The precompile call sites of the code are numbered `0, 1, …` in program order. -/
   sites     : ∃ n, sitesL A.code 0 = some n
   /-- No region of the layout meets the window. -/

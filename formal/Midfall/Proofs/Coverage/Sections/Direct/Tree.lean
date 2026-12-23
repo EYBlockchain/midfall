@@ -56,7 +56,7 @@ variable {p : ℕ}
 def EOk (C : Ctx) (D : Placed p) (S : DSet) (g : Nat) : DExpr (Fr p) → Prop
   | .const c => DProgram.pooled c = true → RomAt C.L S (D.poolAddr c) c.val
   | .one => True
-  | .read s => Readable C.L S (D.addr s) ("data", D.dataAt s)
+  | .read s => Readable C.L S (D.addr s) (.data, D.dataAt s)
   | .neg a => EOk C D S g a
   | .add a b | .mul a b => EOk C D S g a ∧ EOk C D S g b
   | .sum cs v => (RunKind.linear, cs) ∈ D.P.runs ∧
@@ -64,7 +64,7 @@ def EOk (C : Ctx) (D : Placed p) (S : DSet) (g : Nat) : DExpr (Fr p) → Prop
       C.F.lookup (sumName D cs.length) = some (sumPF D cs.length).sig.2
   | .pairs cs x y => (RunKind.byDegree, cs) ∈ D.P.runs ∧
       (∀ i < cs.length, Readable C.L S (D.tableAddr (g, x, y) + 32 * i)
-        ("msm", D.tableAt (g, x, y) i)) ∧
+        (.msm, D.tableAt (g, x, y) i)) ∧
       C.F.lookup (degreeName D cs.length) = some (degreePF D cs.length).sig.2
 
 variable {C : Ctx} {D : Placed p} {S : DSet} {g : Nat}
@@ -87,7 +87,7 @@ theorem runAddr_bounds (h : Fits C.L D) {c : RunKind × List (Fr p)} (hc : c ∈
     0 < D.runAddr c ∧ D.runAddr c < 2 ^ 256 := by
   have e := offsetOf_end (size := fun c : RunKind × List (Fr p) => c.2.length) hc
   have w := h.words
-  have b := C.L.bounded "vk"
+  have b := C.L.bounded .vk
   have v := h.main.vk
   have o := h.order
   have hl : D.P.tableWords.length = (D.P.runs.map fun c => c.2.length).sum + D.P.pool.length := by
@@ -126,7 +126,7 @@ theorem px_ok {ns : List String} {K : List (String × U256)} (hr : "r" ∈ ns) :
 /-- **A line with a call of a helper is accepted**: `[let] x := e`, where `h` is a call in an
     expression whose words can be read. -/
 theorem call_ok' {fs : Option (List String)} (hL : Fits C.L D)
-    (hr : Readable C.L S (D.msmAddr 1) ("msm", 1))
+    (hr : Readable C.L S (D.msmAddr 1) (.msm, 1))
     (hrun : ∀ c ∈ D.P.runs, ∀ i (h : i < c.2.length),
       RomAt C.L S (D.runAddr c + 32 * i) (c.2[i]).val)
     {ns : List String} {decl : Bool} {x : String} {ex : AExpr} (hh : hole ∉ ns)
@@ -290,7 +290,7 @@ theorem difference_ok (hL : Fits C.L D) {la lb' : Nat → Lines} (h1 : ∀ k, Gi
   exact (x1.append y1).append z.1
 
 section
-variable (hL : Fits C.L D) (hr : Readable C.L S (D.msmAddr 1) ("msm", 1))
+variable (hL : Fits C.L D) (hr : Readable C.L S (D.msmAddr 1) (.msm, 1))
   (hrun : ∀ c ∈ D.P.runs, ∀ i (h : i < c.2.length), RomAt C.L S (D.runAddr c + 32 * i) (c.2[i]).val)
 include hL hr hrun
 

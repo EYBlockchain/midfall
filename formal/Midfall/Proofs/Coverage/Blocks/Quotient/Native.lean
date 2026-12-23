@@ -44,8 +44,8 @@ variable {L : Layout} {cfg : QCfg} {prog : List QInstr} {nb : NK → List PCode}
 /-- **The state before the reset of native arm `n`**, `q_pc` at program byte `off`. -/
 def preNB (L : Layout) (cfg : QCfg) (prog : List QInstr) (S0 : SState) (a : QAbs) (n : NK)
     (off : Nat) : SState :=
-  ⟨natNs n ++ (regs ++ S0.ns), natK n ++ Kq cfg prog ⟨off, a.depth, a.top⟩,
-    Dh L cfg prog S0 a.depth, false, []⟩
+  { ns := natNs n ++ (regs ++ S0.ns), K := natK n ++ Kq cfg prog ⟨off, a.depth, a.top⟩,
+    D := Dh L cfg prog S0 a.depth, clean := false, flags := [] }
 
 /-- **The reset is accepted** (template 1054–1064 and its copies): the top and its flag are `0`,
     the stack pointer is at the stack's base. -/

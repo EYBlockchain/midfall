@@ -63,7 +63,7 @@ theorem index_spec {s : CommitSlot} {rot : Int} {i : Nat}
     at the rotation `rot`, the word there is this evaluation. Used by `column_word`. -/
 theorem evalPtr_word (h : QuotIn p (rd, lg) σ) {s : CommitSlot} {rot : Int} {a : Nat}
     (ha : p.evalPtr? s rot = some a) :
-    σ (.mem "data" (datIx p a)) = wd (rd.evalNamed p.protocol s rot) := by
+    σ (.mem .data (datIx p a)) = wd (rd.evalNamed p.protocol s rot) := by
   obtain ⟨i, hi, rfl⟩ := Option.map_eq_some_iff.1 ha
   obtain ⟨h1, h2⟩ := index_spec hi
   rw [h.evals i h1, Reads.evalNamed, h2]
@@ -233,7 +233,7 @@ theorem permTables_sem (S : QCommon p vk pp ls ts) (F : Folding) (n : Nat) {V0 :
       v = rd.evalNamed p.protocol s rot → entryW p.quotientMap.dataBase σ e = wd v := by
     rintro _ s rot _ rfl hm rfl
     exact evalAt_read hi hm
-  refine ⟨_, σ', e, rfl, ⟨fun j hj => ?_, fun j hj => ?_, fun s hs' => ?_, fun s hs' => ?_,
+  refine ⟨_, σ', e, ⟨rfl, fun j hj => ?_, fun j hj => ?_, fun s hs' => ?_, fun s hs' => ?_,
     fun s hs' => ?_⟩, hf⟩
   · have := c.part [] (fs := pp.vals) _ rfl (k := 0) rfl hj
     rw [Nat.zero_add] at this

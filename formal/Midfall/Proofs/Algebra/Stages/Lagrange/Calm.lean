@@ -17,13 +17,13 @@ Layer: algebra (SPEC §10), part 1.
   not named `x`.
 
 ## Main statements
-* `calm_sem`, `calmL_sem`: **calm code ends normally**, from every state, and its variables are an
-  extension (`Ext`) of those at the start.
+* `calmL_sem`: **calm code ends normally**, from every state, and its variables are an extension
+  (`Ext`) of those at the start.
 * `calm_next`: **the four pieces after the denominators end normally**, and keep `success`.
 
 ## Proof strategy
-Induction on the code, the pattern of `keepsL` (`Stages/Garbage.lean`). `Ext` is reflexive and
-transitive, and leaving a block gives an extension without new variables.
+The induction over the code (`CodeInv`, `Stages/CodeInduct.lean`), whose cases `calm_inv` gives.
+`Ext` is reflexive and transitive, and leaving a block gives an extension without new variables.
 
 ## Assumptions
 None.
@@ -125,55 +125,40 @@ theorem GoesOn.block {x : String} {V : Vars} {r : Res} (h : GoesOn x V r) :
   obtain ⟨V', σ', rfl, he⟩ := h
   exact ⟨_, σ', rfl, he.restore⟩
 
-/-- All rounds of a loop. -/
-theorem GoesOn.forIter {x : String} {step : ℕ → Vars → Store → Res}
-    (hs : ∀ j V σ, GoesOn x V (step j V σ)) :
-    ∀ (n i : ℕ) (V : Vars) (σ : Store), GoesOn x V (Midfall.Ir.forIter step n i V σ)
-  | 0, _, V, σ => ⟨V, σ, rfl, .refl x V⟩
-  | n + 1, i, V, σ => by
-      obtain ⟨V', σ', h, he⟩ := hs i V σ
-      obtain ⟨V'', σ'', h', he'⟩ := GoesOn.forIter hs n (i + 1) V' σ'
-      exact ⟨V'', σ'', by rw [Midfall.Ir.forIter, h]; exact h', he.trans he'⟩
+/-- **`GoesOn` is carried by the induction over the code** (`CodeInv`), for calm code: every other
+    statement is not calm, so its case is empty. -/
+theorem calm_inv (C : Ctx) (env : ExecEnv) (ω : Oracle) (x : String) :
+    CodeInv C env ω (calm x) (calmL x) (fun V _ r => GoesOn x V r) where
+  -- Strategy: the fields one by one; `Ext` is reflexive and transitive, and leaving a block gives
+  -- an extension without new variables.
+  cons h := h
+  block h := h
+  ifNZ h := by simp only [calm] at h
+  forN h := ⟨h.1, fun j _ => ⟨(h.2 j).2, (h.2 j).1⟩⟩
+  arms h := by simp only [calm] at h
+  nil V σ := ⟨V, σ, rfl, .refl x V⟩
+  seq h₁ h₂ := by
+    obtain ⟨_, _, e, h⟩ := h₁
+    cases e
+    obtain ⟨V'', σ'', e', h'⟩ := h₂
+    exact ⟨V'', σ'', e', h.trans h'⟩
+  exit _ h _ := h.block
+  leaf c hf h V σ := match c, hf, h with
+    | .letE y e, _, h => ⟨_, σ, by rw [ACode.sem], .let V _ (by simpa only [calm] using h)⟩
+    | .assign y e, _, h => ⟨_, σ, by rw [ACode.sem], .assign V _ (by simpa only [calm] using h)⟩
+    | .store _ reg i e, _, _ => ⟨V, _, by rw [ACode.sem], .refl x V⟩
+    | .block .., hf, _ | .ifNZ .., hf, _ | .forN .., hf, _ | .call .., hf, _
+    | .withCall .., hf, _ | .switch .., hf, _ => False.elim hf
+    | .let0 .., _, h | .copyCd .., _, h | .copyM .., _, h | .revert0, _, h | .leave, _, h
+    | .callRevert .., _, h | .callFlag .., _, h | .ret .., _, h | .codeCopy .., _, h
+    | .pop .., _, h => by simp only [calm] at h
+  call h _ := by simp only [calm] at h
+  withCall h _ := by simp only [calm] at h
 
-mutual
-/-- **A calm statement ends normally**, from every state, and `x` keeps its value. -/
-theorem calm_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) (x : String) :
-    (c : ACode) → calm x c → ∀ V σ, GoesOn x V (c.sem C env ω V σ)
-  | .letE y e, h, V, σ => ⟨_, σ, by rw [ACode.sem], .let V _ (by simpa only [calm] using h)⟩
-  | .assign y e, h, V, σ => ⟨_, σ, by rw [ACode.sem], .assign V _ (by simpa only [calm] using h)⟩
-  | .store _ reg i e, _, V, σ => ⟨V, _, by rw [ACode.sem], .refl x V⟩
-  | .block b, h, V, σ => by
-      simp only [calm] at h
-      rw [ACode.sem]
-      exact (calmL_sem C env ω x b h V σ).block
-  | .forN n init _ post body, h, V, σ => by
-      simp only [calm] at h
-      obtain ⟨Vi, σi, hi, he⟩ := calmL_sem C env ω x init h.1 V σ
-      rw [ACode.sem, hi]
-      dsimp only
-      obtain ⟨V', σ', h', he'⟩ := GoesOn.forIter (x := x) (step := iterStep
-          (fun i W τ => blockRes W (semL C env ω (body i) W τ))
-          (fun i W τ => blockRes W (semL C env ω (post i) W τ))) (fun j W τ => by
-        obtain ⟨W', τ', hb, eb⟩ := (calmL_sem C env ω x (body j) (h.2 j).2 W τ).block
-        obtain ⟨W'', τ'', hp, ep⟩ := (calmL_sem C env ω x (post j) (h.2 j).1 W' τ').block
-        refine ⟨W'', τ'', ?_, eb.trans ep⟩
-        rw [iterStep, hb]
-        exact hp) n 0 Vi σi
-      exact GoesOn.block ⟨V', σ', h', he.trans he'⟩
-  | .ifNZ .., h, _, _ | .copyCd .., h, _, _ | .copyM .., h, _, _ | .revert0, h, _, _
-  | .call .., h, _, _ | .leave, h, _, _ | .callRevert .., h, _, _ | .callFlag .., h, _, _
-  | .ret .., h, _, _ | .switch .., h, _, _ | .codeCopy .., h, _, _ | .pop .., h, _, _ => by
-      simp only [calm] at h
 /-- **Calm code ends normally**, from every state, and `x` keeps its value. -/
 theorem calmL_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) (x : String) :
-    (cs : List ACode) → calmL x cs → ∀ V σ, GoesOn x V (semL C env ω cs V σ)
-  | [], _, V, σ => ⟨V, σ, by rw [semL], .refl x V⟩
-  | c :: cs, h, V, σ => by
-      simp only [calmL] at h
-      obtain ⟨V', σ', h1, e1⟩ := calm_sem C env ω x c h.1 V σ
-      obtain ⟨V'', σ'', h2, e2⟩ := calmL_sem C env ω x cs h.2 V' σ'
-      exact ⟨V'', σ'', by rw [semL_cons_next _ h1, h2], e1.trans e2⟩
-end
+    (cs : List ACode) → calmL x cs → ∀ V σ, GoesOn x V (semL C env ω cs V σ) :=
+  (calm_inv C env ω x).holdsL
 
 /-! ### The Lagrange block -/
 

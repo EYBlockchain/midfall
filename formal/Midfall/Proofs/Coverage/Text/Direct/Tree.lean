@@ -15,7 +15,8 @@ constant with the right value, and every comment is one harmless line. Layer: co
 * `LinesText`: the test, of lines that depend on the number of declared variables.
 
 ## Main statements
-* `exprText_of_gate`: every gate polynomial of the program has its constants in the table.
+* `exprText_of_gate` (`Section.lean`): every gate polynomial of the program has its constants in
+  the table.
 * `gen_text`: **the lines of an expression can be printed.**
 * `sumBody_text`, `degreeBody_text`, `productBody_text`: so can the helpers.
 

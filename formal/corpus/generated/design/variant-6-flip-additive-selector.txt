@@ -1,0 +1,4 @@
+shape 6 (additive-selector phase2 permutation) with the switch additive-selector turned over
+k 5
+seed 606
+spec ShapeFuzzSpec { next_rotation: false, second_phase: true, permutation: true, lookup: false, additive_selector: false, complex_selector: false, fixed_scale: false, tag: 6 }

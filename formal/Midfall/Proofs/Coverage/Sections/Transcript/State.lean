@@ -59,21 +59,21 @@ variable {C : Ctx} {m : MainMap} {fs : Option (List String)}
 
 /-- **The slots while the transcript is absorbed**: those that outlive a block (`persD`) and the
     first `w` words of the transcript's buffer. -/
-def trD (L : Layout) (w : Nat) : DSet := (persD L false).write L "tr" 0 w
+def trD (L : Layout) (w : Nat) : DSet := (persD L false).write L .tr 0 w
 
 section slots
 variable {L : Layout}
 
 /-- The transcript's buffer is the region from the low base to the key's payload. -/
-theorem tr_region (h : IsMain L m) : L.region "tr" = ⟨m.low, (m.vk - m.low) / 32⟩ :=
+theorem tr_region (h : IsMain L m) : L.region .tr = ⟨m.low, (m.vk - m.low) / 32⟩ :=
   h.low _ (by decide)
 
 /-- A slot that outlives a block is above the transcript's buffer. -/
 theorem persD_off_tr (h : IsMain L m) (hm : m.ok = true) {q : RegionName} {j : Nat}
     (hq : (persD L false).has L q j = true) :
-    (L.region "tr").base + 32 * (L.region "tr").words ≤ (L.region q).base + 32 * j := by
+    (L.region .tr).base + 32 * (L.region .tr).words ≤ (L.region q).base + 32 * j := by
   obtain ⟨⟨_, _, _, _, _, _, _, _, _⟩, _, _, _, _, _, _, _, _, _⟩ := (MainMap.ok_iff m).mp hm
-  have hb := L.bounded "tr"
+  have hb := L.bounded .tr
   rcases persD_elim false hq with ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨hs, _⟩ | ha
   · simp only [tr_region h, h.dat]; omega
   · simp only [tr_region h, h.vk]; omega
@@ -82,8 +82,8 @@ theorem persD_off_tr (h : IsMain L m) (hm : m.ok = true) {q : RegionName} {j : N
 
 /-- **An absorb**: writing `k` words after the first `w` gives the slots for `w + k` words. -/
 theorem trD_tr (h : IsMain L m) (hm : m.ok = true) {w k : Nat}
-    (hw : w + k ≤ (L.region "tr").words) :
-    DLe L (trD L (w + k)) ((trD L w).write L "tr" w k) := by
+    (hw : w + k ≤ (L.region .tr).words) :
+    DLe L (trD L (w + k)) ((trD L w).write L .tr w k) := by
   intro q j hq
   simp only [trD, DSet.has_write_iff] at hq ⊢
   rcases hq with ⟨rfl, _, hj⟩ | ⟨hp, _⟩
@@ -95,8 +95,8 @@ theorem trD_tr (h : IsMain L m) (hm : m.ok = true) {w k : Nat}
 
 /-- **A squeeze** writes word 0 (the digest becomes the seed of the next run): one word is left. -/
 theorem trD_sq (h : IsMain L m) (hm : m.ok = true) {w : Nat}
-    (hw : w ≤ (L.region "tr").words) :
-    DLe L (trD L 1) ((trD L w).write L "tr" 0 1) := by
+    (hw : w ≤ (L.region .tr).words) :
+    DLe L (trD L 1) ((trD L w).write L .tr 0 1) := by
   intro q j hq
   simp only [trD, DSet.has_write_iff] at hq ⊢
   rcases hq with ⟨rfl, _, hj⟩ | ⟨hp, _⟩
@@ -106,21 +106,21 @@ theorem trD_sq (h : IsMain L m) (hm : m.ok = true) {w : Nat}
 
 /-- Writing in `data` takes no slot away. -/
 theorem trD_data (h : IsMain L m) (hm : m.ok = true) {w i k : Nat}
-    (hw : w ≤ (L.region "tr").words) (hi : i + k ≤ (L.region "data").words) :
-    DLe L (trD L w) ((trD L w).write L "data" i k) := by
+    (hw : w ≤ (L.region .tr).words) (hi : i + k ≤ (L.region .data).words) :
+    DLe L (trD L w) ((trD L w).write L .data i k) := by
   intro q j hq
   have hz := h.zone hm
-  have hlow : (L.region "tr").base + 32 * (L.region "tr").words ≤ (L.region "vk").base := by
+  have hlow : (L.region .tr).base + 32 * (L.region .tr).words ≤ (L.region .vk).base := by
     obtain ⟨⟨_, _, _, _, _, _, _, _, _⟩, _, _, _, _, _, _, _, _, _⟩ := (MainMap.ok_iff m).mp hm
     simp only [tr_region h, h.vk]; omega
   rw [DSet.has_write_iff]
-  by_cases hin : q = "data" ∧ i ≤ j ∧ j < i + k
+  by_cases hin : q = .data ∧ i ≤ j ∧ j < i + k
   · exact Or.inl hin
   · refine Or.inr ⟨hq, ?_⟩
     simp only [trD, DSet.has_write_iff] at hq ⊢
     rcases hq with ⟨rfl, _, hj⟩ | ⟨hp, _⟩
     · omega
-    · have hb := L.bounded "data"
+    · have hb := L.bounded .data
       rcases persD_elim false hp with ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨hs, _⟩ | ha
       · simp only [true_and, not_and] at hin; omega
       · omega
@@ -137,20 +137,20 @@ theorem trD_zero : DLe L (trD L 0) (persD L false) := by
 
 /-- The slots that outlive a block are there at every point of the transcript. -/
 theorem persD_trD (h : IsMain L m) (hm : m.ok = true) {w : Nat}
-    (hw : w ≤ (L.region "tr").words) : DLe L (persD L false) (trD L w) := by
+    (hw : w ≤ (L.region .tr).words) : DLe L (persD L false) (trD L w) := by
   intro q j hp
   have := persD_off_tr h hm hp
   simp only [trD, DSet.has_write_iff]
   exact Or.inr ⟨hp, by omega⟩
 
 /-- The absorbed words are written. -/
-theorem trD_has {w i : Nat} (hi : i < w) : (trD L w).has L "tr" i = true := by
+theorem trD_has {w i : Nat} (hi : i < w) : (trD L w).has L .tr i = true := by
   simp only [trD, DSet.has_write_iff, true_and]; exact Or.inl (by omega)
 
 /-- Every word of `data` counts as written (the key section zeroes the region). -/
 theorem trD_has_data (h : IsMain L m) (hm : m.ok = true) {w i : Nat}
-    (hw : w ≤ (L.region "tr").words) (hi : i < (L.region "data").words) :
-    (trD L w).has L "data" i = true := persD_trD h hm hw _ _ (persD_data h hm false hi)
+    (hw : w ≤ (L.region .tr).words) (hi : i < (L.region .data).words) :
+    (trD L w).has L .data i = true := persD_trD h hm hw _ _ (persD_data h hm false hi)
 
 end slots
 
@@ -191,18 +191,18 @@ theorem ti_low {tm : Nat} (hi : C.F.lookup "transcript_init" = some (transcriptI
 theorem cw_low (h : IsMain C.L m) (hm : m.ok = true)
     (hF : C.F.lookup "common_word" = some (commonWordPF 0).sig.2)
     {ns : List String} {K K' : List (String × U256)} {w : Nat} {e : AExpr}
-    (hb : "buf_len" ∈ ns) (hK : look K "buf_len" = some (BitVec.ofNat 256 (C.L.addr "tr" w)))
-    (he : e.ok C.L (lb ns K (trD C.L w)) = true) (hw : w < (C.L.region "tr").words)
-    (hK' : KLe K' (kset K "buf_len" (some (BitVec.ofNat 256 (C.L.addr "tr" (w + 1)))))) :
+    (hb : "buf_len" ∈ ns) (hK : look K "buf_len" = some (BitVec.ofNat 256 (C.L.addr .tr w)))
+    (he : e.ok C.L (lb ns K (trD C.L w)) = true) (hw : w < (C.L.region .tr).words)
+    (hK' : KLe K' (kset K "buf_len" (some (BitVec.ofNat 256 (C.L.addr .tr (w + 1)))))) :
     Acc1 C fs (lb ns K (trD C.L w))
       (.call false ["buf_len"] "common_word" [av "buf_len", e] (cwI w))
       (lb ns K' (trD C.L (w + 1))) := by
   have hvf : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
-  have hro : C.L.isRom "tr" = false := h.isRom (by decide)
+  have hro : C.L.isRom .tr = false := h.isRom (by decide)
   have hb' : YulSemantics.SyntaxEq.stmtsBeq (emitL (cwI w)) (commonWordPF 0).sig.2.body =
     true := stmtsBeq_refl _
   refine Acc1.of_check ⟨⟨some (lb ns (kset K "buf_len"
-    (some (BitVec.ofNat 256 (C.L.addr "tr" w) + 32#256))) ((trD C.L w).write C.L "tr" w 1)),
+    (some (BitVec.ofNat 256 (C.L.addr .tr w) + 32#256))) ((trD C.L w).write C.L .tr w 1)),
     none⟩, ?_, rfl, ⟨rfl, ?_, trD_tr h hm (by omega), FLe.of_bot rfl rfl⟩⟩
   · simp only [ACode.check, hF, hb']
     simp [PFn.sig, commonWordPF, checkL, ACode.check, cwI, AExpr.ok, AExpr.stat, he, hK, hb,
@@ -215,18 +215,18 @@ theorem cw_low (h : IsMain C.L m) (hm : m.ok = true)
 theorem g1_low (h : IsMain C.L m) (hm : m.ok = true)
     (hF : C.F.lookup "common_uncompressed_g1" = some (g1PF 0).sig.2)
     {ns : List String} {K K' : List (String × U256)} {w : Nat} {e : AExpr}
-    (hb : "buf_len" ∈ ns) (hK : look K "buf_len" = some (BitVec.ofNat 256 (C.L.addr "tr" w)))
-    (he : e.ok C.L (lb ns K (trD C.L w)) = true) (hw : w + 4 ≤ (C.L.region "tr").words)
-    (hK' : KLe K' (kset K "buf_len" (some (BitVec.ofNat 256 (C.L.addr "tr" (w + 4)))))) :
+    (hb : "buf_len" ∈ ns) (hK : look K "buf_len" = some (BitVec.ofNat 256 (C.L.addr .tr w)))
+    (he : e.ok C.L (lb ns K (trD C.L w)) = true) (hw : w + 4 ≤ (C.L.region .tr).words)
+    (hK' : KLe K' (kset K "buf_len" (some (BitVec.ofNat 256 (C.L.addr .tr (w + 4)))))) :
     Acc1 C fs (lb ns K (trD C.L w))
       (.call false ["buf_len"] "common_uncompressed_g1" [av "buf_len", e] (g1I w))
       (lb ns K' (trD C.L (w + 4))) := by
   have hvf : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
-  have hro : C.L.isRom "tr" = false := h.isRom (by decide)
+  have hro : C.L.isRom .tr = false := h.isRom (by decide)
   have hb' : YulSemantics.SyntaxEq.stmtsBeq (emitL (g1I w)) (g1PF 0).sig.2.body = true :=
     stmtsBeq_refl _
   refine Acc1.of_check ⟨⟨some (lb ns (kset K "buf_len"
-    (some (BitVec.ofNat 256 (C.L.addr "tr" w) + 0x80))) ((trD C.L w).write C.L "tr" w 4)),
+    (some (BitVec.ofNat 256 (C.L.addr .tr w) + 0x80))) ((trD C.L w).write C.L .tr w 4)),
     none⟩, ?_, rfl, ⟨rfl, ?_, trD_tr h hm hw, FLe.of_bot rfl rfl⟩⟩
   · simp only [ACode.check, hF, hb']
     simp [he, PFn.sig, g1PF]
@@ -236,8 +236,8 @@ theorem g1_low (h : IsMain C.L m) (hm : m.ok = true)
       bindE, atE, exitBlock, exitTo, joinO, Except.map, Op2.eval, rangeI, hw, ksetMany, callClean,
       callFlags, retFlags, setFlag, isFlagE, skipClean, skipS, noFlagL, ACode.noFlag, paramFlags,
       ACode.guard, hvf, hro]
-  · have : BitVec.ofNat 256 (C.L.addr "tr" w) + 0x80 =
-        BitVec.ofNat 256 (C.L.addr "tr" (w + 4)) := by
+  · have : BitVec.ofNat 256 (C.L.addr .tr w) + 0x80 =
+        BitVec.ofNat 256 (C.L.addr .tr (w + 4)) := by
       rw [show (0x80 : U256) = BitVec.ofNat 256 128 from rfl, BitVec.ofNat_add_ofNat]
       simp only [Layout.addr]; congr 1
     rw [this]; exact hK'
@@ -245,38 +245,38 @@ theorem g1_low (h : IsMain C.L m) (hm : m.ok = true)
 /-- **`buf_len := squeeze_to(buf_len, a)`**: the `w` absorbed words are hashed, the challenge is
     stored in `data[ic]`, whose address is the value of `a`, and one word is left in the buffer. -/
 theorem sq_low (h : IsMain C.L m) (hm : m.ok = true)
-    (hF : C.F.lookup "squeeze_to" = some (squeezePF m.low 0 "data" 0).sig.2)
+    (hF : C.F.lookup "squeeze_to" = some (squeezePF m.low 0 .data 0).sig.2)
     {ns : List String} {K K' : List (String × U256)} {w ic : Nat} {a : AExpr}
-    (hb : "buf_len" ∈ ns) (hK : look K "buf_len" = some (BitVec.ofNat 256 (C.L.addr "tr" w)))
+    (hb : "buf_len" ∈ ns) (hK : look K "buf_len" = some (BitVec.ofNat 256 (C.L.addr .tr w)))
     (ha : a.ok C.L (lb ns K (trD C.L w)) = true)
-    (hs : a.stat K = some (BitVec.ofNat 256 (C.L.addr "data" ic)))
-    (hw : w ≤ (C.L.region "tr").words) (hic : ic < (C.L.region "data").words)
-    (hK' : KLe K' (kset K "buf_len" (some (BitVec.ofNat 256 (C.L.addr "tr" 1))))) :
+    (hs : a.stat K = some (BitVec.ofNat 256 (C.L.addr .data ic)))
+    (hw : w ≤ (C.L.region .tr).words) (hic : ic < (C.L.region .data).words)
+    (hK' : KLe K' (kset K "buf_len" (some (BitVec.ofNat 256 (C.L.addr .tr 1))))) :
     Acc1 C fs (lb ns K (trD C.L w))
-      (.call false ["buf_len"] "squeeze_to" [av "buf_len", a] (squeezeI m.low w "data" ic))
+      (.call false ["buf_len"] "squeeze_to" [av "buf_len", a] (squeezeI m.low w .data ic))
       (lb ns K' (trD C.L 1)) := by
   have hvf : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
-  have hro : C.L.isRom "tr" = false := h.isRom (by decide)
-  have hrd : C.L.isRom "data" = false := h.isRom (by decide)
-  have h1 : 6 ≤ (C.L.region "tr").words := by
-    rw [tr_region h]; exact (h.lowWords hm (r := "tr") (by decide)).2
-  have hbase : (C.L.region "tr").base = m.low := by rw [tr_region h]
-  have hb' : YulSemantics.SyntaxEq.stmtsBeq (emitL (squeezeI m.low w "data" ic))
-    (squeezePF m.low 0 "data" 0).sig.2.body = true := stmtsBeq_refl _
+  have hro : C.L.isRom .tr = false := h.isRom (by decide)
+  have hrd : C.L.isRom .data = false := h.isRom (by decide)
+  have h1 : 6 ≤ (C.L.region .tr).words := by
+    rw [tr_region h]; exact (h.lowWords hm (r := .tr) (by decide)).2
+  have hbase : (C.L.region .tr).base = m.low := by rw [tr_region h]
+  have hb' : YulSemantics.SyntaxEq.stmtsBeq (emitL (squeezeI m.low w .data ic))
+    (squeezePF m.low 0 .data 0).sig.2.body = true := stmtsBeq_refl _
   have hK2 : look K "buf_len" = some (BitVec.ofNat 256 (m.low + 32 * w)) := by
     rw [hK]; simp [Layout.addr, hbase]
-  have a0 : BitVec.ofNat 256 (C.L.addr "tr" 0) = BitVec.ofNat 256 m.low := by
+  have a0 : BitVec.ofNat 256 (C.L.addr .tr 0) = BitVec.ofNat 256 m.low := by
     simp [Layout.addr, hbase]
   have a1 : BitVec.ofNat 256 (m.low + 32 * w) - BitVec.ofNat 256 m.low =
       BitVec.ofNat 256 (32 * w) := by
     rw [show m.low + 32 * w = 32 * w + m.low by omega, ← BitVec.ofNat_add_ofNat,
       BitVec.add_sub_cancel]
-  have s0 : slotOk C.L "tr" 0 = true := by simp [slotOk]; omega
-  have s1 : slotOk C.L "data" ic = true := by simp [slotOk, hic]
-  have hD : ∀ j < w, (trD C.L w).has C.L "tr" j = true := fun j hj => trD_has hj
+  have s0 : slotOk C.L .tr 0 = true := by simp [slotOk]; omega
+  have s1 : slotOk C.L .data ic = true := by simp [slotOk, hic]
+  have hD : ∀ j < w, (trD C.L w).has C.L .tr j = true := fun j hj => trD_has hj
   refine Acc1.of_check ⟨⟨some (lb ns (kset K "buf_len"
-    (some (BitVec.ofNat 256 m.low + 32#256))) (((trD C.L w).write C.L "tr" 0 1).write C.L
-      "data" ic 1)), none⟩, ?_, rfl, ⟨rfl, ?_, ?_, FLe.of_bot rfl rfl⟩⟩
+    (some (BitVec.ofNat 256 m.low + 32#256))) (((trD C.L w).write C.L .tr 0 1).write C.L
+      .data ic 1)), none⟩, ?_, rfl, ⟨rfl, ?_, ?_, FLe.of_bot rfl rfl⟩⟩
   · simp only [ACode.check, hF, hb']
     simp [PFn.sig, squeezePF, squeezeI, checkL, ACode.check, AExpr.ok, AExpr.stat, fnStart, known,
       kset, look_cons, bindE, atE, exitBlock, exitTo, joinO, Except.map, Op2.eval, ksetMany,
@@ -290,31 +290,31 @@ theorem sq_low (h : IsMain C.L m) (hm : m.ok = true)
 theorem store_data (h : IsMain C.L m) (hm : m.ok = true) {ns : List String}
     {K : List (String × U256)} {w i : Nat} {a e : AExpr}
     (ha : a.ok C.L (lb ns K (trD C.L w)) = true) (he : e.ok C.L (lb ns K (trD C.L w)) = true)
-    (hs : a.stat K = some (BitVec.ofNat 256 (C.L.addr "data" i)))
-    (hw : w ≤ (C.L.region "tr").words) (hi : i < (C.L.region "data").words) :
-    Acc1 C fs (lb ns K (trD C.L w)) (.store a "data" i e) (lb ns K (trD C.L w)) :=
-  Acc1.of_check ⟨⟨some (lb ns K ((trD C.L w).write C.L "data" i 1)), none⟩,
-    by simp [ACode.check, ha, he, hs, slotOk, hi, h.isRom (q := "data") (by decide)], rfl,
+    (hs : a.stat K = some (BitVec.ofNat 256 (C.L.addr .data i)))
+    (hw : w ≤ (C.L.region .tr).words) (hi : i < (C.L.region .data).words) :
+    Acc1 C fs (lb ns K (trD C.L w)) (.store a .data i e) (lb ns K (trD C.L w)) :=
+  Acc1.of_check ⟨⟨some (lb ns K ((trD C.L w).write C.L .data i 1)), none⟩,
+    by simp [ACode.check, ha, he, hs, slotOk, hi, h.isRom (q := .data) (by decide)], rfl,
     ⟨rfl, KLe.refl _, trD_data h hm hw (by omega), FLe.of_bot rfl rfl⟩⟩
 
 /-- A store into the transcript's buffer at its end. -/
 theorem store_tr (h : IsMain C.L m) (hm : m.ok = true) {ns : List String}
     {K : List (String × U256)} {w : Nat} {a e : AExpr}
     (ha : a.ok C.L (lb ns K (trD C.L w)) = true) (he : e.ok C.L (lb ns K (trD C.L w)) = true)
-    (hs : a.stat K = some (BitVec.ofNat 256 (C.L.addr "tr" w)))
-    (hw : w < (C.L.region "tr").words) :
-    Acc1 C fs (lb ns K (trD C.L w)) (.store a "tr" w e) (lb ns K (trD C.L (w + 1))) :=
-  Acc1.of_check ⟨⟨some (lb ns K ((trD C.L w).write C.L "tr" w 1)), none⟩,
-    by simp [ACode.check, ha, he, hs, slotOk, hw, h.isRom (q := "tr") (by decide)], rfl,
+    (hs : a.stat K = some (BitVec.ofNat 256 (C.L.addr .tr w)))
+    (hw : w < (C.L.region .tr).words) :
+    Acc1 C fs (lb ns K (trD C.L w)) (.store a .tr w e) (lb ns K (trD C.L (w + 1))) :=
+  Acc1.of_check ⟨⟨some (lb ns K ((trD C.L w).write C.L .tr w 1)), none⟩,
+    by simp [ACode.check, ha, he, hs, slotOk, hw, h.isRom (q := .tr) (by decide)], rfl,
     ⟨rfl, KLe.refl _, trD_tr h hm (by omega), FLe.of_bot rfl rfl⟩⟩
 
 /-- A copy of calldata into `data`. -/
 theorem copy_data (h : IsMain C.L m) (hm : m.ok = true) {ns : List String}
     {K : List (String × U256)} {w i k : Nat} {a e : AExpr}
     (ha : a.ok C.L (lb ns K (trD C.L w)) = true) (he : e.ok C.L (lb ns K (trD C.L w)) = true)
-    (hs : a.stat K = some (BitVec.ofNat 256 (C.L.addr "data" i)))
-    (hw : w ≤ (C.L.region "tr").words) (hi : i + k ≤ (C.L.region "data").words) :
-    Acc1 C fs (lb ns K (trD C.L w)) (.copyCd a "data" i e k) (lb ns K (trD C.L w)) :=
+    (hs : a.stat K = some (BitVec.ofNat 256 (C.L.addr .data i)))
+    (hw : w ≤ (C.L.region .tr).words) (hi : i + k ≤ (C.L.region .data).words) :
+    Acc1 C fs (lb ns K (trD C.L w)) (.copyCd a .data i e k) (lb ns K (trD C.L w)) :=
   Acc1.of_check ⟨_, check_copyCd_ok ha he hi (h.isRom (by decide)) hs, rfl,
     ⟨rfl, KLe.refl _, trD_data h hm hw hi, FLe.of_bot rfl rfl⟩⟩
 

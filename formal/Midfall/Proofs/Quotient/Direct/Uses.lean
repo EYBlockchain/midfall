@@ -16,8 +16,7 @@ coefficient lists are those of the vectors. Layer: the quotient compiler (SPEC �
 
 ## Main statements
 * `recognize_fitted`, `strip_fitted`, `program_fitted`: every gate of a program is `Fitted`.
-* `strip_reads`, `strip_sumVecs`, `strip_tables`, `strip_runs`: leaving out the factors 1 adds
-  nothing.
+* `strip_sumVecs`, `strip_tables`, `strip_runs`: leaving out the factors 1 adds nothing.
 * `Clean.vec_base`, `vec_shift`, `table_listed`: **in which list each vector and table of a gate
   is.** `Clean.table_vecs`, `Clean.shifted_base`: what they are computed from is listed too.
 * `plain_area`, `shift_area`, `table_area`: **its area**, if it needs one.
@@ -114,14 +113,6 @@ private theorem strip_mul {A : Type} {f : DExpr F → List A}
 private theorem app_sub {A : Type} {a a' b b' : List A} (ha : a' ⊆ a) (hb : b' ⊆ b) :
     a' ++ b' ⊆ a ++ b := List.append_subset.2 ⟨List.Subset.trans ha (List.subset_append_left ..),
       List.Subset.trans hb (List.subset_append_right ..)⟩
-
-/-- The evaluations are among those before. -/
-theorem strip_reads (e : DExpr F) : e.strip.reads ⊆ e.reads := by
-  induction e with
-  | neg a ih => exact ih
-  | add a b iha ihb => exact app_sub iha ihb
-  | mul a b iha ihb => exact strip_mul (fun _ _ => rfl) iha ihb
-  | _ => exact List.Subset.refl _
 
 /-- The vectors are among those before. -/
 theorem strip_sumVecs (e : DExpr F) : e.strip.sumVecs ⊆ e.sumVecs := by

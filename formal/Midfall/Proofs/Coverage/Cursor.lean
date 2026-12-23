@@ -64,9 +64,9 @@ open YulSemantics.SyntaxEq
     meaningful slots are `Dj j`; not clean, with the flags `F`. -/
 @[st_simp] def cursorQ (S : SState) (c e : String) (p0 d n : Nat) (N : List String)
     (E : Nat → List (String × U256)) (Dj : Nat → DSet) (F : List String) (j : Nat) : SState :=
-  ⟨e :: S.ns,
-   (c, BitVec.ofNat 256 (p0 + d * j)) :: (e, BitVec.ofNat 256 (p0 + d * n)) :: E j ++ keepK N S,
-   Dj j, false, F⟩
+  { ns := e :: S.ns,
+    K := (c, BitVec.ofNat 256 (p0 + d * j)) :: (e, BitVec.ofNat 256
+      (p0 + d * n)) :: E j ++ keepK N S, D := Dj j, clean := false, flags := F }
 
 /-- `lt` on two literals below `2^256` is the comparison of the numbers. Used by
     `Acc1.forCursorPost` for the loop condition, and by `Midfall.Examples.ParamInst`. -/
@@ -146,11 +146,12 @@ theorem Acc1.forCursorPostF {C : Ctx}
       (ACode.block (post j)).check C fs T1 = .ok ⟨some T2, none⟩ ∧
         T2.ns = e :: S.ns ∧ look T2.K c = some (BitVec.ofNat 256 (p0 + d * (j + 1))) ∧
         (∀ p ∈ E (j + 1), look T2.K p.1 = some p.2) ∧ DLe C.L (Dj (j + 1)) T2.D ∧
-        FLe ⟨T2.ns, T2.K, T2.D, false, F⟩ T2) :
+        FLe { ns := T2.ns, K := T2.K, D := T2.D, clean := false, flags := F } T2) :
     Acc1 C fs { S with clean := false, flags := F }
       (.forN n [.letE e (.op2 .add (.var c) (.lit (d * n)))] (.op2 .lt (.var c) (.var e)) post
         body)
-      ⟨S.ns, scopeK S.ns (cursorQ S c e p0 d n N E Dj F n).K, Dj n, false, F⟩ := by
+      { ns := S.ns, K := scopeK S.ns (cursorQ S c e p0 d n N E Dj F n).K, D := Dj n, clean := false,
+        flags := F } := by
   -- Strategy: `Acc1.forN` with `T j := cursorQ … F j` and `U j :=` the exact state after the body
   -- (chosen from `hstep`); the post block's triple compares `cursorQ … (j+1)` with the exact
   -- state after it, carrying names outside `N` through both blocks by the frame lemma.
@@ -169,8 +170,10 @@ theorem Acc1.forCursorPostF {C : Ctx}
       Nat.mul_lt_mul_left hd]
   -- (2)
   have hsF : scopeF S.ns F = F := List.filter_eq_self.mpr fun y hy => by simpa using hFs y hy
-  refine Acc1.weaken (T := ⟨S.ns, scopeK S.ns (cursorQ S c e p0 d n N E Dj F n).K, Dj n, false,
-    scopeF S.ns F⟩) ?_ (by rw [hsF]; exact SLe.refl _ _)
+  refine Acc1.weaken
+    (T :=
+      { ns := S.ns, K := scopeK S.ns (cursorQ S c e p0 d n N E Dj F n).K, D := Dj n, clean := false,
+        flags := scopeF S.ns F }) ?_ (by rw [hsF]; exact SLe.refl _ _)
   refine Acc1.forN (fun j => cursorQ S c e p0 d n N E Dj F j)
     (fun j => if h : j < n then Classical.choose (hstep j h) else S) herase ?_
     (fun j hj => ⟨(hlt j (Nat.le_of_lt hj)).1, _, (hlt j (Nat.le_of_lt hj)).2,
@@ -179,7 +182,10 @@ theorem Acc1.forCursorPostF {C : Ctx}
     (exitTo_cons (xs := [e]) rfl)
   · -- (3)
     apply Acc.of_check
-    rw [checkL_cons_ok (check_letE_ok (S := ⟨S.ns, S.K, S.D, false, F⟩) (by simp [AExpr.ok, hc])
+    rw
+      [checkL_cons_ok
+        (check_letE_ok (S := { ns := S.ns, K := S.K, D := S.D, clean := false, flags := F })
+        (by simp [AExpr.ok, hc])
       he hfe), checkL_nil_eq]
     refine ⟨_, rfl, rfl, rfl, fun y v hy => ?_, hD0, Or.inr ⟨rfl, fun y hy => ?_⟩⟩
     · simp only [cursorQ, List.cons_append, look_cons] at hy
@@ -262,7 +268,8 @@ theorem Acc1.forCursorPost {C : Ctx}
     Acc1 C fs S
       (.forN n [.letE e (.op2 .add (.var c) (.lit (d * n)))] (.op2 .lt (.var c) (.var e)) post
         body)
-      ⟨S.ns, scopeK S.ns (cursorQ S c e p0 d n N E Dj [] n).K, Dj n, false, []⟩ :=
+      { ns := S.ns, K := scopeK S.ns (cursorQ S c e p0 d n N E Dj [] n).K, D := Dj n,
+        clean := false, flags := [] } :=
   Acc1.strengthen (Acc1.forCursorPostF c e p0 d N E Dj [] body post herase hc he hfe hKc hov hd
     hEN hE0 hD0 hA (fun _ h => by cases h) fun j hj =>
       let ⟨T1, T2, h1, h2, h3, h4, h5, h6⟩ := hstep j hj
@@ -301,19 +308,22 @@ theorem Acc1.forCursorF {C : Ctx}
         .ok ⟨some T1, none⟩ ∧
         T1.ns = e :: S.ns ∧ look T1.K c = some (BitVec.ofNat 256 (p0 + d * (j + 1))) ∧
         (∀ p ∈ E (j + 1), look T1.K p.1 = some p.2) ∧ DLe C.L (Dj (j + 1)) T1.D ∧
-        FLe ⟨T1.ns, T1.K, T1.D, false, F⟩ T1) :
+        FLe { ns := T1.ns, K := T1.K, D := T1.D, clean := false, flags := F } T1) :
     Acc1 C fs { S with clean := false, flags := F }
       (.forN n [.letE e (.op2 .add (.var c) (.lit (d * n)))] (.op2 .lt (.var c) (.var e))
         (fun _ => []) body)
-      ⟨S.ns, scopeK S.ns (cursorQ S c e p0 d n N E Dj F n).K, Dj n, false, F⟩ := by
+      { ns := S.ns, K := scopeK S.ns (cursorQ S c e p0 d n N E Dj F n).K, D := Dj n, clean := false,
+        flags := F } := by
   -- Strategy: `Acc1.forCursorPostF`; the empty post block's exit state is the body's, restricted
   -- to a scope that contains every name the obligation reads, the flags `F` included.
   refine Acc1.forCursorPostF c e p0 d N E Dj F body _
     (fun i => by simp [herase i, emitL, stmtsBeq]) hc he hfe hKc hov hd hEN hE0 hD0
     (fun j y hy => hA j y (by simpa [assignsL] using hy)) hFs (fun j hj => ?_)
   obtain ⟨T1, h1, hns, hc1, hE1, hD1, hfl⟩ := hbody j hj
-  have h2 : (ACode.block []).check C fs T1 = .ok ⟨some ⟨T1.ns, scopeK T1.ns T1.K, T1.D, T1.clean,
-      scopeF T1.ns T1.flags⟩, none⟩ := by
+  have h2 : (ACode.block []).check C fs T1 = .ok
+    ⟨some
+      { ns := T1.ns, K := scopeK T1.ns T1.K, D := T1.D, clean := T1.clean,
+        flags := scopeF T1.ns T1.flags }, none⟩ := by
     rw [check_block_eq, checkL_nil_eq, bindE_ok_eq]
     simp only [exitBlock]
     rw [exitTo_same rfl]
@@ -354,7 +364,8 @@ theorem Acc1.forCursor {C : Ctx}
     Acc1 C fs S
       (.forN n [.letE e (.op2 .add (.var c) (.lit (d * n)))] (.op2 .lt (.var c) (.var e))
         (fun _ => []) body)
-      ⟨S.ns, scopeK S.ns (cursorQ S c e p0 d n N E Dj [] n).K, Dj n, false, []⟩ :=
+      { ns := S.ns, K := scopeK S.ns (cursorQ S c e p0 d n N E Dj [] n).K, D := Dj n,
+        clean := false, flags := [] } :=
   Acc1.strengthen (Acc1.forCursorF c e p0 d N E Dj [] body herase hc he hfe hKc hov hd hEN hE0
     hD0 hA (fun _ h => by cases h) fun j hj =>
       let ⟨T1, h1, h2, h3, h4, h5⟩ := hbody j hj

@@ -140,7 +140,7 @@ def nightfallTable : List (RegionName × Region) := nightfallMap.table
     stages, each a list of addresses, all at the first word after the selector buckets
     (`Midfall.Ir.evalTab`). -/
 def nightfallLayout (d : Deployed) (tabs : List (RegionName × List Nat) := []) : Layout :=
-  Layout.ofRegions nightfallTable (some ⟨"vk", "vk", d.pay⟩) (by decide) tabs
+  Layout.ofRegions nightfallTable (some ⟨.vk, "vk", d.pay⟩) (by decide) tabs
 
 /-- **The start state of a part checked alone.** `names` are the names in scope besides `r`,
     `success`, `vk` and `shell_selector` (innermost first), `known` the values known besides `r`'s.

@@ -52,13 +52,13 @@ def beforePiPC (S : OpeningSchedule) (site : ℕ) : List PCode := (S.pairingInpu
 
 /-- The copy of `pi` into the frame and the store of `x3`. -/
 def piFramePC (S : OpeningSchedule) : List PCode :=
-  [copyPt (S.lowAdr 4) "pcs" 4 (S.adr .pi) ("data", S.ix .pi),
-   .store (S.lowAdr 8) "pcs" 8 (S.ld .x3)]
+  [copyPt (S.lowAdr 4) .pcs 4 (S.adr .pi) (.data, S.ix .pi),
+   .store (S.lowAdr 8) .pcs 8 (S.ld .x3)]
 
 /-- **The sub-block, cut around its second multiplication.** -/
 theorem pairingInputs_cut (S : OpeningSchedule) (site : ℕ) : S.pairingInputsPC site =
     beforePiPC S site ++ (piFramePC S ++ ([S.mulCall (site + 2) 4] ++ [S.addCall (site + 3),
-      copyPt (S.adr .pairingRhs) "data" (S.ix .pairingRhs) (S.lowAdr 0) ("pcs", 0)])) := rfl
+      copyPt (S.adr .pairingRhs) .data (S.ix .pairingRhs) (S.lowAdr 0) (.pcs, 0)])) := rfl
 
 section Runs
 variable {C : Ctx} {env : ExecEnv} {Pc : Precompiles}
@@ -86,7 +86,7 @@ theorem beforePi_only (p : Plan) (site : ℕ) :
 /-- **The frame of the second multiplication** has the words of `pi`'s slot. -/
 theorem piFrame_words (S : OpeningSchedule) {V V' : Vars} {σ σ' : Store}
     (h : semL C env (.ordinary Pc) (toACodeL (piFramePC S)) V σ = .next V' σ') :
-    V' = V ∧ ∀ j < 4, σ' (.mem "pcs" (4 + j)) = σ (.mem "data" (S.ix .pi + j)) := by
+    V' = V ∧ ∀ j < 4, σ' (.mem .pcs (4 + j)) = σ (.mem .data (S.ix .pi + j)) := by
   simp only [piFramePC, copyPt, toACodeL, PCode.toACode, semL, ACode.sem, Res.next.injEq] at h
   obtain ⟨rfl, rfl⟩ := h
   refine ⟨rfl, fun j hj => ?_⟩
@@ -112,7 +112,7 @@ variable {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
 theorem pairingInputs_takes (hP : HonestPrecompiles Pc product)
     (hH : Eip2537.Holds g1 c₂ product) (s : ℕ) {V V' : Vars} {σ σ' : Store}
     (h : semL C env (.ordinary Pc) (pairingInputsC p s) V σ = .next V' σ') (ht : Truthy V') :
-    Truthy V ∧ HoldsPt g1 "data" (ptSlot p .pi) σ := by
+    Truthy V ∧ HoldsPt g1 .data (ptSlot p .pi) σ := by
   obtain ⟨W, h, hW⟩ := block_next h
   have hd : "success" ∉ declsL (toACodeL (p.opening.pairingInputsPC s)) := by
     simp [OpeningSchedule.pairingInputsPC, copyPt, toACodeL, PCode.toACode, declsL, decls,
@@ -133,7 +133,7 @@ theorem pairingInputs_takes (hP : HonestPrecompiles Pc product)
   refine ⟨Q, fun j hj => ?_⟩
   have hs : ptSlot p .pi = p.opening.ix .pi := by
     rw [openIx_word]; exact slotIx_word p .pi
-  have hk : ¬ slotsWL (toACodeL (beforePiPC p.opening s)) (.mem "data" (ptSlot p .pi + j)) := by
+  have hk : ¬ slotsWL (toACodeL (beforePiPC p.opening s)) (.mem .data (ptSlot p .pi + j)) := by
     intro hm
     have := ((toACodeL_only _).2 (beforePi_only p s)).writes hm
     rw [hs, openIx_word] at this
@@ -141,7 +141,7 @@ theorem pairingInputs_takes (hP : HonestPrecompiles Pc product)
     omega
   have hkeep := keepsL C env (.ordinary Pc) _ _ hk V σ
   rw [h₁] at hkeep
-  have hkeep : σ₁ (.mem "data" (ptSlot p .pi + j)) = σ (.mem "data" (ptSlot p .pi + j)) := hkeep
+  have hkeep : σ₁ (.mem .data (ptSlot p .pi + j)) = σ (.mem .data (ptSlot p .pi + j)) := hkeep
   have := hQ j hj
   rw [← hkeep, hs, ← hw j hj]
   simpa using this

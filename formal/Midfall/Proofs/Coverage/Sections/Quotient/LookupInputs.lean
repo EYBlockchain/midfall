@@ -96,12 +96,8 @@ theorem inputList_ok (E : Env L P.toMainMap R X P.fold) (T : LkScope P.fold P.to
         fun e hm => eval_words P.pow5 (he es List.mem_cons_self e hm)
       obtain ⟨ts, hts⟩ := G.pre
       set v := compress P.pow5 "q_lookup_theta" es none n with hv
-      have hcode : inputListPC P i (es :: rest) n = P.steps ts ++
-          PCode.store (padd (pv "q_lookup_f") (pm (32 * i))) "stack" i
-          (.op3 .addmod (pv v.1) (pv "q_lookup_beta") (pv "r")) ::
-            inputListPC P (i + 1) rest v.2 := by
-        rw [inputListPC, ← hv, ← hts, List.drop_left]
-      rw [hcode] at hc ⊢
+      -- the clause of `inputListPC` for a first input, its new lines being `ts`
+      rw [inputListPC, ← hv, ← hts, List.drop_left] at hc ⊢
       rw [calls_append, calls_cons] at hc
       simp only [List.length_cons] at hi ⊢
       have hw := G.next.wf
@@ -160,11 +156,11 @@ theorem sharedLoop_ok (E : Env L P.toMainMap R X P.fold) (T : Tabs P.fold P.toMa
     Acc1 (qC L F) fs (GS L R X ns K 0)
       (cloopPC k "q_lookup_shared_i" (pd k) fun i =>
        [.letE "q_lookup_shared_off" (.op2 .shl (pd 5) (pv "q_lookup_shared_i")),
-        .letE "q_lookup_shared_tail" (.load (padd (pm base) (pv "q_lookup_shared_off")) "data"
+        .letE "q_lookup_shared_tail" (.load (padd (pm base) (pv "q_lookup_shared_off")) .data
           (dataIx P.dataBase (base + 32 * i))),
         .letE "q_lookup_shared_compressed"
           (.op3 .addmod (pv u) (pv "q_lookup_shared_tail") (pv "r")),
-        .store (padd (pv "q_lookup_f") (pv "q_lookup_shared_off")) "stack" i
+        .store (padd (pv "q_lookup_f") (pv "q_lookup_shared_off")) .stack i
           (.op3 .addmod (pv "q_lookup_shared_compressed") (pv "q_lookup_beta") (pv "r"))]).toACode
       (GS L R X ns K k) := by
   -- Strategy: `count_ok`; the byte offset is known in the body, so both addresses are.

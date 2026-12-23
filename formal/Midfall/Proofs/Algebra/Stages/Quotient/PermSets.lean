@@ -112,7 +112,7 @@ local notation "natP" => famPlan p F
     `δ`. Used by `permCols_gen`. -/
 theorem permCol_sem {V0 V : Vars} (hr : look V0 "r" = some rW) (hV : PermV natP pp V0 V)
     (hd : BitVec.ofNat 256 pp.delta = wd frDelta) {σ : Store} (h : inputs σ) {j : Nat}
-    {v g : Fr r} (h1 : σ (.mem "stack" j) = wd v) (h2 : σ (.mem "stack" (pp.n + j)) = wd g)
+    {v g : Fr r} (h1 : σ (.mem .stack j) = wd v) (h2 : σ (.mem .stack (pp.n + j)) = wd g)
     (jw st en se : U256) (l e d : Fr r) :
     ∃ X, X.length = 3 ∧ semL C env ω (toACodeL (permColPC natP pp j))
         (("q_perm_j", jw) :: permSetW st en se l e d V) σ =
@@ -205,7 +205,7 @@ theorem permCols_gen (hz : PermSizes pp permA) {V0 V : Vars}
 /-- **The tables end below word `kDelta`**: a store with the same words there has the same tables.
     Used by `permSets_adds`. -/
 theorem permTabs_of_eq {pp : PermPlan} {A : PermArg (Fr r)} {σ σ' : Store}
-    (h : ∀ i < pp.kDelta, σ' (.mem "stack" i) = σ (.mem "stack" i)) (ht : PermTabs pp A σ) :
+    (h : ∀ i < pp.kDelta, σ' (.mem .stack i) = σ (.mem .stack i)) (ht : PermTabs pp A σ) :
     PermTabs pp A σ' := by
   have k1 : pp.kCur = 2 * pp.n := rfl
   have k2 : pp.kNext = pp.kCur + pp.m := rfl
@@ -224,9 +224,9 @@ def setHeadPC (pp : PermPlan) (s : Nat) : List PCode :=
    .letE "q_perm_end" (padd (pv "q_perm_start") (pv "q_perm_chunk_len")),
    .ifNZ (.op2 .gt (pv "q_perm_end") (pv "q_perm_num_cols"))
      [.assign "q_perm_end" (pv "q_perm_num_cols")] true,
-   .letE "q_perm_left" (.load (tabAt "q_perm_z_next" (pv "q_perm_set")) "stack" (pp.kNext + s)),
-   .letE "q_perm_right" (.load (tabAt "q_perm_z_cur" (pv "q_perm_set")) "stack" (pp.kCur + s)),
-   .letE "q_perm_delta_pow" (.load (pv "q_perm_delta_base_ptr") "stack" pp.kDelta)]
+   .letE "q_perm_left" (.load (tabAt "q_perm_z_next" (pv "q_perm_set")) .stack (pp.kNext + s)),
+   .letE "q_perm_right" (.load (tabAt "q_perm_z_cur" (pv "q_perm_set")) .stack (pp.kCur + s)),
+   .letE "q_perm_delta_pow" (.load (pv "q_perm_delta_base_ptr") .stack pp.kDelta)]
 
 /-- The identity of a set, from its two products. Part of `permSetsPC`. -/
 def setEvalPC (P : NativePlan) : PCode :=
@@ -238,8 +238,8 @@ def setEvalPC (P : NativePlan) : PCode :=
 
 /-- The factor of the next set's first column, into word `kDelta`. Part of `permSetsPC`. -/
 def setNextPC (pp : PermPlan) : PCode :=
-  .store (pv "q_perm_delta_base_ptr") "stack" pp.kDelta
-    (pmulmod (.load (pv "q_perm_delta_base_ptr") "stack" pp.kDelta) (pv "q_perm_delta_chunk")
+  .store (pv "q_perm_delta_base_ptr") .stack pp.kDelta
+    (pmulmod (.load (pv "q_perm_delta_base_ptr") .stack pp.kDelta) (pv "q_perm_delta_chunk")
       (pv "r"))
 
 /-- The lines of one set: its head, the loop over its columns, its identity, the lines that add it,
@@ -250,7 +250,7 @@ def setPC (P : NativePlan) (pp : PermPlan) (s : Nat) : List PCode :=
 
 /-- **The loop over the sets, in named parts.** Used by `permSets_adds`. -/
 theorem permSetsPC_parts (P : NativePlan) (pp : PermPlan) : permSetsPC P pp =
-    [.store (pv "q_perm_delta_base_ptr") "stack" pp.kDelta
+    [.store (pv "q_perm_delta_base_ptr") .stack pp.kDelta
       (pmulmod (P.named "BETA_MPTR" P.beta) (P.named "X_MPTR" P.x) (pv "r")),
      cloopPC pp.m "q_perm_set" (pd pp.m) (setPC P pp)] := rfl
 
@@ -258,8 +258,8 @@ theorem permSetsPC_parts (P : NativePlan) (pp : PermPlan) : permSetsPC P pp =
     factor from the tables. The first column and the end get some words; the `if` that cuts the end
     is a case distinction without a condition on the numbers. Used by `permSet_adds`. -/
 theorem setHead_sem (pp : PermPlan) (C : Ctx) (env : ExecEnv) (ω : Oracle) {s : Nat} {σ : Store}
-    {l e d : Fr r} (h1 : σ (.mem "stack" (pp.kNext + s)) = wd l)
-    (h2 : σ (.mem "stack" (pp.kCur + s)) = wd e) (h3 : σ (.mem "stack" pp.kDelta) = wd d)
+    {l e d : Fr r} (h1 : σ (.mem .stack (pp.kNext + s)) = wd l)
+    (h2 : σ (.mem .stack (pp.kCur + s)) = wd e) (h3 : σ (.mem .stack pp.kDelta) = wd d)
     (w : U256) (V : Vars) : ∃ st en, semL C env ω (toACodeL (setHeadPC pp s))
       (("q_perm_set", w) :: V) σ = .next (permSetW st en w l e d V) σ := by
   let V1 : Vars := ("q_perm_set", w) :: V
@@ -296,15 +296,15 @@ theorem permSet_adds (hz : PermSizes pp permA) {V0 : Vars} (hr : look V0 "r" = s
     (hy : FoldScope F rd.y V0) {s : Nat} (hs : s < pp.m)
     (hn : Fits F (pp.first + 1 + pp.m + s + 1)) (w : U256) {x : Fr r}
     {V : Vars} {σ : Store} (hV : PermV natP pp V0 V) (hi : inputs σ) (ht : PermTabs pp permA σ)
-    (hd : σ (.mem "stack" pp.kDelta) = wd (rd.beta * rd.x * frDelta ^ (s * pp.chunk)))
+    (hd : σ (.mem .stack pp.kDelta) = wd (rd.beta * rd.x * frDelta ^ (s * pp.chunk)))
     (ha : SumAt F rd.y (pp.first + 1 + pp.m + s) x σ) :
     ∃ X V' σ', semL C env ω (toACodeL (setPC natP pp s)) (("q_perm_set", w) :: V) σ =
         .next (X ++ ("q_perm_set", w) :: V') σ' ∧
       PermV natP pp V0 V' ∧
-      σ' (.mem "stack" pp.kDelta) = wd (rd.beta * rd.x * frDelta ^ ((s + 1) * pp.chunk)) ∧
+      σ' (.mem .stack pp.kDelta) = wd (rd.beta * rd.x * frDelta ^ ((s + 1) * pp.chunk)) ∧
       SumAt F rd.y (pp.first + 1 + pp.m + s + 1)
         (x * rd.y + (permA).setVal ((permA).zs.getD s (0, 0, none)) s) σ' ∧
-      ∀ k, ¬ (numerW k ∨ k = .mem "stack" pp.kDelta) → σ' k = σ k := by
+      ∀ k, ¬ (numerW k ∨ k = .mem .stack pp.kDelta) → σ' k = σ k := by
   -- Strategy: five parts in a row: the lines before the columns (`e₁`), the columns (`e₂`), the
   -- value (`e₃`), the fold (`e₄`), the next factor (`e₅`).
   let z := (permA).zs.getD s (0, 0, none)
@@ -334,15 +334,15 @@ theorem permSet_adds (hz : PermSizes pp permA) {V0 : Vars} (hr : look V0 "r" = s
     (by simpa [W, permSetW, look_cons] using r2)
     (hy.of_look (by simpa [W, permSetW, look_cons] using y2))
     (by simp [W, permSetW, look_cons, hV.look_eval]) (.refl ..) hn ha
-  have hd₁ := (f₁ (.mem "stack" pp.kDelta) (by simp)).trans hd
+  have hd₁ := (f₁ (.mem .stack pp.kDelta) (by simp)).trans hd
   have e₅ : (setNextPC pp).toACode.sem C env ω (W (vset V "q_perm_eval" (wd v))) σ₁ =
-      .next (W (vset V "q_perm_eval" (wd v))) (σ₁.set (.mem "stack" pp.kDelta)
+      .next (W (vset V "q_perm_eval" (wd v))) (σ₁.set (.mem .stack pp.kDelta)
         (wd (rd.beta * rd.x * frDelta ^ ((s + 1) * pp.chunk)))) := by
     simp [W, permSetW, setNextPC, PCode.toACode, ACode.sem, PExpr.toAExpr, AExpr.eval, look_cons,
       r2, d2, hd₁, wd_mul, Nat.succ_mul, pow_add, mul_assoc]
   refine ⟨[("q_perm_delta_pow", wd (rd.beta * rd.x * dd)), ("q_perm_right", wd (z.1 * R.prod)),
     ("q_perm_left", wd (z.2.1 * L.prod)), ("q_perm_end", en), ("q_perm_start", st)],
-    vset V "q_perm_eval" (wd v), σ₁.set (.mem "stack" pp.kDelta)
+    vset V "q_perm_eval" (wd v), σ₁.set (.mem .stack pp.kDelta)
       (wd (rd.beta * rd.x * frDelta ^ ((s + 1) * pp.chunk))), ?_, hV', ite_eq_left rfl,
     a₁.scratch fun k hk => ite_eq_right (hk _), fun k hk => ?_⟩
   · rw [setPC, toACodeL_append, semL_append, e₁]
@@ -363,19 +363,19 @@ theorem permSet_adds (hz : PermSizes pp permA) {V0 : Vars} (hr : look V0 "r" = s
     Strategy: the first line gives the invariant for set 0; then `Adds.loop` with `permSet_adds`. -/
 theorem permSets_adds (hz : PermSizes pp permA) (hn : Fits F (pp.first + 1 + pp.m + pp.m))
     {V0 : Vars} (hr : look V0 "r" = some rW) (hy : FoldScope F rd.y V0) :
-    Folds F rd.y (fun k => numerW k ∨ k = .mem "stack" pp.kDelta)
+    Folds F rd.y (fun k => numerW k ∨ k = .mem .stack pp.kDelta)
       (fun σ => inputs σ ∧ PermTabs pp permA σ) (fun _ => True) (pp.first + 1 + pp.m)
       ((permA).zs.zipIdx.map fun z => (permA).setVal z.1 z.2)
       (PermV natP pp V0) (PermV natP pp V0)
       (semL C env ω (toACodeL (permSetsPC natP pp))) := by
   intro x V σ hV hi ha
   obtain ⟨hi, ht⟩ := hi
-  let W : Slot → Prop := fun k => numerW k ∨ k = .mem "stack" pp.kDelta
+  let W : Slot → Prop := fun k => numerW k ∨ k = .mem .stack pp.kDelta
   let v : Nat → Fr r := fun s => (permA).setVal ((permA).zs.getD s (0, 0, none)) s
   obtain ⟨r1, -, -, -⟩ := hV.looks
   rw [hr] at r1
-  let σ₀ := σ.set (.mem "stack" pp.kDelta) (wd (rd.beta * rd.x))
-  have e₀ : (PCode.store (pv "q_perm_delta_base_ptr") "stack" pp.kDelta
+  let σ₀ := σ.set (.mem .stack pp.kDelta) (wd (rd.beta * rd.x))
+  have e₀ : (PCode.store (pv "q_perm_delta_base_ptr") .stack pp.kDelta
       (pmulmod ((natP).named "BETA_MPTR" (natP).beta) ((natP).named "X_MPTR" (natP).x)
         (pv "r"))).toACode.sem C env ω V σ = .next V σ₀ := by
     simp [PCode.toACode, ACode.sem, PExpr.toAExpr, AExpr.eval, r1, named_words hi, wd_mul, σ₀]
@@ -387,22 +387,22 @@ theorem permSets_adds (hz : PermSizes pp permA) (hn : Fits F (pp.first + 1 + pp.
     refine List.ext_getElem (by simp) fun t h1 h2 => ?_
     simp at h1
     simp [v, h1]
-  obtain ⟨V', σ', e, h1, -, h3, h4⟩ := Adds.loop (step := fun x v : Fr r => x * rd.y + v)
+  obtain ⟨V', σ', e, ⟨h1, -, h3⟩, h4⟩ := Adds.loop (step := fun x v : Fr r => x * rd.y + v)
     (rep := SumAt F rd.y) C env ω (W := W) (N := pp.m)
     (n₀ := pp.first + 1 + pp.m) (i := "q_perm_set") (e := pd 0)
     (c := .op2 .lt (pv "q_perm_set") (pd pp.m)) (lay := .line) (body := setPC natP pp)
-    (Inv := fun s σ' => σ' (.mem "stack" pp.kDelta) =
+    (Inv := fun s σ' => σ' (.mem .stack pp.kDelta) =
       wd (rd.beta * rd.x * frDelta ^ (s * pp.chunk)) ∧ ∀ k, ¬ W k → σ' k = σ k)
     (v := v) (I := PermV natP pp V0) (fun V hV => hV.length)
     (fun s hs w x V σ₁ hV hf ha => by
       obtain ⟨hd, hf⟩ := hf
       have hi₁ : inputs σ₁ := quotIn_stable' p _ (W := W) (by simp [W, numerW]) σ σ₁ hf hi
-      have ht₁ := permTabs_of_eq (fun i hi => hf (.mem "stack" i) (by simp [W, numerW]; omega)) ht
+      have ht₁ := permTabs_of_eq (fun i hi => hf (.mem .stack i) (by simp [W, numerW]; omega)) ht
       obtain ⟨X, V', σ₂, e, g1, g2, g3, g4⟩ := permSet_adds (C := C) (env := env) (ω := ω) hz hr
         hy hs (hn.le (by omega)) w hV hi₁ ht₁ hd ha
       exact ⟨X, V', σ₂, e, g1, ⟨g2, fun k hk => (g4 k hk).trans (hf k hk)⟩, g3, g4⟩)
     (σ := σ₀) hV ⟨by simp [σ₀, Store.set], f₀⟩ (ha.scratch fun k hk => ite_eq_right (hk _))
-  · refine ⟨V', σ', ?_, h1, trivial, ?_, fun k hk => (h4 k hk).trans (f₀ k hk)⟩
+  · refine ⟨V', σ', ?_, ⟨h1, trivial, ?_⟩, fun k hk => (h4 k hk).trans (f₀ k hk)⟩
     · rw [permSetsPC_parts, toACodeL, semL_cons_next _ e₀, toACodeL, toACodeL, semL_single]
       exact e
     · rw [hv, List.length_map, List.length_range]; exact h3

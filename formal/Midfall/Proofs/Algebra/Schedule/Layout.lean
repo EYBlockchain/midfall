@@ -17,8 +17,7 @@ None; the plan `schedulePlan` and the counts are in `Midfall/Gen/Plan/Schedule.l
 ## Main statements
 * `commitReads_eq`, `evalReads_eq`: the two parts of the schedule are `prefixCount` points and
   `evalCount` scalars.
-* `schedule_eq`, `schedule_length`, `scheduleCut_eq`: the schedule and its cut in terms of these
-  counts.
+* `schedule_eq`, `schedule_length`: the schedule and its length in terms of these counts.
 * `schedule_eq_slots`: under `CountsAgree`, `schedule vk F` is the slot list of `schedulePlan`.
 * `schedule_ne_slots`: without `CountsAgree` for the fixed columns, it is not.
 
@@ -94,12 +93,6 @@ theorem schedule_length (vk : VerifyingKey (Fr p) G) (F : Features) :
   simp only [openReads, List.length_append, List.length_replicate, List.length_cons,
     List.length_nil]
   omega
-
-omit [Fact (Nat.Prime p)] in
-/-- The cut is behind the points and the evaluations. -/
-theorem scheduleCut_eq (vk : VerifyingKey (Fr p) G) (F : Features) :
-    scheduleCut vk F = prefixCount vk F + evalCount vk F := by
-  simp [scheduleCut, commitReads_eq, evalReads_eq]
 
 /-- The generator's plan has the verifier's number of points, if they agree on the number of
     quotient limbs. -/

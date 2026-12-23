@@ -126,7 +126,7 @@ theorem zero_ok (h : Fits C.L D) (hx : "q_o" ∉ ns) :
       have key := loop_ok (C := C) (fs := fs) (ns := ns) (n := D.P.cols.length + 1) (a := 0)
         (b := 32 * (D.P.cols.length + 1)) (x := "q_o")
         (body := fun i => toACodeL [.store (padd (pn "Q_BUCKET_0" D.A.sel) (pv "q_o"))
-          (if i < D.P.cols.length then "sel" else "numer")
+          (if i < D.P.cols.length then .sel else .numer)
           (if i < D.P.cols.length then i else 0) (pd 0)])
         (P := fun k => Mem C.L D k 0 []) hx (h.free (by decide)) (by omega) (by omega)
         (fun _ => rfl) fun k hk => ?_
@@ -162,7 +162,7 @@ theorem powers_ok (h : Fits C.L D) {z : Nat} {As : List (Area (Fr p))} (hy : "y"
   refine AccM.one fun S hS => ?_
   obtain ⟨S', l1, l2⟩ := loop_ok (C := C) (fs := fs) (ns := "q_y_pow" :: ns) (n := D.P.m)
     (a := D.A.spow) (b := D.A.spow + 32 * D.P.m) (x := "q_p")
-    (body := fun k => toACodeL [.store (pv "q_p") "spow" k (pv "q_y_pow"),
+    (body := fun k => toACodeL [.store (pv "q_p") .spow k (pv "q_y_pow"),
       .assign "q_y_pow" (pmulmod (pv "q_y_pow") (pv "y") (pv "q_r"))])
     (P := fun k => Mem C.L D z k As) (by simp [h2]) (h.free (by decide)) rfl (by omega)
     (fun _ => rfl) (fun k hk => by

@@ -92,27 +92,6 @@ theorem allK_step {s : Stmt EVM.Op} {V1 : VEnv (DG c g)} {st1 : EvmState}
     (hk : AllK funs V1 st1 ss K) : AllK funs V st (s :: ss) K :=
   allK_cons fun _ _ _ hr => by cases h _ hr; exact Or.inr ⟨rfl, hk⟩
 
-/-- A list split in two. -/
-theorem allK_append {a b : List (Stmt EVM.Op)} :
-    ∀ {V : VEnv (DG c g)} {st : EvmState},
-      AllK funs V st a (fun V' st' => AllK funs V' st' b K) → AllK funs V st (a ++ b) K := by
-  -- Induction on the first list. The first statement's runs are read off the whole list's.
-  induction a with
-  | nil =>
-      intro V st h
-      rcases h _ _ _ Step.seqNil with ⟨h, _⟩ | ⟨_, h⟩
-      · cases h
-      · exact h
-  | cons s a ih =>
-      intro V st h
-      refine allK_cons fun V' st' o hr => ?_
-      by_cases ho : o = .normal
-      · subst ho
-        exact Or.inr ⟨rfl, ih fun V'' st'' o'' hr' => h _ _ _ (Step.seqCons hr hr')⟩
-      · rcases h _ _ _ (Step.seqStop hr ho) with h | ⟨h, _⟩
-        · exact Or.inl h
-        · exact absurd h ho
-
 /-- `let x := e`, where `e` evaluates to exactly `v` and leaves the state as it is. -/
 theorem allK_let {x : String} {e : Expr EVM.Op} {v : U256} (he : Ex funs V st e v)
     (hk : AllK funs ((x, v) :: V) st ss K) : AllK funs V st (.letDecl [x] (some e) :: ss) K := by

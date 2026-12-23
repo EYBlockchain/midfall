@@ -266,8 +266,10 @@ theorem lin7_ok {ts : List (Nat × Nat)} (A : At L cfg prog ops a (.lin7 ts))
   have hoff : a.off + 1 + 3 * 7 = a.off + (QInstr.lin7 ts).size := by
     simp only [QInstr.size, hl]
   rw [hoff] at hloop
-  refine iter_frame A hP ⟨"q_acc" :: "q_op" :: regs ++ S0.ns, Kq cfg prog (stepAbs a (.lin7 ts)),
-    Dh L cfg prog S0 a.pushD, false, []⟩ ["q_acc"] (Acc.append (lin7Pre_ok A hP hsp)
+  refine iter_frame A hP
+    { ns := "q_acc" :: "q_op" :: regs ++ S0.ns, K := Kq cfg prog (stepAbs a (.lin7 ts)),
+      D := Dh L cfg prog S0 a.pushD, clean := false, flags := [] } ["q_acc"]
+    (Acc.append (lin7Pre_ok A hP hsp)
       (Acc.cons hloop (Acc.of_check ?_))) rfl (fun p hp => ?_) (DLe.refl _ _)
   · clear hrec hloop A
     simp only [toACodeL, PCode.toACode, PExpr.toAExpr, SB, KQ]

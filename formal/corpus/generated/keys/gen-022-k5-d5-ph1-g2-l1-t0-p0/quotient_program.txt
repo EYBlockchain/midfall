@@ -1,0 +1,4 @@
+00000 21 modarith7 flags=3 0x3880 c0 counts(lin,row,pair,mem,prod)=[0, 0, 0, 1, 1] c1 0x37e0 c0 0x3860 0x3860
+00018 0a fold_main
+00019 1b native_identity 0x0
+00022 1f native_lookup

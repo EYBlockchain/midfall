@@ -255,3 +255,50 @@ no further call on which the contract can return `true`; it may exclude calls th
 **Your answer:** do you approve the four files, so that their new fingerprints are written? **Yes**
 ("Approve them", 2026-12-22).
 
+## R6. The open points of the assessment (2026-12-23)
+
+**State.** You asked us to fix the open points of the critical assessment
+(`docs/design/22-assessment.tex`) that can be fixed here ("Fix them here"). The fixes are PLAN §3,
+decisions 117 to 131. Everything is proved with Lean's three standard axioms, and every test passes;
+the full check failed only on the fingerprints of the trusted files below. They are approved, and
+have their new fingerprints and their new entries in the list of trusted definitions.
+
+**What changed in the trusted files** (`git diff` shows each line):
+
+1. `Midfall/Statements.lean`
+   - **New statement `CertifiedText`** (decision 117): `CertifiedGenerator` for the contract made of
+     what the trusted reader finds in the two printed texts, so that its subject is the strings
+     that are compiled and deployed. Proved: `gen_certifiedText`
+     (`Midfall/Proofs/TextHeadline.lean`), from `CertifiedGenerator`, `PrintedText` and the theorem
+     that no other tree has the same tokens.
+   - The module docstring lists it.
+2. `Midfall/Spec/Supported.lean`, with two new files `Midfall/Spec/Quotient.lean` and
+   `Midfall/Spec/Schedule.lean` (decisions 123 and 130): the supported class is stated on the key,
+   without the generator's planner. 24 conditions, each with its reason. One field,
+   `CompilerOk`, still runs the quotient compiler, and its docstring says so. On the 25 recorded keys
+   and the 53 generated ones the class is exactly the generator's acceptance (`--supported`, 0
+   disagreements).
+   - `Schedule.lean`: the opening queries of a key, its number of point sets, and the conditions
+     `PointSetsFixed` and `CountsAgree`. The docstring of `CountsAgree` names its three cases,
+     among them the key whose degree key generation lowered below its domain's (register A6).
+   - `Quotient.lean`: `QuotientReadable`, the conditions on the polynomials of the quotient,
+     readable on the expressions.
+   - `Midfall/Spec/README.md`: the two new files, and the count of conditions.
+3. `Midfall/Spec/Shell.lean`: one docstring writes the region of the free pointer `.fmp`, not
+   `"fmp"`.
+4. `Midfall/Ir/Layout.lean` (decision 131): `RegionName` is an inductive type, not `String`. One
+   constructor for each region of the generator's memory table, `ptr s` for the tables of point
+   sets, four defaults of the builders, and `ex s` for examples and tests, which a text check keeps
+   out of the generator and the proofs. `toString` prints the old strings. `Layout.plainNames` is
+   the same list, written with constructors.
+
+**Trusted definitions.** 5 changed and 60 added. Changed: `RegionName` itself, the derived
+equality of `Slot`, and `Store.setCd`, `Store.setM` and `Store.setOut` (`Ir/Sem.lean`), whose text is
+the same and whose region argument has the new type. Added: `CertifiedText`, and the constructors
+of `RegionName` with what Lean derives for them.
+
+**Not in this approval:** removing the 234 declarations of the trusted files that nothing uses
+(`tools/unused.txt`). That is a separate question.
+
+**Your answer:** do you approve the trusted changes, so that their fingerprints are accepted? **Yes**
+("Approve them", 2026-12-23).

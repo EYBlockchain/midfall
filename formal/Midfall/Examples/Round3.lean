@@ -33,7 +33,7 @@ excerpt.
   satisfies `FunsOk`.
 * `lint_excerpt`: the lint's only finding on the excerpt is the read of `vk[0]`.
 * `advLoopP_excerpt`: the excerpt's advice loop is the transcript family's G1 loop at the advice
-  walk, `g1LoopP "advice_walk" "adv" 15 25 0` (`Midfall.Ir.Blocks.Transcript`), so the family's
+  walk, `g1LoopP "advice_walk" .adv 15 25 0` (`Midfall.Ir.Blocks.Transcript`), so the family's
   theorems are about it.
 
 ## Proof strategy
@@ -58,9 +58,9 @@ open Midfall.Ir Midfall.Proofs.Yul Midfall.Proofs.Lowering
 
 /-- The regions the excerpt touches. -/
 def excRegion (r : RegionName) : Region :=
-  if r = "tr" then ⟨0x80, 308⟩
-  else if r = "vk" then ⟨0x2700, 1⟩
-  else if r = "adv" then ⟨0x91e0, 60⟩
+  if r = .tr then ⟨0x80, 308⟩
+  else if r = .vk then ⟨0x2700, 1⟩
+  else if r = .adv then ⟨0x91e0, 60⟩
   else ⟨0, 0⟩
 
 /-- The excerpt's layout. -/
@@ -69,7 +69,7 @@ def excL : Layout where
   bounded := by
     intro r
     simp only [excRegion]
-    by_cases h1 : r = "tr" <;> by_cases h2 : r = "vk" <;> by_cases h3 : r = "adv" <;>
+    by_cases h1 : r = .tr <;> by_cases h2 : r = .vk <;> by_cases h3 : r = .adv <;>
       simp [h1, h2, h3]
 
 /-! ### Hand transcription of the printed Yul (helpers and excerpt) -/
@@ -165,19 +165,19 @@ def instBody (j : Nat) : List ACode :=
 def advBody (j : Nat) : List ACode :=
   [.call false ["buf_len"] "common_uncompressed_g1" [av "buf_len",
       av "proof_cptr"] (g1I (25 + 4 * j)),
-   .copyCd (av "advice_walk") "adv" (4 * j) (av "proof_cptr") 4,
+   .copyCd (av "advice_walk") .adv (4 * j) (av "proof_cptr") 4,
    .assign "advice_walk" (aadd (av "advice_walk") (al 0x80)),
    .assign "proof_cptr" (aadd (av "proof_cptr") (al 0x80))]
 
 /-- **The excerpt as an IR value.** -/
 def excIR : List ACode :=
   [.call true ["buf_len"] "transcript_init" [] (tiI 0x80),
-   .call false ["buf_len"] "common_word" [av "buf_len", .load (al 0x2700) "vk" 0] (cwI 0),
+   .call false ["buf_len"] "common_word" [av "buf_len", .load (al 0x2700) .vk 0] (cwI 0),
    .block [
-     .store (av "buf_len") "tr" 1 (al 0),
-     .store (aadd (av "buf_len") (al 0x20)) "tr" 2 (al 0),
-     .store (aadd (av "buf_len") (al 0x40)) "tr" 3 (al 0),
-     .store (aadd (av "buf_len") (al 0x60)) "tr" 4 (al 0),
+     .store (av "buf_len") .tr 1 (al 0),
+     .store (aadd (av "buf_len") (al 0x20)) .tr 2 (al 0),
+     .store (aadd (av "buf_len") (al 0x40)) .tr 3 (al 0),
+     .store (aadd (av "buf_len") (al 0x60)) .tr 4 (al 0),
      .assign "buf_len" (aadd (av "buf_len") (al 0x80))],
    .block [
      .call false ["buf_len"] "common_word" [av "buf_len", al 19] (cwI 5),
@@ -194,7 +194,9 @@ def excIR : List ACode :=
 /-- The static state at line 917: `success` and `r` in scope (the main body's long-lived variables,
     innermost first), `r = FR_MODULUS` known, `success` unknown (it was updated from calldata at
     line 871), every slot meaningful; not clean, no flags (the excerpt makes no precompile call). -/
-def excS0 : SState := ⟨["success", "r"], [("r", BitVec.ofNat 256 frMod)], DSet.all, false, []⟩
+def excS0 : SState :=
+  { ns := ["success", "r"], K := [("r", BitVec.ofNat 256 frMod)], D := DSet.all, clean := false,
+    flags := [] }
 
 /-! ### The closed facts -/
 
@@ -266,11 +268,11 @@ theorem excF_ok {c : ExternalCalls} {g : ExternalGas} (rest : FunEnv (DG c g)) :
 /-- **The lint on the excerpt**: the only read of a slot that the code does not write first is
     `vk[0]` (the verifying-key word read at line 922), at path `[1]` (the second statement).
     Diagnostics only: the check does not depend on the lint. -/
-theorem lint_excerpt : lint excIR = [⟨[1], "vk", 0⟩] := by decide +kernel
+theorem lint_excerpt : lint excIR = [⟨[1], .vk, 0⟩] := by decide +kernel
 
 /-- The excerpt's advice loop is the transcript family's G1 loop `Midfall.Ir.g1LoopP` at the
     walk `advice_walk` over `adv`, `n = 15`, `t0 = 25`, `a0 = 0`. -/
-theorem advLoopP_excerpt : excIR[6]? = some (g1LoopP "advice_walk" "adv" 15 25 0) := by
+theorem advLoopP_excerpt : excIR[6]? = some (g1LoopP "advice_walk" .adv 15 25 0) := by
   simp only [excIR, g1LoopP, List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq]
   congr 1
   funext j

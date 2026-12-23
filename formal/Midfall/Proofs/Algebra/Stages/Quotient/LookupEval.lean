@@ -29,7 +29,7 @@ The generator's own theorems (`emit_spec`, `compress_spec`, `Midfall/Proofs/Quot
 ask that the names of the evaluations be apart from the names outside. A line declares `varN` or
 the variable of a column (`a_3`, `f_1`, `i_2`, `c_0`), so the first letter of a name decides
 (`isOuter`). From there the values are composed: line by line in a scope, expression by expression
-in a list, and `lower_correct` compares with the Reference's evaluation.
+in a list, and `lowerN_correct` compares with the Reference's evaluation.
 
 ## Assumptions
 None.
@@ -250,7 +250,7 @@ local notation "mem" => dataMem p.quotientMap.dataBase
 
     In words: let the planner lower the expression `e` of the circuit to `n`. Then the value of `n`,
     with the words of the store, is the Reference's value of `e` with the proof's evaluations; and
-    every query of `n` has its name and its word. By `lower_correct` and `evalWords_of_quotIn`. -/
+    every query of `n` has its name and its word. By `lowerN_correct` and `evalWords_of_quotIn`. -/
 theorem lowered_val (S : QCommon p vk pp ls ts) (hi : QuotIn p (rd, lg) σ) {e : Expression (Fr r)}
     {n : NExpr} (h : liftQ (lowerN vk.cs p.qWords.toQLayout e) = .ok n) :
     exprT vals e = n.den r (mem σ) ∧ QueriesOk vk.cs p.qWords.toQLayout (mem σ) n := by
@@ -258,8 +258,8 @@ theorem lowered_val (S : QCommon p vk pp ls ts) (hi : QuotIn p (rd, lg) σ) {e :
     unfold liftQ Except.mapError at h
     split at h <;> cases h
     assumption
-  obtain ⟨h1, h2⟩ := lowerN_lower r_frMod h
-  obtain ⟨h3, h4⟩ := lower_correct (lt_word r_frMod) (evalWords_of_quotIn S (mapCfg_dataAt p) hi) h1
+  have h2 := lowerN_named r_frMod h
+  obtain ⟨h3, h4⟩ := lowerN_correct (lt_word r_frMod) (evalWords_of_quotIn S (mapCfg_dataAt p) hi) h
   obtain ⟨h5, h6⟩ := toQ_den r_frMod (m := mem σ)
     (fun a => by rw [← (mapCfg_dataAt p).base]; rfl) h2 h4
   exact ⟨by rw [exprT, h3]; exact h5, h6⟩

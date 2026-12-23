@@ -93,7 +93,7 @@ local notation "vals" => idInOf p.protocol vk rd lg
 theorem evalWords_of_quotIn (S : QCommon p vk pp ls ts) {cfg : QCfg} {len : Nat}
     (H : DataAt p cfg len) {σ : Store} (h : QuotIn p (rd, lg) σ) :
     EvalWords cfg len vk.cs p.qWords.toQLayout (vals).advice (vals).fixed (vals).inst
-      (vals).chal fun k => σ (.mem "data" k) := by
+      (vals).chal fun k => σ (.mem .data k) := by
   -- Strategy: an address is in the region by `places_plan`; its word is the one of `QuotIn`,
   -- because the two searches in the plan's list agree.
   have hP := places_plan p
@@ -102,7 +102,7 @@ theorem evalWords_of_quotIn (S : QCommon p vk pp ls ts) {cfg : QCfg} {len : Nat}
   -- an evaluation of the proof
   have he : ∀ (s : CommitSlot) (rot : ℤ) (a : ℕ), p.evalPtr? s rot = some a →
       InMap p.quotientMap a →
-      HoldsAt cfg len (fun k => σ (.mem "data" k)) a (rd.evalNamed p.protocol s rot) := by
+      HoldsAt cfg len (fun k => σ (.mem .data k)) a (rd.evalNamed p.protocol s rot) := by
     intro s rot a ha hm
     obtain ⟨i, hi, rfl⟩ := Option.map_eq_some_iff.1 ha
     obtain ⟨h1, h2⟩ := idxOf_of_idxOf? hi

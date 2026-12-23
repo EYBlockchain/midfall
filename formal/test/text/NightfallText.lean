@@ -138,7 +138,8 @@ def tallLoopPC : PCode :=
     (fun _ => [.assign "instance_cptr" (padd (pv "instance_cptr") (ph 0x20)),
                .assign "l_i_cptr" (padd (pv "l_i_cptr") (ph 0x20))])
     (fun j => [.assign "instance_eval" (.op3 .addmod (pv "instance_eval")
-      (pmulmod (.load (pv "l_i_cptr") "lag" j) (.cd (pv "instance_cptr")) (pv "r")) (pv "r"))])
+      (pmulmod (.load (pv "l_i_cptr") (.ex "lag") j) (.cd (pv "instance_cptr")) (pv "r"))
+      (pv "r"))])
     .tall
 
 /-! ### Test 3: `batch_invert`, a tree written directly -/
@@ -220,7 +221,7 @@ def batchInvert : List Cst :=
     `common_word`, `common_uncompressed_g1`, a blank line, `squeeze_to`, a blank line. -/
 def helpersRegion : List Cst :=
   (scalarInvPF 0x2600 0).toCst ++ (transcriptInitPF 0x80).toCst ++ (commonWordPF 0).toCst ++
-    (g1PF 0).toCst ++ [.trivia .blank] ++ (squeezePF 0x80 7 "ch" 0).toCst ++ [.trivia .blank]
+    (g1PF 0).toCst ++ [.trivia .blank] ++ (squeezePF 0x80 7 .ch 0).toCst ++ [.trivia .blank]
 
 /-! ### The comparison -/
 
@@ -257,7 +258,7 @@ def compare (txt tag : String) (a b : Nat) (mine : String) : IO Bool := do
     call site's number) are not printed and are set to 0. -/
 def comparisons : List (String × Nat × Nat × String) :=
   [("1a advice loop", 992, 1004, printL 12 (advLoopPC 1 15 25 0).toCst),
-   ("1b squeeze_to", 414, 425, printL 12 (squeezePF 0x80 7 "ch" 0).toCst),
+   ("1b squeeze_to", 414, 425, printL 12 (squeezePF 0x80 7 .ch 0).toCst),
    ("1c x4 and v", 3197, 3213, printL 20 (toCstL (x4BlockPC 5 true 0x6e60))),
    ("1d scalar_inv", 313, 338, printL 12 (scalarInvPF 0x2600 0).toCst),
    ("2a spaces line", 1585, 1607, printL 16 wsRegion),

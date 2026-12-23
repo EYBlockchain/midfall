@@ -49,17 +49,26 @@ def Refines {α β : Type} (W : Slot → Prop) (Sin : α → Store → Prop) (So
     (f : α → Option β) (m : Meaning) : Prop :=
   ∀ a V σ, Flags V → Sin a σ →
     match f a with
-    | some b => ∃ V' σ', m V σ = .next V' σ' ∧ Flags V' ∧ Sout b σ' ∧
-        ∀ k, ¬ W k → σ' k = σ k
+    | some b => RunsTo m W (fun V' σ' => Flags V' ∧ Sout b σ') V σ
     | none => m V σ = .reject
 \end{lean}
 
+\code{RunsTo} is the one definition of ``runs normally, ends in $Q$, changes only $W$'' that the whole algebra uses (\code{Stages/Runs.lean}, PLAN \S3 decision 125):
+
+\need{4.0}
+\src{Midfall/Proofs/Algebra/Stages/Runs.lean}
+\begin{lean}
+def SameOut (W : Slot → Prop) (σ σ' : Store) : Prop := ∀ k, ¬ W k → σ' k = σ k
+def RunsTo (m : Meaning) (W : Slot → Prop) (Q : Vars → Store → Prop) (V : Vars) (σ : Store) :
+    Prop :=
+  ∃ V' σ', m V σ = .next V' σ' ∧ Q V' σ' ∧ SameOut W σ σ'
+\end{lean}
+
 \need{6.0}
-\begin{reading}{Midfall/Proofs/Algebra/Stages/Refine.lean}
+\begin{reading}{Midfall/Proofs/Algebra/Stages}
 \rd{Flags V → Sin a σ}{Let the variables \code{success} and \code{r} have their values, and let the store represent the typed input \code{a}.}
-\rd{some b => ∃ V' σ', m V σ = .next V' σ'}{If the stage has the value \code{b}, the code ends normally,}
-\rd{Sout b σ'}{in a store that represents \code{b},}
-\rd{∀ k, ¬ W k → σ' k = σ k}{and has changed no slot outside \code{W}.}
+\rd{some b => RunsTo m W}{If the stage has the value \code{b}, the code ends normally and changes no slot outside \code{W},}
+\rd{(fun V' σ' => Flags V' ∧ Sout b σ')}{in a store that represents \code{b}, with \code{success} and \code{r} kept.}
 \rd{none => m V σ = .reject}{If the stage has no value, the code rejects.}
 \end{reading}
 
@@ -98,10 +107,10 @@ theorem Refines.comp {α β γ : Type} {W₁ W₂ : Slot → Prop} {S₁ : α �
 In practice this is not enough. The opening needs the challenges that the transcript stored three sections earlier. They must survive what is between. The definition for this is
 
 \need{5.0}
-\src{Midfall/Proofs/Algebra/Stages/Refine.lean}
+\src{Midfall/Proofs/Algebra/Stages/Runs.lean}
 \begin{lean}
 def Stable (W : Slot → Prop) (R : Store → Prop) : Prop :=
-  ∀ σ σ' : Store, (∀ k, ¬ W k → σ' k = σ k) → R σ → R σ'
+  ∀ σ σ' : Store, SameOut W σ σ' → R σ → R σ'
 \end{lean}
 
 A relation \code{R} is stable under \code{W} if it looks at no slot of \code{W}. Then it holds after the section because it held before, by the last clause of \code{Refines}. As in separation logic, a section states what it changes and never what it leaves alone. The composition carries the relations along, one \code{step} for each section. For the linearization:
@@ -110,11 +119,12 @@ A relation \code{R} is stable under \code{W} if it looks at no slot of \code{W}.
 \src{Midfall/Proofs/Algebra/Stages/Glue/Chain.lean}
 \begin{lean}
   have s5 := (linearization_refines C env ω p.lin).step (fun a : St4 (Fr r) G₁ => a.reads.x)
-    (R4 g1 gen c₂ params env p vk c cd) (R4 g1 gen c₂ params env p vk c cd) (fun _ _ => True)
-    (fun a σ h => h.1.1.2.1.x) (fun _ _ h => h) hfr.lin (fun _ _ _ _ _ => trivial)
+    St5.mk (R4 g1 gen c₂ params env p vk c cd) (R4 g1 gen c₂ params env p vk c cd)
+    (R5 g1 gen c₂ params env p vk c cd) (fun a σ h => h.reads.x) (fun _ _ h => h) hfr.lin
+    (fun a l σ h _ ⟨hs, ho⟩ => { toR4 := h, lin := { split := hs, oneMinus := ho } })
 \end{lean}
 
-The first argument picks the stage's input \code{x} from all typed values so far (\code{a.reads} is a name for a component of the nested state, \code{Stages/Chain.lean}). \code{R4} is the relation that must hold before, and it is carried on. \code{hfr.lin} is the proof that it is stable.
+The first argument picks the stage's input \code{x} from all typed values so far (\code{a.reads} is a field of the state \code{St4}, \code{Stages/Chain.lean}). \code{St5.mk} adds the stage's result to the state. \code{R4} is the relation that must hold before, and it is carried on. \code{hfr.lin} is the proof that it is stable. The last argument builds the next relation \code{R5}, field by field: the relations at the cuts are structures, one field for each fact.
 
 \subsection{Part 1: calldata that is not a proof}\label{sec:garbage}
 

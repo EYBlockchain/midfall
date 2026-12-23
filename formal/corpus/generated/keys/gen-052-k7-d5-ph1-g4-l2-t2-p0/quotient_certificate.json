@@ -1,0 +1,182 @@
+{
+  "certificate_hash": "0xea627699e8d51a20f9966674c02fb8e07d3ee7b6501138f5b12534f898a40e44",
+  "entries": [
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 64,
+      "expression_hash": "0x06ecfb6d1fe7090db65b8000806de83e9edc83f8d35fb7a431bc3a34163cfed9",
+      "global_index": 0,
+      "selector_gap": 0,
+      "source": {
+        "constraint_index": 0,
+        "constraint_name": "poly 0",
+        "family": "gate",
+        "gate_index": 0,
+        "gate_name": "generated gate 0",
+        "polynomial_index": 0
+      },
+      "target": {
+        "fixed_column": 3,
+        "selector_index": 0
+      }
+    },
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 124,
+      "expression_hash": "0x54d57222d61dee394fbf6cd15a4614d3baca0dfe3ec42a65dcae9ddbc34c11a0",
+      "global_index": 1,
+      "selector_gap": 1,
+      "source": {
+        "constraint_index": 1,
+        "constraint_name": "poly 1",
+        "family": "gate",
+        "gate_index": 0,
+        "gate_name": "generated gate 0",
+        "polynomial_index": 1
+      },
+      "target": {
+        "fixed_column": 3,
+        "selector_index": 0
+      }
+    },
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 168,
+      "expression_hash": "0xb4d6771de9a5282e4a48cc4f45c50a658049790dc8b9b53dc7d514294802546a",
+      "global_index": 2,
+      "selector_gap": null,
+      "source": {
+        "constraint_index": 0,
+        "constraint_name": "poly 0",
+        "family": "gate",
+        "gate_index": 2,
+        "gate_name": "generated gate 2",
+        "polynomial_index": 0
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativeLookup",
+      "expression_encoding_len": 18,
+      "expression_hash": "0x311a060557ae0b595a583641158bf1c08efa157e2c2626ed7d1cf0d4be03a922",
+      "global_index": 3,
+      "selector_gap": null,
+      "source": {
+        "family": "lookup",
+        "identity_index": 0,
+        "lookup_index": 0,
+        "lookup_name": "lookup_0"
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativeLookup",
+      "expression_encoding_len": 639,
+      "expression_hash": "0x0acb5b50c7e52ae6d2720c7617bd315132b2c216b47a619c201ac63e593df162",
+      "global_index": 4,
+      "selector_gap": null,
+      "source": {
+        "family": "lookup",
+        "identity_index": 1,
+        "lookup_index": 0,
+        "lookup_name": "lookup_0"
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativeLookup",
+      "expression_encoding_len": 151,
+      "expression_hash": "0x9d58505e608e9552d5d171b2548c7306a13fc348d5ce576784f13522f9b01d2b",
+      "global_index": 5,
+      "selector_gap": null,
+      "source": {
+        "family": "lookup",
+        "identity_index": 2,
+        "lookup_index": 0,
+        "lookup_name": "lookup_0"
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativeLookup",
+      "expression_encoding_len": 18,
+      "expression_hash": "0x6271b20de839c485c34f82501ef53a97e2cfe54dcfbc5359343ef72ba064f168",
+      "global_index": 6,
+      "selector_gap": null,
+      "source": {
+        "family": "lookup",
+        "identity_index": 3,
+        "lookup_index": 1,
+        "lookup_name": "lookup_1"
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativeLookup",
+      "expression_encoding_len": 177,
+      "expression_hash": "0x7bcd08694098002d2895502257c017d74fd1db2db44044a1dc3403e71b453cdd",
+      "global_index": 7,
+      "selector_gap": null,
+      "source": {
+        "family": "lookup",
+        "identity_index": 4,
+        "lookup_index": 1,
+        "lookup_name": "lookup_1"
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativeLookup",
+      "expression_encoding_len": 151,
+      "expression_hash": "0xa0a828181350210afa8bccf20cb5ca9650c844ca04a082d9057d2bb91605181d",
+      "global_index": 8,
+      "selector_gap": null,
+      "source": {
+        "family": "lookup",
+        "identity_index": 5,
+        "lookup_index": 1,
+        "lookup_name": "lookup_1"
+      },
+      "target": "main"
+    },
+    {
+      "execution": "StructuredTail",
+      "expression_encoding_len": 230,
+      "expression_hash": "0x185cced9929df713455acc9fc2b459c24f0f3c5f136eb58bb5fadd8e57920fb2",
+      "global_index": 9,
+      "selector_gap": null,
+      "source": {
+        "family": "trash",
+        "trash_index": 0,
+        "trash_name": "generated gate 1"
+      },
+      "target": "main"
+    },
+    {
+      "execution": "StructuredTail",
+      "expression_encoding_len": 185,
+      "expression_hash": "0x5e358ea908408defc45c64172f2a2e37b005b03bbbdd8847210ef672f8ef0183",
+      "global_index": 10,
+      "selector_gap": null,
+      "source": {
+        "family": "trash",
+        "trash_index": 1,
+        "trash_name": "generated gate 3"
+      },
+      "target": "main"
+    }
+  ],
+  "gate_identities": 3,
+  "lookup_identities": 6,
+  "permutation_identities": 0,
+  "quotient_constants_hash": "0xa6fb31152732c7f9418fad6a7bac3ef9a01054cf684aa7b6bc03ec92972fd0f3",
+  "selector_tail_exponents": [
+    9
+  ],
+  "simple_selector_cols": [
+    3
+  ],
+  "trash_identities": 2,
+  "version": 1,
+  "vm_bytecode_hash": "0x0a295d25bff3262102e537e7aa09ca4d66e1b5e901941cbee45f3b156d39fcd2"
+}

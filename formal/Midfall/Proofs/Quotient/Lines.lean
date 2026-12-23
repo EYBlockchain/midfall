@@ -11,22 +11,24 @@ the native ones. It is for the emitter what `compile_correct` is for the interpr
 algebra (SPEC §3), for the generator (§7.4).
 
 ## Main definitions
-* `NExpr.toQ`: the expression of the bytecode compiler with the same words.
 * `EvalName`: the name `x` stands for the word `w` of some column's evaluation.
+* `Named`: a query's word is the one `evalWord` gives, at the address the bytecode compiler reads.
 
 ## Main statements
 * `colVar_inj`: two columns' variables have different names.
-* `lowerN_lower`: `lowerN` succeeds only where `lower` does, with the same expression.
+* `lowerN_named`: every query of a lowered expression has its column's word, every constant is
+  below `r`.
 * `lines_correct`: **the lines of a gate give its result the word of the value of the Reference
   verifier's evaluator**, the fusion of seven-limb chains included.
 * `gateIdent_sem`: **the printed block of the gate stores that word.**
 
 ## Proof strategy
-`lowerN` is `lower` with the columns' names kept, so `lower_correct` gives the Reference verifier's
-value and says that every word read is canonical. `eval_comp` turns it into the word of the
-emitter's tree and `emit_spec` into the value of the last name; `fuseLimb7_solves` and the test
-`boundIdent` keep it through the fusion. The names of the columns cannot be confused:
-the first letter gives the kind, the digits up to the next `_` the column, the rest the rotation.
+`lowerN_correct` gives the Reference verifier's value of the expression with its columns forgotten,
+and says that every word read is canonical; `toQ_den` gives the same value to the expression with
+its columns, `eval_comp` turns it into the word of the emitter's tree and `emit_spec` into the
+value of the last name; `fuseLimb7_solves` and the test `boundIdent` keep it through the fusion.
+The names of the columns cannot be confused: the first letter gives the kind, the digits up to the
+next `_` the column, the rest the rotation.
 
 ## Assumptions
 None beyond the hypotheses of the theorems.
@@ -149,21 +151,6 @@ theorem evalNaming : Naming (EvalName cs L) [] where
   out := by simp
   outVar := by simp
 
-/-- A word as an operand of the bytecode compiler: `INSTANCE_EVAL_MPTR` is a token there. -/
-def _root_.Midfall.Ir.Qvm.EvalWord.toQ : EvalWord → QMem
-  | .at a => .lit a
-  | .sym _ _ => .token instanceEvalToken
-
-/-- **The expression of the bytecode compiler with the same words** (`lower`). -/
-def _root_.Midfall.Ir.Qvm.NExpr.toQ (p : ℕ) : NExpr → QExpr (Fr p)
-  | .const c => .const c
-  | .selector _ => .const 1
-  | .col _ _ _ w => .mem w.toQ
-  | .neg a => .neg (a.toQ p)
-  | .sum a b => .add (a.toQ p) (b.toQ p)
-  | .prod a b => .mul (a.toQ p) (b.toQ p)
-  | .scaled a c => .mul (a.toQ p) (.const c)
-
 /-- What `lowerN` gives for a query: the column's own word, at the address the bytecode compiler
     reads. -/
 def Named (cs : ConstraintSystem (Fr p)) (L : QLayout) (k : ColKind) (i : Nat) (rot : Int)
@@ -171,113 +158,52 @@ def Named (cs : ConstraintSystem (Fr p)) (L : QLayout) (k : ColKind) (i : Nat) (
   evalWord cs L k i rot = .ok (some w) ∧ memAddr L w.toQ = w.addr
 
 omit [Fact (Nat.Prime p)] in
-/-- One query: `lowerN` gives a word that the layout has, or the constant 1. -/
-theorem queryN_spec {ok : Bool} {k : ColKind} {c : Nat} {rot : Int} {n : NExpr}
-    (h : queryN cs L ok k c rot = .ok n) : ok = true ∧
-      ((evalWord cs L k c rot = .ok none ∧ n = .selector c) ∨
-        ∃ w, evalWord cs L k c rot = .ok (some w) ∧ n = .col k c rot w) := by
-  unfold queryN at h
-  split at h
-  · next hk =>
-      refine ⟨hk, ?_⟩
-      cases he : evalWord cs L k c rot with
-      | error e => rw [he] at h; cases h
-      | ok w =>
-          rw [he] at h
-          cases w with
-          | none => cases h; exact .inl ⟨rfl, rfl⟩
-          | some w => cases h; exact .inr ⟨w, rfl, rfl⟩
-  · cases h
+/-- A word that `evalWord` gives is read at its own address by the bytecode compiler. -/
+theorem named_of {k : ColKind} {c : Nat} {rot : Int} {w : EvalWord}
+    (h : evalWord cs L k c rot = .ok (some w)) : Named cs L k c rot w := by
+  refine ⟨h, ?_⟩
+  cases w with
+  | «at» a => rfl
+  | sym s a =>
+    cases k <;> simp only [evalWord] at h
+    · split at h <;> cases h
+    · split at h
+      · cases h
+      · split at h <;> cases h
+    · split at h
+      · split at h <;> cases h
+      · cases h; rfl
+    · split at h <;> cases h
 
-/-- **`lowerN` is `lower` with the columns kept**: where it succeeds, `lower` gives the same
-    expression; every query has its column's word; and every constant is below `r`. -/
-theorem lowerN_lower (hp : p = frMod) : ∀ {e : Expression (Fr p)} {n : NExpr},
-    lowerN cs L e = .ok n → lower cs L e = .ok (n.toQ p) ∧ n.All (Named cs L) := by
+/-- **Every query of a lowered expression has its column's word**, and every constant is below
+    `r`: the emitter reads the words the bytecode compiler reads. -/
+theorem lowerN_named (hp : p = frMod) : ∀ {e : Expression (Fr p)} {n : NExpr},
+    lowerN cs L e = .ok n → n.All (Named cs L) := by
+  -- Strategy: induction on the gate; a query has the word that `evalWord` gives (`queryN_spec`),
+  -- a constant is a scalar's number.
   have hc : ∀ c : Fr p, c.val < frMod := fun c => by rw [← hp]; exact ZMod.val_lt c
+  have hq : ∀ {b k c rot} {n : NExpr}, queryN cs L b k c rot = .ok n → n.All (Named cs L) :=
+    fun h => by
+      obtain ⟨-, ⟨-, rfl⟩ | ⟨w, hw, rfl⟩⟩ := queryN_spec h
+      · trivial
+      · exact named_of hw
   intro e
   induction e with
-  | constant c =>
-      intro n h; cases h
-      exact ⟨by simp [lower, NExpr.toQ], hc c⟩
+  | constant c => intro n h; cases h; exact hc c
   | selector s => intro n h; cases h
-  | fixed q =>
-      intro n h
-      obtain ⟨hq, h⟩ := queryN_spec h
-      simp only [lower, hq, ite_true]
-      simp only [evalWord] at h
-      rcases h with ⟨hw, rfl⟩ | ⟨w, hw, rfl⟩
-      · split at hw
-        · next hs => simp [hs, NExpr.toQ, NExpr.All]
-        · split at hw <;> cases hw
-      · split at hw
-        · cases hw
-        · next hs =>
-            split at hw <;> cases hw
-            next a ha =>
-            exact ⟨by simp [hs, ha, memAt, NExpr.toQ, EvalWord.toQ],
-              by simp [evalWord, hs, ha], rfl⟩
-  | advice q =>
-      intro n h
-      obtain ⟨hq, h⟩ := queryN_spec h
-      simp only [lower, hq, ite_true]
-      simp only [evalWord] at h
-      rcases h with ⟨hw, rfl⟩ | ⟨w, hw, rfl⟩ <;> split at hw <;> cases hw
-      next a ha =>
-      exact ⟨by simp [ha, memAt, NExpr.toQ, EvalWord.toQ], by simp [evalWord, ha], rfl⟩
-  | «instance» q =>
-      intro n h
-      obtain ⟨hq, h⟩ := queryN_spec h
-      simp only [lower, hq, ite_true]
-      simp only [evalWord] at h
-      rcases h with ⟨hw, rfl⟩ | ⟨w, hw, rfl⟩
-      · split at hw
-        · split at hw <;> cases hw
-        · cases hw
-      · split at hw
-        · next hs =>
-            split at hw <;> cases hw
-            next a ha =>
-            exact ⟨by simp [hs, ha, memAt, NExpr.toQ, EvalWord.toQ],
-              by simp [evalWord, hs, ha], rfl⟩
-        · next hs =>
-            cases hw
-            exact ⟨by simp [hs, NExpr.toQ, EvalWord.toQ], by simp [evalWord, hs], rfl⟩
-  | challenge c =>
-      intro n h
-      obtain ⟨-, h⟩ := queryN_spec h
-      simp only [lower]
-      simp only [evalWord] at h
-      rcases h with ⟨hw, rfl⟩ | ⟨w, hw, rfl⟩ <;> split at hw <;> cases hw
-      next a ha =>
-      exact ⟨by simp [ha, memAt, NExpr.toQ, EvalWord.toQ], by simp [evalWord, ha], rfl⟩
-  | negated a iha =>
-      intro n h
-      obtain ⟨x, hx, h⟩ := bind_ok h
-      cases h
-      obtain ⟨h1, h2⟩ := iha hx
-      exact ⟨by simp only [lower, h1]; rfl, h2⟩
-  | sum a b iha ihb =>
+  | fixed q | advice q | «instance» q | challenge q => intro n h; exact hq h
+  | negated a iha => intro n h; obtain ⟨x, hx, h⟩ := bind_ok h; cases h; exact iha (n := x) hx
+  | sum a b iha ihb | product a b iha ihb =>
       intro n h
       obtain ⟨x, hx, h⟩ := bind_ok h
       obtain ⟨y, hy, h⟩ := bind_ok h
       cases h
-      obtain ⟨h1, h2⟩ := iha hx
-      obtain ⟨h3, h4⟩ := ihb hy
-      exact ⟨by simp only [lower, h1, h3]; rfl, h2, h4⟩
-  | product a b iha ihb =>
-      intro n h
-      obtain ⟨x, hx, h⟩ := bind_ok h
-      obtain ⟨y, hy, h⟩ := bind_ok h
-      cases h
-      obtain ⟨h1, h2⟩ := iha hx
-      obtain ⟨h3, h4⟩ := ihb hy
-      exact ⟨by simp only [lower, h1, h3]; rfl, h2, h4⟩
+      exact ⟨iha (n := x) hx, ihb (n := y) hy⟩
   | scaled a c iha =>
       intro n h
       obtain ⟨x, hx, h⟩ := bind_ok h
       cases h
-      obtain ⟨h1, h2⟩ := iha hx
-      exact ⟨by simp only [lower, h1, NExpr.toQ, ZMod.natCast_zmod_val]; rfl, h2, hc c⟩
+      exact ⟨iha (n := x) hx, hc c⟩
 
 /-- The two compilers' expressions have the same value, and every word that is read is
     canonical. -/
@@ -337,10 +263,10 @@ theorem lines_correct (hp : p = frMod) {e : Expression (Fr p)} {n : NExpr} {t : 
     (E0 : String → U256) :
     (∃ v : Fr p, Expression.evaluate (Expression.verifierCallbacks ae fe ie ch) e = .ok v ∧
       stepsDen m i.steps E0 i.res = frWord v) ∧ ∀ s ∈ i.steps, s.dst ≠ "r" := by
-  -- Strategy: the value by `lower_correct` and `eval_comp`; the lines before the fusion give it to
+  -- Strategy: the value by `lowerN_correct` and `eval_comp`; the lines before the fusion give it to
   -- the result (`emit_spec`), are satisfied by the values they compute, and so are the fused ones.
-  obtain ⟨hl, hN⟩ := lowerN_lower hp hn
-  obtain ⟨hv, hr⟩ := lower_correct (lt_word hp) hE hl
+  have hN := lowerN_named hp hn
+  obtain ⟨hv, hr⟩ := lowerN_correct (lt_word hp) hE hn
   obtain ⟨hd, hQ⟩ := toQ_den hp hm hN hr
   have hC := eval_comp hp false hQ
   have G := emit_spec evalNaming (n.eval false) (Scope.empty (m := m) (E0 := E0)) hC.words
@@ -383,12 +309,12 @@ theorem gateIdent_sem {C : Ctx} (env : ExecEnv) (ω : Oracle) (hp : p = frMod)
     {e : Expression (Fr p)} {n : NExpr} {t : Target} {gap : Option Nat} {i : QIdent}
     (hn : lowerN cs L e = .ok n) (hi : boundIdent (gateIdent n t gap) = .ok i) (M : MainMap)
     (hD : M.dataBase = cfg.dataAddr len) (V : Vars) (σ : Store)
-    (hE : EvalWords cfg len cs L ae fe ie ch fun a => σ (.mem "data" a))
+    (hE : EvalWords cfg len cs L ae fe ie ch fun a => σ (.mem .data a))
     (hr : look V "r" = some wordR)
     (hh : ∀ s ∈ i.steps, ∀ f, s.helper = some f → C.F.lookup f.name = some (PFn.sig f).2) :
     ∃ v : Fr p, Expression.evaluate (Expression.verifierCallbacks ae fe ie ch) e = .ok v ∧
       (identEvalPC M i).toACode.sem C env ω V σ =
-        .next V (σ.set (.mem "stack" 0) (frWord v)) := by
+        .next V (σ.set (.mem .stack 0) (frWord v)) := by
   obtain ⟨⟨v, h1, h2⟩, h3⟩ := lines_correct hp hn hi hE (m := dataMem M.dataBase σ)
     (fun a => by rw [hD]; rfl) (valOf V)
   exact ⟨v, h1, by rw [sem_identEval C env ω M i V σ hr fun s hs => ⟨h3 s hs, hh s hs⟩, h2]⟩

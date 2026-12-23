@@ -95,7 +95,7 @@ theorem pow5PF_sem (F : Folding) (m : MainMap) (x : String) (a : AExpr) (V : Var
   cases F with
   | horner => exact qPow5_sem C env ω x a V σ hF
   | weighted n =>
-    replace hσ : σ (.mem "msm" 1) = rW := hσ
+    replace hσ : σ (.mem .msm 1) = rW := hσ
     rw [call_sem C env ω ((Folding.weighted n).pow5PF m) rfl x [a] V _ σ hF rfl]
     simp [Folding.pow5PF, qPow5DirectPF, PFn.sig, fnEnv, valOf, restoreV, vset, PExpr.toAExpr,
       AExpr.eval, look_cons, pmulmod, pv, mulR, hσ]

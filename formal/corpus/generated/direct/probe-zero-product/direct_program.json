@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "m": 1,
+  "gates": {"base":0,"count":1},
+  "permutation": {"base":1,"count":0},
+  "lookup": {"base":1,"count":0},
+  "trash": {"base":1,"count":0},
+  "simple_selector_cols": [0],
+  "vectors": [],
+  "runs": [],
+  "tables": [],
+  "pool": [],
+  "small_constants": [],
+  "constant_table": {"words":0,"run_offsets":[],"pool_offset":0},
+  "helper_shapes": {"linear":[],"by_degree":[],"products":[]},
+  "layout": {
+    "state_mptr": 11872,
+    "state_words": 3,
+    "main_acc": 11872,
+    "r_mptr": 11904,
+    "y_pow_mptr": 11936,
+    "buckets": [11840],
+    "stack_mptr": 11968,
+    "stack_words": 0,
+    "views": [],
+    "shifted_views": [],
+    "tables": [],
+    "family_scratch_mptr": 11968,
+    "family_scratch_words": 0,
+    "total_words": 3,
+    "const_table_mptr": 4096,
+    "runs": [],
+    "pool": [],
+    "slots": [[["advice",0,0],11296],[["advice",1,0],11264]],
+    "schedule": [["identity",0]]
+  },
+  "identities": [
+    {"j":0,"gate_index":0,"gate_name":"generated gate 0","polynomial_index":0,"constraint_name":"poly 0","target":{"bucket":0,"fixed_column":0},"y_exponent":0,"expr":["mul",["selector",0],["add",["advice",0,0],["neg",["advice",1,0]]]]}
+  ]
+}

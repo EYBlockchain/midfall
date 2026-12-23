@@ -43,7 +43,7 @@ open Midfall.Ir Midfall.Ir.Qvm
     `quotient_wide_limb7_helper`). The rule `bar` continues the last line, twelve spaces after it:
     the brace of the last helper, or the comment `// numerator block.` when there is none. -/
 def quotientHelpersC (fs : List PFn) : List Cst :=
-  postLast 12 bar (qHelpersTrivia.map .trivia ++ fs.flatMap PFn.toCst)
+  postLast 12 bar (Comments.Quotient.helpers.map .trivia ++ fs.flatMap PFn.toCst)
 
 /-- **Print statements as Rust's generated lines are printed**: every line at indentation `ind`,
     nested or not. -/

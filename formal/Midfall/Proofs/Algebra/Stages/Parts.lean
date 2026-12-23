@@ -58,12 +58,6 @@ variable {p : ℕ} [Fact (Nat.Prime p)] {G₁ G₂ Gₜ : Type}
   [Module (ZMod p) (Additive G₁)] [Module (ZMod p) (Additive G₂)]
   [Module (ZMod p) (Additive Gₜ)] [P : AdmissiblePairing G₁ G₂ Gₜ]
 
-/-- Sch1 gives the first schedule hypothesis of `Spec/Exclusions.lean`. -/
-theorem readKindsDetermined_of (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
-    (vk : VerifyingKey (Fr p) G₁) (K : List WireSlot) (h : SchedRead E H F vk K) :
-    ReadKindsDetermined E H F vk :=
-  fun inst π π' ms ms' h1 h2 => (h inst π ms h1).trans (h inst π' ms' h2).symm
-
 /-! ### The Reference verdict on messages of the scheduled kinds -/
 
 /-- The Reference accepts some message list of kinds `K` and `ni` public inputs whose contract
@@ -294,15 +288,6 @@ theorem part1_of_halves (g1 : G1Codec G₁) (ni : Nat) (K : List WireSlot)
     exact ⟨inst, ms, hn, hk, rfl, (ha inst ms hn hk).mp hM⟩
   · rintro ⟨inst, ms, hn, hk, rfl, ht⟩
     exact (ha inst ms hn hk).mpr ht
-
-/-- And back: `Part1` at every calldata gives the garbage half, so (b) is not stronger than
-    `Part1`. -/
-theorem garbage_of_part1 (g1 : G1Codec G₁) (ni : Nat) (K : List WireSlot)
-    (Tacc : Array (Fr p) → List (Msg (Fr p) G₁) → Prop) (M : Bytes → Prop)
-    (h : ∀ cd, Part1 g1 ni K Tacc (M cd) cd) : Garbage (p := p) g1 ni K M := by
-  intro cd hM
-  obtain ⟨inst, ms, hn, hk, hcd, -⟩ := (h cd).mp hM
-  exact ⟨inst, ms, hn, hk, hcd⟩
 
 end Halves
 

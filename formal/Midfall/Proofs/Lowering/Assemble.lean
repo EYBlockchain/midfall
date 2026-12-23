@@ -62,7 +62,7 @@ theorem isOneGuard_spec {p : List ACode} (h : isOneGuard p = true) :
 /-- `startsWithLayoutGuard` says what it is named after. -/
 theorem startsWithLayoutGuard_spec {b : Nat} {p : List ACode}
     (h : startsWithLayoutGuard b p = true) :
-    ∃ rest, p = .ifNZ (.op2 .gt (.load (.lit 0x40) "fmp" 0) (.lit b)) [.revert0] :: rest := by
+    ∃ rest, p = .ifNZ (.op2 .gt (.load (.lit 0x40) .fmp 0) (.lit b)) [.revert0] :: rest := by
   unfold startsWithLayoutGuard at h
   split at h
   · obtain ⟨rfl, rfl, rfl, rfl⟩ := of_decide_eq_true h
@@ -96,7 +96,7 @@ theorem assembleParts_facts {I : GenInput} {p : Parts} {A : Artifacts}
     (h : assembleParts I.render.layout p = .ok A) :
     MainChecked I A ∧ HeadChecked A ∧
     (I.render.layout = .raised → ∃ rest,
-      A.code = .ifNZ (.op2 .gt (.load (.lit 0x40) "fmp" 0) (.lit (lowBase .raised))) [.revert0]
+      A.code = .ifNZ (.op2 .gt (.load (.lit 0x40) .fmp 0) (.lit (lowBase .raised))) [.revert0]
         :: rest) ∧
     A.headCode = p.headCode ∧ A.code = partsCode p.main := by
   -- Strategy: take the conditions off one by one, in the order of the stage.

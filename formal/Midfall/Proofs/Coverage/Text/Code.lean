@@ -70,8 +70,6 @@ theorem cstsOk_flush (l : List Cst) : cstsOk T cm (l.map .flush) = cstsOk T cm l
 @[text_ok, inherit_doc fmtOk_dec] theorem fmtOk_hexEven (c : Nat) :
     fmtOk T c .hexEven = true := rfl
 @[text_ok, inherit_doc fmtOk_dec] theorem fmtOk_hexMin (c : Nat) : fmtOk T c .hexMin = true := rfl
-/-- With zeros in front, at least one digit is written. -/
-@[text_ok] theorem fmtOk_hexPad (c k : Nat) : fmtOk T c (.hexPad k) = (k != 0 || c != 0) := rfl
 /-- Spaces before a number. -/
 @[text_ok] theorem fmtOk_pad (c k : Nat) (f : NumFmt) : fmtOk T c (.pad k f) = fmtOk T c f := rfl
 
@@ -163,9 +161,6 @@ def okL (T : Table) (cm : Bool) (l : List PCode) : Bool := cstsOk T cm (toCstL l
 /-- A choice between two pieces. -/
 @[text_ok] theorem okL_ite {p : Prop} [Decidable p] (a b : List PCode) :
     okL T cm (if p then a else b) = if p then okL T cm a else okL T cm b := by split <;> rfl
-@[text_ok, inherit_doc okL_ite] theorem codeOk_ite {p : Prop} [Decidable p] (a b : PCode) :
-    codeOk T cm (if p then a else b) = if p then codeOk T cm a else codeOk T cm b := by
-  split <;> rfl
 @[text_ok, inherit_doc okL_ite] theorem pOk_ite {p : Prop} [Decidable p] (a b : PExpr) :
     pOk T cm (if p then a else b) = if p then pOk T cm a else pOk T cm b := by split <;> rfl
 

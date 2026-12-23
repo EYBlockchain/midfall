@@ -28,8 +28,9 @@ attribute. Layer: coverage (SPEC §3, §11).
   statements, per index): proved for every length by one induction.
 
 ## Proof strategy
-Each one-line rule is one exact evaluation of the check (`Acc1.of_check`); the unrolled-block
-rules are inductions on the length with `Acc.append`.
+Each one-line rule is a corollary of the rule of its form (`Acc1.letE_le`, `Acc1.assign_le`,
+`Acc1.store_le` in `Triples`), or one exact evaluation of the check (`Acc1.of_check`); the
+unrolled-block rules are inductions on the length with `Acc.append`.
 
 ## Assumptions
 None.
@@ -117,20 +118,20 @@ theorem stat_add (a b : Nat) (K : List (String × U256)) :
 theorem Acc1.letE_low {C : Ctx} {fs : Option (List String)} {T : SState}
     {x : String} {e : AExpr} {K' : List (String × U256)} (he : e.ok C.L T = true) (hx : x ∉ T.ns)
     (hf : C.L.varFree x = true) (hK : KLe K' (kset T.K x (e.stat T.K))) :
-    Acc1 C fs T (.letE x e) ⟨x :: T.ns, K', T.D, false, []⟩ :=
-  Acc1.of_check ⟨_, check_letE_ok he hx hf, rfl, ⟨rfl, hK, DLe.refl _ _, FLe.of_bot rfl rfl⟩⟩
+    Acc1 C fs T (.letE x e) { ns := x :: T.ns, K := K', D := T.D, clean := false, flags := [] } :=
+  Acc1.letE_le he hx hf ⟨rfl, hK, DLe.refl _ _, FLe.of_bot rfl rfl⟩
 
 /-- **`x := e` into a lower bound without flag information**, as `Acc1.letE_low`. -/
 theorem Acc1.assign_low {C : Ctx} {fs : Option (List String)} {T : SState}
     {x : String} {e : AExpr} {K' : List (String × U256)} (he : e.ok C.L T = true) (hx : x ∈ T.ns)
     (hf : C.L.varFree x = true) (hK : KLe K' (kset T.K x (e.stat T.K))) :
-    Acc1 C fs T (.assign x e) ⟨T.ns, K', T.D, false, []⟩ :=
-  Acc1.of_check ⟨_, check_assign_ok he hx hf, rfl, ⟨rfl, hK, DLe.refl _ _, FLe.of_bot rfl rfl⟩⟩
+    Acc1 C fs T (.assign x e) { ns := T.ns, K := K', D := T.D, clean := false, flags := [] } :=
+  Acc1.assign_le he hx hf ⟨rfl, hK, DLe.refl _ _, FLe.of_bot rfl rfl⟩
 
 /-- The lower bound after `let x := e` from the bound `T`, without flag information: a function
     of `T`. -/
 @[st_simp] def letLow (x : String) (e : AExpr) (T : SState) : SState :=
-  ⟨x :: T.ns, kset T.K x (e.stat T.K), T.D, false, []⟩
+  { ns := x :: T.ns, K := kset T.K x (e.stat T.K), D := T.D, clean := false, flags := [] }
 
 /-- **`let x := e` into `letLow`**. Used for the glue lines of a composition. -/
 theorem Acc1.letE_post {C : Ctx} {fs : Option (List String)} {T : SState}
@@ -149,8 +150,8 @@ theorem Acc1.store_lit {C : Ctx} {fs : Option (List String)} {T : SState}
     {r : RegionName} {i a c : Nat} (ha : a = C.L.addr r i) (hs : slotOk C.L r i = true)
     (hro : C.L.isRom r = false) :
     Acc1 C fs T (.store (.lit a) r i (.lit c)) (stPost C.L r i T) :=
-  Acc1.of_check ⟨⟨some { T with D := T.D.write C.L r i 1 }, none⟩,
-    by simp [ACode.check, AExpr.ok, AExpr.stat, hs, ha, hro], rfl, SLe.refl _ _⟩
+  Acc1.store_le (by simp [AExpr.ok]) (by simp [AExpr.ok]) hs hro (by simp [AExpr.stat, ha])
+    (SLe.refl _ _)
 
 /-- **`return` of a meaningful slot at a literal address, on a clean path**: accepted, and no
     normal exit, so any bound `T'` follows. Hypotheses: `hc` no failure is untested (the check

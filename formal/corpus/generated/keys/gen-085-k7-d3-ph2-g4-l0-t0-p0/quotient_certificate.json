@@ -1,0 +1,136 @@
+{
+  "certificate_hash": "0xd831aa55eb5523ecd782eb7507a22b03e8e947a7d4e49983d50f9a9ea4acba27",
+  "entries": [
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 237,
+      "expression_hash": "0x24e8904f4641fa9930d644b2436c7999448f7b2b7e0c613b868de0526dcd129f",
+      "global_index": 0,
+      "selector_gap": 0,
+      "source": {
+        "constraint_index": 0,
+        "constraint_name": "poly 0",
+        "family": "gate",
+        "gate_index": 0,
+        "gate_name": "generated gate 0",
+        "polynomial_index": 0
+      },
+      "target": {
+        "fixed_column": 2,
+        "selector_index": 0
+      }
+    },
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 95,
+      "expression_hash": "0x6dbcbb8f1e2bf150cc61bf9796db8b2580d9c93a67fd6f368abc9b1e4e920745",
+      "global_index": 1,
+      "selector_gap": 1,
+      "source": {
+        "constraint_index": 1,
+        "constraint_name": "poly 1",
+        "family": "gate",
+        "gate_index": 0,
+        "gate_name": "generated gate 0",
+        "polynomial_index": 1
+      },
+      "target": {
+        "fixed_column": 2,
+        "selector_index": 0
+      }
+    },
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 33,
+      "expression_hash": "0x8dc91c41c390e00ffebaf961e948e51ba231183d2e90a0de5dd06fbbdc1b21f4",
+      "global_index": 2,
+      "selector_gap": null,
+      "source": {
+        "constraint_index": 0,
+        "constraint_name": "poly 0",
+        "family": "gate",
+        "gate_index": 1,
+        "gate_name": "generated gate 1",
+        "polynomial_index": 0
+      },
+      "target": "main"
+    },
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 44,
+      "expression_hash": "0x10e189e0f3546302a4a6a053b48dc03308137cdb46ef88a509f050dc2dcbd820",
+      "global_index": 3,
+      "selector_gap": null,
+      "source": {
+        "constraint_index": 0,
+        "constraint_name": "poly 0",
+        "family": "gate",
+        "gate_index": 2,
+        "gate_name": "generated gate 2",
+        "polynomial_index": 0
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativeIdentity { native_index: 0 }",
+      "expression_encoding_len": 112,
+      "expression_hash": "0x4fb95cc366f891d378f63a7502eb9ab8be52f4616cfc62fe446e4ef27589a5f2",
+      "global_index": 4,
+      "selector_gap": null,
+      "source": {
+        "constraint_index": 0,
+        "constraint_name": "poly 0",
+        "family": "gate",
+        "gate_index": 3,
+        "gate_name": "generated gate 3",
+        "polynomial_index": 0
+      },
+      "target": "main"
+    },
+    {
+      "execution": "Interpreted",
+      "expression_encoding_len": 78,
+      "expression_hash": "0xe4c2d1166c328e468974ae2406c75373af32de89c43eff91a7a35ad9c6c67018",
+      "global_index": 5,
+      "selector_gap": null,
+      "source": {
+        "constraint_index": 1,
+        "constraint_name": "poly 1",
+        "family": "gate",
+        "gate_index": 3,
+        "gate_name": "generated gate 3",
+        "polynomial_index": 1
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativeIdentity { native_index: 1 }",
+      "expression_encoding_len": 83,
+      "expression_hash": "0xb58168b5cbf4931e7441a7955c0b33cbf85f95f3dd504dcbd28d22d16cb8849c",
+      "global_index": 6,
+      "selector_gap": null,
+      "source": {
+        "constraint_index": 2,
+        "constraint_name": "poly 2",
+        "family": "gate",
+        "gate_index": 3,
+        "gate_name": "generated gate 3",
+        "polynomial_index": 2
+      },
+      "target": "main"
+    }
+  ],
+  "gate_identities": 7,
+  "lookup_identities": 0,
+  "permutation_identities": 0,
+  "quotient_constants_hash": "0xb2f4af07aefb1192d9d64facac8843376ab7c8a2a8c515bcef65454219d8e251",
+  "selector_tail_exponents": [
+    5
+  ],
+  "simple_selector_cols": [
+    2
+  ],
+  "trash_identities": 0,
+  "version": 1,
+  "vm_bytecode_hash": "0x7829e029ddfc910eaffd16fbdf229f2d0f7da7d0451dcd49268d4151e07b800c"
+}

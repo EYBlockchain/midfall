@@ -142,7 +142,7 @@ variable {I : GenInput} {A : Artifacts} {fmp : U256} {W : ExecEnv} {H : Midfall.
     is vacuous: that variable is `vk` (`MainChecked.rom`), which is not bound yet. -/
 theorem inv_headEntry (hm : MainChecked I A) :
     Inv A.ctx.L (shellState fmp W H call).env
-      ⟨["shell_selector"], [], A.ctx.L.entryD 0 0, true, []⟩
+      { ns := ["shell_selector"], K := [], D := A.ctx.L.entryD 0 0, clean := true, flags := [] }
       (Midfall.Spec.Shell.entryStore A.ctx.L fmp) Midfall.Spec.Shell.headVars
       (shellState fmp W H call) := by
   refine ⟨rfl, (by decide : ["shell_selector"].Nodup), fun _ _ h => by simp [look] at h,
@@ -159,7 +159,8 @@ theorem inv_headEntry (hm : MainChecked I A) :
     `holds_block` at the shell's entry state. -/
 theorem main_triple (w : World) (hm : MainChecked I A) (hl : Midfall.Spec.Linked A W) {R : CRes}
     (hR : checkL A.ctx none
-      ⟨["vk", "shell_selector"], [], A.ctx.L.entryD 0x80 I.layoutBase, true, []⟩ 0 A.code = .ok R)
+      { ns := ["vk", "shell_selector"], K := [], D := A.ctx.L.entryD 0x80 I.layoutBase,
+        clean := true, flags := [] } 0 A.code = .ok R)
     {n : Nat} (hn : sitesL A.code 0 = some n) {ω : Oracle} (hω : w.Adm ω) {st' : EvmState}
     (hs : Same (shellState fmp W H call) st') (funs : FunEnv (DG w.calls w.gas)) :
     TT funs (Midfall.Spec.Shell.entryVars st'.env) st' (.stmt (.block A.main)) fun _ st1 o =>

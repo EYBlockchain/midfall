@@ -66,19 +66,18 @@ theorem lookups_step (cx : TrCtx g1 H C env tp) (ω : Oracle) : ∀ (ns : List �
       cases hr
       obtain ⟨V₁, σ₁, m₁, d₁, hl₁, p₁⟩ := g1Loop_step cx ω h (by decide) hw hw₁ h1
       obtain ⟨V₂, σ₂, m₂, d₂, p₂⟩ := g1Read_step cx ω
-        [c' s!"Accumulator commitment for lookup {i}. This is",
-          c' "always one G1 when the lookup section is present."] [] (pv "lookup_z_walk")
+        (Comments.Transcript.lookupAcc i) [] (pv "lookup_z_walk")
         (some "lookup_z_walk") z (by intro x hx; cases hx; decide) d₁.at_ h2
       obtain ⟨V₃, σ₃, m₃, d₃, hl₃, p₃⟩ := lookups_step cx ω ns (i + 1) _ (h + 4 * n) (z + 4)
         (by omega) d₂.at_ (d₂.keeps _ (d₁.keeps _ hw₁)) (d₂.keeps _ (d₁.keeps _ hw₂)) h3
       -- what the running sum and the later lookups do not write
-      have k₂ : ∀ j < 4 * hs.length, σ₂ (.mem "data" (h + j)) = σ₁ (.mem "data" (h + j)) :=
+      have k₂ : ∀ j < 4 * hs.length, σ₂ (.mem .data (h + j)) = σ₁ (.mem .data (h + j)) :=
         fun j hj => d₂.frame _ (by
           rintro (⟨j, -, e⟩ | ⟨j', hj', e⟩)
           · simp at e
           · simp only [Slot.mem.injEq, true_and] at e; omega)
       have k₃ : ∀ q, ((h ≤ q ∧ q < h + 4 * n) ∨ (z ≤ q ∧ q < z + 4)) →
-          σ₃ (.mem "data" q) = σ₂ (.mem "data" q) :=
+          σ₃ (.mem .data q) = σ₂ (.mem .data q) :=
         fun q hq => d₃.frame _ (by
           rintro (⟨j, -, e⟩ | ⟨j, hj, e⟩ | ⟨j, hj, e⟩)
           · simp at e
@@ -127,6 +126,7 @@ theorem lookups_walk (cx : TrCtx g1 H C env tp) (ω : Oracle)
   obtain ⟨V', σ', m, d, h1⟩ := lookups_step cx ω tp.lookupHelpers 0 _ _ _ hd
     ((h.cons (x := "lookup_helper_walk") (BitVec.ofNat 256 tp.lookupHelperBase) (by decide)).cons
       (x := "lookup_z_walk") (BitVec.ofNat 256 tp.lookupZBase) (by decide)) rfl rfl hr
-  exact ⟨V', σ', (semL_cons_next _ rfl).trans ((semL_cons_next _ rfl).trans m), d.at_, h1, d.frame⟩
+  exact ⟨V', σ', (semL_cons_next _ rfl).trans ((semL_cons_next _ rfl).trans m), ⟨d.at_, h1⟩,
+    d.frame⟩
 
 end Midfall.Proofs.Algebra.Stages

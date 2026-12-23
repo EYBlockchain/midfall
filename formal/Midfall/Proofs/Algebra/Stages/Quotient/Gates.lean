@@ -61,13 +61,13 @@ open Midfall.Proofs.Algebra Midfall.Proofs.Algebra.Qvm Midfall.Proofs.Quotient
 theorem selFold_adds (C : Ctx) (env : ExecEnv) (ω : Oracle) {cfg : QCfg} (M : MainMap) {s : ℕ}
     {gap : Option ℕ} {y v : Fr r} {a : Accs r} {V : Vars} {σ : Store} (hr : look V "r" = some rW)
     (hy : look V "y" = some (wd y)) (ha : AccRep cfg y a σ) (hs : s < cfg.nsel)
-    (hg : gap.getD 0 = 0 ∨ gap.getD 0 < cfg.npow) (hv : σ (.mem "stack" 0) = wd v) :
+    (hg : gap.getD 0 = 0 ∨ gap.getD 0 < cfg.npow) (hv : σ (.mem .stack 0) = wd v) :
     ∃ σ', semL C env ω (toACodeL (selFoldPC M s (gap.getD 0))) V σ = .next V σ' ∧
       AccRep cfg y (a.foldAll y [⟨.sel s, gap, v⟩]) σ' ∧
-      ∀ k, k ≠ .mem "numer" 0 → k ≠ .mem "sel" s → σ' k = σ k := by
-  have hm : σ (.mem "numer" 0) = wd a.main := ha.main
-  have hb : σ (.mem "sel" s) = wd (a.bucket s) := ha.bucket s hs
-  refine ⟨(σ.set (.mem "numer" 0) (wd (a.main * y))).set (.mem "sel" s)
+      ∀ k, k ≠ .mem .numer 0 → k ≠ .mem .sel s → σ' k = σ k := by
+  have hm : σ (.mem .numer 0) = wd a.main := ha.main
+  have hb : σ (.mem .sel s) = wd (a.bucket s) := ha.bucket s hs
+  refine ⟨(σ.set (.mem .numer 0) (wd (a.main * y))).set (.mem .sel s)
     (wd (a.bucket s * y ^ gap.getD 0 + v)), ?_, ⟨⟨?_, fun s' hs' => ?_⟩, fun i h1 h2 => ?_⟩,
     fun k h1 h2 => ?_⟩
   · by_cases h0 : gap.getD 0 = 0
@@ -120,29 +120,29 @@ theorem ident_adds (S : QSetting C p vk Q D) {e : Expression (Fr r)} {n : NExpr}
   have htg : i.target = t.toQ gap := by
     unfold boundIdent at hi; split at hi <;> cases hi; rfl
   -- the scratch word is not one of the accumulators
-  have ha' : AccRep Q.cfg rd.y a (σ.set (.mem "stack" 0) (wd (exprT vals e))) :=
+  have ha' : AccRep Q.cfg rd.y a (σ.set (.mem .stack 0) (wd (exprT vals e))) :=
     ⟨⟨by simpa [Store.set] using ha.main, fun s hs => by simpa [Store.set] using ha.bucket s hs⟩,
       fun i h1 h2 => by simpa [Store.set] using ha.pow i h1 h2⟩
-  have hw : ∀ k, ¬ pieceW k → (σ.set (.mem "stack" 0) (wd (exprT vals e))) k = σ k := fun k hk => by
-    have : k ≠ .mem "stack" 0 := fun h => hk ⟨0, .inr (.inr h)⟩
+  have hw : ∀ k, ¬ pieceW k → (σ.set (.mem .stack 0) (wd (exprT vals e))) k = σ k := fun k hk => by
+    have : k ≠ .mem .stack 0 := fun h => hk ⟨0, .inr (.inr h)⟩
     simp [Store.set, this]
   have hc : ∀ cs : List PCode, semL C env ω
       (toACodeL (identEvalPC p.quotientMap.toMainMap i :: cs)) V σ =
-      semL C env ω (toACodeL cs) V (σ.set (.mem "stack" 0) (wd (exprT vals e))) := fun cs => by
+      semL C env ω (toACodeL cs) V (σ.set (.mem .stack 0) (wd (exprT vals e))) := fun cs => by
     rw [toACodeL, semL_cons_next _ h2]; rfl
-  unfold identPC
+  unfold identPC RunsTo
   rw [hc, htg]
   cases t with
   | main =>
     obtain ⟨σ', e1, e2, e3⟩ := mainFold_adds C env ω p.quotientMap.toMainMap
       (e := scratchPX p.quotientMap.toMainMap) (v := exprT vals e) hr hy ha' fun w => by
         simp [scratchPX, PExpr.toAExpr, AExpr.eval, Store.set]
-    exact ⟨σ', e1, e2, fun k hk =>
+    exact ⟨_, σ', e1, ⟨rfl, e2⟩, fun k hk =>
       (e3 k fun h => hk ⟨0, .inl h⟩).trans (hw k hk)⟩
   | sel s =>
     obtain ⟨σ', e1, e2, e3⟩ := selFold_adds C env ω p.quotientMap.toMainMap (v := exprT vals e) hr
       hy ha' (ht s rfl) hg (by simp [Store.set])
-    exact ⟨σ', e1, e2, fun k hk =>
+    exact ⟨_, σ', e1, ⟨rfl, e2⟩, fun k hk =>
       (e3 k (fun h => hk ⟨0, .inl h⟩) fun h => hk ⟨s, .inr (.inl h)⟩).trans (hw k hk)⟩
 
 /-- **A list of printed gates adds a list of identities**, when each gate is made for the identity

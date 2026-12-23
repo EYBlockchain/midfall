@@ -226,7 +226,7 @@ theorem dptr_facts (h : Fit L cfg prog) {S0 : SState} (hP : QPre L cfg S0) {p : 
     (hp : cfg.dptr (qlen prog) p = true) : p < 65536 ∧
       cfg.dataAddr (qlen prog) + 32 * ((p - cfg.dataAddr (qlen prog)) / 32) = p ∧
       (p - cfg.dataAddr (qlen prog)) / 32 < cfg.ndata ∧
-      ∀ d, (Dh L cfg prog S0 d).has L "data"
+      ∀ d, (Dh L cfg prog S0 d).has L .data
         ((p - cfg.dataAddr (qlen prog)) / 32) = true := by
   simp only [QCfg.dptr, Bool.and_eq_true, decide_eq_true_eq] at hp
   obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := hp

@@ -90,16 +90,16 @@ theorem okL_arm {cfg : QCfg} {len : Nat} (hs : m.selectorAccMptr = cfg.selAddr l
     foldSelectorPC, okL_ma7, text_ok, hn, hs]
 
 /-- The comments before a case. -/
-theorem all_qPre (o : Nat) : (qPre o).all (triviaOk true) = true := by
-  unfold qPre
+theorem all_opcode (o : Nat) : (Comments.Quotient.opcode o).all (triviaOk true) = true := by
+  unfold Comments.Quotient.opcode
   split <;> simp only [String.reduceAppend, text_ok]
 
 /-- The comments before a case, with the note on the two opcodes for limbs. -/
 theorem all_qFmt (ops : List Nat) (j : Nat) :
     (qFmt ops j).pre.all (triviaOk true) = true := by
-  rw [qFmt, List.all_append, all_qPre, Bool.and_true]
+  rw [qFmt, List.all_append, all_opcode, Bool.and_true]
   split
-  · simp only [limbTrivia, text_ok]
+  · simp only [text_ok]
   · rfl
 
 /-- **The interpreter's loop.** -/
@@ -141,10 +141,10 @@ theorem codeOk_quotient {cfg : QCfg} {prog : List QInstr} {q : QParts}
   have hf : okL (tab m code cert X) true
       (qFinishPC cfg (encodeProg prog).length q.tails q.quotEval) = true := by
     unfold qFinishPC
-    split <;> simp only [qTailsTrivia, qExpectedPC, qTailsPC, selPE, text_ok, hs, he]
+    split <;> simp only [qExpectedPC, qTailsPC, selPE, text_ok, hs, he]
   have hl := codeOk_loop (m := m) (code := code) (cert := cert) hs
     (nb := fun k => (q.native k).map .flush) fun k => (fl _).trans (hn k)
-  simp only [quotientBlockPC, qBannerTrivia, qProloguePC, qInlineTrivia, qLoopTrivia, qEpiloguePC,
-    qSuffixPC, qSuffixTrivia, bar, text_ok, okL_qRegs hy, okL_qVmRegs, hb, hp, hf, hl, fl, hi, ht]
+  simp only [quotientBlockPC, qProloguePC, qEpiloguePC, qSuffixPC, bar, text_ok, okL_qRegs hy,
+    okL_qVmRegs, hb, hp, hf, hl, fl, hi, ht]
 end
 end Midfall.Proofs.Coverage.Text

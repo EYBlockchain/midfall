@@ -56,13 +56,13 @@ variable (L R X) in
     interpreter's bound with an empty stack, then the ranges, the first of the list last. -/
 def Ds : List (Nat × Nat) → DSet
   | [] => Dg L R X 0
-  | w :: ws => (Ds ws).write L "stack" w.1 w.2
+  | w :: ws => (Ds ws).write L .stack w.1 w.2
 
 /-- **What is meaningful in `Ds`**: the words of the ranges, and what was meaningful before. -/
 theorem has_ds (E : Env L m R X G) {r : RegionName} {i : Nat} :
     ∀ {ws : List (Nat × Nat)}, (∀ w ∈ ws, w.1 + w.2 ≤ R.nst) →
     ((Ds L R X ws).has L r i = true ↔
-      (r = "stack" ∧ Cov ws i) ∨ (Dg L R X 0).has L r i = true)
+      (r = .stack ∧ Cov ws i) ∨ (Dg L R X 0).has L r i = true)
   | [], _ => by simp [Ds, Cov]
   | w :: ws, hw => by
       have hw0 := hw w List.mem_cons_self
@@ -93,7 +93,7 @@ theorem ds_le (E : Env L m R X G) (hw : ∀ w ∈ ws, w.1 + w.2 ≤ R.nst)
 theorem ds_store (E : Env L m R X G) {i : Nat} (hw : ∀ w ∈ ws, w.1 + w.2 ≤ R.nst)
     (hw' : ∀ w ∈ ws', w.1 + w.2 ≤ R.nst) (hi : i < R.nst)
     (hc : ∀ j, Cov ws' j → j = i ∨ Cov ws j) :
-    DLe L (Ds L R X ws') ((Ds L R X ws).write L "stack" i 1) :=
+    DLe L (Ds L R X ws') ((Ds L R X ws).write L .stack i 1) :=
   ds_le (ws' := (i, 1) :: ws) E hw' (fun w hm => by
     rcases List.mem_cons.mp hm with rfl | hm
     · exact hi
@@ -192,7 +192,7 @@ theorem tab_load (E : Env L m R X G) (hS : Around G ns K) {t i : String}
     {B j n : Nat} (ht : look K t = some (BitVec.ofNat 256 (m.stack + 32 * B)))
     (hi : look K i = some (BitVec.ofNat 256 j)) (hn : n = B + j)
     (hw : ∀ w ∈ ws, w.1 + w.2 ≤ R.nst) (hc : Cov ws n) :
-    (AExpr.load (lkAt t i).toAExpr "stack" n).ok L (lb ns K (Ds L R X ws)) = true := by
+    (AExpr.load (lkAt t i).toAExpr .stack n).ok L (lb ns K (Ds L R X ws)) = true := by
   obtain ⟨w, hm, h1⟩ := id hc
   refine load_at (lkAt_ok hS ht hi) (lkAt_stat ht hi) ?_ ?_ ((has_ds E hw).mpr (.inl ⟨rfl, hc⟩))
   · rw [Layout.addr, E.stack, hn]; simp only; omega
@@ -205,7 +205,7 @@ theorem word_store (E : Env L m R X G) {a e : AExpr} {n : Nat}
     (he : e.ok L (lb ns K (Ds L R X ws)) = true)
     (hw : ∀ w ∈ ws, w.1 + w.2 ≤ R.nst) (hw' : ∀ w ∈ ws', w.1 + w.2 ≤ R.nst)
     (hn : n < R.nst) (hc : ∀ j, Cov ws' j → j = n ∨ Cov ws j) :
-    Acc1 (qC L F) fs (lb ns K (Ds L R X ws)) (.store a "stack" n e)
+    Acc1 (qC L F) fs (lb ns K (Ds L R X ws)) (.store a .stack n e)
       (lb ns K (Ds L R X ws')) :=
   Acc1.store_to ha (by rw [hs, Layout.addr, E.stack]) he
     (by rw [E.stack]; exact hn) E.noRom.2 (ds_store E hw hw' hn hc)

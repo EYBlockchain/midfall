@@ -53,7 +53,7 @@ macro "keep " h:term ", " a:term : tactic =>
 
 /-- The words written so far of an area that is not complete. -/
 def Part (L : Layout) (D : Placed p) (a : Area (Fr p)) (n : Nat) (S : DSet) : Prop :=
-  ∀ i < n, S.has L "msm" (D.areaAt a + i) = true
+  ∀ i < n, S.has L .msm (D.areaAt a + i) = true
 
 /-- Addresses that are none of memory are not written. -/
 theorem Fits.far (h : Fits L D) (hM : Mem L D z y As S) {r q : RegionName} {i w j : Nat}
@@ -64,9 +64,9 @@ theorem Fits.far (h : Fits L D) (hM : Mem L D z y As S) {r q : RegionName} {i w 
 
 /-- **A store into a bucket**: the next one, or one that was written before. -/
 theorem Mem.write_sel (h : Fits L D) (hM : Mem L D z y As S) {i z' : Nat} (hi : i < D.A.nsel)
-    (hiz : i ≤ z) (hz : z' ≤ z ∨ z' = i + 1) : Mem L D z' y As (S.write L "sel" i 1) := by
+    (hiz : i ≤ z) (hz : z' ≤ z ∨ z' = i + 1) : Mem L D z' y As (S.write L .sel i 1) := by
   have o := h.order
-  have oy := L.bounded "spow"
+  have oy := L.bounded .spow
   constructor
   · exact fun j hj => by keep hM.dat j hj, h.addrs
   · exact fun j hj => by keep hM.vk j hj, h.addrs
@@ -86,7 +86,7 @@ theorem Mem.write_sel (h : Fits L D) (hM : Mem L D z y As S) {i z' : Nat} (hi : 
 
 /-- **A store into the main sum**, when all buckets are zeroed. -/
 theorem Mem.write_numer (h : Fits L D) (hM : Mem L D z y As S) (hz : D.A.nsel ≤ z) :
-    Mem L D (D.A.nsel + 1) y As (S.write L "numer" 0 1) := by
+    Mem L D (D.A.nsel + 1) y As (S.write L .numer 0 1) := by
   have o := h.order
   constructor
   · exact fun j hj => by keep hM.dat j hj, h.addrs
@@ -103,7 +103,7 @@ theorem Mem.write_numer (h : Fits L D) (hM : Mem L D z y As S) (hz : D.A.nsel �
 
 /-- **A store of the next power of `y`.** -/
 theorem Mem.write_spow (h : Fits L D) (hM : Mem L D z y As S) (hy : y < D.P.m) :
-    Mem L D z (y + 1) As (S.write L "spow" y 1) := by
+    Mem L D z (y + 1) As (S.write L .spow y 1) := by
   have o := h.order
   constructor
   · exact fun j hj => by keep hM.dat j hj, h.addrs
@@ -124,7 +124,7 @@ theorem Mem.write_spow (h : Fits L D) (hM : Mem L D z y As S) (hy : y < D.P.m) :
 /-- **A write inside an area** keeps everything else, and the areas that were complete. -/
 theorem Mem.write_area (h : Fits L D) (hM : Mem L D z y As S) (hy : y ≤ D.P.m)
     {a : Area (Fr p)} (ha : a ∈ D.areas) {k w : Nat} (hk : k + w ≤ a.size) :
-    Mem L D z y As (S.write L "msm" (D.areaAt a + k) w) := by
+    Mem L D z y As (S.write L .msm (D.areaAt a + k) w) := by
   have o := h.order
   have e1 := area_end D ha
   have e2 := area_start D a
@@ -148,7 +148,7 @@ theorem Mem.write_area (h : Fits L D) (hM : Mem L D z y As S) (hy : y ≤ D.P.m)
 
 /-- The next words of an area. -/
 theorem Part.write (h : Fits L D) {a : Area (Fr p)} {n w : Nat} (hP : Part L D a n S) :
-    Part L D a (n + w) (S.write L "msm" (D.areaAt a + n) w) := by
+    Part L D a (n + w) (S.write L .msm (D.areaAt a + n) w) := by
   intro j hj
   by_cases e : j < n
   · keep hP j e, h.addrs
@@ -173,10 +173,10 @@ theorem Mem.add (hM : Mem L D z y As S) {a : Area (Fr p)} (ha : a ∈ D.areas)
 /-- **A store into a word of `data`.** -/
 theorem Mem.write_data (h : Fits L D) (hM : Mem L D z y As S) {a : Nat}
     (ha : InData D.A.toMainMap a) :
-    Mem L D z y As (S.write L "data" (dataIx D.A.dataBase a) 1) := by
+    Mem L D z y As (S.write L .data (dataIx D.A.dataBase a) 1) := by
   have o := h.order
   obtain ⟨h1, h2, h3⟩ := ha
-  have hw : dataIx D.A.dataBase a < (L.region "data").words := by rw [o.1, dataIx]; omega
+  have hw : dataIx D.A.dataBase a < (L.region .data).words := by rw [o.1, dataIx]; omega
   constructor
   · intro j hj
     by_cases e : j = dataIx D.A.dataBase a

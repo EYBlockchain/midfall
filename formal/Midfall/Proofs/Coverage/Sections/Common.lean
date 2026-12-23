@@ -48,8 +48,8 @@ theorem cutS_mono {L : Layout} {m : MainMap} (h : IsMain L m) (hm : m.ok = true)
   · cases hs
   · cases sel
     · exact hh
-    · have hb := L.bounded "sel"
-      show (((persD L false).write L "sel" 0 (L.region "sel").words)).has L r i = true
+    · have hb := L.bounded .sel
+      show (((persD L false).write L .sel 0 (L.region .sel).words)).has L r i = true
       rw [DSet.has_write_iff]
       simp only [Layout.addr] at ha
       exact Or.inr ⟨hh, by omega⟩
@@ -93,7 +93,7 @@ theorem helpers_lookup (M : MainPlan) :
     (partsFns M.parts).lookup "common_word" = some (commonWordPF 0).sig.2 ∧
     (partsFns M.parts).lookup "common_uncompressed_g1" = some (g1PF 0).sig.2 ∧
     (partsFns M.parts).lookup "squeeze_to" =
-      some (squeezePF M.transcript.transcriptMptr 0 "data" 0).sig.2 ∧
+      some (squeezePF M.transcript.transcriptMptr 0 .data 0).sig.2 ∧
     (partsFns M.parts).lookup "batch_invert" =
       some (batchInvertPF (M.lagrange.batchAt 0)).sig.2 ∧
     (partsFns M.parts).lookup "ec_pairing" = some (ecPairingPF M.pairing 0 0 0).sig.2 :=

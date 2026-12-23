@@ -27,7 +27,10 @@ None.
 * `KLe.of_forall`: reading lists of known values.
 
 ## Proof strategy
-Each rule is one exact evaluation of the check at the bound (`Acc1.of_check`).
+The rules of `let`, `:=`, `mstore` and the flag call are corollaries of the rule of their form
+(`Acc1.letE_le`, `Acc1.assign_le`, `Acc1.store_le`, `Acc1.callFlag_le` in `Triples`): each proves
+the one comparison with the state that the check computes. The others are one exact evaluation of
+the check at the bound (`Acc1.of_check`), or the block, `if` and loop rules.
 
 ## Assumptions
 None.
@@ -124,7 +127,9 @@ variable {C : Ctx} {fs : Option (List String)} {ns : List String} {K : List (Str
 /-- Setting a variable keeps the flag side of a bound, if the variable is no flag or gets a flag. -/
 theorem fle_setFlag {x : String} {b : Bool} {ns' : List String} {K' : List (String × U256)}
     {D' : DSet} (h : x ∈ F → b = true) :
-    FLe ⟨ns, K, D, cl, F⟩ ⟨ns', K', D', cl, setFlag ⟨ns, K, D, cl, F⟩ x b⟩ := by
+    FLe { ns := ns, K := K, D := D, clean := cl, flags := F }
+      { ns := ns', K := K', D := D', clean := cl,
+        flags := setFlag { ns := ns, K := K, D := D, clean := cl, flags := F } x b } := by
   cases cl
   · refine Or.inr ⟨rfl, fun y hy => ?_⟩
     simp only [setFlag] at *
@@ -134,56 +139,65 @@ theorem fle_setFlag {x : String} {b : Bool} {ns' : List String} {K' : List (Stri
   · exact Or.inl rfl
 
 /-- **`let x := e` of a known word.** -/
-theorem Acc1.letV {x : String} {e : AExpr} (v : Nat) (he : e.ok C.L ⟨ns, K, D, cl, F⟩ = true)
+theorem Acc1.letV {x : String} {e : AExpr} (v : Nat)
+    (he : e.ok C.L { ns := ns, K := K, D := D, clean := cl, flags := F } = true)
     (hv : e.stat K = some (BitVec.ofNat 256 v)) (hx : x ∉ ns) (hf : C.L.varFree x = true)
     (hF : x ∉ F) :
-    Acc1 C fs ⟨ns, K, D, cl, F⟩ (.letE x e) ⟨x :: ns, (x, BitVec.ofNat 256 v) :: K, D, cl, F⟩ :=
-  Acc1.of_check ⟨_, check_letE_ok he hx hf, rfl, rfl, kle_front hv, DLe.refl _ _,
-    fle_setFlag fun h => absurd h hF⟩
+    Acc1 C fs { ns := ns, K := K, D := D, clean := cl, flags := F } (.letE x e)
+      { ns := x :: ns, K := (x, BitVec.ofNat 256 v) :: K, D := D, clean := cl, flags := F } :=
+  Acc1.letE_le he hx hf ⟨rfl, kle_front hv, DLe.refl _ _, fle_setFlag fun h => absurd h hF⟩
 
 /-- **`let x := e` of a word that is not known.** -/
-theorem Acc1.letU {x : String} {e : AExpr} (he : e.ok C.L ⟨ns, K, D, cl, F⟩ = true) (hx : x ∉ ns)
+theorem Acc1.letU {x : String} {e : AExpr}
+    (he : e.ok C.L { ns := ns, K := K, D := D, clean := cl, flags := F } = true) (hx : x ∉ ns)
     (hf : C.L.varFree x = true) (hF : x ∉ F) (hK : look K x = none) :
-    Acc1 C fs ⟨ns, K, D, cl, F⟩ (.letE x e) ⟨x :: ns, K, D, cl, F⟩ :=
-  Acc1.of_check ⟨_, check_letE_ok he hx hf, rfl, rfl, KLe.kset_fresh _ hK, DLe.refl _ _,
-    fle_setFlag fun h => absurd h hF⟩
+    Acc1 C fs { ns := ns, K := K, D := D, clean := cl, flags := F } (.letE x e)
+      { ns := x :: ns, K := K, D := D, clean := cl, flags := F } :=
+  Acc1.letE_le he hx hf ⟨rfl, KLe.kset_fresh _ hK, DLe.refl _ _, fle_setFlag fun h => absurd h hF⟩
 
 /-- **`x := e` of a known word.** -/
-theorem Acc1.setV {x : String} {e : AExpr} (v : Nat) (he : e.ok C.L ⟨ns, K, D, cl, F⟩ = true)
+theorem Acc1.setV {x : String} {e : AExpr} (v : Nat)
+    (he : e.ok C.L { ns := ns, K := K, D := D, clean := cl, flags := F } = true)
     (hv : e.stat K = some (BitVec.ofNat 256 v)) (hx : x ∈ ns) (hf : C.L.varFree x = true)
     (hF : x ∉ F) :
-    Acc1 C fs ⟨ns, K, D, cl, F⟩ (.assign x e) ⟨ns, (x, BitVec.ofNat 256 v) :: K, D, cl, F⟩ :=
-  Acc1.of_check ⟨_, check_assign_ok he hx hf, rfl, rfl, kle_front hv, DLe.refl _ _,
-    fle_setFlag fun h => absurd h hF⟩
+    Acc1 C fs { ns := ns, K := K, D := D, clean := cl, flags := F } (.assign x e)
+      { ns := ns, K := (x, BitVec.ofNat 256 v) :: K, D := D, clean := cl, flags := F } :=
+  Acc1.assign_le he hx hf ⟨rfl, kle_front hv, DLe.refl _ _, fle_setFlag fun h => absurd h hF⟩
 
 /-- **`x := e` of a word that is not known.** If `x` is a flag, `e` must be a flag expression. -/
-theorem Acc1.setU {x : String} {e : AExpr} (he : e.ok C.L ⟨ns, K, D, cl, F⟩ = true) (hx : x ∈ ns)
-    (hf : C.L.varFree x = true) (hF : x ∈ F → isFlagE ⟨ns, K, D, cl, F⟩ e = true)
+theorem Acc1.setU {x : String} {e : AExpr}
+    (he : e.ok C.L { ns := ns, K := K, D := D, clean := cl, flags := F } = true) (hx : x ∈ ns)
+    (hf : C.L.varFree x = true)
+    (hF : x ∈ F → isFlagE { ns := ns, K := K, D := D, clean := cl, flags := F } e = true)
     (hK : look K x = none) :
-    Acc1 C fs ⟨ns, K, D, cl, F⟩ (.assign x e) ⟨ns, K, D, cl, F⟩ :=
-  Acc1.of_check ⟨_, check_assign_ok he hx hf, rfl, rfl, KLe.kset_fresh _ hK, DLe.refl _ _,
-    fle_setFlag hF⟩
+    Acc1 C fs { ns := ns, K := K, D := D, clean := cl, flags := F } (.assign x e)
+      { ns := ns, K := K, D := D, clean := cl, flags := F } :=
+  Acc1.assign_le he hx hf ⟨rfl, KLe.kset_fresh _ hK, DLe.refl _ _, fle_setFlag hF⟩
 
 /-- **`mstore`** into `r[i]`, into any slots `D'` below the slots after it. -/
 theorem Acc1.storeS {a e : AExpr} {r : RegionName} {i : Nat} {D' : DSet}
-    (ha : a.ok C.L ⟨ns, K, D, cl, F⟩ = true) (he : e.ok C.L ⟨ns, K, D, cl, F⟩ = true)
+    (ha : a.ok C.L { ns := ns, K := K, D := D, clean := cl, flags := F } = true)
+    (he : e.ok C.L { ns := ns, K := K, D := D, clean := cl, flags := F } = true)
     (hv : a.stat K = some (BitVec.ofNat 256 (C.L.addr r i)))
     (hi : i < (C.L.region r).words) (hro : C.L.isRom r = false)
     (hD : DLe C.L D' (D.write C.L r i 1)) :
-    Acc1 C fs ⟨ns, K, D, cl, F⟩ (.store a r i e) ⟨ns, K, D', cl, F⟩ :=
-  Acc1.of_check ⟨⟨some ⟨ns, K, D.write C.L r i 1, cl, F⟩, none⟩, by
-    simp [ACode.check, ha, he, slotOk, hi, hro, hv], rfl, rfl, KLe.refl _, hD, FLe.refl _⟩
+    Acc1 C fs { ns := ns, K := K, D := D, clean := cl, flags := F } (.store a r i e)
+      { ns := ns, K := K, D := D', clean := cl, flags := F } :=
+  Acc1.store_le ha he (by simp [slotOk, hi]) hro hv ⟨rfl, KLe.refl _, hD, FLe.refl _⟩
 
 /-- **`mcopy`** of `w` words from `r'[i' …]` to `r[i …]`. -/
 theorem Acc1.copyMS {d s : AExpr} {r r' : RegionName} {i i' w : Nat} {D' : DSet}
-    (hd : d.ok C.L ⟨ns, K, D, cl, F⟩ = true) (hs : s.ok C.L ⟨ns, K, D, cl, F⟩ = true)
+    (hd : d.ok C.L { ns := ns, K := K, D := D, clean := cl, flags := F } = true)
+    (hs : s.ok C.L { ns := ns, K := K, D := D, clean := cl, flags := F } = true)
     (hv : d.stat K = some (BitVec.ofNat 256 (C.L.addr r i)))
     (hv' : s.stat K = some (BitVec.ofNat 256 (C.L.addr r' i')))
     (hi : i + w ≤ (C.L.region r).words) (hi' : i' + w ≤ (C.L.region r').words)
     (hro : C.L.isRom r = false) (hm : ∀ j < w, D.has C.L r' (i' + j) = true)
     (hD : DLe C.L D' (D.write C.L r i w)) :
-    Acc1 C fs ⟨ns, K, D, cl, F⟩ (.copyM d r i s r' i' w) ⟨ns, K, D', cl, F⟩ :=
-  Acc1.of_check ⟨⟨some ⟨ns, K, D.write C.L r i w, cl, F⟩, none⟩, by
+    Acc1 C fs { ns := ns, K := K, D := D, clean := cl, flags := F } (.copyM d r i s r' i' w)
+      { ns := ns, K := K, D := D', clean := cl, flags := F } :=
+  Acc1.of_check
+    ⟨⟨some { ns := ns, K := K, D := D.write C.L r i w, clean := cl, flags := F }, none⟩, by
     have hm' : ((List.range w).all fun k => D.has C.L r' (i' + k)) = true := by
       simpa [List.all_eq_true] using hm
     simp only [ACode.check, hd, hs, hro, hm', hv, hv', hi, hi']
@@ -195,25 +209,27 @@ theorem Acc1.copyMS {d s : AExpr} {r r' : RegionName} {i i' w : Nat} {D' : DSet}
     their slots; the slots lie in their regions and are meaningful. -/
 theorem Acc1.callFlagS {n a : Nat} {x : String} {ei eo : AExpr} {ri ro : RegionName}
     {ii wi io wo : Nat} {D' : DSet} (hx : x ∈ ns) (hf : C.L.varFree x = true) (hK : look K x = none)
-    (h1 : ei.ok C.L ⟨ns, K, D, true, F⟩ = true) (h2 : eo.ok C.L ⟨ns, K, D, true, F⟩ = true)
+    (h1 : ei.ok C.L { ns := ns, K := K, D := D, clean := true, flags := F } = true)
+    (h2 : eo.ok C.L { ns := ns, K := K, D := D, clean := true, flags := F } = true)
     (h3 : ei.stat K = some (BitVec.ofNat 256 (C.L.addr ri ii)))
     (h4 : eo.stat K = some (BitVec.ofNat 256 (C.L.addr ro io)))
     (h5 : ii + wi ≤ (C.L.region ri).words) (h6 : io + wo ≤ (C.L.region ro).words)
     (h7 : ∀ j < wi, D.has C.L ri (ii + j) = true) (h8 : ∀ j < wo, D.has C.L ro (io + j) = true)
     (h9 : C.L.isRom ro = false) (hD : DLe C.L D' (D.write C.L ro io wo)) :
-    Acc1 C fs ⟨ns, K, D, true, F⟩ (.callFlag n x ⟨a, ei, ri, ii, wi, eo, ro, io, wo, none⟩)
-      ⟨ns, K, D', false, [x]⟩ :=
-  have hio : ioOk C.L ⟨ns, K, D, true, F⟩ ⟨a, ei, ri, ii, wi, eo, ro, io, wo, none⟩ = true :=
+    Acc1 C fs { ns := ns, K := K, D := D, clean := true, flags := F }
+      (.callFlag n x ⟨a, ei, ri, ii, wi, eo, ro, io, wo, none⟩)
+      { ns := ns, K := K, D := D', clean := false, flags := [x] } :=
+  have hio : ioOk C.L { ns := ns, K := K, D := D, clean := true, flags := F }
+    ⟨a, ei, ri, ii, wi, eo, ro, io, wo, none⟩ = true :=
     ioOk_of h1 h2 h3 h4 h5 h6 h7 h8 h9 rfl rfl
-  Acc1.of_check ⟨⟨some ⟨ns, kset K x none, D.write C.L ro io wo, false, [x]⟩, none⟩, by
-    simp [ACode.check, hx, hf, hio, CallIO.after], rfl, rfl, KLe.kset_fresh none hK, hD,
-    Or.inr ⟨rfl, fun _ h => h⟩⟩
+  Acc1.callFlag_le rfl hx hf hio ⟨rfl, KLe.kset_fresh none hK, hD, Or.inr ⟨rfl, fun _ h => h⟩⟩
 
 /-- What a scope exit leaves of a bound: the names `ns`, the values `K'` and the flags `F'` of
     names in `ns`. -/
 theorem sle_exit {L : Layout} {xs : List String} {K' : List (String × U256)} {F' : List String}
     (hK : KLe K' (scopeK ns K)) (hF : ∀ y ∈ F', y ∈ F ∧ y ∈ ns) :
-    ∃ T', exitTo ns ⟨xs ++ ns, K, D, cl, F⟩ = .ok T' ∧ SLe L ⟨ns, K', D, cl, F'⟩ T' := by
+    ∃ T', exitTo ns { ns := xs ++ ns, K := K, D := D, clean := cl, flags := F } = .ok T' ∧ SLe L
+      { ns := ns, K := K', D := D, clean := cl, flags := F' } T' := by
   refine ⟨_, exitTo_cons rfl, rfl, hK, DLe.refl _ _, ?_⟩
   cases cl
   · exact Or.inr ⟨rfl, fun y hy => List.mem_filter.mpr ⟨(hF y hy).1, by simp [(hF y hy).2]⟩⟩
@@ -223,16 +239,19 @@ theorem sle_exit {L : Layout} {xs : List String} {K' : List (String × U256)} {F
     stay. -/
 theorem Acc1.blockS (xs : List String) {b : List ACode} {K1 K' : List (String × U256)} {D1 : DSet}
     {cl1 : Bool} {F1 F' : List String}
-    (h : Acc C fs ⟨ns, K, D, cl, F⟩ b ⟨xs ++ ns, K1, D1, cl1, F1⟩)
+    (h : Acc C fs { ns := ns, K := K, D := D, clean := cl, flags := F } b
+        { ns := xs ++ ns, K := K1, D := D1, clean := cl1, flags := F1 })
     (hK : KLe K' (scopeK ns K1)) (hF : ∀ y ∈ F', y ∈ F1 ∧ y ∈ ns) :
-    Acc1 C fs ⟨ns, K, D, cl, F⟩ (.block b) ⟨ns, K', D1, cl1, F'⟩ := by
+    Acc1 C fs { ns := ns, K := K, D := D, clean := cl, flags := F } (.block b)
+      { ns := ns, K := K', D := D1, clean := cl1, flags := F' } := by
   obtain ⟨T', he, hle⟩ := sle_exit (L := C.L) (xs := xs) (D := D1) (cl := cl1) hK hF
   exact (Acc1.block h he).weaken hle
 
 /-- **The test of a flag**, `if iszero(x) { revert(0, 0) }`: afterwards the state is clean. -/
 theorem Acc1.guardS {x : String} (hx : x ∈ ns) (hF : cl = true ∨ x ∈ F) (hK : look K x = none) :
-    Acc1 C fs ⟨ns, K, D, cl, F⟩ (.ifNZ (.op1 .iszero (.var x)) [.revert0])
-      ⟨ns, K, D, true, []⟩ := by
+    Acc1 C fs { ns := ns, K := K, D := D, clean := cl, flags := F }
+      (.ifNZ (.op1 .iszero (.var x)) [.revert0])
+      { ns := ns, K := K, D := D, clean := true, flags := [] } := by
   refine Acc1.of_check ⟨_, check_guard_unknown (c := .op1 .iszero (.var x)) (ok_op1 (ok_var hx))
     (by simp [AExpr.stat, hK]), rfl, ?_⟩
   unfold skipS
@@ -242,8 +261,10 @@ theorem Acc1.guardS {x : String} (hx : x ∈ ns) (hF : cl = true ∨ x ∈ F) (h
     exact ⟨rfl, KLe.refl _, DLe.refl _ _, Or.inl rfl⟩
 
 /-- **`if c { b }` with `c` known to be 0** changes nothing; the body is not checked. -/
-theorem Acc1.skip {c : AExpr} {b : List ACode} (hc : c.ok C.L ⟨ns, K, D, cl, F⟩ = true)
-    (hs : c.stat K = some 0) : Acc1 C fs ⟨ns, K, D, cl, F⟩ (.ifNZ c b) ⟨ns, K, D, cl, F⟩ :=
+theorem Acc1.skip {c : AExpr} {b : List ACode}
+    (hc : c.ok C.L { ns := ns, K := K, D := D, clean := cl, flags := F } = true)
+    (hs : c.stat K = some 0) : Acc1 C fs { ns := ns, K := K, D := D, clean := cl, flags := F }
+      (.ifNZ c b) { ns := ns, K := K, D := D, clean := cl, flags := F } :=
   (Acc1.ifNZ_zero hc hs).weaken (SLe.skipS _ _ _)
 
 /-- The state in which the body of an `if` starts knows at least what is known before it. -/
@@ -265,7 +286,8 @@ theorem Acc1V.ifLeave {S V : SState} {c : AExpr} {b : List ACode} (hc : c.ok C.L
     cases h : R.nx with
     | none => rfl
     | some Sn =>
-        obtain ⟨R', hR', hnx, -⟩ := hb' ⟨"" :: Sn.ns, [], S.D, false, []⟩ _ (SLe.refl _ _)
+        obtain ⟨R', hR', hnx, -⟩ := hb'
+          { ns := "" :: Sn.ns, K := [], D := S.D, clean := false, flags := [] } _ (SLe.refl _ _)
         rw [hR] at hR'
         cases hR'
         rw [h] at hnx
@@ -296,16 +318,22 @@ theorem Acc1.loopS {n : Nat} {init : List ACode} {ce : AExpr} {post body : Nat �
     (U : Nat → SState) {K' : List (String × U256)}
     (herase : ∀ i, (SyntaxEq.stmtsBeq (emitL (body i)) (emitL (body 0)) &&
       SyntaxEq.stmtsBeq (emitL (post i)) (emitL (post 0))) = true)
-    (hinit : Acc C fs S init ⟨ys ++ S.ns, K 0, D 0, cl, F⟩)
-    (hcond : ∀ j, j ≤ n → ce.ok C.L ⟨ys ++ S.ns, K j, D j, cl, F⟩ = true ∧
+    (hinit : Acc C fs S init { ns := ys ++ S.ns, K := K 0, D := D 0, clean := cl, flags := F })
+    (hcond : ∀ j, j ≤ n → ce.ok C.L
+        { ns := ys ++ S.ns, K := K j, D := D j, clean := cl, flags := F } = true ∧
       ce.stat (K j) = some (b2w (decide (j < n))))
-    (hbody : ∀ j < n, Acc1 C fs ⟨ys ++ S.ns, K j, D j, cl, F⟩ (.block (body j)) (U j))
-    (hpost : ∀ j < n, Acc1 C fs (U j) (.block (post j)) ⟨ys ++ S.ns, K (j + 1), D (j + 1), cl, F⟩)
+    (hbody : ∀ j < n, Acc1 C fs { ns := ys ++ S.ns, K := K j, D := D j, clean := cl, flags := F }
+        (.block (body j)) (U j))
+    (hpost : ∀ j < n, Acc1 C fs (U j) (.block (post j))
+        { ns := ys ++ S.ns, K := K (j + 1), D := D (j + 1), clean := cl, flags := F })
     (hK : KLe K' (scopeK S.ns (K n))) (hF : ∀ y ∈ F, y ∈ S.ns) :
-    Acc1 C fs S (.forN n init ce post body) ⟨S.ns, K', D n, cl, F⟩ := by
+    Acc1 C fs S (.forN n init ce post body)
+      { ns := S.ns, K := K', D := D n, clean := cl, flags := F } := by
   obtain ⟨T', he, hle⟩ := sle_exit (L := C.L) (xs := ys) (D := D n) (cl := cl) (F := F) hK
     fun y hy => ⟨hy, hF y hy⟩
-  refine (Acc1.forN (fun j => ⟨ys ++ S.ns, K j, D j, cl, F⟩) U herase hinit (fun j hj => ?_) ?_
+  refine
+    (Acc1.forN (fun j => { ns := ys ++ S.ns, K := K j, D := D j, clean := cl, flags := F }) U herase
+      hinit (fun j hj => ?_) ?_
     hbody hpost he).weaken hle
   · obtain ⟨h1, h2⟩ := hcond j (Nat.le_of_lt hj)
     exact ⟨h1, _, h2, by simp [hj, b2w]⟩

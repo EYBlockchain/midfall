@@ -70,7 +70,7 @@ def gateVals (ρ : Read → Scal) (l : List (GateFn Scal)) : List (Target × Sca
 structure Walk (D : Placed r) (ρ : Read → Scal) (y : Scal) (done : List (GateFn Scal))
     (σ : Store) : Prop extends Plain D ρ σ where
   /-- The powers of `y`. -/
-  pow : ∀ k < D.P.m, σ (.mem "spow" k) = wd (y ^ k)
+  pow : ∀ k < D.P.m, σ (.mem .spow k) = wd (y ^ k)
   /-- The sums. -/
   sums : Sums D y (gateVals ρ done) σ
   /-- Every shifted vector is written whose first gate has the number of a gate that is done. -/
@@ -96,7 +96,7 @@ theorem before_sem (hL : Linked C.F D) (g : Nat) {V : Vars} (hr : look V "q_r" =
       (∀ v ∈ shiftsOf D g, Made D ρ (.vec v) σ') ∧
       (∀ t ∈ D.P.tables, t.1 = g → Made D ρ (.tab t) σ') ∧
       (∀ b ∈ D.areas, Made D ρ b σ → Made D ρ b σ') ∧
-      ∀ s, (∀ i, s ≠ .mem "msm" i) → σ' s = σ s := by
+      ∀ s, (∀ i, s ≠ .mem .msm i) → σ' s = σ s := by
   -- Strategy: `makes_all` twice. No shifted vector is a copied one.
   have hs : ∀ v ∈ shiftsOf D g, v ∈ D.P.shifted := fun v hv => (List.mem_filter.1 hv).1
   have hsc : ∀ v ∈ D.P.shifted, ∀ w ∈ D.copied, Area.vec v ≠ .vec w := by
@@ -158,7 +158,7 @@ theorem gates_sem (hL : Linked C.F D) {V : Vars} (hr : look V "q_r" = some rW)
     ∀ σ, Walk D ρ y done σ →
       ∃ σ', semL C env ω (toACodeL (gatesPC D last (gs.zipIdx done.length))) V σ = .next V σ' ∧
         Walk D ρ y D.P.gates σ' ∧
-        ∀ s, (∀ t, s ≠ accSlot t) → (∀ i, s ≠ .mem "msm" i) → σ' s = σ s
+        ∀ s, (∀ t, s ≠ accSlot t) → (∀ i, s ≠ .mem .msm i) → σ' s = σ s
   | [], done, hg, _, _, σ, hw => by
       rw [List.append_nil] at hg
       exact ⟨σ, by simp [gatesPC, toACodeL, semL], hg ▸ hw, fun _ _ _ => rfl⟩
@@ -169,7 +169,7 @@ theorem gates_sem (hL : Linked C.F D) {V : Vars} (hr : look V "q_r" = some rW)
             beforeGate D g.gate)) V σ = .next V σ₁ ∧ Plain D ρ σ₁ ∧
           (∀ h ∈ done ++ [g], ∀ v ∈ shiftsOf D h.gate, Made D ρ (.vec v) σ₁) ∧
           (∀ h ∈ done ++ [g], ∀ t ∈ D.P.tables, t.1 = h.gate → Made D ρ (.tab t) σ₁) ∧
-          ∀ s, (∀ i, s ≠ .mem "msm" i) → σ₁ s = σ s := by
+          ∀ s, (∀ i, s ≠ .mem .msm i) → σ₁ s = σ s := by
         by_cases hl : last = some g.gate
         · obtain ⟨u, hu, hn⟩ := hlast _ hl
           refine ⟨σ, by simp [hl, toACodeL, semL], hw.toPlain, fun h hh => ?_, fun h hh => ?_,
@@ -200,7 +200,7 @@ theorem gates_sem (hL : Linked C.F D) {V : Vars} (hr : look V "q_r" = some rW)
       have hok := Walk.gateOk hL hg p₁ s₁ (t₁ g (by simp))
       have hs₁ : Sums D y (gateVals ρ done) σ₁ :=
         hw.sums.keep fun t => f₁ _ (by cases t <;> simp [accSlot])
-      have hpow : ∀ k < D.P.m, σ₁ (.mem "spow" k) = wd (y ^ k) := fun k hk =>
+      have hpow : ∀ k < D.P.m, σ₁ (.mem .spow k) = wd (y ^ k) := fun k hk =>
         (f₁ _ (by simp)).trans (hw.pow k hk)
       have e₂ := identity_sem (C := C) (env := env) (ω := ω) hL.toHelpersIn hL.room hmem
         (hL.fitted g hmem) (hL.ids _ g hidx) hr hok (y := y) (hpow _ (by omega))
@@ -211,18 +211,18 @@ theorem gates_sem (hL : Linked C.F D) {V : Vars} (hr : look V "q_r" = some rW)
           (gateVals ρ done) * y ^ (D.P.m - done.length) + y ^ (D.P.m - 1 - done.length) *
             g.expr.den ρ))) s = σ₁ s := fun s hs => by simp [Store.set, hs]
       generalize σ₁.set (accSlot g.target) _ = σ₂ at e₂ hadd f₂
-      have hacc : ∀ (q : RegionName) (i : Nat), q ≠ "numer" → q ≠ "sel" →
+      have hacc : ∀ (q : RegionName) (i : Nat), q ≠ .numer → q ≠ .sel →
           Slot.mem q i ≠ accSlot g.target := by
         intro q i h1 h2 h
         cases h3 : g.target <;> rw [h3] at h <;> simp only [accSlot, Slot.mem.injEq] at h
         · exact h1 h.1
         · exact h2 h.1
-      have hmsm : ∀ i, σ₂ (.mem "msm" i) = σ₁ (.mem "msm" i) := fun i =>
-        f₂ _ (hacc "msm" i (by decide) (by decide))
+      have hmsm : ∀ i, σ₂ (.mem .msm i) = σ₁ (.mem .msm i) := fun i =>
+        f₂ _ (hacc .msm i (by decide) (by decide))
       have hw₂ : Walk D ρ y (done ++ [g]) σ₂ :=
-        ⟨⟨p₁.toBase.keep (fun i => f₂ _ (hacc "data" i (by decide) (by decide))) (hmsm 1),
+        ⟨⟨p₁.toBase.keep (fun i => f₂ _ (hacc .data i (by decide) (by decide))) (hmsm 1),
             fun v hv => (p₁.copied v hv).keep hmsm⟩,
-          fun k hk => (f₂ _ (hacc "spow" k (by decide) (by decide))).trans (hpow k hk),
+          fun k hk => (f₂ _ (hacc .spow k (by decide) (by decide))).trans (hpow k hk),
           by rw [gateVals, List.map_append]; exact hadd,
           fun h hh v hv => (s₁ h hh v hv).keep hmsm,
           fun h hh t ht hn => (t₁ h hh t ht hn).keep hmsm⟩

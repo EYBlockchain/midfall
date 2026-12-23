@@ -64,7 +64,7 @@ structure Outer (n : Nat) (rot : Nat → Scal) (x2 x3 : Scal) (qp : U256) (W : V
 structure SetWords (P : FEvalPlan) (env : ExecEnv) (σ : Store) (qp : U256) (s off m : Nat)
     (e : Nat → Scal) (q : Scal) : Prop where
   /-- The evaluations at the set's points. -/
-  evals : ∀ j < m, σ (.mem "data" (dataIx P.dataA P.evalsA + (off + j))) = wd (e j)
+  evals : ∀ j < m, σ (.mem .data (dataIx P.dataA P.evalsA + (off + j))) = wd (e j)
   /-- The proof's evaluation at `x3`. -/
   proof : qW env.calldata qp s = wd q
 
@@ -282,7 +282,7 @@ theorem terms_runs {P : FEvalPlan} {s off : Nat} {e u v : Nat → Scal} {q d : S
 /-! ### The two forms of the block -/
 
 /-- **Only the frame of `scalar_inv` changed** in the store. -/
-def SameData (σ σ' : Store) : Prop := ∀ k, (∀ i, k ≠ .mem "fr" i) → σ' k = σ k
+def SameData (σ σ' : Store) : Prop := ∀ k, (∀ i, k ≠ .mem .fr i) → σ' k = σ k
 
 /-- The words read are unchanged when only the frame of `scalar_inv` changed. -/
 theorem SetWords.same {P : FEvalPlan} {s off : Nat} {e : Nat → Scal} {q : Scal} {σ' : Store}

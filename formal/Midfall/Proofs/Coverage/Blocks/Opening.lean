@@ -100,23 +100,24 @@ structure X4Pre (L : Layout) (fA nSets : Nat) (S : SState) : Prop where
   /-- At least one point set. -/
   n : 0 < nSets
   /-- `F_EVAL_MPTR` is the address of `fEval[0]`. -/
-  fA : fA = L.addr "fEval" 0
+  fA : fA = L.addr .fEval 0
   /-- `fEval` has a word 0. -/
-  f0 : 0 < (L.region "fEval").words
+  f0 : 0 < (L.region .fEval).words
   /-- `fEval[0]` is meaningful. -/
-  fD : S.D.has L "fEval" 0 = true
+  fD : S.D.has L .fEval 0 = true
   /-- The read-only region's address variable, if any, is called `vk`: the block does not assign
       it. -/
-  rom : L.RomNamed "vk" "vk"
+  rom : L.RomNamed .vk "vk"
 
 /-- The lower bound after `k` powers, a function of the bound before the block. -/
 def x4T (trunc : Bool) (S : SState) (k : Nat) : SState :=
-  ⟨pN k ++ hdN trunc :: S.ns, scopeK S.ns S.K, S.D, false, []⟩
+  { ns := pN k ++ hdN trunc :: S.ns, K := scopeK S.ns S.K, D := S.D, clean := false, flags := [] }
 
 /-- The lower bound after the `x4` block, a function of the bound before: the power names and
     `v` in scope, nothing new known. -/
 def x4U (trunc : Bool) (S : SState) (nSets : Nat) : SState :=
-  ⟨"v" :: (pN nSets ++ hdN trunc :: S.ns), scopeK S.ns S.K, S.D, false, []⟩
+  { ns := "v" :: (pN nSets ++ hdN trunc :: S.ns), K := scopeK S.ns S.K, D := S.D, clean := false,
+    flags := [] }
 
 /-- **The `x4` block is accepted, both variants, for every `nSets ≥ 1`** (a lower-bound triple,
     any helper table): from every state above `S`, the check accepts the block and ends above
@@ -146,7 +147,8 @@ theorem x4_triple (L : Layout) (F : Fns) (nSets fA : Nat) (trunc : Bool)
   have hvf : ∀ y, y ≠ "vk" → L.varFree y = true := fun _ => hP.rom.varFree
   have hpf : ∀ k, L.varFree (pw k) = true := fun k => hvf _ (idxName_ne (by decide) k)
   rw [x4BlockPC_toACode]
-  refine Acc.strengthen (S0 := ⟨S.ns, scopeK S.ns S.K, S.D, false, []⟩) ?_
+  refine Acc.strengthen
+    (S0 := { ns := S.ns, K := scopeK S.ns S.K, D := S.D, clean := false, flags := [] }) ?_
     ⟨rfl, fun x v h => by rw [look_scopeK] at h; split at h <;> simp_all, DLe.refl _ _,
       FLe.of_bot rfl rfl⟩
   refine Acc.append (T1 := x4U trunc S nSets) (Acc.append (T1 := x4U trunc S nSets)
@@ -229,17 +231,17 @@ structure SiPre (L : Layout) (y x : String) (S : SState) (A : Nat := 0x2600) : P
   /-- The result name is fresh. -/
   y : y ∉ S.ns
   /-- The modexp frame `fr` is at `A`, the address printed in `scalar_inv`. -/
-  base : (L.region "fr").base = A
+  base : (L.region .fr).base = A
   /-- The frame has 6 words. -/
-  words : 6 ≤ (L.region "fr").words
+  words : 6 ≤ (L.region .fr).words
   /-- The read-only region, if any, and its address variable are called `vk`: the call writes
       `fr`, not that region. -/
-  rom : L.RomNamed "vk" "vk"
+  rom : L.RomNamed .vk "vk"
 
 /-- The slots after the helper: the six frame words, then the answer word. -/
 def siD (L : Layout) (D : DSet) : DSet :=
-  ((((((D.write L "fr" 0 1).write L "fr" 1 1).write L "fr" 2 1).write L "fr" 3 1).write L "fr" 4
-      1).write L "fr" 5 1).write L "fr" 0 1
+  ((((((D.write L .fr 0 1).write L .fr 1 1).write L .fr 2 1).write L .fr 3 1).write L .fr 4
+      1).write L .fr 5 1).write L .fr 0 1
 
 /-- **The check of the `scalar_inv` call site, exactly**, from a state without flag information
     that does not know the argument (if it knew it, the zero test would be decided statically).
@@ -247,24 +249,26 @@ def siD (L : Layout) (D : DSet) : DSet :=
 theorem si_check (L : Layout) (y x : String) (s : Nat) (fs : Option (List String)) (S : SState)
     {A : Nat} (hc : S.clean = false) (hf : S.flags = []) (hK : look S.K x = none)
     (hP : SiPre L y x S A) :
-    (siCallPC y x s A).toACode.check (siC L A) fs S = .ok ⟨some ⟨y :: S.ns,
-      S.K.filter (fun p => !decide (p.1 = y)), siD L S.D, false, []⟩, none⟩ := by
+    (siCallPC y x s A).toACode.check (siC L A) fs S = .ok
+      ⟨some
+        { ns := y :: S.ns, K := S.K.filter (fun p => !decide (p.1 = y)), D := siD L S.D,
+          clean := false, flags := [] }, none⟩ := by
   -- Strategy: as `sq_check`: the slot facts (`hD6`, `hW0`, by `slots`) and the addresses (`ha`)
   -- as rewrite facts; `simp` evaluates the instance.
   obtain ⟨hyk, hv, hy, hb, hw, hR⟩ := hP
   have hvf : ∀ z, z ≠ "vk" → L.varFree z = true := fun _ => hR.varFree
-  have hro : L.isRom "fr" = false := hR.isRom (by decide)
-  have hs : ∀ i, i < 6 → slotOk L "fr" i = true := fun i hi => by simp [slotOk]; omega
-  have ha : ∀ i, BitVec.ofNat 256 (L.addr "fr" i) =
+  have hro : L.isRom .fr = false := hR.isRom (by decide)
+  have hs : ∀ i, i < 6 → slotOk L .fr i = true := fun i hi => by simp [slotOk]; omega
+  have ha : ∀ i, BitVec.ofNat 256 (L.addr .fr i) =
       BitVec.ofNat 256 A + BitVec.ofNat 256 (32 * i) := by
     intro i; simp [Layout.addr, hb, BitVec.ofNat_add]
   have hD6 : ∀ x < 6, DSet.has L (DSet.write L (DSet.write L (DSet.write L (DSet.write L
-      (DSet.write L (DSet.write L S.D "fr" 0 1) "fr" 1 1) "fr" 2 1) "fr" 3 1) "fr" 4 1) "fr" 5 1)
-      "fr" x = true := by
+      (DSet.write L (DSet.write L S.D .fr 0 1) .fr 1 1) .fr 2 1) .fr 3 1) .fr 4 1) .fr 5 1)
+      .fr x = true := by
     intro x hx; slots [hb]
-  have hW0 : ∀ D : DSet, DSet.has L (DSet.write L D "fr" 0 1) "fr" 0 = true := by
+  have hW0 : ∀ D : DSet, DSet.has L (DSet.write L D .fr 0 1) .fr 0 = true := by
     intro D; simp [DSet.has_write_iff]
-  have hw1 : 1 ≤ (L.region "fr").words := by omega
+  have hw1 : 1 ≤ (L.region .fr).words := by omega
   simp only [siCallPC, PCode.toACode, ACode.check, siC, List.map, PExpr.toAExpr]
   rw [show List.lookup "scalar_inv" [siSig A] = some (siSig A).2 from rfl]
   simp only [si_erase]
@@ -279,7 +283,8 @@ theorem si_check (L : Layout) (y x : String) (s : Nat) (fs : Option (List String
 /-- The lower bound after the `scalar_inv` call site: `y` in scope, every known value but `x`'s
     and `y`'s, and the frame written over the slots of `S`. -/
 def siPost (L : Layout) (y x : String) (S : SState) : SState :=
-  ⟨y :: S.ns, kset (kset S.K x none) y none, S.D.write L "fr" 0 6, false, []⟩
+  { ns := y :: S.ns, K := kset (kset S.K x none) y none, D := S.D.write L .fr 0 6, clean := false,
+    flags := [] }
 
 /-- **The `scalar_inv` call site is accepted** (a lower-bound triple, smallest table): from every
     state above `S`, the check accepts `let y := scalar_inv(x)` and ends above `siPost`.
@@ -296,11 +301,12 @@ theorem si_triple (L : Layout) (y x : String) (s : Nat) (fs : Option (List Strin
   -- Strategy: `si_check` from `S` with `x`'s value forgotten (below `S`), lifted by
   -- `Acc1.of_check`; the exact result is above `siPost` (values by `look_filter_ne`, slots by
   -- `slots`).
-  have hT : SLe L ⟨S.ns, kset S.K x none, S.D, false, []⟩ S :=
+  have hT : SLe L { ns := S.ns, K := kset S.K x none, D := S.D, clean := false, flags := [] } S :=
     ⟨rfl, fun z w h => by rw [look_kset] at h; split at h <;> simp_all, DLe.refl _ _,
       FLe.of_bot rfl rfl⟩
   refine Acc1.strengthen (Acc1.of_check ⟨_, si_check L y x s fs
-    ⟨S.ns, kset S.K x none, S.D, false, []⟩ rfl rfl (by simp [look_kset])
+    { ns := S.ns, K := kset S.K x none, D := S.D, clean := false, flags := [] } rfl rfl
+      (by simp [look_kset])
     ⟨hP.yk, hP.x, hP.y, hP.base, hP.words, hP.rom⟩, rfl,
     ⟨rfl, fun z w h => ?_, ?_, FLe.of_bot rfl rfl⟩⟩) hT
   · simp only [siPost, look_kset] at h

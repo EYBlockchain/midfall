@@ -79,7 +79,7 @@ structure TraceWords (env : ExecEnv) (tp : TranscriptPlan) (o : ℕ) (σ : Store
 /-- The commitments stay when the slots of the five sections stay. -/
 theorem TraceWords.keep {u o : ℕ} {σ σ' : Store} (hs : TpShape tp u) (h : TraceWords env tp o σ)
     (hk : ∀ q, tp.dIx tp.commsMptrBase ≤ q → q < tp.dIx tp.quotientBase →
-      σ' (.mem "data" q) = σ (.mem "data" q)) : TraceWords env tp o σ' := by
+      σ' (.mem .data q) = σ (.mem .data q)) : TraceWords env tp o σ' := by
   have a2 := hs.ms
   have a3 := hs.zs
   have a4 := hs.hs

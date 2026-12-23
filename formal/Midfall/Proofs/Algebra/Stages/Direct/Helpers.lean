@@ -14,7 +14,7 @@ function that makes such a table. This file proves what their bodies do. Layer: 
 * `entry`: entry `k` of a table of products.
 
 ## Main statements
-* `sumPF_sig`, `degreePF_sig`, `productPF_sig`: how the helpers are declared.
+* `productPF_sig`: how `pair_wise_prod_by_degree` is declared.
 * `dot_sem`: the lines for `s := ∑ c_i · x_i`.
 * `sumBody_sem`, `degreeBody_sem`: **the helper returns the sum**, and writes nothing.
 * `productBody_sem`: **the helper writes the table of products** (`tableDen`), and nothing else.
@@ -64,7 +64,7 @@ theorem barrier_sem {x : String} (rets : List String) (f : String) (args : List 
   rw [toACodeL, semL_cons_next _ this]
 
 /-- The line that reads the modulus. -/
-theorem loadR_sem (x : String) (V : Vars) {σ : Store} (hr : σ (.mem "msm" 1) = rW)
+theorem loadR_sem (x : String) (V : Vars) {σ : Store} (hr : σ (.mem .msm 1) = rW)
     (cs : List PCode) : semL C env ω (toACodeL (loadR D x :: cs)) V σ =
       semL C env ω (toACodeL cs) ((x, rW) :: V) σ := by
   have : (loadR D x).toACode.sem C env ω V σ = .next ((x, rW) :: V) σ := by
@@ -132,12 +132,6 @@ theorem dot_sem {A : Type} (f : A → PExpr × PExpr) (u v : A → Scal) {V : Va
 
 /-! ### The helpers that return a value -/
 
-/-- How `sum_exprs` is declared. -/
-theorem sumPF_sig (n : Nat) : ∃ b, (sumPF D n).sig.2 = ⟨["coeffs", "exprs"], ["s"], b⟩ := ⟨_, rfl⟩
-
-/-- How `sum_exprs_by_degree` is declared. -/
-theorem degreePF_sig (n : Nat) : ∃ b, (degreePF D n).sig.2 = ⟨["coeffs", "t"], ["s"], b⟩ := ⟨_, rfl⟩
-
 /-- How `pair_wise_prod_by_degree` is declared. -/
 theorem productPF_sig (n : Nat × Nat) :
     ∃ b, (productPF D n).sig.2 = ⟨["t", "xs", "ys"], [], b⟩ := ⟨_, rfl⟩
@@ -148,7 +142,7 @@ theorem productPF_sig (n : Nat × Nat) :
     `a₁` and `a₂` are the operands. Only that `a₁` is not 0 matters: the words that are read are
     given with the loads. -/
 theorem sumBody_sem {cs : List Scal} {at' : Nat → RegionName × Nat} {v : Nat → Scal} {σ : Store}
-    (hr : σ (.mem "msm" 1) = rW)
+    (hr : σ (.mem .msm 1) = rW)
     (hv : ∀ i < cs.length, σ (.mem (at' i).1 (at' i).2) = wd (v i)) {a₁ a₂ : U256} (h : a₁ ≠ 0) :
     let V := [("coeffs", a₁), ("exprs", a₂), ("s", 0)]
     blockRes V (semL C env ω (toACodeL (sumBody D cs at')) V σ) =
@@ -167,7 +161,7 @@ theorem sumBody_sem {cs : List Scal} {at' : Nat → RegionName × Nat} {v : Nat 
 /-- **The body of `sum_exprs_by_degree` returns `∑ cs[t] · v t`**, for a table whose entry `t` has
     the value `v t` and is the word `msm[at t]`. It writes nothing. -/
 theorem degreeBody_sem {cs : List Scal} {at' : Nat → Nat} {v : Nat → Scal} {σ : Store}
-    (hr : σ (.mem "msm" 1) = rW) (hv : ∀ i < cs.length, σ (.mem "msm" (at' i)) = wd (v i))
+    (hr : σ (.mem .msm 1) = rW) (hv : ∀ i < cs.length, σ (.mem .msm (at' i)) = wd (v i))
     {a₁ a₂ : U256} (h : a₁ ≠ 0) :
     let V := [("coeffs", a₁), ("t", a₂), ("s", 0)]
     blockRes V (semL C env ω (toACodeL (degreeBody D cs at')) V σ) =
@@ -175,7 +169,7 @@ theorem degreeBody_sem {cs : List Scal} {at' : Nat → Nat} {v : Nat → Scal} {
         σ := by
   dsimp only
   rw [degreeBody, barrier_sem _ _ _ (w := a₁) (by simp [look_cons]) h, loadR_sem _ _ hr,
-    dot_sem (fun c => (romPX "coeffs" c.2 c.1.val, wordPX "t" c.2 "msm" (at' c.2))) (·.1)
+    dot_sem (fun c => (romPX "coeffs" c.2 c.1.val, wordPX "t" c.2 .msm (at' c.2))) (·.1)
       (fun c => v c.2) (by simp [look_cons])
       (by simp) cs.zipIdx fun c hc W => ⟨romPX_eval .., by
         rw [wordPX_eval]; exact hv _ (by have := (List.mem_zipIdx hc).2.1; omega)⟩]
@@ -209,16 +203,16 @@ theorem pairsAt_ne_nil {nx ny k : Nat} (h : k < nx + ny - 1) (hx : nx ≠ 0) (hy
     normally, entry `k` of the table is `∑ a i · b j` over `i + j = k`, and no other word has
     changed. -/
 theorem productBody_sem {nx ny : Nat} {ts : Nat → Nat} {xs ys : Nat → RegionName × Nat}
-    {a b : Nat → Scal} {σ : Store} (hr : σ (.mem "msm" 1) = rW)
+    {a b : Nat → Scal} {σ : Store} (hr : σ (.mem .msm 1) = rW)
     (hx : ∀ i < nx, σ (.mem (xs i).1 (xs i).2) = wd (a i))
     (hy : ∀ i < ny, σ (.mem (ys i).1 (ys i).2) = wd (b i))
     (hi : ∀ j k, ts j = ts k → j = k)
-    (dx : ∀ k < nx + ny - 1, ∀ i < nx, xs i ≠ ("msm", ts k))
-    (dy : ∀ k < nx + ny - 1, ∀ i < ny, ys i ≠ ("msm", ts k)) {a₁ a₂ a₃ : U256} (h : a₁ ≠ 0) :
+    (dx : ∀ k < nx + ny - 1, ∀ i < nx, xs i ≠ (.msm, ts k))
+    (dy : ∀ k < nx + ny - 1, ∀ i < ny, ys i ≠ (.msm, ts k)) {a₁ a₂ a₃ : U256} (h : a₁ ≠ 0) :
     ∃ σ', let V := [("t", a₁), ("xs", a₂), ("ys", a₃)]
       blockRes V (semL C env ω (toACodeL (productBody D nx ny ts xs ys)) V σ) = .next V σ' ∧
-      (∀ k < nx + ny - 1, σ' (.mem "msm" (ts k)) = wd (entry a b nx ny k)) ∧
-      ∀ s, (∀ k < nx + ny - 1, s ≠ .mem "msm" (ts k)) → σ' s = σ s := by
+      (∀ k < nx + ny - 1, σ' (.mem .msm (ts k)) = wd (entry a b nx ny k)) ∧
+      ∀ s, (∀ k < nx + ny - 1, s ≠ .mem .msm (ts k)) → σ' s = σ s := by
   -- Strategy: the invariant of `semL_up`: `s` has some value, 0 if a vector is empty; the first
   -- `k` entries are written; no other word has changed, the words of the vectors among them.
   dsimp only
@@ -231,11 +225,11 @@ theorem productBody_sem {nx ny : Nat} {ts : Nat → Nat} {xs ys : Nat → Region
       let sum := dotPC (ps.map fun q => (wordPX "xs" q.1 (xs q.1).1 (xs q.1).2,
         wordPX "ys" q.2 (ys q.2).1 (ys q.2).2))
       Qvm.prePC [c' s!"T[{k}] = {" + ".intercalate (ps.map fun q => s!"xs[{q.1}]*ys[{q.2}]")}"] sum
-        ++ [.store (if k = 0 then pv "t" else padd (pv "t") (pm (32 * k))) "msm" (ts k) (pv "s")]))
+        ++ [.store (if k = 0 then pv "t" else padd (pv "t") (pm (32 * k))) .msm (ts k) (pv "s")]))
     (fun k V τ => (∃ w, V = ("s", w) :: ("r", rW) :: [("t", a₁), ("xs", a₂), ("ys", a₃)] ∧
         (nx = 0 ∨ ny = 0 → w = 0)) ∧
-      (∀ j < k, τ (.mem "msm" (ts j)) = wd (entry a b nx ny j)) ∧
-      ∀ s, (∀ j < k, s ≠ .mem "msm" (ts j)) → τ s = σ s)
+      (∀ j < k, τ (.mem .msm (ts j)) = wd (entry a b nx ny j)) ∧
+      ∀ s, (∀ j < k, s ≠ .mem .msm (ts j)) → τ s = σ s)
     (nx + ny - 1) (fun k hk V τ ⟨⟨w, hV, hw⟩, h1, h2⟩ => by
       subst hV
       have e := dot_sem (C := C) (env := env) (ω := ω)
@@ -252,7 +246,7 @@ theorem productBody_sem {nx ny : Nat} {ts : Nat → Nat} {xs ys : Nat → Region
           · rw [wordPX_eval, h2 _ fun j hj he => dy j (by omega) (k - i) h5 (by
               simp only [Slot.mem.injEq] at he; exact Prod.ext he.1 he.2), hy _ h5]
       refine ⟨("s", wd (entry a b nx ny k)) :: ("r", rW) :: [("t", a₁), ("xs", a₂), ("ys", a₃)],
-        τ.set (.mem "msm" (ts k)) (wd (entry a b nx ny k)), ?_, ⟨_, rfl, fun h0 => ?_⟩,
+        τ.set (.mem .msm (ts k)) (wd (entry a b nx ny k)), ?_, ⟨_, rfl, fun h0 => ?_⟩,
         fun j hj => ?_, fun s hs => ?_⟩
       · dsimp only
         rw [toACodeL_append, Qvm.toACodeL_prePC, semL_append_next _ e]

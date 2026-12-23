@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "m": 6,
+  "gates": {"base":0,"count":6},
+  "permutation": {"base":6,"count":0},
+  "lookup": {"base":6,"count":0},
+  "trash": {"base":6,"count":0},
+  "simple_selector_cols": [5],
+  "vectors": [],
+  "runs": [],
+  "tables": [],
+  "pool": [
+    {"name":"QC_0","value":"0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000000","label":"(-1)"}
+  ],
+  "small_constants": ["0x1","0x8","0x10","0x0"],
+  "constant_table": {"words":1,"run_offsets":[],"pool_offset":0},
+  "helper_shapes": {"linear":[],"by_degree":[],"products":[]},
+  "layout": {
+    "state_mptr": 15008,
+    "state_words": 8,
+    "main_acc": 15008,
+    "r_mptr": 15040,
+    "y_pow_mptr": 15072,
+    "buckets": [14976],
+    "stack_mptr": 15264,
+    "stack_words": 0,
+    "views": [],
+    "shifted_views": [],
+    "tables": [],
+    "family_scratch_mptr": 15264,
+    "family_scratch_words": 0,
+    "total_words": 8,
+    "const_table_mptr": 5376,
+    "runs": [],
+    "pool": [5376],
+    "slots": [[["advice",0,-1],13472],[["advice",0,0],13248],[["advice",0,1],13376],[["advice",1,0],13280],[["advice",2,0],13216],[["advice",3,-1],13312],[["advice",4,0],13344],[["advice",5,1],13408],[["advice",6,0],13440],[["advice",7,-1],13504],[["fixed",0,-1],13568],[["fixed",1,0],13536],[["fixed",2,1],13600],[["fixed",3,-1],13632],[["fixed",4,1],13664],[["instance",1,0],7168]],
+    "schedule": [["identity",0],["identity",1],["identity",2],["identity",3],["identity",4],["identity",5]]
+  },
+  "identities": [
+    {"j":0,"gate_index":0,"gate_name":"generated gate 0","polynomial_index":0,"constraint_name":"poly 0","target":{"bucket":0,"fixed_column":5},"y_exponent":5,"expr":["mul",["selector",5],["add",["add",["add",["mul",["const","0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000000"],["mul",["advice",0,0],["const","0x1"]]],["add",["add",["advice",1,0],["advice",1,0]],["fixed",1,0]]],["fixed",0,-1]],["neg",["advice",2,0]]]]},
+    {"j":1,"gate_index":0,"gate_name":"generated gate 0","polynomial_index":1,"constraint_name":"poly 1","target":{"bucket":0,"fixed_column":5},"y_exponent":4,"expr":["mul",["selector",5],["add",["add",["mul",["fixed",2,1],["const","0x8"]],["const","0x10"]],["neg",["advice",3,-1]]]]},
+    {"j":2,"gate_index":1,"gate_name":"generated gate 1","polynomial_index":0,"constraint_name":"poly 0","target":"main","y_exponent":3,"expr":["mul",["fixed",3,-1],["add",["add",["advice",0,1],["const","0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000000"]],["neg",["advice",4,0]]]]},
+    {"j":3,"gate_index":1,"gate_name":"generated gate 1","polynomial_index":1,"constraint_name":"poly 1","target":"main","y_exponent":2,"expr":["mul",["fixed",3,-1],["add",["fixed",2,1],["neg",["advice",5,1]]]]},
+    {"j":4,"gate_index":1,"gate_name":"generated gate 1","polynomial_index":2,"constraint_name":"poly 2","target":"main","y_exponent":1,"expr":["mul",["fixed",3,-1],["add",["add",["add",["advice",1,0],["neg",["advice",0,-1]]],["neg",["advice",0,-1]]],["neg",["advice",6,0]]]]},
+    {"j":5,"gate_index":2,"gate_name":"generated gate 2","polynomial_index":0,"constraint_name":"poly 0","target":"main","y_exponent":0,"expr":["mul",["fixed",4,1],["add",["add",["add",["add",["neg",["advice",0,0]],["neg",["const","0x0"]]],["mul",["advice",1,0],["const","0x0"]]],["instance",1,0]],["neg",["advice",7,-1]]]]}
+  ]
+}

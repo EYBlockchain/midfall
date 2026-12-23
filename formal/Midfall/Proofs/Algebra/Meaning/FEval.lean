@@ -128,7 +128,7 @@ theorem sets_sem (hP : Midfall.Spec.HonestPrecompiles Pc product)
     (∀ ix ∈ sets, 0 < ix.length) → (∀ ix ∈ sets, ∀ i ∈ ix, i < n) →
     es.map Array.size = sets.map List.length → qs.length = sets.length →
     (∀ k < (es.flatMap Array.toList).length,
-      σ (.mem "data" (dataIx P.dataA P.evalsA + (off + k))) =
+      σ (.mem .data (dataIx P.dataA P.evalsA + (off + k))) =
         wd ((es.flatMap Array.toList).getD k 0)) →
     (∀ k < qs.length, qW env.calldata qp (s + k) = wd (qs.getD k 0)) →
     (∀ v, refLoop rot x2 x3 acc sets es qs = .ok v → ∃ σ',
@@ -200,17 +200,17 @@ structure FEvalReads (P : FEvalPlan) (env : ExecEnv) (V : Vars) (σ : Store) (ro
   /-- The variable `r` of the enclosing block holds the scalar modulus. -/
   r : look V "r" = some rW
   /-- `X2_MPTR` holds the challenge `x2`. -/
-  x2 : σ (.mem "data" (dataIx P.dataA P.x2A)) = wd x2
+  x2 : σ (.mem .data (dataIx P.dataA P.x2A)) = wd x2
   /-- `X3_MPTR` holds the challenge `x3`. -/
-  x3 : σ (.mem "data" (dataIx P.dataA P.x3A)) = wd x3
+  x3 : σ (.mem .data (dataIx P.dataA P.x3A)) = wd x3
   /-- `Q_EVAL_CPTR_MPTR` holds the calldata position `qp` of the proof's evaluations. -/
-  ptr : σ (.mem "data" (dataIx P.dataA P.qCptrA)) = qp
+  ptr : σ (.mem .data (dataIx P.dataA P.qCptrA)) = qp
   /-- `ROT_POINTS_MPTR` holds the rotation points, in the order of the distinct rotations. -/
-  rot : ∀ i < P.nRot, σ (.mem "data" (dataIx P.dataA P.rotA + i)) = wd (rot i)
+  rot : ∀ i < P.nRot, σ (.mem .data (dataIx P.dataA P.rotA + i)) = wd (rot i)
   /-- `Q_EVAL_SET_MPTR` holds the evaluations of the sets' polynomials at their points, set after
       set. -/
   evals : ∀ k < (evals.toList.flatMap Array.toList).length,
-    σ (.mem "data" (dataIx P.dataA P.evalsA + k)) =
+    σ (.mem .data (dataIx P.dataA P.evalsA + k)) =
       wd ((evals.toList.flatMap Array.toList).getD k 0)
   /-- Calldata from `qp` holds the proof's evaluations at `x3`, one per set. -/
   proof : ∀ s < qs.length, qW env.calldata qp s = wd (qs.getD s 0)
@@ -234,7 +234,7 @@ theorem fEval_body {V : Vars} {σ : Store} {evals : Array (Array Scal)} {qs : Li
       (Runs.let (e := dataP P "X3_MPTR" P.x3A) hW.x3)).append (Runs.let .zero)).append
       (Runs.letW (e := dataP P "Q_EVAL_CPTR_MPTR" P.qCptrA) hW.ptr)
   obtain ⟨A, r₁, v₁, g₁⟩ := runs_lets (C := C) (env := env) (ω := Oracle.ordinary Pc) (V := V)
-    (σ := σ) "rot_pt_" 0 (fun i => .load (padd (pn "ROT_POINTS_MPTR" P.rotA) (pm (32 * i))) "data"
+    (σ := σ) "rot_pt_" 0 (fun i => .load (padd (pn "ROT_POINTS_MPTR" P.rotA) (pm (32 * i))) .data
       (dataIx P.dataA P.rotA + i)) rot A₀ P.nRot (by simp) (fun j hj _ _ _ => hW.rot j hj)
   have hf : Holds A "f_eval" 0 := Holds.keep (by simp [Holds, A₀, look_cons]) g₁ (by decide)
   have hO : Outer P.nRot rot x2 x3 qp (A ++ V) :=
@@ -282,8 +282,8 @@ theorem fEval_sem {V : Vars} {σ : Store} {evals : Array (Array Scal)} {qs : Lis
     (hW : FEvalReads P env V σ rot x2 x3 evals qs qp) :
     (∀ v, MultiPrepare.fEval (pointsOf rot P.sets) evals qs x2 x3 = .ok v → ∃ σ',
       (fEvalPC P site).toACode.sem C env (Oracle.ordinary Pc) V σ = .next V σ' ∧
-      σ' (.mem "data" (dataIx P.dataA P.fEvalA)) = wd v ∧
-      ∀ k, k ≠ .mem "data" (dataIx P.dataA P.fEvalA) → (∀ i, k ≠ .mem "fr" i) → σ' k = σ k) ∧
+      σ' (.mem .data (dataIx P.dataA P.fEvalA)) = wd v ∧
+      ∀ k, k ≠ .mem .data (dataIx P.dataA P.fEvalA) → (∀ i, k ≠ .mem .fr i) → σ' k = σ k) ∧
     (∀ f, MultiPrepare.fEval (pointsOf rot P.sets) evals qs x2 x3 = .error f →
       (fEvalPC P site).toACode.sem C env (Oracle.ordinary Pc) V σ = .reject) := by
   have hb := fEval_body hP hF site hne hix hE hQ hW
@@ -291,7 +291,7 @@ theorem fEval_sem {V : Vars} {σ : Store} {evals : Array (Array Scal)} {qs : Lis
   refine ⟨fun v hv => ?_, fun f hf => by rw [semL_append, hb.2 f hf]; rfl⟩
   obtain ⟨A, σ₁, h, hv', hσ⟩ := hb.1 v hv
   have he : (pv "f_eval").toAExpr.eval env (A ++ V) σ₁ = wd v := Ev.var (hv'.own V)
-  refine ⟨σ₁.set (.mem "data" (dataIx P.dataA P.fEvalA)) (wd v), ?_, by simp [Store.set],
+  refine ⟨σ₁.set (.mem .data (dataIx P.dataA P.fEvalA)) (wd v), ?_, by simp [Store.set],
     fun k hk hk' => by simp [Store.set, hk, hσ k hk']⟩
   rw [semL_append_next _ h, toACodeL, toACodeL, semL_single, PCode.toACode, ACode.sem, he,
     blockRes_next, restoreV_own _ _ _ rfl]

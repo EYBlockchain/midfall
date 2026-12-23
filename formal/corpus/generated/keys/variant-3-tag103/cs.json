@@ -1,0 +1,203 @@
+{
+  "blinding_factors": 7,
+  "challenge_phase": [],
+  "cs_degree": 5,
+  "gates": [
+    {
+      "constraint_names": [
+        "public balance",
+        "second phase"
+      ],
+      "name": "shape-fuzz arithmetic",
+      "polys": [
+        {
+          "a": {
+            "col": 2,
+            "degree": 1,
+            "index": 2,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "col": 0,
+              "degree": 1,
+              "index": 0,
+              "k": "fixed",
+              "rot": 0
+            },
+            "b": {
+              "a": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "col": 0,
+                      "degree": 1,
+                      "index": 0,
+                      "k": "advice",
+                      "phase": 0,
+                      "rot": 0
+                    },
+                    "b": {
+                      "col": 1,
+                      "degree": 1,
+                      "index": 1,
+                      "k": "advice",
+                      "phase": 0,
+                      "rot": 0
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "col": 1,
+                    "degree": 1,
+                    "index": 1,
+                    "k": "instance",
+                    "rot": 0
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "b": {
+                  "col": 0,
+                  "degree": 1,
+                  "index": 0,
+                  "k": "instance",
+                  "rot": 0
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "b": {
+                "a": {
+                  "col": 2,
+                  "degree": 1,
+                  "index": 2,
+                  "k": "advice",
+                  "phase": 0,
+                  "rot": 0
+                },
+                "degree": 1,
+                "k": "negated"
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "degree": 2,
+            "k": "product"
+          },
+          "degree": 3,
+          "k": "product"
+        },
+        {
+          "a": {
+            "col": 2,
+            "degree": 1,
+            "index": 2,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "a": {
+                "col": 3,
+                "degree": 1,
+                "index": 3,
+                "k": "advice",
+                "phase": 1,
+                "rot": 0
+              },
+              "b": {
+                "a": {
+                  "col": 2,
+                  "degree": 1,
+                  "index": 2,
+                  "k": "advice",
+                  "phase": 0,
+                  "rot": 0
+                },
+                "degree": 1,
+                "k": "negated"
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "b": {
+              "a": {
+                "degree": 0,
+                "f": "000000000000000000000000000000000000000000000000000000000000007e",
+                "k": "constant"
+              },
+              "degree": 0,
+              "k": "negated"
+            },
+            "degree": 1,
+            "k": "sum"
+          },
+          "degree": 2,
+          "k": "product"
+        }
+      ],
+      "queried_selectors": [
+        {
+          "index": 2,
+          "is_simple": false
+        }
+      ]
+    }
+  ],
+  "lookups": [
+    {
+      "input_expressions": [
+        [
+          {
+            "col": 0,
+            "degree": 1,
+            "index": 0,
+            "k": "advice",
+            "phase": 0,
+            "rot": 0
+          }
+        ]
+      ],
+      "num_chunks_at_cs_degree": 1,
+      "num_parallel_lookups": 1,
+      "selector": {
+        "col": 2,
+        "degree": 1,
+        "index": 2,
+        "k": "fixed",
+        "rot": 0
+      },
+      "table_expressions": [
+        {
+          "col": 1,
+          "degree": 1,
+          "index": 1,
+          "k": "fixed",
+          "rot": 0
+        }
+      ]
+    }
+  ],
+  "not_exported": [
+    "gate.queried_cells (circuit.rs:1627, pub(crate))",
+    "lookup name (logup.rs:172, pub(crate), no accessor)",
+    "minimum_degree (circuit.rs:1726, pub(crate), no accessor)",
+    "unblinded_advice_columns (circuit.rs:1687, pub(crate), no accessor)",
+    "general_column_annotations (circuit.rs:1720, pub(crate), no accessor)"
+  ],
+  "num_simple_selectors": 0,
+  "permutation_columns": [],
+  "schema": 1,
+  "source": "pin-corpus helper (public API of the pin 33281c58)",
+  "summary": {
+    "gate_poly_total": 2,
+    "num_gates": 1,
+    "num_lookups": 1,
+    "num_permutation_columns": 0,
+    "num_trashcans": 0
+  },
+  "trashcans": []
+}

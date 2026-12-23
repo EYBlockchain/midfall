@@ -1,4 +1,5 @@
 import Midfall.Ir.Helpers
+import Midfall.Ir.Blocks.Comments.Transcript
 
 /-!
 # Midfall.Ir.Blocks.Transcript.Absorb: the absorbs before the proof, and the closing checks
@@ -11,6 +12,9 @@ the instance block (count, loop, deferred check); the preamble of the proof read
 value (`PCode`), printed by the text test and compared with the deployed contract. The instance
 block's erasure `instBlockP` (moved here from `Midfall.Examples.ParamInst`, where its triple and
 meaning are proved) is linked to its builder by `rfl`. Layer 2 (`Ir`) of SPEC §5.3.
+
+The comment lines it prints are data, in `Midfall.Ir.Blocks.Comments.Transcript`; the code
+refers to them by name.
 
 ## Main definitions
 * `headPC vA tm`: the banner, `let buf_len := transcript_init()`, the digest absorb (the
@@ -81,47 +85,22 @@ namespace Midfall.Ir
     address of `vk[0]`, and `tm` that of `TRANSCRIPT_MPTR`. The banner's first line is shifted right
     by the include tag's indentation (hazard H11). -/
 def headPC (vA tm : Nat) : List PCode :=
-  [.pre [.shifted 4 bar, c' "Transcript: VK digest + instances + proof.", c' "",
-         c' "This block is the Solidity mirror of the native Midfall verifier",
-         c' "transcript schedule. It does three jobs at once:", c' "",
-         c' "  1. Absorb public data and proof bytes into the streaming",
-         c' "     Keccak transcript in exactly the native order.",
-         c' "  2. Decode/range-check proof scalars and canonical G1 calldata.",
-         c' "  3. Copy proof commitments/evaluations into planned memory",
-         c' "     slots consumed by Lagrange, quotient, PCS, and pairing",
-         c' "     blocks later in the verifier.", c' "",
-         c' "`buf_len` is a write cursor into the transcript buffer. The",
-         c' "helper functions append bytes and return the new cursor; squeeze",
-         c' "helpers hash memory[TRANSCRIPT_MPTR..buf_len), reseed the buffer",
-         c' "with the digest, and write the sampled Fr challenge to memory.", c' bar]
+  [.pre Comments.Transcript.banner
      (.call true ["buf_len"] "transcript_init" [] (tiI tm)),
-   .pre [c' "VK_DIGEST_MPTR holds the digest as a BE 32-byte word (the",
-         c' "VK contract stores it via `mstore`, which matches the",
-         c' "Keccak Fq transcript input).", c' "",
-         c' "This digest commits to the verifier key / constraint system",
-         c' "before any proof material is read."]
+   .pre Comments.Transcript.digest
      (.call false ["buf_len"] "common_word"
-       [pv "buf_len", .load (pn "VK_DIGEST_MPTR" vA) "vk" 0] (cwI 0))]
+       [pv "buf_len", .load (pn "VK_DIGEST_MPTR" vA) .vk 0] (cwI 0))]
 
 /-- **The identity of the committed instance**, absorbed as 128 zero bytes at `tr[t0 …]`, in a
     block, with the template's comments. No Rust parameter. -/
 def idAbsorbPC (t0 : Nat) : PCode :=
-  .pre [c' "Absorb committed_pi = G1Affine::identity() when the",
-        c' "`committed-instances` feature is on in midnight-proofs.",
-        c' "Under the patched `Hashable<Keccak256>::to_input` (see",
-        c' "`midfall/proofs/src/transcript/implementors.rs`), the",
-        c' "identity hashes as 128 zero bytes (EIP-2537 (0,0)",
-        c' "convention), NOT the 48-byte ZCash compressed form",
-        c' "0xc0||47*0x00 that the previous emitter produced.",
-        c' "Native verifier absorbs this BEFORE the instance count."]
+  .pre Comments.Transcript.identity
     (.block
-      [.pre [c' "128 zero bytes: zero out 4 consecutive 32-byte words", c' "at buf_len.",
-             c' "This is a raw transcript absorb, not a memory slot kept for",
-             c' "later elliptic-curve operations."]
-         (.store (pv "buf_len") "tr" t0 (pd 0)),
-       .store (padd (pv "buf_len") (ph 0x20)) "tr" (t0 + 1) (pd 0),
-       .store (padd (pv "buf_len") (ph 0x40)) "tr" (t0 + 2) (pd 0),
-       .store (padd (pv "buf_len") (ph 0x60)) "tr" (t0 + 3) (pd 0),
+      [.pre Comments.Transcript.identityZero
+         (.store (pv "buf_len") .tr t0 (pd 0)),
+       .store (padd (pv "buf_len") (ph 0x20)) .tr (t0 + 1) (pd 0),
+       .store (padd (pv "buf_len") (ph 0x40)) .tr (t0 + 2) (pd 0),
+       .store (padd (pv "buf_len") (ph 0x60)) .tr (t0 + 3) (pd 0),
        .assign "buf_len" (padd (pv "buf_len") (ph 0x80))])
 
 /-- Iteration `j` of the instance loop, erased: instance `j` goes to transcript word
@@ -150,10 +129,7 @@ def instBlockP (n cptr0 t0 : Nat) : ACode := .block [
     the deferred flag `success`, and absorbed; then revert if a check failed. -/
 def instBlockPC (n cptr0 t0 : Nat) : PCode :=
   .block
-    [.pre [c' "Native verifier absorbs a length scalar before instance",
-           c' "values; Keccak Fq transcript input is canonical BE.",
-           c' "The ABI length was already checked against this generated",
-           c' "constant in VkLoading.yul."]
+    [.pre Comments.Transcript.instanceCount
        (.call false ["buf_len"] "common_word" [pv "buf_len", pd n] (cwI t0)),
      .pre [.blank] (.letE "instance_cptr" (pn "INSTANCE_CPTR" cptr0)),
      .forN n [.letE "instance_cptr_end" (padd (pv "instance_cptr") (ph (32 * n)))]
@@ -161,12 +137,9 @@ def instBlockPC (n cptr0 t0 : Nat) : PCode :=
        (fun _ => [.assign "instance_cptr" (padd (pv "instance_cptr") (ph 0x20))])
        (fun j =>
          [.letE "inst_be" (.cd (pv "instance_cptr")),
-          .pre [c' "Public inputs are BLS12-381 scalar-field elements. They",
-                c' "must be canonical before transcript absorption; accepting",
-                c' "non-canonical encodings would admit transcript aliases."]
+          .pre Comments.Transcript.instanceCanonical
             (.assign "success" (.op2 .and (pv "success") (.op2 .lt (pv "inst_be") (pv "r")))),
-          .pre [c' "Instances are passed BE in calldata, matching the",
-                c' "Keccak Fq transcript input."]
+          .pre Comments.Transcript.instanceAbsorb
             (.call false ["buf_len"] "common_word" [pv "buf_len", pv "inst_be"]
               (cwI (t0 + 1 + j)))])
        .broken,
@@ -180,41 +153,19 @@ theorem instBlockPC_toACode (n cptr0 t0 : Nat) :
     Rust `proof_cptr`, `render/models.rs:448`) and `let advice_walk := ADVICE_COMMS_MPTR_BASE`
     (value `aA`), with their comments. -/
 def proofCursorPC (pA aA : Nat) : List PCode :=
-  [.pre [c' bar, c' "Per-user-phase reads + challenge squeezes.", c' "",
-         c' "Each proof G1 is already EIP-2537 padded in calldata. The",
-         c' "verifier validates and absorbs that 128-byte form, then copies",
-         c' "it into the corresponding per-category MPTR. The PCS /",
-         c' "quotient-fold blocks below dereference those MPTRs.", c' "",
-         c' "All G1 reads follow the same pattern:",
-         c' "  - common_uncompressed_g1 canonicalizes/range-checks the two Fp",
-         c' "    coordinates and appends the exact 128 calldata bytes;",
-         c' "  - calldatacopy stores the same 4-word G1 slot in planned",
-         c' "    memory for later EIP-2537 precompile calls;",
-         c' "  - proof_cptr advances by one G1 byte length.", c' bar,
-         c' "proof_cptr walks the raw proof bytes inside the ABI `bytes`",
-         c' "payload. Every successful read advances it exactly once, and the",
-         c' "final equality check below proves the parser consumed the whole",
-         c' "generated proof layout."]
+  [.pre Comments.Transcript.reads
      (.letE "proof_cptr" (pn "PROOF_CPTR" pA)),
-   .pre [c' "advice_walk mirrors proof commitment order into the contiguous",
-         c' "G1 commitment memory region used by PCS and quotient folding."]
+   .pre Comments.Transcript.adviceWalk
      (.letE "advice_walk" (pn "ADVICE_COMMS_MPTR_BASE" aA))]
 
 /-- **The closing checks**: revert unless `proof_cptr` has reached `NUM_INSTANCE_CPTR` (value
     `nA`, Rust `num_instance_cptr`, `render/models.rs:457`), then revert if the deferred
     instance checks failed; with their comments and the blank line between them. -/
 def closePC (nA : Nat) : List PCode :=
-  [.pre [c' "The hand-rolled proof parser must consume exactly the ABI",
-         c' "`proof` bytes before the `instances` length word. This is",
-         c' "redundant with the generated proof length today, but makes",
-         c' "future proof-layout drift fail closed.", c' "",
-         c' "NUM_INSTANCE_CPTR is the calldata word immediately after the",
-         c' "dynamic proof bytes payload. If proof_cptr lands anywhere else,",
-         c' "some section was under-read or over-read."]
+  [.pre Comments.Transcript.close
      (.ifNZ (.op1 .iszero (.op2 .eq (pv "proof_cptr") (pn "NUM_INSTANCE_CPTR" nA)))
        [.revert0] true),
-   .pre [.blank, c' "`success` carries deferred canonicality failures from public",
-         c' "instance reads. G1/proof scalar helpers revert immediately."]
+   .pre Comments.Transcript.closeSuccess
      (.ifNZ (.op1 .iszero (pv "success")) [.revert0] true)]
 
 end Midfall.Ir

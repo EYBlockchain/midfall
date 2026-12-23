@@ -76,7 +76,7 @@ theorem g1_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) (V : Vars) (σ : Store) (
     (ACode.call false ["buf_len"] "common_uncompressed_g1" [av "buf_len",
         av "proof_cptr"] (g1I i)).sem
       C env ω V σ =
-    if g1Ok env.calldata p then .next (vset V "buf_len" (b + 128#256)) (Store.setCd σ "tr" i 4 p
+    if g1Ok env.calldata p then .next (vset V "buf_len" (b + 128#256)) (Store.setCd σ .tr i 4 p
         env.calldata)
     else .reject := by
   -- Strategy: (1) unfold the call: arguments, the helper body, the scope exit;
@@ -115,8 +115,8 @@ def advF (V : Vars) (b aw : U256) (p0 j : Nat) : Vars :=
     to `adv[a0+4k …]`. -/
 def advStore (cd : List UInt8) (σ : Store) (p0 t0 a0 : Nat) : Nat → Store
   | 0 => σ
-  | k + 1 => Store.setCd (Store.setCd (advStore cd σ p0 t0 a0 k) "tr" (t0 + 4 * k) 4
-      (p0 + 128 * k) cd) "adv" (a0 + 4 * k) 4 (p0 + 128 * k) cd
+  | k + 1 => Store.setCd (Store.setCd (advStore cd σ p0 t0 a0 k) .tr (t0 + 4 * k) 4
+      (p0 + 128 * k) cd) .adv (a0 + 4 * k) 4 (p0 + 128 * k) cd
 
 /-- The loop's own variable `end`. -/
 def advEndV (p0 n : Nat) : String × U256 := ("end",
@@ -129,7 +129,7 @@ theorem adv_iter (C : Ctx) (env : ExecEnv) (ω : Oracle) (V : Vars) (σ : Store)
     (hF : C.F.lookup "common_uncompressed_g1" = some g1Sig.2)
     (hb : "buf_len" ∈ V.map Prod.fst) (hp : "proof_cptr" ∈ V.map Prod.fst)
     (ha : "advice_walk" ∈ V.map Prod.fst) (hc : p0 + 128 * j + 128 < 2 ^ 256) :
-    iterStep (fun i W τ => blockRes W (semL C env ω (g1BodyP "advice_walk" "adv" t0 a0 i) W τ))
+    iterStep (fun i W τ => blockRes W (semL C env ω (g1BodyP "advice_walk" .adv t0 a0 i) W τ))
       (fun i W τ => blockRes W (semL C env ω ((fun _ => ([] : List ACode)) i) W τ)) j
       (advEndV p0 n :: advF V b aw p0 j) (advStore env.calldata σ p0 t0 a0 j) =
     if g1Ok env.calldata (p0 + 128 * j) then
@@ -185,11 +185,11 @@ theorem advLoopP_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) (V : Vars) (σ : St
     (hF : C.F.lookup "common_uncompressed_g1" = some g1Sig.2)
     (hb : look V "buf_len" = some b) (hp : look V "proof_cptr" = some (BitVec.ofNat 256 p0))
     (ha : look V "advice_walk" = some aw) (hc : p0 + 128 * n < 2 ^ 256) :
-    (g1LoopP "advice_walk" "adv" n t0 a0).sem C env ω V σ =
+    (g1LoopP "advice_walk" .adv n t0 a0).sem C env ω V σ =
       if ∀ j < n, g1Ok env.calldata (p0 + 128 * j) then
         .next (advF V b aw p0 n) (advStore env.calldata σ p0 t0 a0 n)
       else .reject :=
-  forCursor_sem C env ω n 128 p0 "proof_cptr" "end" (g1BodyP "advice_walk" "adv" t0 a0) V σ
+  forCursor_sem C env ω n 128 p0 "proof_cptr" "end" (g1BodyP "advice_walk" .adv t0 a0) V σ
     (advF V b aw p0) (advStore env.calldata σ p0 t0 a0) _ hp
     (by simp only [advF, Nat.mul_zero, BitVec.add_zero, Nat.add_zero]
         rw [vset_self _ _ _ hb, vset_self V "advice_walk" aw ha, vset_self V "proof_cptr" _ hp])
@@ -201,11 +201,11 @@ theorem advLoopP_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) (V : Vars) (σ : St
 
 /-- The squeezed hash: Keccak of the bytes of the words `tr[0 … w-1]`. -/
 def sqHash (env : ExecEnv) (σ : Store) (w : Nat) : U256 :=
-  env.keccakOf (Bytes.wordsBytes (fun j => σ (.mem "tr" j)) w)
+  env.keccakOf (Bytes.wordsBytes (fun j => σ (.mem .tr j)) w)
 
 /-- The store after the squeeze: the hash at `tr[0]`, the hash mod `r` at `ch[ic]`. -/
 def sqStore (env : ExecEnv) (σ : Store) (w ic : Nat) : Store :=
-  (σ.set (.mem "tr" 0) (sqHash env σ w)).set (.mem "ch" ic) (sqHash env σ w % rW)
+  (σ.set (.mem .tr 0) (sqHash env σ w)).set (.mem .ch ic) (sqHash env σ w % rW)
 
 /-- **The meaning of the squeeze call site**: `buf_len` becomes `TRANSCRIPT_MPTR + 32`, `tr[0]`
     the hash of the `w` absorbed words, the challenge slot `ch[ic]` that hash mod `r`.

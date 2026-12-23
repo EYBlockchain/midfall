@@ -19,16 +19,18 @@ Layer: algebra (SPEC §10), part 1.
 * `transcriptW`: the slots it writes. `trTops`: how far it fills the transcript buffer.
 * `AtBuf`, `AtWalk`: the state at a cut inside the section: the buffer holds the typed sponge's
   bytes, and the calldata from `proof_cptr` on is the encoding of the messages not yet read.
-* `WalkStep`: **a piece of code does a step of the typed walk**, from one cut to the next.
+* `WalkStep`: **a piece of code does a step of the typed walk**, from one cut to the next: a run
+  (`RunsTo`, `Runs.lean`) that ends at the next cut.
 
 ## Main statements
 * `datIx_theta`, `slotIx_word`: where the words after `THETA_MPTR` are in the region `data`.
 * `WalkStep.bind`, `WalkStep.pure`, `WalkStep.imp`: the composition of steps.
 
 ## Proof strategy
-Unfolding. A step says nothing about the case where the typed walk fails: on messages of the
-planned kinds it does not fail (`transcriptT_isSome`, `Stages/Transcript/Kinds.lean`), and on others
-the code reads bytes that are not the encoding of the message the typed walk expects.
+The rules of `RunsTo` (`RunsTo.seq`, `RunsTo.frame`, `RunsTo.mono`). A step says nothing about
+the case where the typed walk fails: on messages of the planned kinds it does not fail
+(`transcriptT_isSome`, `Stages/Transcript/Kinds.lean`), and on others the code reads bytes that are
+not the encoding of the message the typed walk expects.
 
 ## Assumptions
 None.
@@ -89,7 +91,7 @@ structure RepIn [One G] (g1 : G1Codec G) (env : ExecEnv) (p : Plan) (digest : Fr
   /-- The kinds of the messages. -/
   kinds : a.2.map Msg.slot = planKinds p
   /-- The key's digest, `VK_DIGEST_MPTR`. -/
-  digest : σ (.mem "vk" (VkSlot.word .digest)) = wd digest
+  digest : σ (.mem .vk (VkSlot.word .digest)) = wd digest
 
 /-- The word of the region `data` at the address `a`. -/
 def datIx (p : Plan) (a : ℕ) : ℕ := dataIx p.layout.challengeMptr a
@@ -115,42 +117,42 @@ structure RepReads [One G] (g1 : G1Codec G) (env : ExecEnv) (p : Plan) (rd : Rea
     (σ : Store) : Prop where
   /-- Every commitment of the proof, by name. -/
   coms : ∀ c ∈ p.protocol.commitments, ∀ a, Midfall.Gen.comRef p.layout p.protocol (some c) =
-    .point a → RepPt g1 "data" (datIx p a) (rd.ptNamed p.protocol (.com c)) σ
+    .point a → RepPt g1 .data (datIx p a) (rd.ptNamed p.protocol (.com c)) σ
   /-- The limbs of the quotient. -/
   limbs : ∀ i < p.protocol.limbs,
-    RepPt g1 "data" (datIx p (p.layout.quotientLimbBase + g1Bytes * i))
+    RepPt g1 .data (datIx p (p.layout.quotientLimbBase + g1Bytes * i))
       (rd.ptNamed p.protocol (.limb i)) σ
   /-- `F_COM_MPTR`. -/
-  fCom : RepPt g1 "data" (slotIx p .fCom) (rd.ptNamed p.protocol .fCom) σ
+  fCom : RepPt g1 .data (slotIx p .fCom) (rd.ptNamed p.protocol .fCom) σ
   /-- `PI_MPTR`. -/
-  pi : RepPt g1 "data" (slotIx p .pi) (rd.ptNamed p.protocol .pi) σ
+  pi : RepPt g1 .data (slotIx p .pi) (rd.ptNamed p.protocol .pi) σ
   /-- The evaluations at `x`, in reading order, from `REVERSED_EVALS_MPTR` on. -/
   evals : ∀ i < p.protocol.evals.length,
-    σ (.mem "data" (datIx p (p.evalPtr i))) = wd (rd.evals.getD i 0)
+    σ (.mem .data (datIx p (p.evalPtr i))) = wd (rd.evals.getD i 0)
   /-- The challenges of the user phases, from `CHALLENGE_MPTR` on. -/
-  user : ∀ i < p.layout.userChallenges, σ (.mem "data" i) = wd (rd.user.getD i 0)
+  user : ∀ i < p.layout.userChallenges, σ (.mem .data i) = wd (rd.user.getD i 0)
   /-- `THETA_MPTR`. -/
-  theta : σ (.mem "data" (slotIx p .theta)) = wd rd.theta
+  theta : σ (.mem .data (slotIx p .theta)) = wd rd.theta
   /-- `BETA_MPTR`. -/
-  beta : σ (.mem "data" (slotIx p .beta)) = wd rd.beta
+  beta : σ (.mem .data (slotIx p .beta)) = wd rd.beta
   /-- `GAMMA_MPTR`. -/
-  gamma : σ (.mem "data" (slotIx p .gamma)) = wd rd.gamma
+  gamma : σ (.mem .data (slotIx p .gamma)) = wd rd.gamma
   /-- `TRASH_CHALLENGE_MPTR`. -/
-  trash : σ (.mem "data" (slotIx p .trash)) = wd rd.trash
+  trash : σ (.mem .data (slotIx p .trash)) = wd rd.trash
   /-- `Y_MPTR`. -/
-  y : σ (.mem "data" (slotIx p .y)) = wd rd.y
+  y : σ (.mem .data (slotIx p .y)) = wd rd.y
   /-- `X_MPTR`. -/
-  x : σ (.mem "data" (slotIx p .x)) = wd rd.x
+  x : σ (.mem .data (slotIx p .x)) = wd rd.x
   /-- `X1_MPTR`: not cut, also when challenges are truncated. -/
-  x1 : σ (.mem "data" (slotIx p .x1)) = wd rd.x1
+  x1 : σ (.mem .data (slotIx p .x1)) = wd rd.x1
   /-- `X2_MPTR`. -/
-  x2 : σ (.mem "data" (slotIx p .x2)) = wd rd.x2
+  x2 : σ (.mem .data (slotIx p .x2)) = wd rd.x2
   /-- `X3_MPTR`: cut when challenges are truncated. -/
-  x3 : σ (.mem "data" (slotIx p .x3)) = wd rd.x3
+  x3 : σ (.mem .data (slotIx p .x3)) = wd rd.x3
   /-- `X4_MPTR`: not cut. -/
-  x4 : σ (.mem "data" (slotIx p .x4)) = wd rd.x4
+  x4 : σ (.mem .data (slotIx p .x4)) = wd rd.x4
   /-- `Q_EVAL_CPTR_MPTR`: the calldata position of the evaluations at `x3`. -/
-  qCptr : σ (.mem "data" (datIx p (p.layout.window .qEvalCptr))) =
+  qCptr : σ (.mem .data (datIx p (p.layout.window .qEvalCptr))) =
     BitVec.ofNat 256 p.layout.qEvalsCptr
   /-- The evaluations at `x3`, in the calldata. -/
   qEvals : ∀ i < p.sets.length,
@@ -180,13 +182,13 @@ def trTops (tp : TranscriptPlan) : List ℕ :=
     the ten named ones; `f_com` and `pi`; the position of the evaluations at `x3`; the evaluations
     and, right after them, the commitments and the limbs. -/
 def transcriptW (p : Plan) (k : Slot) : Prop :=
-  (∃ t ∈ trTops p.transcript, ∃ j < t, k = .mem "tr" j) ∨
-    (∃ i < p.layout.userChallenges + 10, k = .mem "data" i) ∨
-    (∃ j < 4, k = .mem "data" (slotIx p .fCom + j)) ∨
-    (∃ j < 4, k = .mem "data" (slotIx p .pi + j)) ∨
-    k = .mem "data" (datIx p (p.layout.window .qEvalCptr)) ∨
+  (∃ t ∈ trTops p.transcript, ∃ j < t, k = .mem .tr j) ∨
+    (∃ i < p.layout.userChallenges + 10, k = .mem .data i) ∨
+    (∃ j < 4, k = .mem .data (slotIx p .fCom + j)) ∨
+    (∃ j < 4, k = .mem .data (slotIx p .pi + j)) ∨
+    k = .mem .data (datIx p (p.layout.window .qEvalCptr)) ∨
     ∃ i < p.layout.numEvals + 4 * p.layout.commitmentG1s,
-      k = .mem "data" (datIx p p.layout.evalsMptr + i)
+      k = .mem .data (datIx p p.layout.evalsMptr + i)
 
 /-! ### Cuts inside the section -/
 
@@ -202,7 +204,7 @@ structure AtBuf (tp : TranscriptPlan) (s : Sponge (Fr r) G) (w : ℕ) (V : Vars)
   /-- The cursor of the buffer. -/
   buf : look V "buf_len" = some (BitVec.ofNat 256 (tp.transcriptMptr + 32 * w))
   /-- The absorbed bytes. -/
-  state : Midfall.Ir.Bytes.wordsBytes (fun j => σ (.mem "tr" j)) w = s.state.data.toList
+  state : Midfall.Ir.Bytes.wordsBytes (fun j => σ (.mem .tr j)) w = s.state.data.toList
 
 /-- **A cut of the walk through the proof**: the buffer holds the typed sponge, and the bytes from
     `proof_cptr` to the end of the proof are the encoding of the messages not yet read. So the
@@ -233,8 +235,7 @@ def WalkStep (g1 : G1Codec G) (env : ExecEnv) (tp : TranscriptPlan) {A : Type} (
     (f : SpongeM (Fr r) G A) (w w' : ℕ) (O : A → Sponge (Fr r) G → Store → Prop)
     (m : Meaning) : Prop :=
   ∀ s a s' V σ, AtWalk g1 env tp s w V σ → f.run s = some (a, s') →
-    ∃ V' σ', m V σ = .next V' σ' ∧ AtWalk g1 env tp s' w' V' σ' ∧ O a s' σ' ∧
-      ∀ k, ¬ W k → σ' k = σ k
+    RunsTo m W (fun V' σ' => AtWalk g1 env tp s' w' V' σ' ∧ O a s' σ') V σ
 
 variable {g1 : G1Codec G} {env : ExecEnv} {tp : TranscriptPlan} {A B : Type}
 
@@ -252,17 +253,16 @@ theorem WalkStep.bind {W₁ W₂ : Slot → Prop} {f : SpongeM (Fr r) G A}
   intro s b s'' V σ hV hr
   rw [StateT.run_bind] at hr
   obtain ⟨⟨a, s'⟩, ha, hb⟩ := Option.bind_eq_some_iff.mp hr
-  obtain ⟨V', σ', hm, hV', hO, hf⟩ := h₁ s a s' V σ hV ha
-  obtain ⟨V'', σ'', hm', hV'', hO', hf'⟩ := h₂ a s' b s'' V' σ' hV' hb
-  refine ⟨V'', σ'', by simp only [seqM, hm, hm'], hV'', ⟨a, s', hs a s' σ' σ'' hf' hO, hO', hb⟩, ?_⟩
-  exact fun k hk => (hf' k fun h => hk (.inr h)).trans (hf k fun h => hk (.inl h))
+  refine (h₁ s a s' V σ hV ha).seq fun V' σ' _ ⟨hV', hO⟩ => ?_
+  exact ((h₂ a s' b s'' V' σ' hV' hb).frame (hs a s') hO).mono (fun _ h => h)
+    fun _ _ ⟨⟨hV'', hO'⟩, hO₁⟩ => ⟨hV'', a, s', hO₁, hO', hb⟩
 
 /-- No code: the step that returns a value. -/
 theorem WalkStep.pure {W : Slot → Prop} {w : ℕ} (a : A) :
     WalkStep g1 env tp W (Pure.pure a) w w (fun b _ _ => b = a) Midfall.Ir.Res.next := by
   intro s b s' V σ hV hr
   cases hr
-  exact ⟨V, σ, rfl, hV, rfl, fun _ _ => rfl⟩
+  exact ⟨V, σ, rfl, ⟨hV, rfl⟩, .rfl⟩
 
 /-- A weaker result, more slots. -/
 theorem WalkStep.imp {W W' : Slot → Prop} {f : SpongeM (Fr r) G A} {w w' : ℕ}
@@ -270,8 +270,7 @@ theorem WalkStep.imp {W W' : Slot → Prop} {f : SpongeM (Fr r) G A} {w w' : ℕ
     (h : WalkStep g1 env tp W f w w' O m) (hW : ∀ k, W k → W' k)
     (hO : ∀ a s σ, O a s σ → O' a s σ) : WalkStep g1 env tp W' f w w' O' m := by
   intro s a s' V σ hV hr
-  obtain ⟨V', σ', hm, hV', hOa, hf⟩ := h s a s' V σ hV hr
-  exact ⟨V', σ', hm, hV', hO a s' σ' hOa, fun k hk => hf k fun h => hk (hW k h)⟩
+  exact (h s a s' V σ hV hr).mono hW fun _ σ' ⟨hV', hOa⟩ => ⟨hV', hO a s' σ' hOa⟩
 
 end Walk
 

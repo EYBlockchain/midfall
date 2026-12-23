@@ -345,7 +345,7 @@ def pcsPieces (d : Deployed) : Except String (List Piece) := do
     block wrote. -/
 def startOf (m : MainMap) (L : Layout) : SState :=
   { segStart with
-    D := ((DSet.all.kill m.low m.vk).kill m.sel m.top).write L "sel" 0 m.nsel }
+    D := ((DSet.all.kill m.low m.vk).kill m.sel m.top).write L .sel 0 m.nsel }
 
 /-- **The start state of the one run**: as `startOf`, without the words that the section writes and
     then reads (the rotation points, the powers of `x1`, the batched evaluations, `f(x3)`, `v`).
@@ -363,7 +363,7 @@ def openingStart (S : OpeningSchedule) (m : MainMap) (L : Layout) : SState :=
 def fEvalStub (S : OpeningSchedule) : List PCode :=
   (List.range S.distinctRots.length).map (fun k => .pop (S.winLd .rotPoints k)) ++
   (List.range (S.evalOff S.sets.length)).map (fun k => .pop (S.winLd .qEvalSet k)) ++
-  [.store (S.adr .fEval) "data" (S.ix .fEval) (pd 0)]
+  [.store (S.adr .fEval) .data (S.ix .fEval) (pd 0)]
 
 /-- **The check runs of a schedule** in the layout `L` of the map `m`: each sub-block alone, then
     the whole section in one run, with `fEvalStub` for the evaluation of `f`. -/
@@ -402,7 +402,7 @@ def pcsControls (S : OpeningSchedule) (m : MainMap) (L : Layout) : List CheckRun
       | .store a r i _ => .store a r i (ph ((S.tab P).getD 4 0 + 32))
       | c => c
     else c
-  let lower : MsmFrame := ⟨"inv", S.selectorComs.length - 5, S.scratch - 160⟩
+  let lower : MsmFrame := ⟨.inv, S.selectorComs.length - 5, S.scratch - 160⟩
   let run := fun tag start tabs code => ({ tag, fns := [], start, tabs, code, accept := false } :
     CheckRun)
   [run "sub-block 6, a wrong address in the table" start wrong [subBlockPC 6 set3],

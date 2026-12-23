@@ -104,7 +104,7 @@ local notation "q5" => P.fold.pow5PF P.toMainMap
     before wrote the stack region only. `h5`: it has what `q_pow5` reads. -/
 theorem inputList_sem (hr : look V "r" = some rW) (hβ : look V "q_lookup_beta" = some (wd β))
     (hθ : E0 "q_lookup_theta" = wd θ) : ∀ (c : List (List NExpr)) (i : Nat) (n : Names) (A : Vars)
-    (σ₁ : Store), (∀ k, σ₁ (.mem "data" k) = σ (.mem "data" k)) → HelpOk P.fold σ₁ →
+    (σ₁ : Store), (∀ k, σ₁ (.mem .data k) = σ (.mem .data k)) → HelpOk P.fold σ₁ →
     Scope (EvalName cs L) ["q_lookup_theta"] (dataMem P.dataBase σ) E0 n →
     (∀ e ∈ A, isOuter e.1 = false) →
     (∀ x, valOf (A ++ V) x = valAfter (dataMem P.dataBase σ) E0 n x) →
@@ -112,9 +112,9 @@ theorem inputList_sem (hr : look V "r" = some rW) (hβ : look V "q_lookup_beta" 
     HelpersIn C q5 (inputListPC P i c n) →
     ∃ A' σ₂, semL C env ω (toACodeL (inputListPC P i c n)) (A ++ V) σ₁ = .next (A' ++ V) σ₂ ∧
       (∀ e ∈ A', isOuter e.1 = false) ∧
-      (∀ j (h : j < c.length), σ₂ (.mem "stack" (i + j)) =
+      (∀ j (h : j < c.length), σ₂ (.mem .stack (i + j)) =
         wd (compN (dataMem P.dataBase σ) θ c[j] + β)) ∧
-      ∀ k, (∀ j < c.length, k ≠ .mem "stack" (i + j)) → σ₂ k = σ₁ k := by
+      ∀ k, (∀ j < c.length, k ≠ .mem .stack (i + j)) → σ₂ k = σ₁ k := by
   -- Strategy: induction on the inputs. For each: its new lines run (`lines_sem`), the store has the
   -- factor (`val_add`), and the rest starts from the longer scope.
   intro c
@@ -143,7 +143,7 @@ theorem inputList_sem (hr : look V "r" = some rW) (hβ : look V "q_lookup_beta" 
     have e4 : (PExpr.op3 .addmod (pv (compress P.pow5 "q_lookup_theta" es none n).1)
         (pv "q_lookup_beta") (pv "r")).toAExpr.eval env ((W ++ A) ++ V) σ₁ = wd f :=
       val_add ((look_outer hA').trans hr) ((e3 _).trans K.val) (val_var ((look_outer hA').trans hβ))
-    obtain ⟨A₂, σ₂, f1, f2, f3, f4⟩ := ih (i + 1) _ (W ++ A) (σ₁.set (.mem "stack" i) (wd f))
+    obtain ⟨A₂, σ₂, f1, f2, f3, f4⟩ := ih (i + 1) _ (W ++ A) (σ₁.set (.mem .stack i) (wd f))
       (fun k => by simp [Store.set, hσ]) (h5.scratch fun k hk => by simp [Store.set, hk]) K.scope
       hA' e3 g2
       (HelpersIn.right (a := [_]) hh.right)
@@ -206,9 +206,9 @@ theorem sharedPrefix_sem (hr : look V "r" = some rW) (hβ : look V "q_lookup_bet
     (hh : HelpersIn C q5 (sharedPrefixPC P c base)) :
     ∃ A' σ₂, semL C env ω (toACodeL (sharedPrefixPC P c base)) V σ = .next (A' ++ V) σ₂ ∧
       (∀ e ∈ A', isOuter e.1 = false) ∧
-      (∀ j (h : j < c.length), σ₂ (.mem "stack" j) =
+      (∀ j (h : j < c.length), σ₂ (.mem .stack j) =
         wd (compN (dataMem P.dataBase σ) θ c[j] + β)) ∧
-      ∀ k, (∀ j < c.length, k ≠ .mem "stack" j) → σ₂ k = σ k := by
+      ∀ k, (∀ j < c.length, k ≠ .mem .stack j) → σ₂ k = σ k := by
   -- Strategy: 1. the lines for the prefix and the product with `θ`, as values; 2. they run; 3. the
   -- loop by `forN_inv`, whose invariant is that the factors before `i` are stored.
   have hb := sharedBase_some hs
@@ -256,7 +256,7 @@ theorem sharedPrefix_sem (hr : look V "r" = some rW) (hβ : look V "q_lookup_bet
   have hu' : (look V₁ u).getD 0#256 = wd (compN (dataMem P.dataBase σ) θ pre * θ) := hu
   have ne : ∀ x, isOuter x = true → x ≠ u := by rintro x hx rfl; simp [hx] at hou
   -- 3. the loop
-  have hw : ∀ i (hi : i < c.length), σ (.mem "data" (dataIx P.dataBase (base + 32 * i))) =
+  have hw : ∀ i (hi : i < c.length), σ (.mem .data (dataIx P.dataBase (base + 32 * i))) =
       wd (compN (dataMem P.dataBase σ) θ c[i] - compN (dataMem P.dataBase σ) θ pre * θ) := by
     intro i hi
     obtain ⟨k, j, rot, w, h1, h2⟩ := hb i hi
@@ -266,21 +266,21 @@ theorem sharedPrefix_sem (hr : look V "r" = some rW) (hβ : look V "q_lookup_bet
   obtain ⟨_, σ₂, f1, rfl, f2, f3⟩ := forN_inv C env ω c.length "q_lookup_shared_i" (pd 0)
     (.op2 .lt (pv "q_lookup_shared_i") (pd c.length)) (padd (pv "q_lookup_shared_i") (pd 1))
     (fun i => [.letE "q_lookup_shared_off" (.op2 .shl (pd 5) (pv "q_lookup_shared_i")),
-        .letE "q_lookup_shared_tail" (.load (padd (pm base) (pv "q_lookup_shared_off")) "data"
+        .letE "q_lookup_shared_tail" (.load (padd (pm base) (pv "q_lookup_shared_off")) .data
           (dataIx P.dataBase (base + 32 * i))),
         .letE "q_lookup_shared_compressed"
           (.op3 .addmod (pv u) (pv "q_lookup_shared_tail") (pv "r")),
-        .store (padd (pv "q_lookup_f") (pv "q_lookup_shared_off")) "stack" i
+        .store (padd (pv "q_lookup_f") (pv "q_lookup_shared_off")) .stack i
           (.op3 .addmod (pv "q_lookup_shared_compressed") (pv "q_lookup_beta") (pv "r"))]) .line
     (fun i V' σ' => V₁ = V' ∧ (∀ j (h : j < c.length), j < i →
-        σ' (.mem "stack" j) = wd (compN (dataMem P.dataBase σ) θ c[j] + β)) ∧
-      ∀ k, (∀ j < c.length, k ≠ .mem "stack" j) → σ' k = σ k)
+        σ' (.mem .stack j) = wd (compN (dataMem P.dataBase σ) θ c[j] + β)) ∧
+      ∀ k, (∀ j < c.length, k ≠ .mem .stack j) → σ' k = σ k)
     (V := V₁) (σ := σ) ⟨rfl, fun _ _ h => absurd h (Nat.not_lt_zero _), fun _ _ => rfl⟩
     (by rintro j _ _ ⟨rfl, -⟩; rfl) (by
       rintro j hj z _ σ' ⟨rfl, g1, g2⟩
-      refine ⟨_, σ'.set (.mem "stack" j) (wd (compN (dataMem P.dataBase σ) θ c[j] + β)), ?_, rfl,
+      refine ⟨_, σ'.set (.mem .stack j) (wd (compN (dataMem P.dataBase σ) θ c[j] + β)), ?_, rfl,
         fun i hi h => ?_, fun k hk => ?_⟩
-      · lksem [hr', hβ', hu', g2 (.mem "data" _), hw j hj, ne "q_lookup_shared_i" (by decide),
+      · lksem [hr', hβ', hu', g2 (.mem .data _), hw j hj, ne "q_lookup_shared_i" (by decide),
           ne "q_lookup_shared_off" (by decide), ne "q_lookup_shared_tail" (by decide)]
       · by_cases hij : i = j
         · subst hij; simp [Store.set]
@@ -345,9 +345,9 @@ theorem inputs_sem (S : QCommon p vk pp ls ts) {V0 : Vars} (hr : look V0 "r" = s
   -- both ways to fill the table
   have h1 : ∃ A σ', semL C env ω (toACodeL (inputsPC natP c)) (lkHead natP M vals ++ V0) σ =
       .next (A ++ (lkHead natP M vals ++ V0)) σ' ∧ (∀ e ∈ A, isOuter e.1 = false) ∧
-      (∀ j (h : j < c.length), σ' (.mem "stack" j) =
+      (∀ j (h : j < c.length), σ' (.mem .stack j) =
         wd (compN (dataMem p.quotientMap.dataBase σ) (vals).theta c[j] + (vals).beta)) ∧
-      ∀ k, (∀ j < c.length, k ≠ .mem "stack" j) → σ' k = σ k := by
+      ∀ k, (∀ j < c.length, k ≠ .mem .stack j) → σ' k = σ k := by
     rw [inputsPC] at hh ⊢
     split at hh
     · next h => exact sharedPrefix_sem (P := natP) hr1 hβ hθ h h5 hg hh

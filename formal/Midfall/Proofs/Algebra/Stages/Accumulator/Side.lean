@@ -102,7 +102,7 @@ theorem leftPair_sem (A : AccPlan) (V : Vars) (s : Fr r) (q : ℕ)
         .block (B ++ [.ifNZ (av "out") [.callFlag n "out" io]]) ∧
       semL C env ω B V σ = .next (("lhs_scalar", wd s) :: V)
         (pairPut σ A.scratchIx A.lhs.ix (wd s)) ∧
-      io.addr = 0x0c ∧ io.inR = "inv" ∧ io.inI = A.scratchIx ∧ io.inW = 5 ∧ io.outR = "data" ∧
+      io.addr = 0x0c ∧ io.inR = .inv ∧ io.inI = A.scratchIx ∧ io.inW = 5 ∧ io.outR = .data ∧
         io.outI = A.lhs.ix ∧ io.outW = 4 := by
   obtain ⟨kind, offset, limbs, limbBits, bases, scr, inv, icp, vkp, chp, thp⟩ := A
   cases kind with
@@ -175,8 +175,8 @@ variable {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
 
 /-- **The slots of a side hold its product**, and nothing else changed but the scratch. -/
 def SideDone (g1 : G1Codec G₁) (a i : ℕ) (σ σ' : Store) (S : G₁ × Fr r) : Prop :=
-  RepPt g1 "data" i (gsmul S.2 S.1) σ' ∧
-    ∀ k, (∀ j < 4, k ≠ .mem "data" (i + j)) → (∀ j < 5, k ≠ .mem "inv" (a + j)) → σ' k = σ k
+  RepPt g1 .data i (gsmul S.2 S.1) σ' ∧
+    ∀ k, (∀ j < 4, k ≠ .mem .data (i + j)) → (∀ j < 5, k ≠ .mem .inv (a + j)) → σ' k = σ k
 
 /-- **From the words in the slot to the product of the side.**
 
@@ -191,11 +191,11 @@ def SideDone (g1 : G1Codec G₁) (a i : ℕ) (σ σ' : Store) (S : G₁ × Fr r)
 theorem side_call (hP : HonestPrecompiles Pc product) (hH : Eip2537.Holds g1 c₂ product)
     (hc : G1CodecLaws g1) (C : Ctx) (env : ExecEnv) {σ₀ σ₁ : Store} {i : ℕ} {kind : AccKind}
     {inst : Array (Fr r)} {q : ℕ}
-    (hfr : ∀ k, (∀ j < 4, k ≠ .mem "data" (i + j)) → σ₁ k = σ₀ k)
+    (hfr : ∀ k, (∀ j < 4, k ≠ .mem .data (i + j)) → σ₁ k = σ₀ k)
     (hv : ∀ v, ptWords kind (fun j => accWord inst (q + j)) = some v →
-      ∀ j < 4, σ₁ (.mem "data" (i + j)) = v j)
-    (site a : ℕ) (io : CallIO) (hio : io.addr = 0x0c ∧ io.inR = "inv" ∧ io.inI = a ∧ io.inW = 5 ∧
-      io.outR = "data" ∧ io.outI = i ∧ io.outW = 4) (V : Vars) (o : Bool)
+      ∀ j < 4, σ₁ (.mem .data (i + j)) = v j)
+    (site a : ℕ) (io : CallIO) (hio : io.addr = 0x0c ∧ io.inR = .inv ∧ io.inI = a ∧ io.inW = 5 ∧
+      io.outR = .data ∧ io.outI = i ∧ io.outW = 4) (V : Vars) (o : Bool)
     (hout : look V "out" =
       some (b2w (o && (ptWords kind (fun j => accWord inst (q + j))).isSome))) :
     ∃ σ', (ACode.ifNZ (av "out") [.callFlag site "out" io]).sem C env (.ordinary Pc) V
@@ -203,7 +203,7 @@ theorem side_call (hP : HonestPrecompiles Pc product) (hH : Eip2537.Holds g1 c�
         .next (vset V "out" (b2w (o && (sideT g1 kind inst q).isSome))) σ' ∧
       (o = true → ∀ S, sideT g1 kind inst q = some S → SideDone g1 a i σ₀ σ' S) := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hio
-  let ws : ℕ → U256 := fun j => σ₁ (.mem "data" (i + j))
+  let ws : ℕ → U256 := fun j => σ₁ (.mem .data (i + j))
   obtain ⟨σ', e1, e2⟩ := msm_guarded hP hH hc C env V (pairPut σ₁ a i (wd (sideScalar kind inst q)))
     site io h1 h4 h7 ws (sideScalar kind inst q)
     (fun j hj => by rw [h2, h3]; exact pairPut_point σ₁ a i _ hj)

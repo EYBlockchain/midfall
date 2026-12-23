@@ -55,9 +55,9 @@ def startState : SState :=
 def qpre (cfg : QCfg) (p : List QInstr) : Bool :=
   let L := qLayout cfg p
   (regs ++ armNames).all (· ∉ startState.ns) && "r" ∈ startState.ns && "vk" ∈ startState.ns &&
-  (List.range cfg.ndata).all (startState.D.has L "data") &&
-  (List.range (cfg.npow - 1)).all (fun i => startState.D.has L "spow" (i + 1)) &&
-  (List.range cfg.nsel).all (startState.D.has L "sel")
+  (List.range cfg.ndata).all (startState.D.has L .data) &&
+  (List.range (cfg.npow - 1)).all (fun i => startState.D.has L .spow (i + 1)) &&
+  (List.range cfg.nsel).all (startState.D.has L .sel)
 
 /-- The verdict of the check on code, from a start state. -/
 def verdict (C : Ctx) (S : SState) (b : List ACode) : String :=
@@ -100,7 +100,8 @@ def count (p : List QInstr) (f : QInstr → Bool) : Nat := (p.filter f).length
 def meaningRun (cfg : QCfg) (p : List QInstr) (n : NK) (code : List ACode) : Bool × String :=
   let L := qLayout cfg p
   let σ : Store := fun
-    | .mem r i => BitVec.ofNat 256 ((7919 * (i + 1) + 104729 * (r.length + 1)) ^ 12 % frMod)
+    | .mem r i =>
+      BitVec.ofNat 256 ((7919 * (i + 1) + 104729 * ((toString r).length + 1)) ^ 12 % frMod)
     | _ => 0
   let at' := fun off =>
     let T := NB (qLayout cfg p) cfg p startState n off
@@ -111,10 +112,10 @@ def meaningRun (cfg : QCfg) (p : List QInstr) (n : NK) (code : List ACode) : Boo
     | _ => none
   match at' 1, at' 1000 with
   | some (k, τ), some (k', τ') =>
-      let slots := ["vk", "data", "sel", "numer", "spow", "stack"].flatMap fun r =>
+      let slots := ([.vk, .data, .sel, .numer, .spow, .stack] : List RegionName).flatMap fun r =>
         (List.range (L.region r).words).map (Slot.mem r)
       let changed := slots.filter fun s => τ s ≠ σ s
-      let named := changed.filterMap fun | .mem r i => if r = "stack" then none else some (r, i)
+      let named := changed.filterMap fun | .mem r i => if r = .stack then none else some (r, i)
                                           | _ => none
       let same := slots.all fun s => τ s = τ' s
       (k && k' && same, s!"ends normally; registers kept {k && k'}; same store at both places \
@@ -146,11 +147,11 @@ def natives (src : String) (cfg : QCfg) (p : List QInstr) : IO (Option (NK → L
           | .ok ⟨some S, none⟩ =>
               let names := decide (S.ns = T.ns)
               let vals := (T.K.map Prod.fst).filter fun x => look S.K x ≠ look T.K x
-              let slots := ["vk", "data", "sel", "numer", "spow"].map fun r =>
+              let slots := ([.vk, .data, .sel, .numer, .spow] : List RegionName).map fun r =>
                 (r, ((List.range (L.region r).words).filter fun i =>
                   T.D.has L r i && !S.D.has L r i).length)
               s!"accepted; scope kept {names}; values lost {vals}; slots lost {slots}; \
-                stack words written {((List.range cfg.nstack).filter (S.D.has L "stack")).length}; \
+                stack words written {((List.range cfg.nstack).filter (S.D.has L .stack)).length}; \
                 bound kept {keepsB cfg p T S}"
           | .ok _ => "an exit that is not the normal one"
         IO.println s!"  {repr n}: erasure equals the text {same}; sites {sitesL code 0}; {r}"
@@ -206,7 +207,7 @@ def run (key verifier : String) : IO UInt32 := do
   IO.println s!"    checkL on the block, native bodies empty: {v} ({tc} ms)"
   -- The control: one changed program byte (the middle one) must make the check reject.
   let k := progMptr - vkMptr + progLen / 2
-  let L := { qLayout cfg p with rom := some ⟨"vk", "vk", pay.set! k (pay.getD k 0 ^^^ 1)⟩ }
+  let L := { qLayout cfg p with rom := some ⟨.vk, "vk", pay.set! k (pay.getD k 0 ^^^ 1)⟩ }
   let v2 := verdict ⟨L, []⟩ startState (qBlock cfg p 77 nb)
   IO.println s!"(d) control, program byte {progLen / 2} changed: {v2}"
   let good := w && qpre cfg p && h && v.startsWith "accepted" && v2.startsWith "REJECTED"

@@ -79,14 +79,16 @@ theorem opening_refines (C : Ctx) (env : ExecEnv) (p : Plan) (hs : OpenShape p)
       (∀ k, ¬ W k → σ' k = σ k) → RepOpenIn g1 env p vk g a σ → RepOpenIn g1 env p vk g a σ' :=
     fun hW hf => hst.1 _ _ fun k hk => hf k fun h => hk (hW k h)
   -- 1 and 2
-  obtain ⟨σ₁, e₁, r₁, f₁⟩ := rotations_refines (Pc := Pc) C env p vk a.1.x V σ hV
+  obtain ⟨_, σ₁, e₁, ⟨hV₁, r₁⟩, f₁⟩ := rotations_refines (Pc := Pc) C env p vk a.1.x V σ hV
     ⟨h.reads.x, h.key.omega, h.key.omegaInv⟩
   have h₁ := keep (fun k hk => .inl hk) f₁ h
-  obtain ⟨σ₂, e₂, r₂, f₂⟩ := x1Powers_refines (Pc := Pc) C env p a.1.x1 V σ₁ hV h₁.reads.x1
+  obtain ⟨_, σ₂, e₂, ⟨hV₂, r₂⟩, f₂⟩ :=
+    x1Powers_refines (Pc := Pc) C env p a.1.x1 V σ₁ hV h₁.reads.x1
   have h₂ := keep (fun k hk => .inr (.inl hk)) f₂ h₁
   have r₁₂ := hst.2.1 _ _ f₂ r₁
   -- 3
-  obtain ⟨σ₃, e₃, r₃, f₃⟩ := evalSets_refines (Pc := Pc) C env p hs (a.1, a.2.1) V σ₂ hV
+  obtain ⟨_, σ₃, e₃, ⟨hV₃, r₃⟩, f₃⟩ :=
+    evalSets_refines (Pc := Pc) C env p hs (a.1, a.2.1) V σ₂ hV
     ⟨r₂, (repOpenIn_sources hs h₂).1⟩
   have h₃ := keep (fun k hk => .inr (.inr (.inl hk))) f₃ h₂
   have r₁₃ := hst.2.2.1 _ _ f₃ ⟨r₁₂, r₂⟩
@@ -97,8 +99,9 @@ theorem opening_refines (C : Ctx) (env : ExecEnv) (p : Plan) (hs : OpenShape p)
   have pre : ∀ cs, semL C env (Oracle.ordinary Pc)
       (rotationsC p ++ (x1PowersC p ++ (evalSetsC p ++ cs))) V σ =
         semL C env (Oracle.ordinary Pc) cs V σ₃ := fun cs => by
+    rw [hV₁] at e₁; rw [hV₂] at e₂; rw [hV₃] at e₃
     rw [semL_append_next _ e₁, semL_append_next _ e₂, semL_append_next _ e₃]
-  unfold openingT
+  unfold openingT RunsTo
   rw [pre]
   dsimp only at h4 ⊢
   cases hfe : fEvalT p vk a.1 a.2.1 with
@@ -109,23 +112,24 @@ theorem opening_refines (C : Ctx) (env : ExecEnv) (p : Plan) (hs : OpenShape p)
       rw [semL_append, h4']
   | ok fe =>
       rw [hfe] at h4
-      obtain ⟨σ₄, e₄, r₄, f₄⟩ := h4
+      obtain ⟨_, σ₄, e₄, ⟨hV₄, r₄⟩, f₄⟩ := h4
       have h₄ := keep (fun k hk => .inr (.inr (.inr (.inl hk)))) f₄ h₃
       -- 5
-      obtain ⟨σ₅, e₅, r₅, f₅⟩ := finalMsm_refines (Pc := Pc) C env p hs vk hP hH hc hfit
+      obtain ⟨_, σ₅, e₅, ⟨hV₅, r₅⟩, f₅⟩ := finalMsm_refines (Pc := Pc) C env p hs vk hP hH hc hfit
         (site + p.fEval.sets.length) (a, fe) V σ₄ hV
         { x4 := h₄.reads.x4, qCptr := h₄.reads.qCptr, qEvals := h₄.reads.qEvals, fEval := r₄,
           split := h₄.split, oneMinus := h₄.oneMinus, x1 := hst.2.2.2 _ _ f₄ r₁₃.2,
           buckets := h₄.buckets, coms := (repOpenIn_sources hs h₄).2 }
       have h₅ := keep (fun k hk => .inr (.inr (.inr (.inr (.inl hk))))) f₅ h₄
       -- 6
-      obtain ⟨σ₆, e₆, r₆, f₆⟩ := pairingInputs_refines (Pc := Pc) C env p g hP hH hc
+      obtain ⟨_, σ₆, e₆, ⟨hV₆, r₆⟩, f₆⟩ := pairingInputs_refines (Pc := Pc) C env p g hP hH hc
         (site + p.fEval.sets.length + 1)
         ((finalComT p vk a.1 a.2.1 a.2.2, vT p a.1 fe), (a.1.ptNamed p.protocol .pi, a.1.x3))
         V σ₅ hV { final := r₅, pi := h₅.reads.pi, x3 := h₅.reads.x3, g1Base := h₅.key.g1Base }
       have h₆ := keep (fun k hk => .inr (.inr (.inr (.inr (.inr hk))))) f₆ h₅
-      refine ⟨σ₆, ?_, ⟨h₆, r₆⟩, fun k hk => ?_⟩
-      · rw [semL_append_next _ e₄, semL_append_next _ e₅, e₆]
+      refine ⟨_, σ₆, ?_, ⟨rfl, h₆, r₆⟩, fun k hk => ?_⟩
+      · rw [hV₄] at e₄; rw [hV₅] at e₅; rw [hV₆] at e₆
+        rw [semL_append_next _ e₄, semL_append_next _ e₅, e₆]
       · simp only [openingW, not_or] at hk
         obtain ⟨n₁, n₂, n₃, n₄, n₅, n₆⟩ := hk
         rw [f₆ k n₆, f₅ k n₅, f₄ k n₄, f₃ k n₃, f₂ k n₂, f₁ k n₁]

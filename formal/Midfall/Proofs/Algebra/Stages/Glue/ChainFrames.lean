@@ -15,8 +15,8 @@ slot of the relations that a later section still reads. Layer: algebra (SPEC §1
 None.
 
 ## Main statements
-* `RepKey.of_vk`, `RepAcc.of_data`, `RepReads.of_data`, `RepLagr.of_data`, `RepQuot.of_slots`:
-  each relation looks at a known set of slots only.
+* `RepEntry.of_vk`, `RepAcc.of_data`, `RepReads.of_data`, `RepLagr.of_data`, `RepQuot.of_slots`:
+  each relation looks at a known set of slots only (the key: `RepKey.of_vk`, `Entry/Key.lean`).
 * `chainFrames`: **the seven frames**, from the fit of the Lagrange table.
 
 ## Proof strategy
@@ -25,6 +25,9 @@ the set of slots written is compared with these: the region differs, or the word
 The words after `THETA_MPTR`: challenges 0 to 9, `f_com` 10, `pi` 14, the accumulator's points 18
 to 25, the Lagrange values 26 to 31, `QUOTIENT_EVAL` 32, the linearization 33 and 34, the opening
 from 38 on, the position of the evaluations at `x3` 201, evaluations and commitments from 220 on.
+Each frame then rebuilds the relation at the cut field by field, by the fields' names: a field that
+looks at the store is moved to the new store by its lemma above; a field that does not
+(`accSome`, `qEvalsLength`) is the same.
 
 ## Assumptions
 None. `LagrFits` (the Lagrange table ends before word 201) is the planner's refusal
@@ -52,14 +55,14 @@ variable {G : Type} {g1 : G1Codec G} {env : ExecEnv} {p : Plan}
 /-- **The entry relation looks at the region `vk` only.** -/
 theorem RepEntry.of_vk {G₂ : Type} [Inv G₂] {c₂ : G2Enc G₂} {gen : G}
     {params : ParamsVerifierKZG G G₂} {vk : VerifyingKey (Fr r) G} {c : QuotientCode}
-    {cd : Bytes} {a : St0 (Fr r) G} {σ σ' : Store} (e : ∀ i, σ' (.mem "vk" i) = σ (.mem "vk" i))
+    {cd : Bytes} {a : St0 (Fr r) G} {σ σ' : Store} (e : ∀ i, σ' (.mem .vk i) = σ (.mem .vk i))
     (h : RepEntry g1 c₂ gen params p vk c cd a σ) : RepEntry g1 c₂ gen params p vk c cd a σ' :=
-  ⟨h.ni, h.kinds, h.cd, h.key.of_vk e⟩
+  { h with key := h.key.of_vk e }
 
 /-- **The accumulator's points are the words 18 to 25 after `THETA_MPTR`.** -/
 theorem RepAcc.of_data {o : Option (G × G)} {σ σ' : Store}
-    (e : ∀ w, 18 ≤ w → w < 26 → σ' (.mem "data" (p.layout.userChallenges + w)) =
-      σ (.mem "data" (p.layout.userChallenges + w)))
+    (e : ∀ w, 18 ≤ w → w < 26 → σ' (.mem .data (p.layout.userChallenges + w)) =
+      σ (.mem .data (p.layout.userChallenges + w)))
     (hk : RepAcc g1 p o σ) : RepAcc g1 p o σ' := by
   rcases o with _ | ⟨L, R⟩
   · trivial
@@ -75,20 +78,20 @@ theorem RepAcc.of_data {o : Option (G × G)} {σ σ' : Store}
 
 /-- **The Lagrange values are the words 26 to 31 after `THETA_MPTR`.** -/
 theorem RepLagr.of_data {b : Lagr (Fr r)} {σ σ' : Store}
-    (e : ∀ w, 26 ≤ w → w < 32 → σ' (.mem "data" (p.layout.userChallenges + w)) =
-      σ (.mem "data" (p.layout.userChallenges + w)))
+    (e : ∀ w, 26 ≤ w → w < 32 → σ' (.mem .data (p.layout.userChallenges + w)) =
+      σ (.mem .data (p.layout.userChallenges + w)))
     (h : RepLagr p b σ) : RepLagr p b σ' := by
-  have es : ∀ s : ThetaSlot, 26 ≤ s.word → s.word < 32 → σ' (.mem "data" (slotIx p s)) =
-      σ (.mem "data" (slotIx p s)) := fun s h1 h2 => by rw [slotIx_word]; exact e _ h1 h2
+  have es : ∀ s : ThetaSlot, 26 ≤ s.word → s.word < 32 → σ' (.mem .data (slotIx p s)) =
+      σ (.mem .data (slotIx p s)) := fun s h1 h2 => by rw [slotIx_word]; exact e _ h1 h2
   exact ⟨(es _ (by decide) (by decide)).trans h.xn, (es _ (by decide) (by decide)).trans h.xnInv,
     (es _ (by decide) (by decide)).trans h.lLast, (es _ (by decide) (by decide)).trans h.lBlind,
     (es _ (by decide) (by decide)).trans h.l0, (es _ (by decide) (by decide)).trans h.instEval⟩
 
 /-- **The quotient block's results are word 32 after `THETA_MPTR` and the region `sel`.** -/
 theorem RepQuot.of_slots {b : Quot (Fr r)} {σ σ' : Store}
-    (e : σ' (.mem "data" (p.layout.userChallenges + 32)) =
-      σ (.mem "data" (p.layout.userChallenges + 32)))
-    (es : ∀ i, σ' (.mem "sel" i) = σ (.mem "sel" i)) (h : RepQuot p b σ) : RepQuot p b σ' := by
+    (e : σ' (.mem .data (p.layout.userChallenges + 32)) =
+      σ (.mem .data (p.layout.userChallenges + 32)))
+    (es : ∀ i, σ' (.mem .sel i) = σ (.mem .sel i)) (h : RepQuot p b σ) : RepQuot p b σ' := by
   refine ⟨?_, fun s hs => (es s).trans (h.buckets s hs)⟩
   have := h.eval
   rw [slotIx_word] at this ⊢
@@ -103,10 +106,10 @@ variable {G : Type} [Group G] {g1 : G1Codec G} {env : ExecEnv} {p : Plan}
     challenges of the user phases before them). -/
 theorem RepReads.of_data {rd : Reads (Fr r) G} {σ σ' : Store}
     (e : ∀ i, i < p.layout.userChallenges + 18 ∨ p.layout.userChallenges + 201 ≤ i →
-      σ' (.mem "data" i) = σ (.mem "data" i))
+      σ' (.mem .data i) = σ (.mem .data i))
     (hk : RepReads g1 env p rd σ) : RepReads g1 env p rd σ' := by
-  have es : ∀ s : ThetaSlot, s.word < 18 → σ' (.mem "data" (slotIx p s)) =
-      σ (.mem "data" (slotIx p s)) := fun s hs => e _ (.inl (by rw [slotIx_word]; omega))
+  have es : ∀ s : ThetaSlot, s.word < 18 → σ' (.mem .data (slotIx p s)) =
+      σ (.mem .data (slotIx p s)) := fun s hs => e _ (.inl (by rw [slotIx_word]; omega))
   exact
     { coms := fun c hc a ha j hj =>
         (e _ (.inr (by have := datIx_ge (comRef_ge hc ha); omega))).trans (hk.coms c hc a ha j hj)
@@ -164,16 +167,16 @@ theorem kept {W : Slot → Prop} {σ σ' : Store} (h : ∀ k, ¬ W k → σ' k =
     (hk : ¬ W k) : σ' k = σ k := h k hk
 
 /-- The accumulator's check writes no word of the key. -/
-theorem accW_vk (i : ℕ) : ¬ accW p (.mem "vk" i) := by
+theorem accW_vk (i : ℕ) : ¬ accW p (.mem .vk i) := by
   rintro ⟨A, -, ⟨j, -, h⟩ | ⟨j, -, h⟩ | ⟨j, -, h⟩⟩ <;>
     exact absurd (Slot.mem.inj h).1 (by decide)
 
 /-- The Lagrange block writes no word of the key. -/
-theorem lagrangeW_vk (i : ℕ) : ¬ lagrangeW p (.mem "vk" i) := by
+theorem lagrangeW_vk (i : ℕ) : ¬ lagrangeW p (.mem .vk i) := by
   rintro (⟨_, _, h⟩ | ⟨_, _, h⟩) <;> exact absurd (Slot.mem.inj h).1 (by decide)
 
 /-- The Lagrange block writes in `data` the words 26 to `26 + max den 5` after `THETA_MPTR`. -/
-theorem lagrangeW_data {i : ℕ} (h : lagrangeW p (.mem "data" i)) :
+theorem lagrangeW_data {i : ℕ} (h : lagrangeW p (.mem .data i)) :
     p.layout.userChallenges + 26 ≤ i ∧ i ≤ p.layout.userChallenges + 26 + max p.lagrange.den 5 := by
   rcases h with ⟨n, hn, h⟩ | ⟨_, _, h⟩
   · have h := (Slot.mem.inj h).2
@@ -184,8 +187,8 @@ theorem lagrangeW_data {i : ℕ} (h : lagrangeW p (.mem "data" i)) :
 
 /-- The linearization writes the words 33 and 34 after `THETA_MPTR`, and nothing else. -/
 theorem linW_cases {k : Slot} (h : linW p.lin k) :
-    k = .mem "data" (p.layout.userChallenges + 33) ∨
-      k = .mem "data" (p.layout.userChallenges + 34) := by
+    k = .mem .data (p.layout.userChallenges + 33) ∨
+      k = .mem .data (p.layout.userChallenges + 34) := by
   have e : dataIx p.lin.dataBase p.lin.quotMptr = p.layout.userChallenges + 33 :=
     slotIx_word p .quotient
   rcases h with h | h
@@ -205,8 +208,9 @@ omit [Module (ZMod r) (Additive G₁)] [Module (ZMod r) (Additive G₂)] in
 theorem chainFrames (hL : LagrFits p) : ChainFrames g1 gen c₂ params env p vk c cd where
   acc := fun a σ σ' h hk => hk.of_vk fun i => kept h (accW_vk i)
   transcript := fun a σ σ' h hk =>
-    ⟨⟨hk.1.ni, hk.1.kinds, hk.1.cd, transcriptW_key c₂ gen params vk c σ σ' h hk.1.key⟩,
-      transcriptW_acc a.2 σ σ' h hk.2.1, hk.2.2⟩
+    { entry := { hk.entry with key := transcriptW_key c₂ gen params vk c σ σ' h hk.entry.key }
+      accPts := transcriptW_acc a.accPts σ σ' h hk.accPts
+      accSome := hk.accSome }
   lagrange := fun a σ σ' h hk => by
     have hq : datIx p (p.layout.window .qEvalCptr) = p.layout.userChallenges + 201 :=
       datIx_theta p 201
@@ -216,42 +220,52 @@ theorem chainFrames (hL : LagrFits p) : ChainFrames g1 gen c₂ params env p vk 
     have hL : p.layout.userChallenges + 26 + max p.lagrange.den 5 < p.layout.userChallenges + 201 :=
       by have := hL; unfold LagrFits at this; omega
     have e : ∀ i, i < p.layout.userChallenges + 26 ∨ p.layout.userChallenges + 201 ≤ i →
-        σ' (.mem "data" i) = σ (.mem "data" i) := fun i hi =>
+        σ' (.mem .data i) = σ (.mem .data i) := fun i hi =>
       kept h fun hw => by have := lagrangeW_data hw; omega
-    exact ⟨⟨hk.1.1.of_vk fun i => kept h (lagrangeW_vk i),
-      hk.1.2.1.of_data fun w _ _ => e _ (.inl (by omega)), hk.1.2.2⟩,
-      hk.2.1.of_data fun i hi => e i (by omega), hk.2.2⟩
+    exact
+      { entry := hk.entry.of_vk fun i => kept h (lagrangeW_vk i)
+        accPts := hk.accPts.of_data fun w _ _ => e _ (.inl (by omega))
+        accSome := hk.accSome
+        reads := hk.reads.of_data fun i hi => e i (by omega)
+        qEvalsLength := hk.qEvalsLength }
   quotient := fun a σ σ' h hk => by
-    have e : ∀ w, w ≠ 32 → σ' (.mem "data" (p.layout.userChallenges + w)) =
-        σ (.mem "data" (p.layout.userChallenges + w)) := fun w hw =>
+    have e : ∀ w, w ≠ 32 → σ' (.mem .data (p.layout.userChallenges + w)) =
+        σ (.mem .data (p.layout.userChallenges + w)) := fun w hw =>
       kept h (quotW_data (by rw [slotIx_word]; show _ ≠ _ + 32; omega))
     have e' : ∀ i, i < p.layout.userChallenges + 18 ∨ p.layout.userChallenges + 201 ≤ i →
-        σ' (.mem "data" i) = σ (.mem "data" i) := fun i hi =>
+        σ' (.mem .data i) = σ (.mem .data i) := fun i hi =>
       kept h (quotW_data (by rw [slotIx_word]; show _ ≠ _ + 32; omega))
-    exact ⟨⟨⟨hk.1.1.1.of_vk fun i => kept h (quotW_vk i),
-      hk.1.1.2.1.of_data fun w _ _ => e w (by omega), hk.1.1.2.2⟩,
-      hk.1.2.1.of_data e', hk.1.2.2⟩,
-      hk.2.1.of_data fun w _ _ => e w (by omega), hk.2.2⟩
+    exact
+      { entry := hk.entry.of_vk fun i => kept h (quotW_vk i)
+        accPts := hk.accPts.of_data fun w _ _ => e w (by omega)
+        accSome := hk.accSome
+        reads := hk.reads.of_data e'
+        qEvalsLength := hk.qEvalsLength
+        lagr := hk.lagr.of_data fun w _ _ => e w (by omega) }
   lin := fun a σ σ' h hk => by
-    have ev : ∀ n i, n ≠ "data" → σ' (.mem n i) = σ (.mem n i) := fun n i hn =>
+    have ev : ∀ n i, n ≠ Ir.RegionName.data → σ' (.mem n i) = σ (.mem n i) := fun n i hn =>
       kept h fun hw => by
         rcases linW_cases hw with hw | hw <;> exact hn (Slot.mem.inj hw).1
     have e : ∀ i, i ≠ p.layout.userChallenges + 33 → i ≠ p.layout.userChallenges + 34 →
-        σ' (.mem "data" i) = σ (.mem "data" i) := fun i h1 h2 =>
+        σ' (.mem .data i) = σ (.mem .data i) := fun i h1 h2 =>
       kept h fun hw => by
         rcases linW_cases hw with hw | hw
         · exact h1 (Slot.mem.inj hw).2
         · exact h2 (Slot.mem.inj hw).2
-    -- The nesting of the anonymous constructors is that of `R4`: `R3`, `R2`, `R1`, then the key.
-    exact ⟨⟨⟨⟨hk.1.1.1.1.of_vk fun i => ev _ i (by decide),
-      hk.1.1.1.2.1.of_data fun w _ _ => e _ (by omega) (by omega), hk.1.1.1.2.2⟩,
-      hk.1.1.2.1.of_data fun i hi => e i (by omega) (by omega), hk.1.1.2.2⟩,
-      hk.1.2.1.of_data fun w _ _ => e _ (by omega) (by omega), hk.1.2.2⟩,
-      hk.2.1.of_slots (e _ (by omega) (by omega)) (fun i => ev _ i (by decide)), hk.2.2⟩
-  opening := fun a σ σ' h hk =>
-    ⟨(opening_stable_later (g1 := g1) p a.upToAcc.accPts).2 _ (fun _ _ e hr => hr.of_vk e)
-        σ σ' h hk.1,
-      (opening_stable_later (g1 := g1) p a.upToAcc.accPts).1 σ σ' h hk.2.1, hk.2.2⟩
+    exact
+      { entry := hk.entry.of_vk fun i => ev _ i (by decide)
+        accPts := hk.accPts.of_data fun w _ _ => e _ (by omega) (by omega)
+        accSome := hk.accSome
+        reads := hk.reads.of_data fun i hi => e i (by omega) (by omega)
+        qEvalsLength := hk.qEvalsLength
+        lagr := hk.lagr.of_data fun w _ _ => e _ (by omega) (by omega)
+        quot := hk.quot.of_slots (e _ (by omega) (by omega)) (fun i => ev _ i (by decide)) }
+  opening := fun a σ σ' h hk => by
+    obtain ⟨hacc, hvk⟩ := opening_stable_later (g1 := g1) p a.accPts
+    exact
+      { entry := hvk _ (fun _ _ e hr => hr.of_vk e) σ σ' h hk.entry
+        accPts := hacc σ σ' h hk.accPts
+        accSome := hk.accSome }
   batch := fun a => batch_stable_vk p _ fun _ _ e hr => hr.of_vk e
 
 end Frames

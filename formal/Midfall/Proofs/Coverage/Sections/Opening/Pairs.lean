@@ -46,12 +46,12 @@ variable {C : Ctx} {m : MainMap} {S : OpeningSchedule} {fs : Option (List String
 /-! ### The frame of the multiplication -/
 
 /-- The slots after the first `k` pairs of the frame are written. -/
-abbrev msmD (L : Layout) (k : Nat) : DSet := (persD L true).write L "msm" 0 (5 * k)
+abbrev msmD (L : Layout) (k : Nat) : DSet := (persD L true).write L .msm 0 (5 * k)
 
 /-- The frame's words, for the pairs below `msmTerms`: their addresses, and that they are inside
     the region and above the selector sums. -/
 theorem msm_at (hS : Sched C m S) {i : Nat} (hi : i < 5 * S.msmTerms) :
-    S.scratch + 32 * i = C.L.addr "msm" i ∧ i < (C.L.region "msm").words := by
+    S.scratch + 32 * i = C.L.addr .msm i ∧ i < (C.L.region .msm).words := by
   have h1 := hS.room.msm
   obtain ⟨-, _, _, _, _, _, _, _, _, _⟩ := (MainMap.ok_iff m).mp hS.ok
   simp only [Layout.addr, hS.main.msm, hS.room.scratch.1, true_and]
@@ -61,7 +61,7 @@ theorem msm_at (hS : Sched C m S) {i : Nat} (hi : i < 5 * S.msmTerms) :
 theorem msmD_pers (hS : Sched C m S) {k : Nat} (hk : k ≤ S.msmTerms) :
     DLe C.L (persD C.L true) (msmD C.L k) := by
   have h1 := hS.room.msm
-  have hb := C.L.bounded "msm"
+  have hb := C.L.bounded .msm
   obtain ⟨⟨_, _, _, _, _, _, _, _, _⟩, _, _, _, _, _, _, _, _, _⟩ := (MainMap.ok_iff m).mp hS.ok
   refine persD_write hS.main hS.ok (DLe.refl _ _) _ _ _ (Or.inr (Or.inr (Or.inr ?_)))
   simp only [Layout.addr, hS.main.msm, hS.main.sel, ite_true] at hb ⊢
@@ -82,16 +82,13 @@ theorem pair_ok (hS : Sched C m S) {sc : List String} {k a : Nat} {src e : PExpr
   have m0 := msm_at hS (i := 5 * k) (by omega)
   have m3 := msm_at hS (i := 5 * k + 3) (by omega)
   have m4 := msm_at hS (i := 5 * k + 4) (by omega)
-  have hcode : toACodeL (pairPC S.msmFrame k src (S.slot a) e) =
-      [.copyM (.lit (S.scratch + 160 * k)) "msm" (0 + 5 * k) src.toAExpr
-          (S.slot a).1 (S.slot a).2 4,
-       .store (.lit (S.scratch + 160 * k + 128)) "msm" (0 + 5 * k + 4) e.toAExpr] := rfl
-  rw [hcode, Nat.zero_add]
-  let D1 := (msmD C.L k).write C.L "msm" (5 * k) 4
-  have hD1 : DLe C.L ((persD C.L true).write C.L "msm" 0 (5 * k + 4)) D1 := dle_write _ _ _ _ _
+  rw [pairPC_toACode]
+  simp only [OpeningSchedule.msmFrame, Nat.zero_add]
+  let D1 := (msmD C.L k).write C.L .msm (5 * k) 4
+  have hD1 : DLe C.L ((persD C.L true).write C.L .msm 0 (5 * k + 4)) D1 := dle_write _ _ _ _ _
   have hp1 : DLe C.L (persD C.L true) D1 := by
     refine persD_write h hS.ok hp _ _ _ (Or.inr (Or.inr (Or.inr ?_)))
-    have hb := C.L.bounded "msm"
+    have hb := C.L.bounded .msm
     have h1 := hS.room.msm
     obtain ⟨⟨_, _, _, _, _, _, _, _, _⟩, _, _, _, _, _, _, _, _, _⟩ := (MainMap.ok_iff m).mp hS.ok
     simp only [Layout.addr, h.msm, h.sel, ite_true] at hb ⊢
@@ -106,7 +103,7 @@ theorem pair_ok (hS : Sched C m S) {sc : List String} {k a : Nat} {src e : PExpr
     · rw [← m4.1]
       simp only [AExpr.stat]
       congr 2; omega
-    · have h2 := dle_write C.L (persD C.L true) "msm" (5 * k + 4) 1
+    · have h2 := dle_write C.L (persD C.L true) .msm (5 * k + 4) 1
       rw [show 5 * k + 4 + 1 = 5 * (k + 1) by omega] at h2
       exact DLe.trans h2 (hD1.write _ _ _)
 
@@ -178,12 +175,12 @@ theorem limb_point (hS : Sched C m S) {j : Nat} (hj : j < S.numQuotients) :
 /-- A selector sum is a word of `sel`, read at its address. -/
 theorem sel_ok (hS : Sched C m S) {j : Nat} (hj : j < S.selectorComs.length) {sc : List String}
     {D : DSet} (hD : DLe C.L (persD C.L true) D) :
-    (PExpr.load (padd (pn "SELECTOR_ACC_MPTR" S.selMptr) (pm (32 * j))) "sel" j).toAExpr.ok C.L
+    (PExpr.load (padd (pn "SELECTOR_ACC_MPTR" S.selMptr) (pm (32 * j))) .sel j).toAExpr.ok C.L
       (cst sc rK D) = true := by
-  have hw : j < (C.L.region "sel").words := by
+  have hw : j < (C.L.region .sel).words := by
     rw [hS.main.sel]; have := hS.room.scratch.2; dsimp only; omega
   have hst : (padd (pn "SELECTOR_ACC_MPTR" S.selMptr) (pm (32 * j))).toAExpr.stat rK =
-      some (BitVec.ofNat 256 (C.L.addr "sel" j)) := by
+      some (BitVec.ofNat 256 (C.L.addr .sel j)) := by
     simp only [Layout.addr, hS.main.sel, ← hS.selA]; exact stat_add _ _ _
   simp only [PExpr.toAExpr] at hst ⊢
   simp only [AExpr.ok, hst, slotOk, hw, hD _ _ (persD_sel hw), decide_true, Bool.and_self]

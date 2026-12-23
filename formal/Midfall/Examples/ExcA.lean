@@ -54,10 +54,10 @@ open Midfall.Ir Midfall.Proofs.Yul Midfall.Proofs.Lowering
 
 /-- The regions the tail touches. -/
 def excARegion (r : RegionName) : Region :=
-  if r = "m" then ⟨0x80, 44⟩
-  else if r = "g2" then ⟨0x2900, 16⟩
-  else if r = "acc" then ⟨0x6be0, 8⟩
-  else if r = "pair" then ⟨0x6f20, 8⟩
+  if r = .ex "m" then ⟨0x80, 44⟩
+  else if r = .ex "g2" then ⟨0x2900, 16⟩
+  else if r = .acc then ⟨0x6be0, 8⟩
+  else if r = .pair then ⟨0x6f20, 8⟩
   else ⟨0, 0⟩
 
 /-- The tail's layout. -/
@@ -66,8 +66,8 @@ def excAL : Layout where
   bounded := by
     intro r
     simp only [excARegion]
-    by_cases h1 : r = "m" <;> by_cases h2 : r = "g2" <;> by_cases h3 : r = "acc" <;>
-      by_cases h4 : r = "pair" <;> simp [h1, h2, h3, h4]
+    by_cases h1 : r = .ex "m" <;> by_cases h2 : r = .ex "g2" <;> by_cases h3 : r = .acc <;>
+      by_cases h4 : r = .pair <;> simp [h1, h2, h3, h4]
 
 /-- The domain tag `"pairing-batch-acc-kzg"`, left-aligned (line 3430). -/
 def domTag : Nat := 0x70616972696e672d62617463682d6163632d6b7a670000000000000000
@@ -139,50 +139,53 @@ def ecpI (s : Nat) : List ACode :=
   [.assign "ret" (av "success"),
    .ifNZ (.op1 .iszero (av "ret")) [.leave],
    .letE "scratch" (al 0x0300),
-   .copyM (av "scratch") "m" 20 (av "lhs_mptr") "pair" 4 4,
-   .copyM (aadd (av "scratch") (al 0x80)) "m" 24 (al 0x2900) "g2" 0 8,
-   .copyM (aadd (av "scratch") (al 0x180)) "m" 32 (av "rhs_mptr") "pair" 0 4,
-   .copyM (aadd (av "scratch") (al 0x200)) "m" 36 (al 0x2a00) "g2" 8 8,
-   .callFlag s "ret" (cio 0x0f (av "scratch") "m" 20 24 (av "scratch") "m" 20 1),
-   .assign "ret" (.op2 .and (av "ret") (.load (av "scratch") "m" 20)),
+   .copyM (av "scratch") (.ex "m") 20 (av "lhs_mptr") .pair 4 4,
+   .copyM (aadd (av "scratch") (al 0x80)) (.ex "m") 24 (al 0x2900) (.ex "g2") 0 8,
+   .copyM (aadd (av "scratch") (al 0x180)) (.ex "m") 32 (av "rhs_mptr") .pair 0 4,
+   .copyM (aadd (av "scratch") (al 0x200)) (.ex "m") 36 (al 0x2a00) (.ex "g2") 8 8,
+   .callFlag s "ret" (cio 0x0f (av "scratch") (.ex "m") 20 24 (av "scratch") (.ex "m") 20 1),
+   .assign "ret" (.op2 .and (av "ret") (.load (av "scratch") (.ex "m") 20)),
    .guard (.op1 .iszero (av "ret")),
    .assign "ret" (al 1)]
 
 /-- `if success { success := staticcall(…) … }` at site `s`. -/
 def ifCall (s A : Nat) (inW : Nat) (outE : AExpr) (outR : RegionName) (outI : Nat) : ACode :=
-  .ifNZ (av "success") [.callFlag s "success" (cio A (av "batch_ptr") "m" 4 inW outE outR outI 4)]
+  .ifNZ (av "success")
+    [.callFlag s "success" (cio A (av "batch_ptr") (.ex "m") 4 inW outE outR outI 4)]
 
 /-- **The tail as an IR value.** Batch buffer word `k` is `m[4 + k]`. -/
 def excAIR : List ACode :=
   [.block [
      .letE "batch_ptr" (al 0x0100),
-     .store (av "batch_ptr") "m" 4 (al domTag),
-     .copyM (aadd (av "batch_ptr") (al 0x20)) "m" 5 (al 0x6fa0) "pair" 4 4,
-     .copyM (aadd (av "batch_ptr") (al 0xa0)) "m" 9 (al 0x6f20) "pair" 0 4,
-     .copyM (aadd (av "batch_ptr") (al 0x0120)) "m" 13 (al 0x6c60) "acc" 4 4,
-     .copyM (aadd (av "batch_ptr") (al 0x01a0)) "m" 17 (al 0x6be0) "acc" 0 4,
-     .letE "acc_pair_alpha" (.op2 .mod (.keccak (av "batch_ptr") (al 0x0220) "m" 4 17) (av "r")),
+     .store (av "batch_ptr") (.ex "m") 4 (al domTag),
+     .copyM (aadd (av "batch_ptr") (al 0x20)) (.ex "m") 5 (al 0x6fa0) .pair 4 4,
+     .copyM (aadd (av "batch_ptr") (al 0xa0)) (.ex "m") 9 (al 0x6f20) .pair 0 4,
+     .copyM (aadd (av "batch_ptr") (al 0x0120)) (.ex "m") 13 (al 0x6c60) .acc 4 4,
+     .copyM (aadd (av "batch_ptr") (al 0x01a0)) (.ex "m") 17 (al 0x6be0) .acc 0 4,
+     .letE "acc_pair_alpha"
+       (.op2 .mod (.keccak (av "batch_ptr") (al 0x0220) (.ex "m") 4 17) (av "r")),
      .ifNZ (.op1 .iszero (av "acc_pair_alpha")) [.assign "acc_pair_alpha" (al 1)],
-     .copyM (av "batch_ptr") "m" 4 (al 0x6c60) "acc" 4 4,
-     .store (aadd (av "batch_ptr") (al 0x80)) "m" 8 (av "acc_pair_alpha"),
-     ifCall 0 0x0c 5 (av "batch_ptr") "m" 4,
-     .copyM (aadd (av "batch_ptr") (al 0x80)) "m" 8 (al 0x6fa0) "pair" 4 4,
-     ifCall 1 0x0b 8 (al 0x6fa0) "pair" 4,
-     .copyM (av "batch_ptr") "m" 4 (al 0x6be0) "acc" 0 4,
-     .store (aadd (av "batch_ptr") (al 0x80)) "m" 8 (av "acc_pair_alpha"),
-     ifCall 2 0x0c 5 (av "batch_ptr") "m" 4,
-     .copyM (aadd (av "batch_ptr") (al 0x80)) "m" 8 (al 0x6f20) "pair" 0 4,
-     ifCall 3 0x0b 8 (al 0x6f20) "pair" 0],
+     .copyM (av "batch_ptr") (.ex "m") 4 (al 0x6c60) .acc 4 4,
+     .store (aadd (av "batch_ptr") (al 0x80)) (.ex "m") 8 (av "acc_pair_alpha"),
+     ifCall 0 0x0c 5 (av "batch_ptr") (.ex "m") 4,
+     .copyM (aadd (av "batch_ptr") (al 0x80)) (.ex "m") 8 (al 0x6fa0) .pair 4 4,
+     ifCall 1 0x0b 8 (al 0x6fa0) .pair 4,
+     .copyM (av "batch_ptr") (.ex "m") 4 (al 0x6be0) .acc 0 4,
+     .store (aadd (av "batch_ptr") (al 0x80)) (.ex "m") 8 (av "acc_pair_alpha"),
+     ifCall 2 0x0c 5 (av "batch_ptr") (.ex "m") 4,
+     .copyM (aadd (av "batch_ptr") (al 0x80)) (.ex "m") 8 (al 0x6f20) .pair 0 4,
+     ifCall 3 0x0b 8 (al 0x6f20) .pair 0],
    .guard (.op1 .iszero (av "success")),
    .call false ["success"] "ec_pairing" [av "success", al 0x6fa0, al 0x6f20] (ecpI 4),
-   .store (al 0x80) "m" 0 (al 1),
-   .ret (al 0x80) "m" 0]
+   .store (al 0x80) (.ex "m") 0 (al 1),
+   .ret (al 0x80) (.ex "m") 0]
 
 /-- The static state at line 3426: `success`, `r` in scope, `r = FR_MODULUS` known, not clean (calls
     earlier in the body may have failed untested), `success` a flag (every earlier call and-ed its
     result into it), every slot meaningful. -/
-def excAS0 : SState := ⟨["success", "r"], [("r", BitVec.ofNat 256 frMod)], DSet.all, false,
-    ["success"]⟩
+def excAS0 : SState :=
+  { ns := ["success", "r"], K := [("r", BitVec.ofNat 256 frMod)], D := DSet.all, clean := false,
+    flags := ["success"] }
 
 /-! ### The closed facts -/
 

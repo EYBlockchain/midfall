@@ -43,11 +43,11 @@ def payload : Array UInt8 :=
   Array.ofFn fun i : Fin (32 * words) => (i.1 * i.1 + 7 * i.1) % 251 |>.toUInt8
 
 /-- The read-only region. -/
-def rom : Rom := ⟨"vk", "vk", payload⟩
+def rom : Rom := ⟨.vk, "vk", payload⟩
 
 /-- The layout: the read-only region at `0x2700` and one other region. -/
 def benchLayout : Layout :=
-  Layout.ofRegions [("tr", ⟨0x80, 300⟩), ("vk", ⟨0x2700, words⟩)] (some rom) rfl
+  Layout.ofRegions [(.tr, ⟨0x80, 300⟩), (.vk, ⟨0x2700, words⟩)] (some rom) rfl
 
 /-- The kind of read `j`: a byte, a two-byte number, a whole word, in turn. -/
 def kind (j : Nat) : RomOp :=

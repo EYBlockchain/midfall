@@ -49,7 +49,7 @@ open Midfall.Ir
 
 /-- **`cs` writes only words of the frame `msm`, from word `n` on.** -/
 def FrameFrom (n : ℕ) (cs : List PCode) : Prop :=
-  ∀ k, slotsWL (toACodeL cs) k → ∃ i, n ≤ i ∧ k = .mem "msm" i
+  ∀ k, slotsWL (toACodeL cs) k → ∃ i, n ≤ i ∧ k = .mem .msm i
 
 /-- A later start is a stronger statement. -/
 theorem FrameFrom.mono {n m : ℕ} {cs : List PCode} (h : FrameFrom n cs) (hm : m ≤ n) :
@@ -146,9 +146,9 @@ theorem HasPair.right {n : ℕ} {sl : RegionName × ℕ} {cs ds : List PCode} (h
 
 /-- **After a run of the code, the pair's four words are the words that the slot had before.** -/
 theorem HasPair.words {n : ℕ} {sl : RegionName × ℕ} {cs : List PCode} (h : HasPair S n sl cs)
-    (hsl : sl.1 ≠ "msm") {C : Ctx} {env : ExecEnv} {ω : Oracle} {V V' : Vars} {σ σ' : Store}
+    (hsl : sl.1 ≠ .msm) {C : Ctx} {env : ExecEnv} {ω : Oracle} {V V' : Vars} {σ σ' : Store}
     (hr : semL C env ω (toACodeL cs) V σ = .next V' σ') :
-    ∃ k < n, ∀ j < 4, σ' (.mem "msm" (5 * k + j)) = σ (.mem sl.1 (sl.2 + j)) := by
+    ∃ k < n, ∀ j < 4, σ' (.mem .msm (5 * k + j)) = σ (.mem sl.1 (sl.2 + j)) := by
   obtain ⟨A, B, k, src, e, rfl, hA, hB, hk⟩ := h
   refine ⟨k, hk, fun j hj => ?_⟩
   rw [toACodeL_append, toACodeL_append] at hr
@@ -159,14 +159,14 @@ theorem HasPair.words {n : ℕ} {sl : RegionName × ℕ} {cs : List PCode} (h : 
     obtain ⟨i, -, e⟩ := hA _ hw
     exact hsl (Slot.mem.inj e).1) V σ
   -- the part after does not write the pair
-  have k₃ := keepsL C env ω (.mem "msm" (5 * k + j)) _ (fun hw => by
+  have k₃ := keepsL C env ω (.mem .msm (5 * k + j)) _ (fun hw => by
     obtain ⟨i, hi, e⟩ := hB _ hw
     have := (Slot.mem.inj e).2
     omega) V₂ σ₂
   rw [h₁] at k₁
   rw [h₃] at k₃
   have k₁ : σ₁ (.mem sl.1 (sl.2 + j)) = σ (.mem sl.1 (sl.2 + j)) := k₁
-  have k₃ : σ' (.mem "msm" (5 * k + j)) = σ₂ (.mem "msm" (5 * k + j)) := k₃
+  have k₃ : σ' (.mem .msm (5 * k + j)) = σ₂ (.mem .msm (5 * k + j)) := k₃
   rw [k₃, ← k₁]
   -- the pair copies the slot, then stores the scalar behind the four words
   simp only [pairPC, copyPt, toACodeL, PCode.toACode, semL, ACode.sem, Res.next.injEq,

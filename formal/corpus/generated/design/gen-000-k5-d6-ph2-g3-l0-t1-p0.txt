@@ -1,0 +1,19 @@
+seed 0
+k 5
+notes ["fixed column 0 is read at two rotations (finding A5)", "blinding factors 7, usable rows 24, margin 1, cs degree 6"]
+public inputs 3
+advice phases [0, 0, 0, 1, 1, 1, 0, 0, 1] (aN below is advice column N of this list; in vk.json and cs.json it has the index of N in [0, 1, 2, 6, 7, 3, 4, 5, 8])
+fixed columns 2
+challenges after phases [0]
+selectors (simple?) [false]
+equality []
+copies []
+selector rows [[4, 9, 15, 17, 22]]
+gate 0: Factor(1, 0)
+  out 4 at 0: degree 1, ((a2[0] + -(a0[0])) + ch0*((a2[0] + i1))*1)
+  out 5 at 0: degree 4, -(a2[-1]*a2[-1]*a1[1]*a0[1])
+  out 6 at 0: degree 1, ((f0[1])*1 + -141*a2[1])
+gate 1: Add(0)
+  out 7 at 0: degree 1, 11*a1[0]
+gate 2: Mul(0)
+  out 8 at 0: degree 5, ((-(i1*a3[-1]*a3[0]*f0[0]*i1) + -(f0[1]*f0[1]*a0[1]*i1*a3[1])) + 0x088bfdb1..)

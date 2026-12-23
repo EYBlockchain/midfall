@@ -60,19 +60,19 @@ structure ProdTabs (M : Nat) (fs : List (Fr r)) (σ : Store) (a b : Nat) (σ' : 
   /-- The factors. -/
   tab : FactorTab fs σ'
   /-- The products of the factors before. -/
-  pre : ∀ i < a, σ' (.mem "stack" (M + i)) = wd (fs.take i).prod
+  pre : ∀ i < a, σ' (.mem .stack (M + i)) = wd (fs.take i).prod
   /-- The products of the factors after. -/
-  suf : ∀ i, b ≤ i → i < fs.length → σ' (.mem "stack" (2 * M + i)) = wd (fs.drop (i + 1)).prod
+  suf : ∀ i, b ≤ i → i < fs.length → σ' (.mem .stack (2 * M + i)) = wd (fs.drop (i + 1)).prod
   /-- The other slots. -/
-  frame : ∀ k, ¬ stackPW (3 * M) k → σ' k = σ k
+  frame : SameOut (stackPW (3 * M)) σ σ'
 
 /-- One more prefix. -/
 theorem ProdTabs.setPre {M : Nat} {fs : List (Fr r)} {σ σ' : Store} {a b : Nat}
     (h : ProdTabs M fs σ a b σ') (hM : fs.length ≤ M) (ha : a < fs.length) {w : U256}
     (hw : w = wd (fs.take a).prod) :
-    ProdTabs M fs σ (a + 1) b (σ'.set (.mem "stack" (M + a)) w) := by
-  have e : ∀ i, i ≠ M + a → (σ'.set (.mem "stack" (M + a)) w) (.mem "stack" i) =
-      σ' (.mem "stack" i) := fun i hi => by simp [Store.set, hi]
+    ProdTabs M fs σ (a + 1) b (σ'.set (.mem .stack (M + a)) w) := by
+  have e : ∀ i, i ≠ M + a → (σ'.set (.mem .stack (M + a)) w) (.mem .stack i) =
+      σ' (.mem .stack i) := fun i hi => by simp [Store.set, hi]
   refine ⟨fun i hi => (e i (by omega)).trans (h.tab i hi), fun i hi => ?_, fun i h1 h2 =>
     (e _ (by omega)).trans (h.suf i h1 h2), fun k hk => ?_⟩
   · by_cases hia : i = a
@@ -85,9 +85,9 @@ theorem ProdTabs.setPre {M : Nat} {fs : List (Fr r)} {σ σ' : Store} {a b : Nat
 theorem ProdTabs.setSuf {M : Nat} {fs : List (Fr r)} {σ σ' : Store} {a b : Nat}
     (h : ProdTabs M fs σ a (b + 1) σ') (hM : fs.length ≤ M) (ha : a ≤ fs.length)
     (hb : b < fs.length) {w : U256} (hw : w = wd (fs.drop (b + 1)).prod) :
-    ProdTabs M fs σ a b (σ'.set (.mem "stack" (2 * M + b)) w) := by
-  have e : ∀ i, i ≠ 2 * M + b → (σ'.set (.mem "stack" (2 * M + b)) w) (.mem "stack" i) =
-      σ' (.mem "stack" i) := fun i hi => by simp [Store.set, hi]
+    ProdTabs M fs σ a b (σ'.set (.mem .stack (2 * M + b)) w) := by
+  have e : ∀ i, i ≠ 2 * M + b → (σ'.set (.mem .stack (2 * M + b)) w) (.mem .stack i) =
+      σ' (.mem .stack i) := fun i hi => by simp [Store.set, hi]
   refine ⟨fun i hi => (e i (by omega)).trans (h.tab i hi), fun i hi =>
     (e _ (by omega)).trans (h.pre i hi), fun i h1 h2 => ?_, fun k hk => ?_⟩
   · by_cases hib : i = b
@@ -134,7 +134,7 @@ theorem products_run {C : Ctx} {env : ExecEnv} {ω : Oracle} {V : Vars}
   obtain ⟨_, _, e₁, rfl, rfl⟩ := forN_inv C env ω k "q_lookup_prod_i" (pd 0)
     (.op2 .lt (pv "q_lookup_prod_i") (pd k)) (padd (pv "q_lookup_prod_i") (pd 1))
     (fun n => [.assign "q_lookup_product" (pmulmod (pv "q_lookup_product")
-      (.load (lkAt "q_lookup_f" "q_lookup_prod_i") "stack" n) (pv "r"))]) .line
+      (.load (lkAt "q_lookup_f" "q_lookup_prod_i") .stack n) (pv "r"))]) .line
     (fun j V' σ' => V' = ("q_lookup_product", wd (fs.take j).prod) :: V ∧ σ = σ')
     (V := ("q_lookup_product", wd 1) :: V) (σ := σ) (by simp) (by rintro j _ _ ⟨rfl, -⟩; rfl) (by
       rintro j hj c _ _ ⟨rfl, rfl⟩
@@ -146,16 +146,16 @@ theorem products_run {C : Ctx} {env : ExecEnv} {ω : Oracle} {V : Vars}
   generalize ("q_lookup_product", wd fs.prod) :: V = V₁ at *
   have hr₁ : look V₁ "r" = some rW := by simpa [hV] using hr
   -- 2. the prefixes
-  have t₀ : ProdTabs M fs σ 1 k (σ.set (.mem "stack" M) (wd 1)) :=
+  have t₀ : ProdTabs M fs σ 1 k (σ.set (.mem .stack M) (wd 1)) :=
     ProdTabs.setPre (a := 0) ⟨h, by simp, fun i h1 h2 => by omega, fun _ _ => rfl⟩ (by omega)
       (by omega) (by simp)
   obtain ⟨_, σ₂, e₂, rfl, t₂⟩ := forN_inv C env ω (k - 1) "q_lookup_pref_i" (pd 1)
     (.op2 .lt (pv "q_lookup_pref_i") (pd k)) (padd (pv "q_lookup_pref_i") (pd 1))
     (fun n =>
        [.letE "q_lookup_pref_prev" (.op2 .sub (pv "q_lookup_pref_i") (pd 1)),
-        .store (lkAt "q_lookup_prefix" "q_lookup_pref_i") "stack" (M + (n + 1))
-          (pmulmod (.load (lkAt "q_lookup_prefix" "q_lookup_pref_prev") "stack" (M + n))
-            (.load (lkAt "q_lookup_f" "q_lookup_pref_prev") "stack" n) (pv "r"))]) .line
+        .store (lkAt "q_lookup_prefix" "q_lookup_pref_i") .stack (M + (n + 1))
+          (pmulmod (.load (lkAt "q_lookup_prefix" "q_lookup_pref_prev") .stack (M + n))
+            (.load (lkAt "q_lookup_f" "q_lookup_pref_prev") .stack n) (pv "r"))]) .line
     (fun j V' σ' => V₁ = V' ∧ ProdTabs M fs σ (j + 1) k σ') ⟨rfl, t₀⟩
     (by rintro j _ _ ⟨rfl, -⟩; rfl) (by
       rintro j hj c _ σ' ⟨rfl, t⟩
@@ -163,7 +163,7 @@ theorem products_run {C : Ctx} {env : ExecEnv} {ω : Oracle} {V : Vars}
       lksem [hr₁, t.tab j (by omega), t.pre j (by omega),
         take_succ_prod (fs := fs) (i := j) (by omega)])
   -- 3. the suffixes, from the last one down
-  have t₃ : ProdTabs M fs σ k (k - 1) (σ₂.set (.mem "stack" (2 * M + (k - 1))) (wd 1)) :=
+  have t₃ : ProdTabs M fs σ k (k - 1) (σ₂.set (.mem .stack (2 * M + (k - 1))) (wd 1)) :=
     ProdTabs.setSuf (b := k - 1) (by
       rw [show k - 1 + 1 = k by omega] at t₂ ⊢; exact t₂) (by omega)
       (by omega) (by omega) (by rw [List.drop_of_length_le (by omega)]; rfl)
@@ -172,9 +172,9 @@ theorem products_run {C : Ctx} {env : ExecEnv} {ω : Oracle} {V : Vars}
     (.op2 .sub (pv "q_lookup_suf_i") (pd 1))
     (fun n =>
        [.letE "q_lookup_suf_prev" (.op2 .sub (pv "q_lookup_suf_i") (pd 1)),
-        .store (lkAt "q_lookup_suffix" "q_lookup_suf_prev") "stack" (2 * M + (k - 2 - n))
-          (pmulmod (.load (lkAt "q_lookup_suffix" "q_lookup_suf_i") "stack" (2 * M + (k - 1 - n)))
-            (.load (lkAt "q_lookup_f" "q_lookup_suf_i") "stack" (k - 1 - n)) (pv "r"))]) .line
+        .store (lkAt "q_lookup_suffix" "q_lookup_suf_prev") .stack (2 * M + (k - 2 - n))
+          (pmulmod (.load (lkAt "q_lookup_suffix" "q_lookup_suf_i") .stack (2 * M + (k - 1 - n)))
+            (.load (lkAt "q_lookup_f" "q_lookup_suf_i") .stack (k - 1 - n)) (pv "r"))]) .line
     (fun j V' σ' => V₁ = V' ∧ ProdTabs M fs σ k (k - 1 - j) σ') ⟨rfl, t₃⟩
     (by rintro j _ _ ⟨rfl, -⟩; rfl) (by
       rintro j hj c _ σ' ⟨rfl, t⟩
@@ -189,8 +189,8 @@ theorem products_run {C : Ctx} {env : ExecEnv} {ω : Oracle} {V : Vars}
   obtain ⟨_, _, e₅, rfl, rfl⟩ := forN_inv C env ω k "q_lookup_sum_i" (pd 0)
     (.op2 .lt (pv "q_lookup_sum_i") (pd k)) (padd (pv "q_lookup_sum_i") (pd 1))
     (fun n => [.assign "q_lookup_sum" (.op3 .addmod (pv "q_lookup_sum")
-       (pmulmod (.load (lkAt "q_lookup_prefix" "q_lookup_sum_i") "stack" (M + n))
-        (.load (lkAt "q_lookup_suffix" "q_lookup_sum_i") "stack" (2 * M + n)) (pv "r"))
+       (pmulmod (.load (lkAt "q_lookup_prefix" "q_lookup_sum_i") .stack (M + n))
+        (.load (lkAt "q_lookup_suffix" "q_lookup_sum_i") .stack (2 * M + n)) (pv "r"))
        (pv "r"))]) .line
     (fun j V' σ' => V' = ("q_lookup_sum", wd (∑ i ∈ Finset.range j,
       (fs.take i).prod * (fs.drop (i + 1)).prod)) :: V₁ ∧ σ₄ = σ')

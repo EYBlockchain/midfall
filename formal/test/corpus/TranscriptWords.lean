@@ -61,7 +61,7 @@ def allB (n : ℕ) (c : ℕ → Bool) : Bool := (List.range n).all c
 
 /-- `RepPt`, in `data`. -/
 def ptB (i : ℕ) (Q : G) (σ : Store) : Bool :=
-  allB 4 fun j => σ (.mem "data" (i + j)) == ptWord g1 Q j
+  allB 4 fun j => σ (.mem .data (i + j)) == ptWord g1 Q j
 
 /-- `PtsAt`. -/
 def ptsB (i : ℕ) (l : List G) (σ : Store) : Bool :=
@@ -69,7 +69,7 @@ def ptsB (i : ℕ) (l : List G) (σ : Store) : Bool :=
 
 /-- `WordsAt`. -/
 def wordsB (i : ℕ) (l : List (Fr r)) (σ : Store) : Bool :=
-  allB l.length fun k => σ (.mem "data" (i + k)) == wd (l.getD k 0)
+  allB l.length fun k => σ (.mem .data (i + k)) == wd (l.getD k 0)
 
 /-- `LookupsAt`. -/
 def lookupsB (h z : ℕ) (ns : List ℕ) (l : List G) (σ : Store) : Bool :=
@@ -97,11 +97,11 @@ def bodyB (tp : TranscriptPlan) (a : FirstReads (Fr r) G) (σ : Store) : Bool :=
   let (pts, limbs) := a.pts.splitAt (a.pts.length - tp.numQuotients)
   traceB g1 tp { a with pts } σ && limbs.length == tp.numQuotients &&
     a.evals.length == tp.numEvals && ptsB g1 (tp.dIx tp.quotientBase) limbs σ &&
-    σ (.mem "data" (tp.chIdx 5)) == wd a.x && wordsB (tp.dIx tp.reversedEvalsMptr) a.evals σ
+    σ (.mem .data (tp.chIdx 5)) == wd a.x && wordsB (tp.dIx tp.reversedEvalsMptr) a.evals σ
 
 /-- `QEvalsAt`. -/
 def qEvalsB (env : ExecEnv) (tp : TranscriptPlan) (o : ℕ) (l : List (Fr r)) (σ : Store) : Bool :=
-  σ (.mem "data" (tp.dIx tp.qEvalCptrMptr)) == BitVec.ofNat 256 o &&
+  σ (.mem .data (tp.dIx tp.qEvalCptrMptr)) == BitVec.ofNat 256 o &&
     allB l.length fun i => wordFrom env.calldata (o + 32 * i) == wd (l.getD i 0)
 
 /-- `OpenAt`. -/
@@ -117,7 +117,7 @@ def walkB (env : ExecEnv) (tp : TranscriptPlan) (s : Sponge (Fr r) G) (w : ℕ) 
   let o := tp.numInstanceCptr - rest.size
   look V "success" == some 1 && look V "r" == some rW &&
     look V "buf_len" == some (BitVec.ofNat 256 (tp.transcriptMptr + 32 * w)) &&
-    Midfall.Ir.Bytes.wordsBytes (fun j => σ (.mem "tr" j)) w == s.state.data.toList &&
+    Midfall.Ir.Bytes.wordsBytes (fun j => σ (.mem .tr j)) w == s.state.data.toList &&
     decide (rest.size ≤ tp.numInstanceCptr) && look V "proof_cptr" == some (BitVec.ofNat 256 o) &&
     (env.calldata.drop o).take rest.size == rest.data.toList
 
@@ -127,7 +127,7 @@ def repReadsB (env : ExecEnv) (p : Plan) (m : Gen.LayoutPlan) (rd : Reads (Fr r)
     List Check :=
   let P := p.protocol
   let ix (a : ℕ) : ℕ := dataIx m.challengeMptr a
-  let at' (s : Gen.ThetaSlot) (v : Fr r) : Bool := σ (.mem "data" (ix (m.slot s))) == wd v
+  let at' (s : Gen.ThetaSlot) (v : Fr r) : Bool := σ (.mem .data (ix (m.slot s))) == wd v
   [("coms", P.commitments.all fun c => match Gen.comRef m P (some c) with
      | .point a => ptB g1 (ix a) (rd.ptNamed P (.com c)) σ
      | _ => false),
@@ -136,12 +136,12 @@ def repReadsB (env : ExecEnv) (p : Plan) (m : Gen.LayoutPlan) (rd : Reads (Fr r)
    ("fCom", ptB g1 (ix (m.slot .fCom)) (rd.ptNamed P .fCom) σ),
    ("pi", ptB g1 (ix (m.slot .pi)) (rd.ptNamed P .pi) σ),
    ("evals", allB P.evals.length fun i =>
-     σ (.mem "data" (ix (m.evalsMptr + 32 * i))) == wd (rd.evals.getD i 0)),
-   ("user", allB m.userChallenges fun i => σ (.mem "data" i) == wd (rd.user.getD i 0)),
+     σ (.mem .data (ix (m.evalsMptr + 32 * i))) == wd (rd.evals.getD i 0)),
+   ("user", allB m.userChallenges fun i => σ (.mem .data i) == wd (rd.user.getD i 0)),
    ("challenges", at' .theta rd.theta && at' .beta rd.beta && at' .gamma rd.gamma &&
      at' .trash rd.trash && at' .y rd.y && at' .x rd.x && at' .x1 rd.x1 && at' .x2 rd.x2 &&
      at' .x3 rd.x3 && at' .x4 rd.x4),
-   ("qCptr", σ (.mem "data" (ix (m.window .qEvalCptr))) ==
+   ("qCptr", σ (.mem .data (ix (m.window .qEvalCptr))) ==
      BitVec.ofNat 256 m.qEvalsCptr),
    ("qEvals", allB p.sets.length fun i =>
      wordFrom env.calldata (m.qEvalsCptr + 32 * i) == wd (rd.qEvals.getD i 0))]
@@ -152,12 +152,12 @@ end Rel
 
 /-- `TrW`. -/
 def trB (t : ℕ) : Slot → Bool
-  | .mem r j => r == "tr" && decide (j < t)
+  | .mem r j => r == .tr && decide (j < t)
   | _ => false
 
 /-- `DataW`. -/
 def dataB (i n : ℕ) : Slot → Bool
-  | .mem r j => r == "data" && decide (i ≤ j ∧ j < i + n)
+  | .mem r j => r == .data && decide (i ≤ j ∧ j < i + n)
   | _ => false
 
 /-- `traceW`. -/
@@ -193,13 +193,14 @@ def transcriptWB (tp : TranscriptPlan) (m : Gen.LayoutPlan) (k : Slot) : Bool :=
 def watched (tp : TranscriptPlan) : List Slot :=
   let top := 40 + (tp.dIx tp.quotientBase) + 4 * tp.numQuotients
   let tr := 40 + (trTops tp).foldl max 0
-  (List.range top).map (.mem "data") ++ (List.range tr).map (.mem "tr") ++
-    (List.range 40).flatMap fun j => [.mem "vk" j, .mem "inv" j, .mem "ch" j, .mem "adv" j,
-      .mem "evals" j, .mem "msm" j]
+  (List.range top).map (.mem .data) ++ (List.range tr).map (.mem .tr) ++
+    (List.range 40).flatMap fun j => [.mem .vk j, .mem .inv j, .mem .ch j, .mem .adv j,
+      .mem .evals j, .mem .msm j]
 
 /-- A store without a meaning: the words of a region are all different, and large. -/
 def junk : Store := fun
-  | .mem r i => BitVec.ofNat 256 ((r.hash.toNat + 1) * 2 ^ 180 + (i + 1) * 0x9e3779b97f4a7c15)
+  | .mem r i =>
+    BitVec.ofNat 256 (((toString r).hash.toNat + 1) * 2 ^ 180 + (i + 1) * 0x9e3779b97f4a7c15)
   | .var _ => 0
 
 /-- The words of `data` and of `tr` in a store, as far as they are watched. This is a value, not a
@@ -208,14 +209,14 @@ def tables (ks : List Slot) (σ : Store) : Array U256 × Array U256 :=
   let row (r : RegionName) : Array U256 :=
     let n := (ks.map fun | .mem r' i => if r' = r then i + 1 else 0 | .var _ => 0).foldl max 0
     (Array.range n).map fun i => σ (.mem r i)
-  (row "data", row "tr")
+  (row .data, row .tr)
 
 /-- The store with these tables; `σ` everywhere else. On the watched slots it is the store that the
     tables were made from, and reading it takes no replay of the writes. -/
 def ofTables (T : Array U256 × Array U256) (σ : Store) : Store
   | .mem r i =>
-      if r = "data" then T.1.getD i (σ (.mem r i))
-      else if r = "tr" then T.2.getD i (σ (.mem r i)) else σ (.mem r i)
+      if r = .data then T.1.getD i (σ (.mem r i))
+      else if r = .tr then T.2.getD i (σ (.mem r i)) else σ (.mem r i)
   | k => σ k
 
 /-! ### Running a part -/
@@ -223,7 +224,7 @@ def ofTables (T : Array U256 × Array U256) (σ : Store) : Store
 /-- The context: the helper functions of the section. The layout is not looked at. -/
 def ctxOf (tp : TranscriptPlan) : Ctx :=
   ⟨Layout.ofRegions [] none rfl, [(transcriptInitPF tp.transcriptMptr).sig, (commonWordPF 0).sig,
-    (g1PF 0).sig, (squeezePF tp.transcriptMptr 0 "data" 0).sig]⟩
+    (g1PF 0).sig, (squeezePF tp.transcriptMptr 0 .data 0).sig]⟩
 
 /-- The environment of a call with this calldata. -/
 def envOf (cd : Bytes) : ExecEnv := callEnv {} keccak256 0 cd
@@ -269,7 +270,7 @@ def record {A : Type} (x : List Check × Option A) : OptionT (StateM (List Check
 def parts (digest : Fr r) (inst : Array (Fr r)) (ms : List (Msg (Fr r) G)) :
     OptionT (StateM (List Check)) Unit := do
   let ni := tp.numInstances
-  let σ₀ := junk.set (.mem "vk" 0) (wd digest)
+  let σ₀ := junk.set (.mem .vk 0) (wd digest)
   let V₀ : Vars := [("success", 1), ("r", rW), ("vk", 0x1234)]
   let ks := watched tp
   -- head
@@ -283,7 +284,7 @@ def parts (digest : Fr r) (inst : Array (Fr r)) (ms : List (Msg (Fr r) G)) :
   let sq (cn : String) (k : ℕ) (c : Cut G) : OptionT (StateM (List Check)) (Cut G) := do
     let (_, c) ← record (step g1 env tp s!"squeeze {cn}"
       (fun s => trB 1 s || dataB (tp.chIdx k) 1 s) (squeezeT keccak256) 1
-      (fun a _ σ => σ (.mem "data" (tp.chIdx k)) == wd a)
+      (fun a _ σ => σ (.mem .data (tp.chIdx k)) == wd a)
       (squeezeCode tp cn k c.w) c)
     return c
   let pts (wk cn : String) (base n : ℕ) (c : Cut G) : OptionT (StateM (List Check)) (Cut G) := do
@@ -329,7 +330,7 @@ def parts (digest : Fr r) (inst : Array (Fr r)) (ms : List (Msg (Fr r) G)) :
   let c ← sq "X2_MPTR" 7 c
   let c ← pt "F_COM_MPTR" tp.fComMptr c
   let (_, c) ← record (step g1 env tp "x3" (fun k => trB 1 k || dataB (tp.chIdx 8) 1 k)
-    (squeezeT keccak256) 1 (fun a _ σ => σ (.mem "data" (tp.chIdx 8)) ==
+    (squeezeT keccak256) 1 (fun a _ σ => σ (.mem .data (tp.chIdx 8)) ==
       wd (cutX3 tp.truncatedChallenges a)) (x3Code tp) c)
   let (_, c) ← record (step g1 env tp "qEvals"
     (fun k => trB (1 + tp.numPointSets) k || dataB (tp.dIx tp.qEvalCptrMptr) 1 k)
@@ -359,7 +360,7 @@ def whole {G : Type} [One G] (g1 : G1Codec G) (env : ExecEnv) (p : Plan) (digest
   let tp := p.transcript
   let m := p.layout
   let P := p.protocol
-  let σ₀ := junk.set (.mem "vk" 0) (wd digest)
+  let σ₀ := junk.set (.mem .vk 0) (wd digest)
   let V₀ : Vars := [("success", 1), ("r", rW), ("vk", 0x1234)]
   let ks := watched tp
   let one : List Check :=

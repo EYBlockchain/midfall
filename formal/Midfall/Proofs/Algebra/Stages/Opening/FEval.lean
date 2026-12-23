@@ -119,7 +119,7 @@ theorem fEval_refines (C : Ctx) (env : ExecEnv) (p : Plan) (hs : OpenShape p)
             (p.sets.map (setEvalT p rd q)).flatten := by
           simp [setEvalsT, List.flatMap_def, Function.comp_def]
         rw [hflat]
-        refine flat_words _ (fun k => σ (.mem "data" (p.opening.ix .qEvalSet + k)))
+        refine flat_words _ (fun k => σ (.mem .data (p.opening.ix .qEvalSet + k)))
           fun s l hl j hj => ?_
         obtain ⟨S, hS, rfl⟩ : ∃ S, p.sets[s]? = some S ∧ setEvalT p rd q S = l := by
           simpa using hl
@@ -153,12 +153,14 @@ theorem fEval_refines (C : Ctx) (env : ExecEnv) (p : Plan) (hs : OpenShape p)
   have hcode : ∀ τ, semL C env (Oracle.ordinary Pc) (fEvalC p site) V τ =
       (fEvalPC p.fEval site).toACode.sem C env (Oracle.ordinary Pc) V τ := fun τ => semL_single ..
   dsimp only
+  unfold RunsTo
   rw [hcode]
   cases hv : fEvalT p vk rd q with
   | error f => exact hsem.2 f hv
   | ok v =>
       obtain ⟨σ', h₁, h₂, h₃⟩ := hsem.1 v hv
-      exact ⟨σ', h₁, h₂, fun k hk => h₃ k (fun h => hk (.inl h)) fun i h => hk (.inr ⟨i, h⟩)⟩
+      exact ⟨_, σ', h₁, ⟨rfl, h₂⟩, fun k hk => h₃ k (fun h => hk (.inl h)) fun i h =>
+        hk (.inr ⟨i, h⟩)⟩
 
 end
 

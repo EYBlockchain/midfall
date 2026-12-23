@@ -42,6 +42,7 @@ first row is the one that security rests on.
 | `FailureMonotone` | If the call returns `true` when precompile calls may fail, it returns `true` when none fails | `Linked` |
 | `GuardFailsClosed` | In layout `raised`, if solc reserved memory past the layout's base, no call returns `true` | `Linked` |
 | `PrintedText` | A small trusted reader finds in the two printed texts the Yul and the key bytes that the other statements speak of | `gen` succeeded |
+| `CertifiedText` | `CertifiedGenerator` with the two printed strings as its subject: for the trees and the key that the trusted reader finds in them, a call returns `true` iff no value and Rust accepts, unless excluded (PLAN §3, decision 117) | as `CertifiedGenerator`; the key contract's code is `0xfe` and the bytes read from the key's text |
 | `MemorySafe` | In a linked deployment, the main block neither writes nor depends on memory between `0x80` and the layout's base | `Linked` (PLAN §3, decision 56) |
 
 - **The meaning** is a total function on 256-bit words with no Yul and no addresses in it. It
@@ -141,7 +142,7 @@ expression, and the key contract has only a table of constants. It starts with t
 interpreter's compiler starts with. Its own passes find long sums over neighbouring columns, place
 the words, and print; each has its proof. The permutation, the lookups and the trash arguments are
 printed by the same emitters for both. Both quotients are one record for the rest of the generator
-(`QuotientSection`: functions, a block, constants), and the ten statements hold for both.
+(`QuotientSection`: functions, a block, constants), and the eleven statements hold for both.
 
 ## 7. The algebra theorem
 
@@ -162,7 +163,7 @@ Field and group are abstract (ADR 0004): any prime-order groups with a pairing, 
 | --- | --- | --- |
 | Proved | The statements of §2, for the Lean generator | Lean, with the axioms `propext`, `Classical.choice`, `Quot.sound` only; no `sorry`, no `native_decide` |
 | Tested | The Lean generator's text equals the Rust generator's | CI on a corpus, per ADR 0002; never a theorem |
-| Tested | The Reference is the Rust verifier | conformance replays of Rust traces; the same verdict on 198 calls with an accumulator, Nightfall's four recorded proofs among them, and on 664 without one (`midfall-accumulator-proofs`); the same results as 19 parts of the real Rust code on random inputs, with 76 planted errors all noticed (`midfall-function-runs`); line-by-line audit (`port-audit.md`) |
+| Tested | The Reference is the Rust verifier | conformance replays of Rust traces; the same verdict on 198 calls with an accumulator, Nightfall's four recorded proofs among them, and on 664 without one (`midfall-accumulator-proofs`); the same verdict on 6,095 calls of 193 generated keys, from random circuits and changed shapes (`corpus/generated`, PLAN §3 decision 127, run by hand); the same results as 19 parts of the real Rust code on random inputs, with 76 planted errors all noticed (`midfall-function-runs`); line-by-line audit (`port-audit.md`) |
 | Tested | The meaning of the generated contract is what the compiled contract does | the same verdict as the contract in `revm` on 718 of these calls, for both ways to compute the quotient (the generator refuses the keys of the other 144) |
 | Tested | In layout `pin`, solc's own memory use does not collide with the verifier's | per compiled contract (`tools/spillcheck`); layout `raised` does not need it |
 | Tested | A given pair of contracts, printed by Rust, is the text of the Lean generator | per pair, before its deployment (`tools/release.py`, PLAN §3 decision 103) |
@@ -191,8 +192,8 @@ Field and group are abstract (ADR 0004): any prime-order groups with a pairing, 
 | Whole deployed contract printed from one value, byte for byte, and its main block checked (milestone M3) | done (`test/nightfall`, `reviews.md` R1) |
 | Quotient compiler | ported; correct, well formed and total, proved (PLAN §3, decision 86) |
 | Direct quotient, an option | built and proved (PLAN §3, decision 107); the same bytes as the pinned Rust generator with the direct mode of an unmerged branch added by a patch, on the same 23 circuits and on Nightfall's two |
-| The planner, from the key to the plans, and the generator `gen` | ported; the same bytes as Rust on 23 recorded circuits |
-| The ten statements for `gen` | proved; the trusted files are approved (`reviews.md`, R4 and R5; PLAN §3, decisions 95 and 112) |
+| The planner, from the key to the plans, and the generator `gen` | ported; the same bytes as Rust on 23 recorded circuits and on the 348 generated keys inside the class (decision 127) |
+| The eleven statements for `gen` | proved; the trusted files are approved (`reviews.md`, R4 to R6; PLAN §3, decisions 95, 112 and 132) |
 | The counts behind the rarity of the events | proved (`Midfall/Proofs/Rarity.lean`, PLAN §3, decision 113); the odds are an argument (SPEC §2.5) |
 | `gen` run on Nightfall's own key | done: both deployed files, byte for byte (PLAN §3, decision 97; `corpus/nightfall-key`) |
 

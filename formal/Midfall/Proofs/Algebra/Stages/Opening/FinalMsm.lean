@@ -90,14 +90,14 @@ theorem finalHead_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) (p : Plan) (hs : O
     (vk : VerifyingKey (Fr r) G₁) (hfit : p.layout.numInstanceCptr < 2 ^ 256)
     (a : OpenArg G₁) (fe : Fr r) (V : Vars) (σ : Store) (hr : look V "r" = some rW)
     (h : RepMsmIn g1 env p vk (a, fe) σ) (t : List Trivia) :
-    semL C env ω (toACodeL ([.pre t (x4GluePC (p.opening.at' .x4) (p.opening.ix .x4) "data"),
+    semL C env ω (toACodeL ([.pre t (x4GluePC (p.opening.at' .x4) (p.opening.ix .x4) .data),
         .letE "lin_x_split" (p.opening.ld .quotient),
         .letE "lin_one_minus_x_n" (p.opening.winLd .quotient 1),
         .letE "Q_EVAL_CPTR" (p.opening.ld .qEvalCptr)] ++
-      x4BlockPC p.opening.sets.length p.opening.truncated (p.opening.at' .fEval) "data"
+      x4BlockPC p.opening.sets.length p.opening.truncated (p.opening.at' .fEval) .data
         (p.opening.ix .fEval))) V σ = .next (powV p a (vT p a.1 fe) V) σ := by
   have hn : p.opening.sets.length = p.sets.length := by rw [sched_sets, List.length_map]
-  have e₁ : semL C env ω (toACodeL [.pre t (x4GluePC (p.opening.at' .x4) (p.opening.ix .x4) "data"),
+  have e₁ : semL C env ω (toACodeL [.pre t (x4GluePC (p.opening.at' .x4) (p.opening.ix .x4) .data),
       .letE "lin_x_split" (p.opening.ld .quotient),
       .letE "lin_one_minus_x_n" (p.opening.winLd .quotient 1),
       .letE "Q_EVAL_CPTR" (p.opening.ld .qEvalCptr)]) V σ = .next (readV p a V) σ := by
@@ -107,7 +107,7 @@ theorem finalHead_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) (p : Plan) (hs : O
   have hc : p.opening.truncated = cutT p := rfl
   have hv := vFin_wd p a.1 env.calldata (BitVec.ofNat 256 p.layout.qEvalsCptr) fe (sets_pos hs)
     fun s hs => by rw [qEvals_fit hfit (Nat.le_of_lt hs)]; exact h.qEvals s hs
-  have hf : σ (.mem "data" (p.opening.ix .fEval)) = wd fe := h.fEval
+  have hf : σ (.mem .data (p.opening.ix .fEval)) = wd fe := h.fEval
   rw [toACodeL_append, semL_append_next _ e₁, hn, hc,
     x4_sem_at C env ω _ σ _ _ _ (wd a.1.x4) (BitVec.ofNat 256 p.layout.qEvalsCptr) _ _ (sets_pos hs)
       (by simp [readV, look_cons]) (by simpa [readV, look_cons] using hr)
@@ -130,15 +130,14 @@ theorem finalMsm_refines (C : Ctx) (env : ExecEnv) (p : Plan) (hs : OpenShape p)
     (finalComT p vk a.1.1 a.1.2.1 a.1.2.2, vT p a.1.1 a.2)) fun ⟨a, fe⟩ V σ hV h => ?_
   -- the first half, the pairs
   have e₁ := finalHead_sem C env (Oracle.ordinary Pc) p hs vk hfit a fe V σ hV.2 h
-    [c' "build final_com and v (KZG single-opening proof, fused MSM)",
-      c' s!"final MSM input length from circuit/VK shape: {p.opening.msmTerms} term(s)"]
+    (Comments.Opening.finalMsm p.opening.msmTerms)
   have hW := powV_vars p a (vT p a.1 fe) V hV.2
   obtain ⟨A, σ₁, e₂, hA, hp, f₁⟩ := msmPairs_sem C env (Oracle.ordinary Pc) p hs vk a
     (powV p a (vT p a.1 fe) V) σ hW.mod hW.x4 hW.split hW.oneMinus h.x1 h.buckets h.coms
   -- the call
   obtain ⟨hsum, hlen⟩ := msmPairsT_sum p vk a
   have hne : msmPairsT p vk a ≠ [] := by rw [msmPairsT_eq]; simp
-  have hans := msm_answer hP hH hc (msmPairsT p vk a) hne (fun j => σ₁ (.mem "msm" (0 + j)))
+  have hans := msm_answer hP hH hc (msmPairsT p vk a) hne (fun j => σ₁ (.mem .msm (0 + j)))
     fun i q hq => by simpa using hp i q hq
   rw [hlen, hsum] at hans
   have hsu : look (A ++ powV p a (vT p a.1 fe) V) "success" = some 1 := by
@@ -147,7 +146,7 @@ theorem finalMsm_refines (C : Ctx) (env : ExecEnv) (p : Plan) (hs : OpenShape p)
   obtain ⟨σ₂, e₃, h₃, f₂⟩ := flagCall_point hc C env (A ++ powV p a (vT p a.1 fe) V) σ₁ site
     { addr := 0x0c, inE := pm p.opening.msmFrame.addr, inR := p.opening.msmFrame.reg,
       inI := p.opening.msmFrame.ix, inW := 5 * p.opening.msmTerms, outE := p.opening.adr .finalCom,
-      outR := "data", outI := p.opening.ix .finalCom, outW := 4, inF := .hexMin, outF := .hexMin }
+      outR := .data, outI := p.opening.ix .finalCom, outW := 4, inF := .hexMin, outF := .hexMin }
     rfl _ hsu hans
   -- `v` is stored
   have hv : (pv "v").toAExpr.eval env (A ++ powV p a (vT p a.1 fe) V) σ₂ = wd (vT p a.1 fe) :=
@@ -155,7 +154,7 @@ theorem finalMsm_refines (C : Ctx) (env : ExecEnv) (p : Plan) (hs : OpenShape p)
   have hix₁ := openIx_word p .v
   have hix₂ := openIx_word p .finalCom
   simp only [OpeningWord.entry] at hix₁ hix₂
-  refine ⟨A ++ powV p a (vT p a.1 fe) [], σ₂.set (.mem "data" (p.opening.ix .v)) (wd (vT p a.1 fe)),
+  refine ⟨A ++ powV p a (vT p a.1 fe) [], σ₂.set (.mem .data (p.opening.ix .v)) (wd (vT p a.1 fe)),
     ?_, ⟨fun j hj => ?_, by simp [Store.set]⟩, fun k hk => ?_⟩
   · have hA' : ∀ v, A ++ powV p a v V = A ++ powV p a v [] ++ V := fun v => by
       simp [powV, readV]
@@ -171,7 +170,7 @@ theorem finalMsm_refines (C : Ctx) (env : ExecEnv) (p : Plan) (hs : OpenShape p)
     exact h₃ j hj
   · simp only [finalMsmW, not_or] at hk
     obtain ⟨n₁, n₂, n₃⟩ := hk
-    have : k ≠ .mem "data" (p.opening.ix .v) := fun h => n₃ ⟨0, by omega, h⟩
+    have : k ≠ .mem .data (p.opening.ix .v) := fun h => n₃ ⟨0, by omega, h⟩
     simp only [Store.set, this, ite_false]
     exact (f₂ k n₂).trans (f₁ k n₁)
 

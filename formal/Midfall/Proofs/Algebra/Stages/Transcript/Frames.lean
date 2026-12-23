@@ -67,8 +67,8 @@ theorem transcriptW_acc (o : Option (G × G)) : Stable (transcriptW p) (RepAcc g
   intro σ σ' h hk
   rcases o with _ | ⟨L, R⟩
   · trivial
-  have e : ∀ w, 18 ≤ w → w < 26 → σ' (.mem "data" (p.layout.userChallenges + w)) =
-      σ (.mem "data" (p.layout.userChallenges + w)) := fun w h1 h2 => h _ (by
+  have e : ∀ w, 18 ≤ w → w < 26 → σ' (.mem .data (p.layout.userChallenges + w)) =
+      σ (.mem .data (p.layout.userChallenges + w)) := fun w h1 h2 => h _ (by
     have hE : datIx p p.layout.evalsMptr = p.layout.userChallenges + 220 := datIx_theta p 220
     have hQ : datIx p (p.layout.window .qEvalCptr) = p.layout.userChallenges + 201 :=
       datIx_theta p 201
@@ -126,7 +126,7 @@ theorem datIx_ge {a : ℕ} (h : p.layout.evalsMptr ≤ a) :
     planner (`PlanError.lagrangeTable`, `LagrFits`) is sharp: without it the third frame of
     `chainFrames` (`Stages/Glue/ChainFrames.lean`) is false (docs/contract-improvements.md, F1). -/
 theorem lagrange_reaches_qEvalCptr (h : 175 ≤ p.lagrange.den) :
-    lagrangeW p (.mem "data" (datIx p (p.layout.window .qEvalCptr))) := by
+    lagrangeW p (.mem .data (datIx p (p.layout.window .qEvalCptr))) := by
   refine .inl ⟨175, le_max_of_le_left h, ?_⟩
   have h1 : datIx p (p.layout.window .qEvalCptr) = p.layout.userChallenges + 201 := by
     show (p.layout.challengeMptr + 32 * p.layout.userChallenges + 32 * 201 -

@@ -52,7 +52,7 @@ open Midfall.Proofs.Algebra Midfall.Proofs.Quotient
 /-- **The word of an entry**: the source word, or 1 for the literal that stands for a simple
     selector. `d` is the address of the data region's first word. -/
 def entryW (d : Nat) (σ : Store) : CopyEntry → U256
-  | some w => σ (.mem "data" (dataIx d w.addr))
+  | some w => σ (.mem .data (dataIx d w.addr))
   | none => 1
 
 /-- The printed value of an entry is its word. Used by `copyRuns_sem`. -/
@@ -63,8 +63,8 @@ theorem entry_eval (env : ExecEnv) (d : Nat) (e : CopyEntry) (V : Vars) (σ : St
 /-- **What a copy leaves**: from the store `σ`, entry `j` of `es` is in word `k0 + j` of the stack
     region of `σ'`, and every other slot is as in `σ`. -/
 def Copied (d k0 : Nat) (es : List CopyEntry) (σ σ' : Store) : Prop :=
-  (∀ j (h : j < es.length), σ' (.mem "stack" (k0 + j)) = entryW d σ es[j]) ∧
-    ∀ x, (∀ j < es.length, x ≠ .mem "stack" (k0 + j)) → σ' x = σ x
+  (∀ j (h : j < es.length), σ' (.mem .stack (k0 + j)) = entryW d σ es[j]) ∧
+    ∀ x, (∀ j < es.length, x ≠ .mem .stack (k0 + j)) → σ' x = σ x
 
 /-- A copy changes no source. Used by `Copied.append`. -/
 theorem Copied.data {d k0 : Nat} {es : List CopyEntry} {σ σ' : Store} (h : Copied d k0 es σ σ')
@@ -85,7 +85,7 @@ theorem Copied.append {d k0 k1 : Nat} {es fs : List CopyEntry} {σ σ₁ σ₂ :
     · have h2 := h'.1 (j - es.length) (by simp at hj; omega)
       rw [show k0 + es.length + (j - es.length) = k0 + j by omega] at h2
       rw [h2, h.data, List.getElem_append_right (by omega)]
-  · have h3 : ∀ i < fs.length, x ≠ .mem "stack" (k0 + es.length + i) := fun i hi => by
+  · have h3 : ∀ i < fs.length, x ≠ .mem .stack (k0 + es.length + i) := fun i hi => by
       have := hx (es.length + i) (by simp; omega)
       rwa [← Nat.add_assoc] at this
     rw [h'.2 x h3, h.2 x fun i hi => hx i (by simp; omega)]
@@ -96,7 +96,7 @@ theorem Copied.append {d k0 k1 : Nat} {es fs : List CopyEntry} {σ σ₁ σ₂ :
 theorem Copied.part {d k0 : Nat} (es : List CopyEntry) {fs all : List CopyEntry}
     (gs : List CopyEntry) {σ σ' : Store} (h : Copied d k0 all σ σ') (he : es ++ (fs ++ gs) = all)
     {k : Nat} (hk : k = k0 + es.length) {j : Nat} (hj : j < fs.length) :
-    σ' (.mem "stack" (k + j)) = entryW d σ fs[j] := by
+    σ' (.mem .stack (k + j)) = entryW d σ fs[j] := by
   subst he hk
   have h1 := h.1 (es.length + j) (by simp; omega)
   rw [← Nat.add_assoc] at h1
@@ -143,8 +143,8 @@ theorem copyRun_sem (d : Nat) (dst : String) (k0 k : Nat) (pfx : String) (src st
     [.letE (pfx ++ "_dst_off") (.op2 .shl (pd 5) (pv i)),
      .letE (pfx ++ "_src_off") (if stride = 0x20 then pv (pfx ++ "_dst_off") else
        .op2 .mul (pv i) (pm stride)),
-     .store (padd (padd (pv dst) (pm (32 * k))) (pv (pfx ++ "_dst_off"))) "stack" (k0 + k + j)
-       (.load (padd (pm src) (pv (pfx ++ "_src_off"))) "data" (dataIx d (src + j * stride)))]
+     .store (padd (padd (pv dst) (pm (32 * k))) (pv (pfx ++ "_dst_off"))) .stack (k0 + k + j)
+       (.load (padd (pm src) (pv (pfx ++ "_src_off"))) .data (dataIx d (src + j * stride)))]
   obtain ⟨V', σ', h1, ⟨w, h2⟩, h3⟩ := forIter_inv (iterStep
       (fun i W τ => blockRes W (semL C env ω (body i) W τ))
       (fun _ W τ => blockRes W (semL C env ω (toACodeL [.assign i (padd (pv i) (pd 1))]) W τ)))
@@ -152,8 +152,8 @@ theorem copyRun_sem (d : Nat) (dst : String) (k0 k : Nat) (pfx : String) (src st
       Copied d (k0 + k) ((List.range j).map fun j => some (.at (src + j * stride))) σ σ') n 0
     (fun j _ _ V' σ' h => by
       obtain ⟨⟨w, rfl⟩, h⟩ := h
-      refine ⟨(i, w + 1) :: V, σ'.set (.mem "stack" (k0 + k + j))
-        (σ' (.mem "data" (dataIx d (src + j * stride)))), ?_, ⟨_, rfl⟩, ?_⟩
+      refine ⟨(i, w + 1) :: V, σ'.set (.mem .stack (k0 + k + j))
+        (σ' (.mem .data (dataIx d (src + j * stride)))), ?_, ⟨_, rfl⟩, ?_⟩
       · simp [iterStep, body, toACodeL, PCode.toACode, semL, ACode.sem, blockRes, restoreV,
           PExpr.toAExpr, AExpr.eval, pv, pm, vset, look_cons, Op2.eval]
       · rw [List.range_succ, List.map_append]
@@ -172,8 +172,8 @@ theorem copyRun_sem (d : Nat) (dst : String) (k0 k : Nat) (pfx : String) (src st
       [.letE (pfx ++ "_dst_off") (.op2 .shl (pd 5) (pv i)),
        .letE (pfx ++ "_src_off") (if stride = 0x20 then pv (pfx ++ "_dst_off") else
          .op2 .mul (pv i) (pm stride)),
-       .store (padd (padd (pv dst) (pm (32 * k))) (pv (pfx ++ "_dst_off"))) "stack" (k0 + k + j)
-         (.load (padd (pm src) (pv (pfx ++ "_src_off"))) "data"
+       .store (padd (padd (pv dst) (pm (32 * k))) (pv (pfx ++ "_dst_off"))) .stack (k0 + k + j)
+         (.load (padd (pm src) (pv (pfx ++ "_src_off"))) .data
            (dataIx d (src + j * stride)))]).toACode V σ = .next V σ' := by
     rw [cloopPC, PCode.toACode, ACode.sem, hi]
     dsimp only
@@ -198,13 +198,13 @@ theorem copyRuns_sem (d : Nat) (dst : String) (k0 : Nat) (pfx : String) :
   | fuel + 1, k, e :: es, V, σ, h => by
     have h' : es.length ≤ fuel := by simpa using h
     have one : ∃ σ', semL C env ω (toACodeL
-        (PCode.store (padd (pv dst) (pm (32 * k))) "stack" (k0 + k) (e.valPE d) ::
+        (PCode.store (padd (pv dst) (pm (32 * k))) .stack (k0 + k) (e.valPE d) ::
           copyRunsPC d dst k0 pfx fuel (k + 1) es)) V σ = .next V σ' ∧
         Copied d (k0 + k) (e :: es) σ σ' := by
       obtain ⟨σ', h1, h2⟩ := copyRuns_sem d dst k0 pfx fuel (k + 1) es V
-        (σ.set (.mem "stack" (k0 + k)) (entryW d σ e)) h'
+        (σ.set (.mem .stack (k0 + k)) (entryW d σ e)) h'
       refine ⟨σ', ?_, ?_⟩
-      · rw [toACodeL, semL_cons_next (V' := V) (σ' := σ.set (.mem "stack" (k0 + k)) (entryW d σ e))
+      · rw [toACodeL, semL_cons_next (V' := V) (σ' := σ.set (.mem .stack (k0 + k)) (entryW d σ e))
           _ (by rw [PCode.toACode, ACode.sem, entry_eval]), h1]
       · refine Copied.append (es := [e]) (k1 := k0 + (k + 1)) ⟨fun j hj => ?_, fun x hx => ?_⟩
           (by simp; omega) h2

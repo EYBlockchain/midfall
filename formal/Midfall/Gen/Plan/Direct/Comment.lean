@@ -12,10 +12,13 @@ else, so that the files that make code stay short. Layer 3 (`Gen`) of SPEC §5.3
 ## Main definitions
 * `note`: a comment that ends at the end of its line. Every text that contains a name from the
   circuit goes through it.
-* `symConst`, `Read.sym`, `DExpr.sym`: a constant, an evaluation and an expression as a formula.
+* `symConst`, `Read.sym`, `sym`: a constant, an evaluation and an expression as a formula.
 * `Limbs.describe`: a vector in words.
 * `sumNote`, `pairsNote`: the lines before a call of `sum_exprs` or `sum_exprs_by_degree`.
 * `identityNote`: the header of an identity's function.
+* `barrierNote`, `termNote`: in a helper's body.
+* `sectionNote`, `rNote`, `zeroNote`, `copiesNote`, `powersNote`, `shiftNote`, `tableNote`,
+  `gateNote`, `streamNote`, `resultNote`: the comment lines of the section, in their order.
 
 ## Main statements
 None (definitions only).
@@ -198,6 +201,91 @@ def identityNote (j : Nat) (g : GateFn (Fr p)) : List String :=
    "  form   : Expression tree, node by node" ++ (if n = (0, 0) then "" else
      s!"; {n.1} sum_exprs + {n.2} sum_exprs_by_degree helper calls"),
    bar]
+
+/-! ### The comment lines of the functions and of the section
+
+These are the lists of comment lines that `Direct.Tree`, `Direct.Functions` and `Direct.Section`
+put before a statement (the one before the functions, which `Direct.Block` prints, is
+`Midfall.Ir.Comments.Quotient.directFunctions`). They are `abbrev`s, so that `simp` sees through
+them in the proofs about the printed text. -/
+
+/-- Before the call that a helper never makes (Rust `barrier`). -/
+abbrev barrierNote : List Trivia :=
+  [c' "Never taken (the first operand is a non-zero memory pointer). The dead self call makes",
+   c' "the function recursive, which keeps solc from inlining or cloning it per call site."]
+
+/-- Before the sum of entry `k` of a table of products, whose pairs of limbs are `ps`. -/
+abbrev termNote (k : Nat) (ps : List (Nat × Nat)) : List Trivia :=
+  [c' s!"T[{k}] = {" + ".intercalate (ps.map fun q => s!"xs[{q.1}]*ys[{q.2}]")}"]
+
+/-- Before the section. The numbers are those of the identities. -/
+abbrev sectionNote : List Trivia :=
+  let n := D.P.counts
+  [c' "===============================================================",
+   c' "Batched identity numerator / linearization target (QuotientLowering::Direct).",
+   c' "",
+   c' "Rust source of truth:",
+   c' "  proofs/src/plonk/mod.rs::partially_evaluate_identities: identity stream in the order",
+   c' s!"    gates -> permutation -> lookups -> trash, m = {D.P.m} identities ({D.P.gates.length} \
+      gate, {n.perm} permutation, {n.lookup} lookup, {n.trash} trash)",
+   c' "  proofs/src/plonk/linearization/verifier.rs::compute_linearization_commitment:",
+   c' "    identity j carries y^(m-1-j); Some(col) identities go to the selector bucket of col, \
+        None",
+   c' "    identities are summed and negated into expected_eval (QUOTIENT_EVAL_MPTR).",
+   c' "Every gate identity is one function q_identity_<j> (header: j, source gate/polynomial, \
+        bucket,",
+   c' "weight) whose body is the gate's Expression tree written node by node; sub-trees \
+        recognised as",
+   c' "sum_exprs / pair_wise_prod sums are helper calls, each preceded by its terms. At code",
+   c' "generation, the lowered gate IR was checked against Expression::evaluate at random points",
+   c' "(IR translation validation, not this Yul), and every fold below (gate functions and family",
+   c' "loops) was checked against the identity manifest: each j once, weight Y_POW[m-1-j], its \
+        bucket.",
+   c' "==============================================================="]
+
+/-- Before the store of `r`, the first statement of the section after `let y`. -/
+abbrev rNote : List Trivia :=
+  [c' "r is stored once and read back below, so that it is a run-time value inside the \
+     section",
+   c' "(a DUP / one mload) rather than a 32-byte literal re-materialised at every use."]
+
+/-- Before the loop that sets the `n` selector buckets and the main sum to 0. -/
+abbrev zeroNote (n : Nat) : List Trivia :=
+  [c' s!"Selector buckets Q_BUCKET_0..{n - 1} and Q_MAIN_ACC (adjacent) start at zero."]
+
+/-- Before the copies of the vectors whose limbs are apart. -/
+abbrev copiesNote : List Trivia :=
+  [c' "Limb views: these vectors' limbs are not adjacent in the evaluation table, so they \
+     are",
+   c' "copied once into adjacent words (the other vectors are read in place)."]
+
+/-- Before the block of the powers of `y`. -/
+abbrev powersNote : List Trivia :=
+  [c' "Y_POW[k] = y^k for k in [0, m)   (Rust: y_pow = ONE; ...; y_pow *= y)."]
+
+/-- Before the loop that makes the shifted vector `v`, whose shift is `c`. -/
+abbrev shiftNote (v : Limbs (Fr p)) (c : Fr p) : List Trivia :=
+  [c' (note s!"{D.P.vecName v} = {v.describe}: shifted limbs x_i + shift (as norm.rs \
+      `shifted_x`), shift = {symConst c}")]
+
+/-- Before the call that makes the table of products `t`, of the vectors `x` and `y`, for gate
+    `g`. -/
+abbrev tableNote (t : Nat × Limbs (Fr p) × Limbs (Fr p)) (g : Nat) (x y : Limbs (Fr p)) :
+    List Trivia :=
+  [c' (note s!"{tableName t} = pair_wise_prod({D.P.vecName x}, {D.P.vecName y}) summed by \
+      i+j, shared by the polynomials of gate {g}")]
+
+/-- Before what gate `g` of name `name` needs and the call of its first identity. -/
+abbrev gateNote (g : Nat) (name : String) : List Trivia :=
+  [c' (note s!"cs.gates()[{g}] \"{name}\"")]
+
+/-- Before the calls of the identities. -/
+abbrev streamNote : List Trivia :=
+  [c' "Identities in Rust stream order."]
+
+/-- Before the store of the result. -/
+abbrev resultNote : List Trivia :=
+  [c' "Rust: `None => expected_eval -= eval`."]
 
 end
 

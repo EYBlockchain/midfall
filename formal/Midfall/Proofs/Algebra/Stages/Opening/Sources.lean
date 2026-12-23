@@ -51,7 +51,7 @@ open Midfall.Gen.LayoutPlan (quotientLimbBase trashcanBase lookupZBase lookupHel
 /-- **An address below `CHALLENGE_MPTR` is a word of the key**: the schedule's `slot` is then the
     index that `RepOpenKey` counts with. -/
 theorem slot_key {p : Plan} {a : ℕ} (h : a < p.layout.challengeMptr) :
-    p.opening.slot a = ("vk", vkIx p a) := by
+    p.opening.slot a = (.vk, vkIx p a) := by
   have h' : a < p.opening.challengeMptr := h
   rw [Midfall.Ir.OpeningSchedule.slot, ite_eq_left h']
   rfl
@@ -59,7 +59,7 @@ theorem slot_key {p : Plan} {a : ℕ} (h : a < p.layout.challengeMptr) :
 /-- **An address from `CHALLENGE_MPTR` on is a word of `data`**, at the index that `RepReads` counts
     with. -/
 theorem slot_data {p : Plan} {a : ℕ} (h : p.layout.challengeMptr ≤ a) :
-    p.opening.slot a = ("data", datIx p a) := by
+    p.opening.slot a = (.data, datIx p a) := by
   have h' : ¬ a < p.opening.challengeMptr := Nat.not_lt.mpr h
   rw [Midfall.Ir.OpeningSchedule.slot, ite_eq_right h']
   rfl

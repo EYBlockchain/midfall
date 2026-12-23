@@ -64,7 +64,8 @@ structure HeadChecked (A : Artifacts) : Prop where
   /-- The check accepts it from the shell's scope at that point (`shell_selector` only), with no
       known value. `Layout.entryD 0 0` removes no window: every slot is meaningful, except those of
       the read-only region and of the fixed tables, which memory does not hold yet. -/
-  checked : ∃ R, checkL A.ctx none ⟨["shell_selector"], [], A.ctx.L.entryD 0 0, true, []⟩ 0
+  checked : ∃ R, checkL A.ctx none
+    { ns := ["shell_selector"], K := [], D := A.ctx.L.entryD 0 0, clean := true, flags := [] } 0
     A.headCode = .ok R
   /-- It contains no precompile call. -/
   sites : sitesL A.headCode 0 = some 0
@@ -82,7 +83,7 @@ structure GenFacts (I : GenInput) (A : Artifacts) : Prop where
   /-- The main code starts with the layout guard when the layout is `raised`: it rejects when the
       word at `0x40`, the free-memory pointer, is above the layout's base. -/
   guard : I.render.layout = .raised → ∃ rest,
-    A.code = .ifNZ (.op2 .gt (.load (.lit 0x40) "fmp" 0) (.lit (Midfall.Spec.lowBase .raised)))
+    A.code = .ifNZ (.op2 .gt (.load (.lit 0x40) .fmp 0) (.lit (Midfall.Spec.lowBase .raised)))
       [.revert0] :: rest
   /-- The generated shape checks imply the decoder's checks: whenever the meaning accepts, the
       decoder would not have reverted. Proved once for the generator's code by

@@ -39,7 +39,8 @@ check that does not check what it claims; **low** = latent, unreachable with tod
 | A2 | Challenge `x` with `x^n = 1` | verdict difference | medium | read in code; exclusion |
 | A3 | Batched accumulator pairing | verdict difference | high | read in code; exclusion |
 | A4 | Point-pair accumulator rejects identity points | verdict difference | info | read in code; by design; Reference decoder rejects them too |
-| A5 | **The Rust verifier panics on honest proofs when a fixed column is opened at two rotations** | native verifier bug | medium | **reproduced** (2026-12-22) |
+| A5 | **The Rust verifier fails on honest proofs when a fixed column is opened at two rotations, or at none** | native verifier bug | medium | **reproduced** (2026-12-22; no rotation: 2026-12-23) |
+| A6 | The contract cannot take an honest proof when key generation lowers the degree below the domain's | verdict difference | low | **reproduced** on a generated key (2026-12-23); the Lean generator refuses such keys |
 | B1 | `x = 0`, `x3` on an opening point, zero in `f_eval` | same verdict | info | read in code |
 | B2 | Point validation is indirect | hardening | medium | read in code |
 | B3 | Accumulator validated before the instance range check | hardening | low | read in code |
@@ -100,6 +101,7 @@ check that does not check what it claims; **low** = latent, unreachable with tod
 | F37 | The generator orders the opening queries differently from the verifier | structure | info | same point sets on 25 outputs |
 | F38 | The transcript buffer can be too small for the first run | generator bug | high for such a key, none for the deployed one | read in code; the Lean generator refuses such keys |
 | F39 | The direct quotient prints gate names into comments as they are | generator bug (unmerged branch) | low | read in code; fixed in the Lean generator |
+| F40 | solc cannot compile the interpreter's verifier of one small key | generator hazard | low | **reproduced** on a generated key (2026-12-23); the Lean text is Rust's |
 | H1 | The comparison of the two memory layouts compared nothing | our test | medium | fixed; has a control now |
 | H2 | The lint of written slots did not finish on a real contract | our tool | low | fixed |
 | H3 | The interpreter's well-formedness test refused a valid program | our check | low | fixed |
@@ -107,6 +109,10 @@ check that does not check what it claims; **low** = latent, unreachable with tod
 | H5 | The Lean generator accepted keys for which its contract and the Rust verifier would differ | our generator | medium | fixed: four more refusals |
 | H6 | The trusted reader could take the statement `leave` for a number | our trusted reader | medium | fixed: the reader refuses such a constant |
 | H7 | The trusted reader accepted a constructor probe that overwrites solc's memory | our trusted reader | medium | fixed: the reader asks for scratch areas from `0x80` on |
+| H8 | The check's reason for a refusal could name the wrong fault | our check | info | fixed: one function decides and gives the reason |
+| H9 | The corpus reader built the domain from the degree, which hid A6 | our test | low | fixed: the reader builds the key's own domain |
+| H10 | The corpus reader refused gates with challenges or scaled terms | our test | low | fixed |
+| H11 | The supported class left out keys that the generator accepts | our class | low | fixed: the class tests the gates that the program holds |
 | F14 | The memory layout starts where solc puts spilled stack variables; `memory-safe` is false | compiler hazard | latent: the two share memory in the deployed build but never collide (measured) | shell model; fixed in the Lean generator (decision 33) |
 | E1 | Sepolia demo cannot be regenerated | hygiene | info | |
 | E2 | Nested CI workflow probably never runs | hygiene | low | not confirmed |
@@ -196,7 +202,7 @@ or the Rust verifier removes its exclusion.
 - **Further evidence (2026-12-21):** Moonlight's native verifier rejects identity points as well
   (`proving.rs:152-164`), and its circuit forces the flag to zero.
 
-### A5. The Rust verifier panics on honest proofs when a fixed column is opened at two rotations
+### A5. The Rust verifier fails on honest proofs when a fixed column is opened at two rotations, or at none
 
 - **Found by:** proving that the contract and the Rust verifier read a proof's values in the same
   order and number (task S1 of the algebra, 2026-12-22).
@@ -240,6 +246,40 @@ This is a bug of the native verifier (`midnight-proofs`), not of the contract.
   27 fixed columns are queried once each.
 - **Suggested change:** read one evaluation per fixed query that is no simple selector, as the prover
   writes them. No proof that verifies today changes.
+- **A column never opened (2026-12-23).** The same counts differ the other way when a fixed column
+  that is no simple selector has no query at all: the verifier reads one evaluation more than the
+  prover writes, and rejects every honest proof when it prepares (`probe-unused-fixed` in
+  `corpus/generated`; the Rust contract accepts the proof). `CountsAgree` refuses such a key as well.
+  **Found by:** the first reduction of the generated key of finding F40 left a fixed column unread;
+  the Lean planner refused the key with `countsAgree`, and a probe key with one unread column gave
+  Rust's verdicts above.
+
+### A6. The contract cannot take an honest proof when key generation lowers the degree below the domain's
+
+- **Where:** `proofs/src/plonk/keygen.rs:247` makes the evaluation domain from the degree of the
+  constraint system as configured. Key generation then rebuilds the gates in
+  `replace_selectors_with_fixed` (`plonk/circuit.rs:2204-2259`) with the operators `*` and `+`, and
+  `*` turns a product with the constant zero into zero (`circuit.rs:1416`). The key's `cs_degree`
+  is computed after that, and can be lower than the degree of the domain.
+- **What:** the pinned prover and verifier take the number of quotient limbs from the domain
+  (`quotient_poly_degree`); the Rust generator takes it from the key's degree (`cs_degree - 1`,
+  `lowering/protocol/mod.rs:348-352`). The contract expects one limb fewer than the prover writes.
+- **Effect:** the verifier accepts the honest proof, and the contract can never accept one: Rust's
+  own `repack_proof` fails on it (a length mismatch of 48 bytes, one G1 point). No proof is accepted
+  wrongly.
+- **When it matters:** a gate with a product by the constant zero. A circuit written with the
+  operators never has one, because `*` drops it already; it takes an expression built by its
+  constructors. The smallest case is `probe-zero-product` in `corpus/generated`: the gate
+  `s0*(0*a0*a0*a0 + a0 - a1)` at `k = 5` gets a domain for degree 4 and a key of degree 3. 1 of the
+  370 generated keys has it (seed 276).
+- **Found by:** widening the test of Rust against the port to generated keys (PLAN §3, decision 127). On seed
+  276 the program that runs Rust's pipeline panicked in `repack_proof`, and the Lean check of the
+  recorded facts (`extended_k`, `quotient_poly_degree`) failed; the key was reduced by hand.
+- **Lean:** the third clause of `CountsAgree` compares the two counts, so the Lean generator refuses
+  such a key. The corpus reader hid the difference (H9); with it fixed, the class leaves the two
+  keys out.
+- **Suggested change:** in the Rust generator, take the number of limbs from the domain, as the
+  verifier does; or in key generation, make the domain after the gates are rebuilt.
 
 ## B. Same verdict, but worth making explicit
 
@@ -1280,6 +1320,28 @@ Deployed contract, native bodies and inline identities.
   the comment is always one harmless line. The Rust branch is left as it is. Fix there: refuse or
   escape a name with a line break.
 
+### F40. solc cannot compile the interpreter's verifier of one small key
+
+- **What:** on one generated key inside the class (seed 65, `gen-065-k6-d5-ph1-g3-l2-t1-p0`), solc
+  0.8.30 with Rust's own options (`--via-ir --optimize --optimize-runs 200 --evm-version cancun`)
+  stops on the interpreter's verifier: "Cannot swap Variable usr$f with Slot TMP[mload, 0]: too
+  deep in the stack by 1 slots". The verifier with the direct quotient compiles.
+- **Smallest case:** `reduced-065` in `corpus/generated`: one gate `s0*(a6+f0+a2+a5-a7)`, a lookup
+  without selector of `(a4*a1, -(a7*a3)+11*a0)` into `(f2, f3)`, and one of `f1*(a1+8*a0)` into
+  `f4`. Every smaller shape tried compiles, and so does a shape with the same lookups over other
+  columns. It compiles with `--optimize-runs 1` and without the optimizer, and fails with 200,
+  10,000 and 1,000,000 runs and with the legacy pipeline. So it depends on how solc places the whole
+  block on the stack, not on one construct.
+- **Effect:** no wrong verdict. Such a key cannot be deployed with the interpreter; the direct
+  quotient serves it, and its 39 calls agree with Rust's verdicts. 1 of 370 generated keys.
+- **Lean:** the key is inside the class, and the Lean text is Rust's byte for byte, so the Lean
+  contract does not compile either. The theorems are about the text's meaning in Yul; that solc
+  compiles it is outside them (SPEC §2, the row "Shell model" of the trusted base).
+- **Found by:** the program that judges the generated keys' calls compiles each verifier with
+  Rust's `compile_solidity`, and it panicked on seed 65; the reducer and the probes of
+  `pin-outputs/helper/src/circuits/generated.rs` then found the smallest case.
+- **Status:** reproduced. Not fixed: the text that goes on chain is Rust's (PLAN §3, decision 101).
+
 ## G. Checked by reading and found sound
 
 Things looked at with a specific failure in mind, where nothing was found. Listed so they are not
@@ -1431,3 +1493,67 @@ a check that is too strict, hides the bugs that the rest of this file is about.
   every contract of `gen`. `midfall-printed-text` has two such changes among its controls. For the
   layout `pin`, whether solc keeps variables of the constructor from `0x80` on is still a matter of
   F14. PLAN §3 decision 100.
+
+### H8. The check's reason for a refusal could name the wrong fault
+
+- **What:** the check of the annotated code (`Midfall/Ir/Check.lean`) decided with `AExpr.ok` and
+  `ioOk`, and explained a refusal with `AExpr.why` and `ioWhy`, written by hand beside them with
+  the same cases. `ioWhy` had no case for the output of a call in the read-only region, so it said
+  "not meaningful before the call" instead, and it tested the length before the regions, in
+  another order than `ioOk`. The refusal of a call inside an expression always gave the reason of
+  the expression, even when the fault was its result name (already in scope, or the variable of the
+  key's address).
+- **Effect:** none on a theorem or a contract: only the text of an error was wrong, and what the
+  check accepts was never in question.
+- **Found by:** writing one function that does both, as the second review asked (decision 122):
+  `AExpr.chk`, `ioChk` and `aroundChk` return the reason, have the cases of `ok`, `ioOk` and of
+  `ACode.check`, in their order, and `chk_eq`, `ioChk_eq`, `aroundChk_eq` prove that they accept
+  what the old ones accept. Writing their cases next to the old reasons showed the three gaps.
+- **Status:** fixed: `why` and `ioWhy` are now the reasons of `chk` and `ioChk`, so they cannot
+  drift from the decision.
+
+### H9. The corpus reader built the domain from the degree, which hid A6
+
+- **What:** `readKey` in `test/corpus/Corpus.lean` rebuilt the key's evaluation domain with the
+  port of `EvaluationDomain::new` from `cs_degree`. For a key of A6 the domain was made from a
+  higher degree, so the reader gave the generator a key that was consistent where the real one is
+  not, and the third clause of `CountsAgree` could never fail in the tests. `--supported` put the
+  two keys of A6 inside the class, and `--stage` found Rust's text.
+- **Effect:** on the tests only. The check of the recorded facts failed on these keys
+  (`extended_k`, `quotient_poly_degree`), and `midfall-generate` refuses a key whose facts fail, so
+  no contract was made. The docstring of `CountsAgree` said "Rust's constructor of the domain makes
+  the two equal", which is false for such keys.
+- **Found by:** the generated keys (PLAN §3, decision 127): seed 276 was inside the class while its facts
+  failed.
+- **Status:** fixed: the reader builds the domain with the degree that key generation used,
+  `quotient_poly_degree + 1`, and the docstring of `CountsAgree` names the case.
+
+### H10. The corpus reader refused gates with challenges or scaled terms
+
+- **What:** `readExpr` in `test/corpus/Corpus.lean` had no case for the expressions `scaled` and
+  `challenge`, because no recorded circuit has them in a gate. So the port and the generator were
+  never tested on such gates.
+- **Found by:** the first run of `midfall-corpus` on the generated keys ("unknown expression
+  scaled"): 257 generated keys have scaled terms and 50 have challenges.
+- **Status:** fixed. The recorded facts, which compare the degree of every node, hold on all of
+  them, and the port gives Rust's verdicts on the 21 keys with challenges whose calls ran.
+
+### H11. The supported class left out keys that the generator accepts
+
+- **What:** two fields of `Supported` read "the gates of the interpreter's program" as "every
+  gate polynomial after the first four". `QuotientReadable.inProgram` asked each of them for a
+  simple selector, and `CompilerOk.proved` asked that each compile to proved instructions. The
+  program holds fewer: the generator evaluates some of those gates in generated Yul instead
+  (native gates, chosen by a gas heuristic, Rust `quotient.rs:500-528`), and these need neither.
+  So three generated keys with a native gate without a selector, or with an instruction that is
+  not proved (`push_mem_token`), were outside the class while the generator accepted them.
+- **Effect:** none on a contract or a theorem: `Coverage` says that the generator accepts every
+  key of the class, and a class that is too small keeps that true. A user who asked the class
+  about such a key was told no.
+- **Found by:** the generated keys (PLAN §3, decision 127): `midfall-corpus --supported` reported
+  three disagreements on `gen-044`, `gen-064` and `gen-065`, which a run of the planner on each
+  explained. The recorded circuits have no native gate of either kind, so they showed none.
+- **Status:** fixed (decision 130): `inProgram` is gone from `QuotientReadable`, and `CompilerOk`
+  tests the gates of the program as the generator picks them, at the first plan. `gen_coverage` is
+  still proved; the second plan picks the same native gates (`quotientProgram_up`). The class and
+  the generator agree on the 25 recorded circuits and the 53 generated keys.

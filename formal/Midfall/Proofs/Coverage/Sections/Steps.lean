@@ -18,7 +18,7 @@ that use the inversion's scratch, which the tactics read. Layer: coverage (SPEC 
 
 ## Main statements
 * `invZone`: where the scratch lies.
-* `invD_data`, `invD_vk`, `invD_inv`, `invD_elim`, `invD_mono`: reading `invD`.
+* `invD_data`, `invD_inv`, `invD_elim`, `invD_mono`: reading `invD`.
 * `invD_write`, `invD_write_data`, `persD_write_data`: what a write keeps.
 
 ## Proof strategy
@@ -47,41 +47,34 @@ variable {L : Layout} {m : MainMap}
 
 /-- **The slots of `persD`, and the first `w` words of the inversion's scratch.** The slot bound of
     the Lagrange section and of the accumulator's check. -/
-def invD (L : Layout) (w : Nat) : DSet := (persD L false).write L "inv" 0 w
+def invD (L : Layout) (w : Nat) : DSet := (persD L false).write L .inv 0 w
 
 /-- The scratch starts where `data` ends. -/
 theorem invZone (h : IsMain L m) (hm : m.ok = true) :
-    (L.region "vk").base + 32 * (L.region "vk").words ≤ (L.region "data").base ∧
-    (L.region "data").base + 32 * (L.region "data").words ≤ (L.region "inv").base ∧
-    (L.region "inv").base = (L.region "sel").base ∧ 0x80 ≤ (L.region "inv").base ∧
-    (L.region "inv").base + 32 * (L.region "inv").words < 2 ^ 32 := by
+    (L.region .vk).base + 32 * (L.region .vk).words ≤ (L.region .data).base ∧
+    (L.region .data).base + 32 * (L.region .data).words ≤ (L.region .inv).base ∧
+    (L.region .inv).base = (L.region .sel).base ∧ 0x80 ≤ (L.region .inv).base ∧
+    (L.region .inv).base + 32 * (L.region .inv).words < 2 ^ 32 := by
   obtain ⟨z1, z2⟩ := h.zone hm
   obtain ⟨⟨_, _, _, _, _, _, _, _, _⟩, _, _, _, _, _, _, _, _, _⟩ := (MainMap.ok_iff m).mp hm
-  have e : (L.region "inv").base = (L.region "sel").base := by simp only [h.inv, h.sel]
+  have e : (L.region .inv).base = (L.region .sel).base := by simp only [h.inv, h.sel]
   refine ⟨z1, by rw [e]; exact z2, e, by simp only [h.inv]; omega, L.bounded _⟩
 
 /-- A word of `data` is meaningful in `invD`. -/
 theorem invD_data (h : IsMain L m) (hm : m.ok = true) {w i : Nat}
-    (hi : i < (L.region "data").words) : (invD L w).has L "data" i = true := by
+    (hi : i < (L.region .data).words) : (invD L w).has L .data i = true := by
   have := invZone h hm
   rw [invD, DSet.has_write_iff]
   exact Or.inr ⟨persD_data h hm false hi, by omega⟩
 
-/-- A word of the payload is meaningful in `invD`. -/
-theorem invD_vk (h : IsMain L m) (hm : m.ok = true) {w i : Nat}
-    (hi : i < (L.region "vk").words) : (invD L w).has L "vk" i = true := by
-  have := invZone h hm
-  rw [invD, DSet.has_write_iff]
-  exact Or.inr ⟨persD_vk h hm false hi, by omega⟩
-
 /-- A written word of the scratch is meaningful in `invD`. -/
-theorem invD_inv {w i : Nat} (hi : i < w) : (invD L w).has L "inv" i = true := by
+theorem invD_inv {w i : Nat} (hi : i < w) : (invD L w).has L .inv i = true := by
   rw [invD, DSet.has_write_iff]
   exact Or.inl ⟨rfl, by omega, by omega⟩
 
 /-- `invD` has the slots of `persD`. -/
 theorem persD_invD (h : IsMain L m) (hm : m.ok = true) {w : Nat}
-    (hw : w ≤ (L.region "inv").words) : DLe L (persD L false) (invD L w) := by
+    (hw : w ≤ (L.region .inv).words) : DLe L (persD L false) (invD L w) := by
   have := invZone h hm
   refine persD_write h hm (DLe.refl _ _) _ _ _ (Or.inr (Or.inr (Or.inr ?_)))
   simp only [Layout.addr, Bool.false_eq_true, ite_false]
@@ -89,7 +82,7 @@ theorem persD_invD (h : IsMain L m) (hm : m.ok = true) {w : Nat}
 
 /-- A slot of `invD` is a written word of the scratch or a slot of `persD`. -/
 theorem invD_elim {w : Nat} {r : RegionName} {i : Nat} (hh : (invD L w).has L r i = true) :
-    (r = "inv" ∧ i < w) ∨ (persD L false).has L r i = true := by
+    (r = .inv ∧ i < w) ∨ (persD L false).has L r i = true := by
   rw [invD, DSet.has_write_iff] at hh
   rcases hh with ⟨e, _, hi⟩ | ⟨hh, _⟩
   · exact Or.inl ⟨e, by omega⟩
@@ -97,7 +90,7 @@ theorem invD_elim {w : Nat} {r : RegionName} {i : Nat} (hh : (invD L w).has L r 
 
 /-- Fewer written words are a lower bound. -/
 theorem invD_mono (h : IsMain L m) (hm : m.ok = true) {w w' : Nat} (hw : w ≤ w')
-    (hw' : w' ≤ (L.region "inv").words) : DLe L (invD L w) (invD L w') := by
+    (hw' : w' ≤ (L.region .inv).words) : DLe L (invD L w) (invD L w') := by
   intro r j hj
   rcases invD_elim hj with ⟨rfl, hj⟩ | hj
   · exact invD_inv (by omega)
@@ -105,9 +98,9 @@ theorem invD_mono (h : IsMain L m) (hm : m.ok = true) {w w' : Nat} (hw : w ≤ w
 
 /-- **Writing `k` words of the scratch from word `i ≤ w` on**: the first `w'` words are written. -/
 theorem invD_write (h : IsMain L m) (hm : m.ok = true) {D : DSet} {w w' i k : Nat}
-    (hD : DLe L (invD L w) D) (hw : w ≤ (L.region "inv").words) (hi : i ≤ w)
-    (hw' : w' ≤ w ∨ w' ≤ i + k) (hk : i + k ≤ (L.region "inv").words) :
-    DLe L (invD L w') (D.write L "inv" i k) := by
+    (hD : DLe L (invD L w) D) (hw : w ≤ (L.region .inv).words) (hi : i ≤ w)
+    (hw' : w' ≤ w ∨ w' ≤ i + k) (hk : i + k ≤ (L.region .inv).words) :
+    DLe L (invD L w') (D.write L .inv i k) := by
   intro r j hj
   have hz := invZone h hm
   rcases invD_elim hj with ⟨rfl, hj⟩ | hj
@@ -115,29 +108,29 @@ theorem invD_write (h : IsMain L m) (hm : m.ok = true) {D : DSet} {w w' i k : Na
     by_cases hin : i ≤ j ∧ j < i + k
     · exact Or.inl ⟨rfl, hin⟩
     · exact Or.inr ⟨hD _ _ (invD_inv (by omega)), by omega⟩
-  · refine persD_write h hm ((persD_invD h hm hw).trans hD) "inv" i k
+  · refine persD_write h hm ((persD_invD h hm hw).trans hD) .inv i k
       (Or.inr (Or.inr (Or.inr ?_))) _ _ hj
     simp only [Layout.addr, Bool.false_eq_true, ite_false]
     omega
 
 /-- **Writing words of `data`** keeps `invD`. -/
 theorem invD_write_data (h : IsMain L m) (hm : m.ok = true) {D : DSet} {w i k : Nat}
-    (hD : DLe L (invD L w) D) (hw : w ≤ (L.region "inv").words)
-    (hk : i + k ≤ (L.region "data").words) : DLe L (invD L w) (D.write L "data" i k) := by
+    (hD : DLe L (invD L w) D) (hw : w ≤ (L.region .inv).words)
+    (hk : i + k ≤ (L.region .data).words) : DLe L (invD L w) (D.write L .data i k) := by
   intro r j hj
   have hz := invZone h hm
   rcases invD_elim hj with ⟨rfl, hw'⟩ | hj
   · rw [DSet.has_write_iff]
     exact Or.inr ⟨hD _ _ (invD_inv hw'), by omega⟩
-  · exact persD_write h hm ((persD_invD h hm hw).trans hD) "data" i k (Or.inl ⟨rfl, hk⟩) _ _ hj
+  · exact persD_write h hm ((persD_invD h hm hw).trans hD) .data i k (Or.inl ⟨rfl, hk⟩) _ _ hj
 
 end
 
 /-- **Writing words of `data`** keeps `persD` without the selector sums. -/
 theorem persD_write_data {L : Layout} {m : MainMap} (h : IsMain L m) (hm : m.ok = true) {i k : Nat}
-    (hk : i + k ≤ (L.region "data").words) :
-    DLe L (persD L false) ((persD L false).write L "data" i k) :=
-  persD_write h hm (DLe.refl _ _) "data" i k (Or.inl ⟨rfl, hk⟩)
+    (hk : i + k ≤ (L.region .data).words) :
+    DLe L (persD L false) ((persD L false).write L .data i k) :=
+  persD_write h hm (DLe.refl _ _) .data i k (Or.inl ⟨rfl, hk⟩)
 
 /-! ### Tactics for the side conditions -/
 
@@ -169,7 +162,6 @@ macro "slot" : tactic =>
   `(tactic| first
       | exact invD_data (by assumption) (by assumption) (by omega)
       | exact invD_inv (by omega)
-      | exact invD_vk (by assumption) (by assumption) (by omega)
       | exact persD_data (by assumption) (by assumption) _ (by omega)
       | exact persD_vk (by assumption) (by assumption) _ (by omega))
 

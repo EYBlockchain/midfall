@@ -103,11 +103,11 @@ theorem pairs_quiet (S : OpeningSchedule) (fr : MsmFrame) : ∀ (es : List (ℕ 
 
 /-- The four values read once, and the powers of `x4`. -/
 def frameHeadPC (S : OpeningSchedule) : List PCode := (S.finalMsmPC 0).take 4 ++
-  x4BlockPC S.sets.length S.truncated (S.at' .fEval) "data" (S.ix .fEval)
+  x4BlockPC S.sets.length S.truncated (S.at' .fEval) .data (S.ix .fEval)
 
 /-- The pair of `f_com`, the last one. -/
 def fComPC (S : OpeningSchedule) : List PCode :=
-  pairPC S.msmFrame (S.msmTerms - 1) (S.adr .fCom) ("data", S.ix .fCom)
+  pairPC S.msmFrame (S.msmTerms - 1) (S.adr .fCom) (.data, S.ix .fCom)
     (pv (idxName "x4_pow_" S.sets.length))
 
 /-- **The sub-block up to the call**: the frame is written. -/
@@ -117,13 +117,13 @@ def framePC (S : OpeningSchedule) : List PCode :=
 /-- The call's frame and output. -/
 def msmIO (S : OpeningSchedule) : PCallIO :=
   { addr := 0x0c, inE := pm S.msmFrame.addr, inR := S.msmFrame.reg, inI := S.msmFrame.ix,
-    inW := 5 * S.msmTerms, outE := S.adr .finalCom, outR := "data", outI := S.ix .finalCom,
+    inW := 5 * S.msmTerms, outE := S.adr .finalCom, outR := .data, outI := S.ix .finalCom,
     outW := 4, inF := .hexMin, outF := .hexMin }
 
 /-- **The sub-block is the frame, the guarded call, and the store of `v`.** -/
 theorem finalMsm_cut (S : OpeningSchedule) (site : ℕ) : S.finalMsmPC site =
     framePC S ++ ([flagCallIfPC "success" site (msmIO S)] ++
-      [.store (S.adr .v) "data" (S.ix .v) (pv "v")]) := by
+      [.store (S.adr .v) .data (S.ix .v) (pv "v")]) := by
   simp only [framePC, frameHeadPC, fComPC, OpeningSchedule.finalMsmPC, List.append_assoc]
   rfl
 
@@ -153,9 +153,9 @@ theorem HasPair.frame {S : OpeningSchedule} {sl : RegionName × ℕ}
 
 /-- The pair of `f_com` is in the frame. -/
 theorem fCom_pair (S : OpeningSchedule) :
-    HasPair S S.msmTerms ("data", S.ix .fCom) (framePC S) := by
+    HasPair S S.msmTerms (.data, S.ix .fCom) (framePC S) := by
   have ht : S.msmTerms = termsOf S S.entries + 1 := rfl
-  have h := HasPair.pair (S := S) (S.msmTerms - 1) (S.adr .fCom) ("data", S.ix .fCom)
+  have h := HasPair.pair (S := S) (S.msmTerms - 1) (S.adr .fCom) (.data, S.ix .fCom)
     (pv (idxName "x4_pow_" S.sets.length))
   rw [show S.msmTerms - 1 + 1 = S.msmTerms by omega] at h
   exact (h.right ((pairs_frame S S.entries 0).mono (by omega))).right (head_frame S 0)
@@ -200,7 +200,7 @@ theorem com_addr {c : CommitSlot} (hc : ProofPoint.com c ∈ p.protocol.points) 
 
 /-- **Every point of the proof but `pi` has its pair in the frame**, copied from its slot. -/
 theorem point_pair (hp : Plan.of I z = .ok p) {q : ProofPoint} (hq : q ∈ p.protocol.points)
-    (hpi : q ≠ .pi) : HasPair p.opening p.opening.msmTerms ("data", ptSlot p q)
+    (hpi : q ≠ .pi) : HasPair p.opening p.opening.msmTerms (.data, ptSlot p q)
       (framePC p.opening) := by
   have hc := consumed_of_plan hp hq
   simp only [Midfall.Gen.consumed, List.mem_append, List.mem_flatMap, List.mem_cons,
@@ -254,12 +254,12 @@ variable {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
 theorem finalMsm_takes (hp : Plan.of I z = .ok p) (hP : HonestPrecompiles Pc product)
     (hH : Eip2537.Holds g1 c₂ product) (s : ℕ) {V V' : Vars} {σ σ' : Store}
     (h : semL C env (.ordinary Pc) (finalMsmC p s) V σ = .next V' σ') (ht : Truthy V') :
-    Truthy V ∧ ∀ q ∈ p.protocol.points, q ≠ .pi → HoldsPt g1 "data" (ptSlot p q) σ := by
+    Truthy V ∧ ∀ q ∈ p.protocol.points, q ≠ .pi → HoldsPt g1 .data (ptSlot p q) σ := by
   obtain ⟨W, h, hW⟩ := block_next h
   rw [finalMsm_cut, toACodeL_append, toACodeL_append] at h hW
   have hd : "success" ∉ declsL (toACodeL (framePC p.opening) ++
       (toACodeL [flagCallIfPC "success" s (msmIO p.opening)] ++
-        toACodeL [.store (p.opening.adr .v) "data" (p.opening.ix .v) (pv "v")])) := by
+        toACodeL [.store (p.opening.adr .v) .data (p.opening.ix .v) (pv "v")])) := by
     rw [declsL_append, declsL_append, List.mem_append, not_or]
     refine ⟨fun hm => frame_quiet p.opening (declsL_sub _ hm), ?_⟩
     simp [toACodeL, PCode.toACode, flagCallIfPC, declsL, decls]

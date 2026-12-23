@@ -17,8 +17,8 @@ None.
 
 ## Proof strategy
 The planner's test on the gates' addresses gives the range that `compile_up` and `allCandidates_up`
-need: the addresses of the emitter's polynomials are those of the compiler's (`gateIds_poly`,
-`lowerN_of_lower`).
+need: the compiler's polynomials are the emitter's with the columns forgotten (`gateIds_poly`,
+`lower_eq_ok`), so they read the same addresses.
 
 ## Assumptions
 `hr`: the moved addresses are below `0x10000`. It is needed: the planner refuses them otherwise.
@@ -73,67 +73,6 @@ theorem gateExprs_up (h : MovedQ d W.toQLayout W'.toQLayout) :
 
 /-! ### Every gate can be lowered for the emitter -/
 
-/-- The compiler and the emitter lower the same polynomials. -/
-theorem lowerN_of_lower {e : Expression (Fr p)} {x : QExpr (Fr p)} (hx : lower cs L e = .ok x) :
-    ∃ y, lowerN cs L e = .ok y := by
-  induction e generalizing x with
-  | constant c => exact ⟨_, rfl⟩
-  | selector s => cases hx
-  | fixed q =>
-    simp only [lower] at hx
-    simp only [lowerN, queryN, evalWord]
-    split at hx
-    · next hq =>
-      rw [ite_eq_left hq]
-      split
-      · exact ⟨_, rfl⟩
-      · next hs =>
-        rw [ite_eq_right hs] at hx
-        cases ha : L.fixed q.columnIndex q.rotation.int with
-        | none => rw [ha] at hx; cases hx
-        | some a => exact ⟨_, rfl⟩
-    · cases hx
-  | advice q =>
-    simp only [lower] at hx
-    simp only [lowerN, queryN, evalWord]
-    split at hx
-    · next hq =>
-      rw [ite_eq_left hq]
-      cases ha : L.advice q.columnIndex q.rotation.int with
-      | none => rw [ha] at hx; cases hx
-      | some a => exact ⟨_, rfl⟩
-    · cases hx
-  | «instance» q =>
-    simp only [lower] at hx
-    simp only [lowerN, queryN, evalWord]
-    split at hx
-    · next hq =>
-      rw [ite_eq_left hq]
-      split
-      · next hs =>
-        rw [ite_eq_left hs] at hx
-        cases ha : L.committed q.columnIndex q.rotation.int with
-        | none => rw [ha] at hx; cases hx
-        | some a => exact ⟨_, rfl⟩
-      · exact ⟨_, rfl⟩
-    · cases hx
-  | challenge c =>
-    simp only [lower] at hx
-    simp only [lowerN, queryN, evalWord]
-    cases ha : L.challenge c.index with
-    | none => rw [ha] at hx; cases hx
-    | some a => exact ⟨_, rfl⟩
-  | negated a ih | scaled a c ih =>
-    obtain ⟨x', hx', -⟩ := bind_ok hx
-    obtain ⟨y, hy⟩ := ih hx'
-    simp only [lowerN, hy]; exact ⟨_, rfl⟩
-  | sum a b iha ihb | product a b iha ihb =>
-    obtain ⟨x1, hx1, hx⟩ := bind_ok hx
-    obtain ⟨x2, hx2, -⟩ := bind_ok hx
-    obtain ⟨y1, hy1⟩ := iha hx1
-    obtain ⟨y2, hy2⟩ := ihb hx2
-    simp only [lowerN, hy1, hy2]; exact ⟨_, rfl⟩
-
 /-- Every polynomial of a gate has a form for the compiler, when all gates have. -/
 theorem gateIds_poly {gs : List (GateId p)} (h : gateIds cs L = .ok gs) :
     ∀ G ∈ cs.gates.toList, ∀ e ∈ G.polys.toList, ∃ x, lower cs L e = .ok x := by
@@ -155,7 +94,7 @@ theorem gateExprs_total {gs : List (GateId p)} (h : gateIds cs W.toQLayout = .ok
   mapM_total fun e he => by
     obtain ⟨G, hG, he⟩ := List.mem_flatMap.1 he
     obtain ⟨x, hx⟩ := gateIds_poly h G hG e he
-    obtain ⟨y, hy⟩ := lowerN_of_lower hx
+    obtain ⟨y, hy, -⟩ := lower_eq_ok.1 hx
     exact ⟨y, by rw [hy]; rfl⟩
 
 /-- **What the gates' code reads fits when the emitter's words do.** -/
@@ -165,10 +104,11 @@ theorem gateIds_fits {gs : List (GateId p)} {es : List NExpr}
   intro g hg'
   obtain ⟨G, hG, e, he', -, hx⟩ := gateIds_from hg g hg'
   obtain ⟨y, hy, hl⟩ := mem_source (mapM_ok he) e (List.mem_flatMap.2 ⟨G, hG, he'⟩)
-  refine lower_fits hx (y := y) ?_ (h y hy)
-  cases hl' : lowerN cs W.toQLayout e with
-  | error e => rw [hl'] at hl; cases hl
-  | ok z => rw [hl'] at hl; cases hl; rfl
+  obtain ⟨n, hn, hx⟩ := lower_eq_ok.1 hx
+  rw [hn] at hl
+  cases hl
+  rw [← hx]
+  exact toQ_fits (h _ hy)
 
 /-! ### The program at the moved addresses -/
 
@@ -200,11 +140,11 @@ theorem quotientProgram_up (h : MovedQ d W.toQLayout W'.toQLayout) {P : Program 
     exact (hR' b (List.mem_flatMap.2 ⟨e, he, hb⟩)).2
   have h2 : chooseNative (gs.map (GateId.up d)) (es.map (NExpr.up d)) = .ok ns := by
     rw [← hn]; unfold chooseNative; rw [allCandidates_up hF hN]
-  have h3 := compile_up h.toMovedL deg (formsOf gs.length ns) fun gs' hg' => by
+  have h3 := compile_up h deg (formsOf gs.length ns) fun gs' hg' => by
     rw [hg] at hg'; cases hg'; exact hF
   rw [hc] at h3
   unfold quotientProgram
-  rw [gateExprs_up h, he, gateIds_up h.toMovedL, hg]
+  rw [gateExprs_up h, he, gateIds_up h, hg]
   simp only [Except.map, bind, Except.bind, h1, h2, List.length_map, h3]
   congr 2
   rw [List.zip_map_right]

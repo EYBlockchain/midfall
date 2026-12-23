@@ -117,11 +117,11 @@ def vkIx (p : Midfall.Gen.Plan) (a : ℕ) : ℕ := (a - p.layout.vkMptr) / 32
 structure RepRoots (p : Midfall.Gen.Plan) (vk : VerifyingKey (Fr r) G₁) (σ : Store) : Prop where
   /-- The inverse of the number of rows, computed from the plan's `k`. The key's own
       `barycentricWeight`, which the Reference uses, does not enter. -/
-  nInv : σ (.mem "vk" (VkSlot.word .nInv)) = wd (((2 ^ p.protocol.k : ℕ) : Fr r)⁻¹)
+  nInv : σ (.mem .vk (VkSlot.word .nInv)) = wd (((2 ^ p.protocol.k : ℕ) : Fr r)⁻¹)
   /-- The root of unity. -/
-  omega : σ (.mem "vk" (VkSlot.word .omega)) = wd vk.domain.omega
+  omega : σ (.mem .vk (VkSlot.word .omega)) = wd vk.domain.omega
   /-- The root of the last usable row. -/
-  omegaInvToL : σ (.mem "vk" (VkSlot.word .omegaInvToL)) =
+  omegaInvToL : σ (.mem .vk (VkSlot.word .omegaInvToL)) =
     wd (vk.domain.omegaInv ^ p.protocol.rotationLast)
 
 /-- **The region `vk` holds the key**: every word of the payload is the word of the value of the
@@ -134,39 +134,39 @@ structure RepKey (g1 : G1Codec G₁) (c₂ : G2Enc G₂) (gen : G₁) [Inv G₂]
     (params : ParamsVerifierKZG G₁ G₂) (p : Midfall.Gen.Plan) (vk : VerifyingKey (Fr r) G₁)
     (c : QuotientCode) (σ : Store) : Prop extends RepRoots p vk σ where
   /-- The digest of the key: the transcript's first word. -/
-  digest : σ (.mem "vk" (VkSlot.word .digest)) = wd vk.transcriptRepr
+  digest : σ (.mem .vk (VkSlot.word .digest)) = wd vk.transcriptRepr
   /-- The number of public inputs. -/
-  numInstances : σ (.mem "vk" (VkSlot.word .numInstances)) = BitVec.ofNat 256 p.ni
+  numInstances : σ (.mem .vk (VkSlot.word .numInstances)) = BitVec.ofNat 256 p.ni
   /-- The logarithm of the number of rows. -/
-  k : σ (.mem "vk" (VkSlot.word .k)) = BitVec.ofNat 256 p.protocol.k
+  k : σ (.mem .vk (VkSlot.word .k)) = BitVec.ofNat 256 p.protocol.k
   /-- The inverse of the root of unity. -/
-  omegaInv : σ (.mem "vk" (VkSlot.word .omegaInv)) = wd vk.domain.omegaInv
+  omegaInv : σ (.mem .vk (VkSlot.word .omegaInv)) = wd vk.domain.omegaInv
   /-- The accumulator's encoding: whether there is one, its offset, its limbs, their bits. -/
-  acc : ∀ j < 4, σ (.mem "vk" (VkSlot.word .hasAccumulator + j)) = BitVec.ofNat 256
+  acc : ∀ j < 4, σ (.mem .vk (VkSlot.word .hasAccumulator + j)) = BitVec.ofNat 256
     ((p.input.config.accumulator.map fun e =>
       [1, e.offset, e.numLimbs, e.numLimbBits].getD j 0).getD 0)
   /-- The hash of the quotient's certificate. -/
-  certHash : σ (.mem "vk" (VkSlot.word .certHash)) = BitVec.ofNat 256 c.certHash
+  certHash : σ (.mem .vk (VkSlot.word .certHash)) = BitVec.ofNat 256 c.certHash
   /-- The generator of `G₁`. -/
-  g1Base : RepPt g1 "vk" (VkSlot.word .g1) gen σ
+  g1Base : RepPt g1 .vk (VkSlot.word .g1) gen σ
   /-- The generator of `G₂`: the inverse of the point the Reference pairs the right side with. -/
-  g2 : ∀ j < 8, σ (.mem "vk" (VkSlot.word .g2 + j)) =
+  g2 : ∀ j < 8, σ (.mem .vk (VkSlot.word .g2 + j)) =
     wordFrom (c₂.toEip params.nG2Prepared⁻¹).data.toList (32 * j)
   /-- Minus the secret's point. -/
-  negSG2 : ∀ j < 8, σ (.mem "vk" (VkSlot.word .negSG2 + j)) =
+  negSG2 : ∀ j < 8, σ (.mem .vk (VkSlot.word .negSG2 + j)) =
     wordFrom (c₂.toEip params.sG2Prepared⁻¹).data.toList (32 * j)
   /-- The constants of the quotient's program. -/
   consts : ∀ j < p.quotient.consts,
-    σ (.mem "vk" (vkHeaderWords + j)) = BitVec.ofNat 256 (c.consts.getD j 0)
+    σ (.mem .vk (vkHeaderWords + j)) = BitVec.ofNat 256 (c.consts.getD j 0)
   /-- The quotient's program, filled up with zeros. -/
   program : ∀ j < p.quotient.programWords,
-    σ (.mem "vk" (vkHeaderWords + p.quotient.consts + j)) = wordFrom c.program.data.toList (32 * j)
+    σ (.mem .vk (vkHeaderWords + p.quotient.consts + j)) = wordFrom c.program.data.toList (32 * j)
   /-- The commitments of the fixed columns. -/
   fixed : ∀ i < p.protocol.fixedColumns,
-    RepPt g1 "vk" (vkIx p (p.fixedCom i)) (vk.fixedCommitments.getD i gen) σ
+    RepPt g1 .vk (vkIx p (p.fixedCom i)) (vk.fixedCommitments.getD i gen) σ
   /-- The commitments of the permutation's columns. -/
   perm : ∀ i < p.protocol.permColumns,
-    RepPt g1 "vk" (vkIx p (p.layout.permCommsBase p.protocol.permColumns + g1Bytes * i))
+    RepPt g1 .vk (vkIx p (p.layout.permCommsBase p.protocol.permColumns + g1Bytes * i))
       (vk.permutation.commitments.getD i gen) σ
 
 end Key
@@ -184,17 +184,17 @@ def slotIx (p : Midfall.Gen.Plan) (s : ThetaSlot) : ℕ :=
     nothing without an accumulator. -/
 def RepAcc (g1 : G1Codec G) (p : Midfall.Gen.Plan) : Option (G × G) → Store → Prop
   | none, _ => True
-  | some (L, R), σ => RepPt g1 "data" (slotIx p .accLhs) L σ ∧
-      RepPt g1 "data" (slotIx p .accRhs) R σ
+  | some (L, R), σ => RepPt g1 .data (slotIx p .accLhs) L σ ∧
+      RepPt g1 .data (slotIx p .accRhs) R σ
 
 /-- **The slots the accumulator's check may change**: the two points, and the input of its
     multiplications in the scratch region `inv`: one pair of five words for the point and one for
     each scalar of the tail. None without an accumulator. -/
 def accW (p : Midfall.Gen.Plan) (k : Slot) : Prop :=
   ∃ A, p.acc = some A ∧
-    ((∃ j < 4, k = .mem "data" (slotIx p .accLhs + j)) ∨
-      (∃ j < 4, k = .mem "data" (slotIx p .accRhs + j)) ∨
-      ∃ j < 5 * (A.tail.length + 1), k = .mem "inv" (A.scratchIx + j))
+    ((∃ j < 4, k = .mem .data (slotIx p .accLhs + j)) ∨
+      (∃ j < 4, k = .mem .data (slotIx p .accRhs + j)) ∨
+      ∃ j < 5 * (A.tail.length + 1), k = .mem .inv (A.scratchIx + j))
 
 end Acc
 
@@ -204,17 +204,17 @@ end Acc
     which the typed values determine and no later section of the version 1 profile reads. -/
 structure RepLagr (p : Midfall.Gen.Plan) (b : Lagr (Fr r)) (σ : Store) : Prop where
   /-- `x^n`. -/
-  xn : σ (.mem "data" (slotIx p .xN)) = wd b.xn
+  xn : σ (.mem .data (slotIx p .xN)) = wd b.xn
   /-- `(x^n - 1)⁻¹`. -/
-  xnInv : σ (.mem "data" (slotIx p .xNMinus1Inv)) = wd (b.xn - 1)⁻¹
+  xnInv : σ (.mem .data (slotIx p .xNMinus1Inv)) = wd (b.xn - 1)⁻¹
   /-- The Lagrange value of the last usable row. -/
-  lLast : σ (.mem "data" (slotIx p .lLast)) = wd b.lLast
+  lLast : σ (.mem .data (slotIx p .lLast)) = wd b.lLast
   /-- The sum over the rows after it. -/
-  lBlind : σ (.mem "data" (slotIx p .lBlind)) = wd b.lBlind
+  lBlind : σ (.mem .data (slotIx p .lBlind)) = wd b.lBlind
   /-- The Lagrange value of row 0. -/
-  l0 : σ (.mem "data" (slotIx p .l0)) = wd b.l0
+  l0 : σ (.mem .data (slotIx p .l0)) = wd b.l0
   /-- The evaluation of the public inputs. -/
-  instEval : σ (.mem "data" (slotIx p .instanceEval)) = wd b.instEval
+  instEval : σ (.mem .data (slotIx p .instanceEval)) = wd b.instEval
 
 /-- **The slots the Lagrange block may change**: its table, from `X_N_MPTR` on, one word for each
     denominator and one for `x^n - 1` (at least the six results); and the scratch of the batch
@@ -224,8 +224,8 @@ structure RepLagr (p : Midfall.Gen.Plan) (b : Lagr (Fr r)) (σ : Store) : Prop w
     slots after `X_N_MPTR`, and it reaches the word `Q_EVAL_CPTR_MPTR` as soon as
     `26 + den ≥ 201`. -/
 def lagrangeW (p : Midfall.Gen.Plan) (k : Slot) : Prop :=
-  (∃ e ≤ max p.lagrange.den 5, k = .mem "data" (p.lagrange.tab e)) ∨
-    ∃ j < p.lagrange.den + 5, k = .mem "inv" j
+  (∃ e ≤ max p.lagrange.den 5, k = .mem .data (p.lagrange.tab e)) ∨
+    ∃ j < p.lagrange.den + 5, k = .mem .inv j
 
 /-! ### The proof's messages in the calldata -/
 

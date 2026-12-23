@@ -10,11 +10,11 @@ The planner chooses which gates are written as Yul from the estimated gas and si
 same choice when all addresses are moved. Layer: coverage (SPEC §3, §11).
 
 ## Main definitions
-* `MovedQ d L L'`: `MovedL` and the word of the public inputs' evaluation moved too.
+None.
 
 ## Main statements
-* `lowerN_up`, `gateIdent_up`: a gate's polynomial and its lines, moved.
-* `gateIdent_fits`, `lower_fits`: its words can be moved when its addresses are in range.
+* `gateIdent_up`: a gate's lines, moved.
+* `gateIdent_fits`, `toQ_fits`: its words can be moved when its addresses are in range.
 * `unbound_up`: a name is missing in both or in none.
 * `candidateOf_up`, `allCandidates_up`: **the same candidates, with the same savings.**
 
@@ -87,52 +87,8 @@ theorem mapM_congr_up {β' : Type} {f' : α → Except ε β'} (u : β → β') 
 
 end
 
-/-! ### The polynomials of the emitter -/
-
-/-- **The addresses `L'` are those of `L`, all `d` bytes higher**, the named word included. -/
-structure MovedQ (d : Nat) (L L' : QLayout) : Prop extends MovedL d L L' where
-  /-- The evaluation of the public instances. -/
-  token : L'.token instanceEvalToken = L.token instanceEvalToken + d
-
 section
-variable {p : ℕ} {d : Nat} {cs : ConstraintSystem (Fr p)} {L L' : QLayout}
-
-/-- The word of an evaluation in the moved table is the moved word, and it is missing in both or in
-    none. -/
-theorem evalWord_up (h : MovedQ d L L') (k : ColKind) (c : Nat) (rot : Int) :
-    evalWord cs L' k c rot = (evalWord cs L k c rot).map (Option.map (EvalWord.up d)) := by
-  cases k with
-  | advice => simp only [evalWord, h.advice]; cases L.advice c rot <;> rfl
-  | fixed => simp only [evalWord, h.fixed]; split <;> [rfl; (cases L.fixed c rot <;> rfl)]
-  | «instance» =>
-    simp only [evalWord, h.committed, h.numCommitted, h.token]
-    split
-    · cases L.committed c rot <;> rfl
-    · rfl
-  | challenge => simp only [evalWord, h.challenge]; cases L.challenge c <;> rfl
-
-/-- A query with the moved table is the moved query, and it is refused in both or in none. -/
-theorem queryN_up (h : MovedQ d L L') (b : Bool) (k : ColKind) (c : Nat) (rot : Int) :
-    queryN cs L' b k c rot = (queryN cs L b k c rot).map (NExpr.up d) := by
-  unfold queryN
-  split
-  · rw [evalWord_up h]
-    cases evalWord cs L k c rot with
-    | error e => rfl
-    | ok w => cases w <;> rfl
-  · rfl
-
-/-- **A polynomial for the emitter**, read with the moved table, is the moved polynomial. -/
-theorem lowerN_up (h : MovedQ d L L') (e : Expression (Fr p)) :
-    lowerN cs L' e = (lowerN cs L e).map (NExpr.up d) := by
-  induction e with
-  | constant c => rfl
-  | selector s => rfl
-  | fixed q | advice q | «instance» q => exact queryN_up h _ _ _ _
-  | challenge c => exact queryN_up h _ _ _ _
-  | negated a ih | scaled a c ih => simp only [lowerN, ih]; cases lowerN cs L a <;> rfl
-  | sum a b iha ihb | product a b iha ihb =>
-    simp only [lowerN, iha, ihb]; cases lowerN cs L a <;> cases lowerN cs L b <;> rfl
+variable {p : ℕ} {d : Nat}
 
 /-! ### The range of the addresses -/
 
@@ -151,76 +107,13 @@ theorem nfits_of_addrs {e : NExpr} (h : ∀ a ∈ e.addrs, InRange a ∧ InRange
       ihb fun x hx => h x (List.mem_append_right _ hx)⟩
 
 /-- **What the compiler's form of a polynomial reads is in range** when what the emitter's form
-    reads is: both take the addresses from the same table. -/
-theorem lower_fits {e : Expression (Fr p)} {x : QExpr (Fr p)} {y : NExpr}
-    (hx : lower cs L e = .ok x) (hy : lowerN cs L e = .ok y) (h : NFits d y) :
-    x.AllMem (Fits d) := by
-  have hf : ∀ a, WordFits d (.at a) → Fits d (.lit a) := fun a h => by
-    have := h.2.2; change a + d ≤ 65535; omega
-  induction e generalizing x y with
-  | constant c => cases hx; trivial
-  | selector s => cases hx
-  | fixed q =>
-    simp only [lower] at hx
-    simp only [lowerN, queryN, evalWord] at hy
-    split at hx
-    · next hq =>
-      rw [ite_eq_left hq] at hy
-      split at hx
-      · cases hx; trivial
-      · next hs =>
-        rw [ite_eq_right hs] at hy
-        cases ha : L.fixed q.columnIndex q.rotation.int with
-        | none => rw [ha] at hx; cases hx
-        | some a => rw [ha] at hx hy; cases hx; cases hy; exact hf a h
-    · cases hx
-  | advice q =>
-    simp only [lower] at hx
-    simp only [lowerN, queryN, evalWord] at hy
-    split at hx
-    · next hq =>
-      rw [ite_eq_left hq] at hy
-      cases ha : L.advice q.columnIndex q.rotation.int with
-      | none => rw [ha] at hx; cases hx
-      | some a => rw [ha] at hx hy; cases hx; cases hy; exact hf a h
-    · cases hx
-  | «instance» q =>
-    simp only [lower] at hx
-    simp only [lowerN, queryN, evalWord] at hy
-    split at hx
-    · next hq =>
-      rw [ite_eq_left hq] at hy
-      split at hx
-      · next hs =>
-        rw [ite_eq_left hs] at hy
-        cases ha : L.committed q.columnIndex q.rotation.int with
-        | none => rw [ha] at hx; cases hx
-        | some a => rw [ha] at hx hy; cases hx; cases hy; exact hf a h
-      · cases hx; trivial
-    · cases hx
-  | challenge c =>
-    simp only [lower] at hx
-    simp only [lowerN, queryN, evalWord] at hy
-    cases ha : L.challenge c.index with
-    | none => rw [ha] at hx; cases hx
-    | some a => rw [ha] at hx hy; cases hx; cases hy; exact hf a h
-  | negated a ih =>
-    obtain ⟨x', hx', hx⟩ := bind_ok hx
-    obtain ⟨y', hy', hy⟩ := bind_ok hy
-    cases hx; cases hy
-    exact (ih hx' hy' h : x'.AllMem (Fits d))
-  | scaled a c ih =>
-    obtain ⟨x', hx', hx⟩ := bind_ok hx
-    obtain ⟨y', hy', hy⟩ := bind_ok hy
-    cases hx; cases hy
-    exact ⟨ih hx' hy' h, trivial⟩
-  | sum a b iha ihb | product a b iha ihb =>
-    obtain ⟨x1, hx1, hx⟩ := bind_ok hx
-    obtain ⟨x2, hx2, hx⟩ := bind_ok hx
-    obtain ⟨y1, hy1, hy⟩ := bind_ok hy
-    obtain ⟨y2, hy2, hy⟩ := bind_ok hy
-    cases hx; cases hy
-    exact ⟨iha hx1 hy1 h.1, ihb hx2 hy2 h.2⟩
+    reads is: it is the emitter's form, with the columns forgotten. -/
+theorem toQ_fits : ∀ {y : NExpr}, NFits d y → (y.toQ p).AllMem (Fits d)
+  | .const _, _ | .selector _, _ | .col _ _ _ (.sym _ _), _ => trivial
+  | .col _ _ _ (.at a), h => by have := h.2.2; change a + d ≤ 65535; omega
+  | .neg a, h => toQ_fits (y := a) h
+  | .scaled a _, h => ⟨toQ_fits (y := a) h, trivial⟩
+  | .sum _ _, h | .prod _ _, h => ⟨toQ_fits h.1, toQ_fits h.2⟩
 
 /-! ### A gate's identity -/
 

@@ -33,7 +33,8 @@ probe, and the choices made at generation:
 * `ShellPlan`: what the text depends on. `ShellPlan.ok`: the values its holes can hold.
 * `bannerLines`, `probeLines`, `constructorLines`, `verifyDocLines`, `verifyHead`: the parts.
 * `guardPC`: the layout guard, for the `raised` layout only.
-* `mainIntro`: the comment the main assembly block starts with.
+* `mainIntro`: the comment the main assembly block starts with (its text is
+  `Midfall.Ir.Comments.Shell.mainIntro`).
 * `shellHead`, `shellTail`: the lines before and after the main block's body.
 * `shellLines`: the whole contract, given the tree of the main block.
 
@@ -317,10 +318,7 @@ def verifyHead (P : ShellPlan) : List SolLine :=
     309–312). It is inside the block, so it is part of the block's tree. It names the address where
     generated scratch starts, `low`. -/
 def mainIntro (low : Nat) : List Cst :=
-  ["This block owns the call-frame memory and remains terminal.",
-   "Generated scratch starts at TRANSCRIPT_MPTR (" ++ NumFmt.show low .hexEven ++ "), preserving",
-   "Solidity's reserved scratch, free-memory-pointer, and zero-slot",
-   "words. See docs/MEMORY_LAYOUT.md."].map fun s => .trivia (.comment s)
+  (Comments.Shell.mainIntro (NumFmt.show low .hexEven)).map fun s => .trivia (.comment s)
 
 /-! ### The contract -/
 

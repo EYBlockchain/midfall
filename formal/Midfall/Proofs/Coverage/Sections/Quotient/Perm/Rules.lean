@@ -71,9 +71,13 @@ theorem cut_ok {C : Ctx} {fs : Option (List String)} {D : DSet} {x y : String} {
     ok_op2 (ok_var List.mem_cons_self) (ok_var hyn)
   refine Acc1.of_check ?_
   by_cases hc : n < e
-  · refine ⟨⟨some ⟨x :: ns, scopeK (x :: ns)
-      (kset ((x, BitVec.ofNat 256 e) :: K) x ((AExpr.var y).stat
-        ((x, BitVec.ofNat 256 e) :: K))), D, false, []⟩, none⟩, ?_, rfl, rfl, fun z v hz => ?_,
+  · refine
+    ⟨⟨some
+      { ns := x :: ns,
+        K := scopeK (x :: ns) (kset ((x, BitVec.ofNat 256 e) :: K) x
+          ((AExpr.var y).stat ((x, BitVec.ofNat 256 e) :: K))),
+        D := D, clean := false, flags := [] },
+      none⟩, ?_, rfl, rfl, fun z v hz => ?_,
       DLe.refl _ _, .of_bot rfl rfl⟩
     · simp only [ACode.check, hok, hst, hc, decide_true]
       rw [show bodyS (lb (x :: ns) ((x, BitVec.ofNat 256 e) :: K) D)

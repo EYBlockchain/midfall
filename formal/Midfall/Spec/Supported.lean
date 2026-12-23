@@ -1,5 +1,7 @@
-import Midfall.Gen.Plan.Direct.Condition
+import Midfall.Gen.Plan.Compiler
 import Midfall.Spec.Accumulator
+import Midfall.Spec.Quotient
+import Midfall.Spec.Schedule
 
 /-!
 # Midfall.Spec.Supported: the inputs on which the generator must succeed
@@ -20,10 +22,19 @@ kinds, and each says so:
   fit;
 * *version 1's*: the Lean generator does not do more yet.
 
-No condition says that the generator, its planner or its checker succeeds. But the last one,
-`quotient`, cannot be read without the generator: it runs the planner on the key and makes six tests
-of the quotient compiler, one gate at a time (`Midfall/Gen/Plan/Quotient/Condition.lean`). For its
-sake this file imports the compiler.
+**One field runs the generator: `compiler`.** Every other field is a condition on the input that
+can be read and computed without the generator; its definitions are here, in
+`Midfall/Spec/Quotient.lean` (the polynomials of the quotient) and in `Midfall/Spec/Schedule.lean`
+(the opening queries and the counts), and its numbers are the named bounds below. `compiler` runs
+the planner, to know the addresses of the evaluations, and asks the quotient compiler's own tests
+of the gate polynomials, for the interpreter: that those in its program have a simple selector,
+use proved instructions only and have at most 256 constants together, that each one after the
+first four can be compiled alone, that those printed as Yul read only bound names, and that the
+addresses stay below `0x10000`; for the direct quotient, that the tables are small. Which
+polynomials are in the program depends on a gas heuristic, and which instructions the compiler
+chooses on the addresses; no condition on the expressions alone says either
+(`Midfall/Gen/Plan/Compiler.lean`). For the sake of this one field this file imports the
+generator: without it, the file imports no file of `Midfall/Gen/`.
 
 **Evidence that the class is not too small** (tests, not proofs): `midfall-corpus --supported`
 computes every condition on each recorded circuit and compares with what the generator does.
@@ -37,11 +48,16 @@ computes every condition on each recorded circuit and compares with what the gen
 * `AdviceOpened`: every advice column is opened somewhere.
 * `PermutationRead`: every column of the permutation argument is read in the current row.
 * `GatesRead`, `keySize`: some gate reads an advice cell; the counts of the key, added up.
+* `rotationRoom`, `setPolysRoom`, `setEvalsRoom`, `pointSetRegions`, `lagrangeTableRoom`,
+  `firstRunInputs`, `maxKeySize`: the bounds of the class, each with where it comes from.
+* `KeyFits`: the parts of the key fit together.
 * `Supported`: **the class.**
 
 ## Main statements
 None (definitions only). `gen_coverage` (`Midfall/Proofs/Coverage/Main.lean`): the generator
-succeeds on the class.
+succeeds on the class. `quotientSupported_of`
+(`Midfall/Proofs/Coverage/Sections/QuotientInput.lean`): the fields `quotient` and `compiler`,
+with the others, give the generator's own condition on the quotient.
 
 ## Proof strategy
 Not applicable.
@@ -65,7 +81,54 @@ set_option autoImplicit false
 namespace Midfall.Spec
 
 open Midfall.Halo2 Midfall.Reference Midfall.Assumptions
-open Midfall.Gen (keyChecks phaseChallenges)
+
+/-! ### The bounds
+
+The contract keeps its data at fixed places in memory. Each bound below is the room of one table,
+or a bound that a proof of version 1 needs. Each says where its number comes from. -/
+
+/-- **Room for 28 rotations.** The contract keeps the points `ω^i x` of the opening, one for each
+    different rotation, in a table of 28 words. (Rust's: `ROT_POINTS_CAP_WORDS`,
+    `layout/mod.rs:564`; the generator refuses more, `memory.rs:998-1003`.) -/
+def rotationRoom : Nat := 28
+
+/-- **Room for 65 polynomials in a point set.** The contract keeps the powers of `x1`, one for each
+    polynomial of the largest point set, in a table of 65 words. (Rust's: `X1_POWERS_CAP_WORDS`,
+    `layout/mod.rs:566`, tested at `memory.rs:1004-1009`.) -/
+def setPolysRoom : Nat := 65
+
+/-- **Room for 56 evaluations of the point sets.** The contract keeps one word for each rotation of
+    each point set in a table of 56 words. (Rust's: `Q_EVAL_SET_CAP_WORDS`, `layout/mod.rs:568`,
+    tested at `memory.rs:1016-1021`.) -/
+def setEvalsRoom : Nat := 56
+
+/-- **Eight point sets.** The Lean generator's own bound, not Rust's. The memory map of version 1
+    names eight regions for the evaluations of the point sets, `ptr0` to `ptr7` (`MainMap.table`,
+    `Midfall/Ir/Blocks/Regions.lean`), and the checker accepts the opening only if each point set
+    has its region. Eight is the number of names written there, and nothing more: more point sets
+    would need more names. The recorded circuits have at most 5. -/
+def pointSetRegions : Nat := 8
+
+/-- **Room for 175 words in the table of the Lagrange section**: from the slot of `x^n` (word 26
+    after `THETA_MPTR`) up to the calldata position of the `q_eval`s (word 201), where other data
+    begins. (A table's length, of Rust's layout, `layout/mod.rs:552-590`. Rust does not test that
+    the table fits; finding F1.) -/
+def lagrangeTableRoom : Nat := 175
+
+/-- **67 public inputs always fit the first run of the transcript.** The transcript's buffer has
+    room for the whole proof and for two cushions of 32 words: at least 73 words more than four for
+    each commitment (`transcriptWords_total`). Up to its first challenge the transcript absorbs six
+    words, the public inputs, and four words for each advice commitment of the phases up to the
+    first one with a challenge. So `73 - 6 = 67` public inputs always fit. (A table's length. Not
+    Rust's: finding F38.) -/
+def firstRunInputs : Nat := 67
+
+/-- **The largest size of a key: `2^15`.** The Lean generator's own bound, and far from tight. With
+    `gateReads` it gives the proof that memory ends below `2^32` (`BuildOf.sized`,
+    `Midfall/Proofs/Coverage/Sections/Facts.lean`), and it keeps the number of the interpreter's
+    identities below `2^16`, the most that its instructions can name. The recorded circuits have
+    sizes of at most 186. -/
+def maxKeySize : Nat := 2 ^ 15
 
 /-! ### The opening queries -/
 
@@ -98,24 +161,26 @@ def RotationsApart (k : Nat) (Q : List OpenQuery) : Prop :=
 instance (k : Nat) (Q : List OpenQuery) : Decidable (RotationsApart k Q) :=
   inferInstanceAs (Decidable (∀ a ∈ Q, ∀ b ∈ Q, _))
 
-/-- **The opening argument fits the contract.** The five numbers are the rooms of its tables in
-    memory (`Window`, and the eight tables that the memory map names). -/
+/-- **The opening argument fits the contract.** The four bounds are the rooms of its tables in
+    memory, see above. -/
 structure OpeningFits (Q : List OpenQuery) : Prop where
   /-- No polynomial is opened twice at the same rotation. -/
   once : Q.Nodup
-  /-- At most 28 different rotations. -/
-  rotations : (Q.map (·.2)).toFinset.card ≤ 28
-  /-- At most 8 different sets of rotations. -/
-  sets : (rotationSets Q).card ≤ 8
-  /-- These sets have at most 56 members together. -/
-  evals : ∑ R ∈ rotationSets Q, R.card ≤ 56
-  /-- At most 65 polynomials are opened at the same set of rotations. -/
-  polys : ∀ R ∈ rotationSets Q, ((polysOf Q).filter fun s => rotationsOf Q s = R).card ≤ 65
+  /-- At most 28 different rotations (`rotationRoom`). -/
+  rotations : (Q.map (·.2)).toFinset.card ≤ rotationRoom
+  /-- At most 8 different sets of rotations (`pointSetRegions`). -/
+  sets : (rotationSets Q).card ≤ pointSetRegions
+  /-- These sets have at most 56 members together (`setEvalsRoom`). -/
+  evals : ∑ R ∈ rotationSets Q, R.card ≤ setEvalsRoom
+  /-- At most 65 polynomials are opened at the same set of rotations (`setPolysRoom`). -/
+  polys : ∀ R ∈ rotationSets Q,
+    ((polysOf Q).filter fun s => rotationsOf Q s = R).card ≤ setPolysRoom
 
 instance (Q : List OpenQuery) : Decidable (OpeningFits Q) :=
-  decidable_of_iff (Q.Nodup ∧ (Q.map (·.2)).toFinset.card ≤ 28 ∧ (rotationSets Q).card ≤ 8 ∧
-      ∑ R ∈ rotationSets Q, R.card ≤ 56 ∧
-      ∀ R ∈ rotationSets Q, ((polysOf Q).filter fun s => rotationsOf Q s = R).card ≤ 65)
+  decidable_of_iff (Q.Nodup ∧ (Q.map (·.2)).toFinset.card ≤ rotationRoom ∧
+      (rotationSets Q).card ≤ pointSetRegions ∧ ∑ R ∈ rotationSets Q, R.card ≤ setEvalsRoom ∧
+      ∀ R ∈ rotationSets Q,
+        ((polysOf Q).filter fun s => rotationsOf Q s = R).card ≤ setPolysRoom)
     ⟨fun ⟨a, b, c, d, e⟩ => ⟨a, b, c, d, e⟩, fun ⟨a, b, c, d, e⟩ => ⟨a, b, c, d, e⟩⟩
 
 /-- **Every advice column is opened**: it has an advice query, at some rotation. The contract checks
@@ -176,6 +241,55 @@ def keySize {p : ℕ} [Fact (Nat.Prime p)] {G : Type} (vk : VerifyingKey (Fr p) 
   keyTerms vk.cs + vk.cs.numAdviceColumns + vk.cs.numFixedColumns + vk.cs.numChallenges +
     vk.cs.adviceQueries.size + vk.cs.fixedQueries.size + vk.cs.instanceQueries.size + vk.csDegree
 
+/-! ### The parts of the key -/
+
+/-- **The parts of the key fit together**: the numbers of commitments, columns and phases agree,
+    the encoded points have their sizes, and every query is of an existing column. (True of every
+    key that Rust makes for a circuit with a fixed column or a permutation column; without either
+    the key has no commitment.) A point of `G1` has 128 bytes, a point of `G2` 256, in the
+    encoding of EIP-2537. -/
+structure KeyFits (I : GenInput) : Prop where
+  /-- The number of rows is `2^k`. -/
+  rows : I.vk.domain.n = 2 ^ I.vk.domain.k
+  /-- One commitment for each fixed column. -/
+  fixed : I.vk.fixedCommitments.size = I.vk.cs.numFixedColumns
+  /-- A commitment of a fixed column has 128 bytes. -/
+  fixedSize : ∀ c ∈ I.vk.fixedCommitments, c.size = 128
+  /-- A commitment of the permutation has 128 bytes. -/
+  permSize : ∀ c ∈ I.vk.permutation.commitments, c.size = 128
+  /-- The two points of the setup have 256 bytes each. -/
+  srs : I.srs.g2.size = 256 ∧ I.srs.sG2.size = 256
+  /-- Every advice column has a phase. -/
+  advicePhases : I.vk.cs.adviceColumnPhase.size = I.vk.cs.numAdviceColumns
+  /-- Every challenge has a phase. -/
+  challengePhases : I.vk.cs.challengePhase.size = I.vk.cs.numChallenges
+  /-- The number of simple selectors is that of the fixed columns that hold one. -/
+  selectors : I.vk.cs.numSimpleSelectors = (simpleSelectorColumns I.vk.cs).length
+  /-- An advice query is of an existing column. -/
+  adviceQueries : ∀ q ∈ I.vk.cs.adviceQueries, q.1.index < I.vk.cs.numAdviceColumns
+  /-- So is an instance query. -/
+  instanceQueries : ∀ q ∈ I.vk.cs.instanceQueries, q.1.index < I.vk.cs.numInstanceColumns
+  /-- So is a fixed query. -/
+  fixedQueries : ∀ q ∈ I.vk.cs.fixedQueries, q.1.index < I.vk.cs.numFixedColumns
+  /-- There is a commitment. -/
+  commitment : 0 < I.vk.fixedCommitments.size + I.vk.permutation.commitments.size
+
+instance (I : GenInput) : Decidable (KeyFits I) :=
+  decidable_of_iff (I.vk.domain.n = 2 ^ I.vk.domain.k ∧
+      I.vk.fixedCommitments.size = I.vk.cs.numFixedColumns ∧
+      (∀ c ∈ I.vk.fixedCommitments, c.size = 128) ∧
+      (∀ c ∈ I.vk.permutation.commitments, c.size = 128) ∧
+      (I.srs.g2.size = 256 ∧ I.srs.sG2.size = 256) ∧
+      I.vk.cs.adviceColumnPhase.size = I.vk.cs.numAdviceColumns ∧
+      I.vk.cs.challengePhase.size = I.vk.cs.numChallenges ∧
+      I.vk.cs.numSimpleSelectors = (simpleSelectorColumns I.vk.cs).length ∧
+      (∀ q ∈ I.vk.cs.adviceQueries, q.1.index < I.vk.cs.numAdviceColumns) ∧
+      (∀ q ∈ I.vk.cs.instanceQueries, q.1.index < I.vk.cs.numInstanceColumns) ∧
+      (∀ q ∈ I.vk.cs.fixedQueries, q.1.index < I.vk.cs.numFixedColumns) ∧
+      0 < I.vk.fixedCommitments.size + I.vk.permutation.commitments.size)
+    ⟨fun ⟨a, b, c, d, e, f, g, h, i, j, k, l⟩ => ⟨a, b, c, d, e, f, g, h, i, j, k, l⟩,
+      fun ⟨a, b, c, d, e, f, g, h, i, j, k, l⟩ => ⟨a, b, c, d, e, f, g, h, i, j, k, l⟩⟩
+
 /-! ### The class -/
 
 /-- **The generator input is in the supported class** (SPEC §2.4, `coverage`). Each field says of
@@ -202,11 +316,11 @@ structure Supported (I : GenInput) : Prop where
       The contract skips the bases whose scalar is 0, so the place of the next one in memory depends
       on the proof, which the annotations of the code cannot say yet.) -/
   accNoTail : ∀ enc, I.config.accumulator = some enc → I.ni = enc.offset + accPayloadWords enc.kind
-  /-- The parts of the key fit together: the named tests of `keyChecks` (numbers of commitments,
-      columns and phases; sizes of the encoded points; indices of the queries). (True of every key
-      that Rust makes for a circuit with a fixed column or a permutation column; without either the
-      key has no commitment, and is refused.) -/
-  keyShape : ∀ c ∈ keyChecks I, c.2 = true
+  /-- The parts of the key fit together (`KeyFits`: numbers of commitments, columns and phases;
+      sizes of the encoded points; columns of the queries). (True of every key that Rust makes for
+      a circuit with a fixed column or a permutation column; without either the key has no
+      commitment, and is refused.) -/
+  keyShape : KeyFits I
   /-- `ω` has order exactly `2^k`, `ω⁻¹` is its inverse, and the barycentric weight is `1 / 2^k`.
       (True of every key that Rust makes; the generator checks it with `k` squarings, so that the
       algebra need not assume it.) -/
@@ -244,25 +358,42 @@ structure Supported (I : GenInput) : Prop where
   /-- The number of point sets does not depend on the challenge `x`. (Not Rust's. It holds for every
       key with a permutation argument or a lookup.) -/
   pointSetsFixed : PointSetsFixed I.vk (Features.of I.render)
-  /-- The table of the Lagrange section fits: the public inputs (counted as one if there are none)
-      and the blinding factors are at most 173 together. (A table's length. Not Rust's: the Rust
-      generator prints a contract whose table runs into other data; finding F1.) -/
-  lagrange : ∃ b, I.vk.cs.blindingFactors.toOption = some b ∧ max I.ni 1 + b + 2 ≤ 175
+  /-- The table of the Lagrange section fits its 175 words (`lagrangeTableRoom`): one word for each
+      public input (one if there are none), one for each of the `b + 1` rows from the last usable
+      one on, where `b` is the number of blinding factors, and one for `x^n - 1`. (A table's length.
+      Not Rust's: the Rust generator prints a contract whose table runs into other data; finding
+      F1.) -/
+  lagrange : ∃ b, I.vk.cs.blindingFactors.toOption = some b ∧
+    max I.ni 1 + b + 2 ≤ lagrangeTableRoom
   /-- What the transcript absorbs before its first challenge fits its buffer: there are at most 67
-      public inputs, or all advice columns are in one phase, or a challenge follows the first phase.
-      (A table's length. Not Rust's: finding F38.) -/
-  firstRun : I.ni ≤ 67 ∨ I.vk.cs.phases.length ≤ 1 ∨ phaseChallenges I.vk.cs ⟨0⟩ ≠ []
+      public inputs (`firstRunInputs`), or all advice columns are in one phase, or some challenge is
+      of the first phase. (A table's length. Not Rust's: finding F38.) -/
+  firstRun : I.ni ≤ firstRunInputs ∨ I.vk.cs.phases.length ≤ 1 ∨
+    ∃ i < I.vk.cs.numChallenges, I.vk.cs.challengePhase[i]?.map (·.val) = some 0
   /-- If there are gate polynomials, one of them reads an advice cell. (Version 1's: the proof that
       memory is small needs it. A key without it has gates that constrain nothing that a prover
       chooses.) -/
   gateReads : GatesRead I.vk.cs
-  /-- The counts of the key add up to at most `2^15`. (Version 1's: with `gateReads` it gives that
-      memory ends below `2^32`. The recorded circuits are far below it.) -/
-  size : keySize I.vk ≤ 2 ^ 15
-  /-- The quotient compiler that the input asks for accepts the gates, lookups and trash arguments:
-      the six tests of `QuotientOk` for the interpreter, the four of `DirectOk` for the direct
-      quotient. (Version 1's. The interpreter: some of its instructions are not proved, and are
-      refused. The direct quotient: every polynomial can be read, and its tables are small.) -/
-  quotient : Gen.QuotientSupported I
+  /-- The counts of the key add up to at most `2^15` (`maxKeySize`). (Version 1's: with
+      `gateReads` it gives that memory ends below `2^32`. The recorded circuits are far below
+      it.) -/
+  size : keySize I.vk ≤ maxKeySize
+  /-- The polynomials of the quotient can be read, and the gates have their selectors
+      (`QuotientReadable`, `Midfall/Spec/Quotient.lean`). (True of every key that Rust makes, but
+      for Rust's limit of 256 selectors for the interpreter.) -/
+  quotient : QuotientReadable I
+  /-- **This field runs the generator**: the planner, for the addresses of the evaluations and the
+      choice of the native gates, and the quotient compiler that the input asks for, on each gate
+      polynomial (`Gen.CompilerAccepts`, `Midfall/Gen/Plan/Compiler.lean`). The interpreter: the
+      polynomials in its program (those after the first four that are not native) have a simple
+      selector, use proved instructions only and have at most 256 constants; each one after the
+      first four can be compiled alone; those printed as Yul read only bound names; and the
+      addresses stay below `0x10000` with the program in front of them. The direct quotient: its
+      tables are small. (Version 1's: the interpreter's instruction for a polynomial without a
+      selector and some others are not proved, and are refused; which polynomials are in the
+      program depends on a gas heuristic, and which instructions a polynomial needs on the
+      addresses. Finding F20 for the names. Every recorded circuit passes it; of a key without a
+      plan, such as `ethereum-signature`, it holds trivially.) -/
+  compiler : Gen.CompilerAccepts I
 
 end Midfall.Spec

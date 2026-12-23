@@ -53,8 +53,8 @@ open YulSemantics Midfall.Ir
 /-- **A layout with one named region**: `fmp`, the free-memory pointer word at `0x40`. Every other
     name has the empty region at `0`. -/
 def guardLayout : Layout where
-  region r := if r = "fmp" then ⟨0x40, 1⟩ else ⟨0, 0⟩
-  bounded r := by by_cases h : r = "fmp" <;> simp [h]
+  region r := if r = .fmp then ⟨0x40, 1⟩ else ⟨0, 0⟩
+  bounded r := by by_cases h : r = .fmp <;> simp [h]
 
 /-- The context of the guard: `guardLayout`, no helper. -/
 def guardCtx : Ctx := ⟨guardLayout, []⟩
@@ -62,14 +62,16 @@ def guardCtx : Ctx := ⟨guardLayout, []⟩
 /-- **The guard of the raised layout as checked code**: if the word at `0x40` (`fmp[0]`) is greater
     than `0x1000`, revert with no data. -/
 def guardCode : List ACode :=
-  [.ifNZ (.op2 .gt (.load (.lit 0x40) "fmp" 0) (.lit 0x1000)) [.revert0]]
+  [.ifNZ (.op2 .gt (.load (.lit 0x40) .fmp 0) (.lit 0x1000)) [.revert0]]
 
 /-- **The check accepts the guard from the killing entry state**: from the shell's entry scope
     (`vk`, `shell_selector`), no known value, clean, no flag, and every slot meaningful except
     those that touch `[0x80, 0x1000)` (PLAN §3 decision 38), the check of `guardCode` succeeds.
     The pointer word `[0x40, 0x60)` is outside the killed window, so its read is allowed. -/
 theorem guard_accepted :
-    (checkL guardCtx none ⟨["vk", "shell_selector"], [], DSet.all.kill 0x80 0x1000, true, []⟩ 0
+    (checkL guardCtx none
+        { ns := ["vk", "shell_selector"], K := [], D := DSet.all.kill 0x80 0x1000, clean := true,
+          flags := [] } 0
       guardCode).toOption.isSome = true := by
   decide +kernel
 
@@ -78,7 +80,9 @@ theorem guard_accepted :
     the check fails. This shows that the acceptance above depends on the window starting at
     `0x80`. -/
 theorem guard_rejected_of_kill_fmp :
-    (checkL guardCtx none ⟨["vk", "shell_selector"], [], DSet.all.kill 0x40 0x1000, true, []⟩ 0
+    (checkL guardCtx none
+        { ns := ["vk", "shell_selector"], K := [], D := DSet.all.kill 0x40 0x1000, clean := true,
+          flags := [] } 0
       guardCode).toOption.isSome = false := by
   decide +kernel
 

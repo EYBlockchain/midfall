@@ -53,7 +53,7 @@ open Midfall.Assumptions (r)
 
 /-- **The scalar in the word that the program reads for `s`.** -/
 def readVal (D : Placed r) (σ : Store) (s : Read) : Scal :=
-  ((σ (.mem "data" (D.dataAt s))).toNat : Fr r)
+  ((σ (.mem .data (D.dataAt s))).toNat : Fr r)
 
 /-- **Where an evaluation has its address from**: the layout's lists, or `INSTANCE_EVAL_MPTR`. -/
 theorem readAddr_spec {cs : ConstraintSystem (Fr r)} {L : QLayout} {s : Read} {a : Nat}
@@ -118,21 +118,21 @@ theorem plan_addrOk : AddrOk (p.placed d) := by
 
 /-- **Every word that the program can read is the canonical word of a scalar.** -/
 theorem plan_reads {σ : Store} (h : QuotIn p (rd, lg) σ) (s : Read) :
-    σ (.mem "data" ((p.placed d).dataAt s)) = wd (readVal (p.placed d) σ s) := by
+    σ (.mem .data ((p.placed d).dataAt s)) = wd (readVal (p.placed d) σ s) := by
   -- Strategy: it is enough that the word is the word of some scalar. An address of the layout is
   -- that of an evaluation, of a challenge, or `INSTANCE_EVAL_MPTR`; no address gives word 0.
-  suffices hv : ∃ v : Scal, σ (.mem "data" ((p.placed d).dataAt s)) = wd v by
+  suffices hv : ∃ v : Scal, σ (.mem .data ((p.placed d).dataAt s)) = wd v by
     obtain ⟨v, hv⟩ := hv
     rw [readVal, hv, wd_toNat, ZMod.natCast_zmod_val]
   have he : ∀ {c rot a}, p.evalPtr? c rot = some a → ∃ v : Scal,
-      σ (.mem "data" (datIx p a)) = wd v := by
+      σ (.mem .data (datIx p a)) = wd v := by
     intro c rot a ha
     obtain ⟨i, hi, rfl⟩ := Option.map_eq_some_iff.1 ha
     exact ⟨_, h.evals i (idxOf_of_idxOf? hi).2⟩
   have hc : ∀ i, datIx p (p.addresses.challengeMptr + 32 * i) = i := fun i => by
     have : p.layout.challengeMptr = p.addresses.challengeMptr := rfl
     simp only [datIx, dataIx, this]; omega
-  change ∃ v : Scal, σ (.mem "data" (datIx p ((readAddr p.input.vk.cs p.qLayout s).getD 0))) = wd v
+  change ∃ v : Scal, σ (.mem .data (datIx p ((readAddr p.input.vk.cs p.qLayout s).getD 0))) = wd v
   cases ha : readAddr p.input.vk.cs p.qLayout s with
   | none =>
       have h0 : datIx p 0 = 0 := by simp [datIx, dataIx]

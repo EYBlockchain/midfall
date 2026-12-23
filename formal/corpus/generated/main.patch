@@ -1,0 +1,24 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -7,7 +7,7 @@
+ mod accumulator_proofs;
+ mod circuits { pub mod poseidon; pub mod rsa_signature; pub mod sha_preimage; pub mod hybrid_mt; #[cfg(feature = "truncated-challenges")] pub mod ivc;
+   pub mod ecc_ops; pub mod bitcoin_signature; pub mod ethereum_signature; pub mod native_gadget; pub mod membership;
+-  pub mod schnorr_sig; pub mod shapes; pub mod defects; }
++  pub mod schnorr_sig; pub mod shapes; pub mod defects; pub mod generated; pub mod shape_variants; }
+ use circuits::*;
+ use conformance_json::*;
+ use ff::Field;
+@@ -283,6 +283,12 @@
+         "proofs" => direct::proofs(out, a.get(3).map_or("", |s| s)),
+         "replay" => direct::replay(out, Path::new(&a[3]), Path::new(&a[4])),
+         "sizes" => direct::sizes(&a[2..]),
++        // circuits/generated.rs: the circuits of the seeds FIRST..FIRST+COUNT, the changed shapes,
++        // the probes, and the reduction of a seed whose verifier solc cannot compile
++        "generated" => generated::run(out, a[3].parse().unwrap(), a[4].parse().unwrap()),
++        "variants" => generated::run_variants(out),
++        "probes" => generated::probes(out),
++        "reduce" => generated::reduce(out, a[3].parse().unwrap()),
+         "srs" => for k in a[4..].iter().map(|k| k.parse::<u32>().unwrap()) {
+             let mut b = Vec::new(); srs(k).write_custom(&mut b, SerdeFormat::RawBytesUnchecked).unwrap();
+             put(out, &format!("{}{k}", a[3]), b);

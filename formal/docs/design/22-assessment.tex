@@ -120,13 +120,13 @@ with the usual three axioms, so nothing is lost. The bundle stops at the stateme
 fact that Rust accepts, so there is nothing to exclude, and the library had already proved that fact. The new proof (Section~\ref{sec:nine}) is the old one after a case distinction.
 It is stronger and not a rewording: it implies the old one, which we checked in the same way. We would make it the first statement a reader sees.
 
-\subsection{The headline speaks of trees, and the text was two steps away (proved since)}
+\subsection{The headline speaks of trees, and the text was two steps away (corrected)}
 
 \code{Contract.Accepts} runs \code{A.headGuard} and \code{A.main}, which are Yul syntax trees. What is deployed is a string. \code{PrintedText} says that the string has the \emph{tokens} of the
-trees. That no other tree has these tokens was left to Yul's grammar, and is now a theorem (\code{gen\_onlyTrees}, Section~\ref{sec:text}). What remains is a matter of presentation: no single statement has the two strings as
-its subject, so a reader puts the headline and these two theorems together.
+trees. That no other tree has these tokens was left to Yul's grammar, and is now a theorem (\code{gen\_onlyTrees}, Section~\ref{sec:text}). What remained was a matter of presentation: no single statement had the two strings as
+its subject, so a reader put the headline and these two theorems together. \textbf{Corrected since:} \code{CertifiedText} (PLAN \S3, decision 117) is the headline for every pair of trees and every key that the trusted reader finds in the two printed strings; its proof, \code{gen\_certifiedText}, joins \code{gen\_onlyTrees} and \code{gen\_certified}.
 
-\subsection{The supported class is defined with the generator}\label{sec:supported}
+\subsection{The supported class is defined with the generator (corrected but for one field, which says so)}\label{sec:supported}
 
 \code{Supported} should tell the user of the generator which keys it accepts. Some of its 23 conditions use definitions of the planner (\code{keyChecks}, \code{CountsAgree}, \code{PointSetsFixed}, \code{phaseChallenges}), which one can still read. The last one goes further:
 
@@ -149,16 +149,18 @@ that one could describe without the compiler.
 the class. Other conditions carry magic numbers (28, 65, 56, 173, 67, $2^{15}$, 8). The first six are sizes of the Rust contract's tables and buffers, or bounds for the proof. The 8 is only the number of
 table names that we wrote down.
 
-\subsection{Too many representations}\label{sec:repr}
+\textbf{Corrected since, but for one field} (PLAN \S3, decision 123). Twenty-three of the 24 conditions are now about the key alone. The planner's tests of the key's shape are restated (\code{KeyFits}), the counts that the class uses are defined in \code{Spec} (\code{Spec/Schedule.lean}), every bound is a named constant whose docstring says which Rust table or buffer it comes from, and the 8 is said to be only the number of region names written in \code{MainMap.table}. The quotient's condition is split in two. \code{QuotientReadable} (\code{Spec/Quotient.lean}) asks that each polynomial can be lowered: no virtual selector, only the key's own queries and challenges, and a simple selector for each gate. \code{compiler} keeps the tests that we could not state without the compiler: which instructions the compiler picks depends on the addresses that the planner chooses, the sharing of subexpressions can drop a line that a later one reads (F20), and the size test depends on the gas heuristic. That field still runs the compiler, says so in its docstring, and is why \code{Spec/Supported.lean} imports one module of \code{Gen}. On the corpus the class is the same as before: 23 of 25 keys, and Nightfall's. The generated keys of decision 127 showed that the restated class was too small on three of them, because it asked of every gate after the fourth what only the gates of the program need; now it tests those gates, and the class is the generator's acceptance on the 25 recorded and the 53 generated keys (decision 130, register H11).
 
-\paragraph{Four statement trees.} \code{PCode} is \code{ACode} with formatting: the same constructors, five more for decoration, and extra arguments for number formats. Fifty theorems in \code{Ir} do nothing but
-compute the erasure of one builder (\code{..\_toACode}). One type with a parameter for decorations would give erasure as a \code{map}. The price is induction over a parametrised nested type. We have not tried it.
+\subsection{Too many representations (two of three corrected)}\label{sec:repr}
 
-\paragraph{Two lowerings of the same polynomials.} The interpreter's path lowers a gate to \code{QExpr}, and the native path to \code{NExpr}, by two functions with the same tests, the same errors and
+\paragraph{Four statement trees (left, with a reason).} \code{PCode} is \code{ACode} with formatting: the same constructors, five more for decoration, and extra arguments for number formats. Fifty theorems in \code{Ir} do nothing but
+compute the erasure of one builder (\code{..\_toACode}). One type with a parameter for decorations would give erasure as a \code{map}. The price is induction over a parametrised nested type. We have not tried it. \textbf{Left as it is}: the trusted code type, every builder and every proof that computes an erasure would change, which is a rewrite (decision 128 gives the same reason for the loops).
+
+\paragraph{Two lowerings of the same polynomials (corrected).} The interpreter's path lowers a gate to \code{QExpr}, and the native path to \code{NExpr}, by two functions with the same tests, the same errors and
 the same recursion:
 
 \need{11.0}
-\src{Midfall/Gen/Plan/Quotient}
+\srcold{Midfall/Gen/Plan/Quotient}
 \begin{lean}
   | .sum a b => do               -- lower, in Expr.lean
       let x ← lower cs L a
@@ -171,12 +173,12 @@ the same recursion:
       .ok (.sum x y)
 \end{lean}
 
-Lowering once to the richer type and forgetting the names afterwards removes one of them, and is the cheapest merge.
+Lowering once to the richer type and forgetting the names afterwards removes one of them, and is the cheapest merge. \textbf{Done since} (decision 126): \code{lower} is \code{(lowerN cs L e).map (NExpr.toQ p)}, and \code{lower\_eqns} proves that it has the old function's equations. The theorems about \code{lower} are corollaries of those about \code{lowerN}, and the inductions along a lowering went from twelve to eight.
 
-\paragraph{Printed comments inside the logic.} About 870 of the 3{,}860 code lines of the builders are comments to be printed in the contract. That is the price of byte identity. They could be data, keyed by
-section, and the builders would shrink to the code.
+\paragraph{Printed comments inside the logic (corrected).} About 870 of the 3{,}860 code lines of the builders are comments to be printed in the contract. That is the price of byte identity. They could be data, keyed by
+section, and the builders would shrink to the code. \textbf{Done since} (decision 124): a recount gave 912 of 3{,}826. They are now named definitions in twelve modules \code{Ir/Blocks/Comments/<Section>.lean}, each with the line numbers of the deployed contract, and the builders are 3{,}069 lines of code with no printed comment. The texts are byte for byte the same.
 
-\subsection{Weak spots in the core}
+\subsection{Weak spots in the core (three of four corrected)}
 
 \paragraph{The check is written twice.} For expressions, \code{AExpr.ok} decides and \code{AExpr.why} explains, with the same case distinction. For calls it is \code{ioOk} and \code{ioWhy}. If they drift apart, the
 error message lies. One function that returns the reason does both. For expressions we proved it equal to the old one, in three lines:
@@ -199,23 +201,25 @@ theorem chk_eq (L : Layout) (S : SState) (e : AExpr) : (chk L S e).isOk = e.ok L
   induction e <;> simp only [chk, AExpr.ok, ask_isOk, seq_isOk, Bool.and_assoc, *] <;> rfl
 \end{lean}
 
-\paragraph{Strings where names are meant.} Regions and variables are strings (\code{abbrev RegionName := String}). A typing error in \code{"data"} becomes a failed check, in the best case. An inductive type of
-regions would make it a type error.
+\textbf{Done since} (decision 122). \code{AExpr.chk}, \code{ioChk} and \code{aroundChk} give the reason, \code{AExpr.chk\_eq}, \code{ioChk\_eq} and \code{aroundChk\_eq} prove that they accept what the decisions accept, and \code{why} and \code{ioWhy} are their reasons. Writing them with the cases of the decisions found three reasons that named the wrong fault (register H8).
 
-\paragraph{Positional states.} A state of the check is written as an anonymous constructor with five fields, as in the definition of \code{cutS} in Section~\ref{sec:accept}, and the reader has to remember their order. Field names cost nothing here.
+\paragraph{Strings where names are meant (corrected for regions).} Regions and variables are strings (\code{abbrev RegionName := String}). A typing error in \code{"data"} becomes a failed check, in the best case. An inductive type of
+regions would make it a type error. \textbf{Done since} (decision 131): \code{RegionName} is an inductive type with one constructor for each region of the generator's memory table, \code{ptr s} for the tables of point sets, four defaults of the builders, and \code{ex s} for examples and tests, which a text check keeps out of the generator and the proofs. It prints as the old strings, so the check's messages are as before. Variables stay strings: they are Yul names, printed into the contract.
 
-\paragraph{Loops are functions of the pass.} \code{forN} stores a function from \code{Nat} to code, so the check compares the erasures of all passes with the first (\code{stmtsBeq}) before it starts. A loop body with
-annotations that are expressions in the loop index would make them equal by construction.
+\paragraph{Positional states.} A state of the check is written as an anonymous constructor with five fields, as in the definition of \code{cutS} in Section~\ref{sec:accept}, and the reader has to remember their order. Field names cost nothing here. \textbf{Done since} (decision 122): 327 places in 54 files use the field names, and the definitions are the same terms.
 
-\subsection{The proofs are sound but not uniform}
+\paragraph{Loops are functions of the pass (left, with a reason).} \code{forN} stores a function from \code{Nat} to code, so the check compares the erasures of all passes with the first (\code{stmtsBeq}) before it starts. A loop body with
+annotations that are expressions in the loop index would make them equal by construction. \textbf{Left as it is} (decision 128): the passes differ by more than a slot index; the permutation's loop, for one, gives each pass a fold whose check state names the pass. Annotations of that kind would need a language of their own in the trusted code type, and the 111 places where a proof handles a loop would change. The comparison is fifteen lines of the check and costs nothing on chain.
+
+\subsection{The proofs are sound but not uniform (corrected)}
 
 The top of both large proofs is good: one form of statement each, short proofs, and structures that serve as tables of contents. Below that level, idioms multiply. In \code{Coverage} there are more than fifty rules for some six
-forms of statement. In \code{Algebra} at least five definitions mean ``runs normally, ends in $Q$, changes only $W$''. Four inductions over the code differ only in the predicate they carry.
+forms of statement. In \code{Algebra} at least five definitions mean ``runs normally, ends in $Q$, changes only $W$''. Four inductions over the code differ only in the predicate they carry. \textbf{Done since} (decision 125): \code{RunsTo} (\code{Stages/Runs.lean}) is the one such definition, and eight others are stated through it; the four inductions are instances of one, \code{CodeInv.holds}; in \code{Coverage} one general rule for each one-line form of statement gives fifteen of the old rules as corollaries, and the rules that evaluate the check on their own went from 26 to 20. Four frames written as lists of exclusions, and the transcript's call rules, are as they were.
 
-\paragraph{The tutorial does not use the tools.} \code{Lin.lean} is introduced as the worked example, but it was written before the tactics of \code{Steps.lean}. Two of its nine statements read:
+\paragraph{The tutorial did not use the tools (corrected).} \code{Lin.lean} is introduced as the worked example, but it was written before the tactics of \code{Steps.lean}. Two of its nine statements read:
 
 \need{10.1}
-\src{Midfall/Proofs/Coverage/Sections/Lin.lean}
+\srcold{Midfall/Proofs/Coverage/Sections/Lin.lean}
 \begin{lean}
       refine Acc.cons (Acc1.letE_low (K' := [("k", BitVec.ofNat 256 P.k),
         ("r", BitVec.ofNat 256 frMod)]) (by simp [AExpr.ok])
@@ -243,10 +247,10 @@ With the tactics, the whole body is one line per statement of the program. This 
     sstore (hD _ (by omega))
 \end{lean}
 
-\paragraph{Code transcribed by hand.} Both proofs about a section start by restating its code: \code{have hcode : (linearizationPC P).toACode = .block [...] := rfl}. There are 20 such transcriptions in 18 files. A
-change of one line in a builder has to be repeated in each. A lemma \code{..\_toACode} per builder, tagged for the simplifier, would hold the code once.
+\paragraph{Code transcribed by hand (corrected).} Both proofs about a section start by restating its code: \code{have hcode : (linearizationPC P).toACode = .block [...] := rfl}. There are 20 such transcriptions in 18 files. A
+change of one line in a builder has to be repeated in each. A lemma \code{..\_toACode} per builder, tagged for the simplifier, would hold the code once. \textbf{Done since} (decision 122). \code{Lin.lean} now goes through the block with one tactic of \code{Steps.lean} per statement (Section~\ref{sec:slice}). Ten of the 17 \code{have hcode} that the tree still had use a lemma proved by \code{rfl} next to the builder (\code{linearizationPC\_toACode}, \code{openingPC\_toACode}, \code{denominatorsPC\_toACode}, \ldots), and five more copies of builder code outside that list went too. The seven left copy no builder: an application of \code{codeLines\_solText}, a reindexing, two semantic equations, two regroupings.
 
-\paragraph{Nested pairs as states.} The algebra chain passes its state as a tuple of tuples, and its glue was written \code{h.1.1.1.1.1.key} and \code{b.1.1.1.1.1.1.1}. The states now have names (\code{a.reads}, \code{a.quot}, \code{a.upToAcc}, \code{b.entry}, in \code{Stages/Chain.lean}). They are abbreviations, so inserting a section is still not a local change: the relations at the cuts are conjunctions taken apart by position. Named structures would do it.
+\paragraph{Nested pairs as states (corrected).} The algebra chain passes its state as a tuple of tuples, and its glue was written \code{h.1.1.1.1.1.key} and \code{b.1.1.1.1.1.1.1}. The states now have names (\code{a.reads}, \code{a.quot}, \code{a.upToAcc}, \code{b.entry}, in \code{Stages/Chain.lean}). They are abbreviations, so inserting a section is still not a local change: the relations at the cuts are conjunctions taken apart by position. Named structures would do it. \textbf{Done since} (decision 119): the states \code{St1} to \code{St7} extend one another by one field, the relations \code{R1} to \code{R7} at the cuts have a named field for each fact, and \code{Refines.step} takes the constructor of the next state. Projections by position in the chain's files went from 146 to 50, and chains of two or more from 58 to 3; the rest are the stages' own pairs.
 
 We estimate that doing all of this removes 4 to 5\% of the two proofs. The gain is not size. It is that a second person could change them.
 
@@ -272,15 +276,15 @@ nine module headers & named ten lemmas or modules that do not exist \\
 \end{tabularx}
 \end{center}
 
-Nothing prevents the next drift. We found most of the wrong names with a script that looks up each name in the lists of main definitions and statements. It could run with the other checks.
+Nothing prevented the next drift. We found most of the wrong names with a script that looks up each name in the lists of main definitions and statements. \textbf{It runs with the other checks now} (\code{tools/names.py}, decision 120): every name of those lists must be declared in its own file, and every path and module name in a docstring must exist. It found 20 more wrong names, all corrected.
 
-\subsection{The repository}
+\subsection{The repository (corrected but for the CI)}
 
 \begin{itemize}
-\item \textbf{The work is in one place.} The reviewed commit is on one local branch. No remote has it, and so the CI workflow it adds has never run.
+\item \textbf{The work is in one place.} The reviewed commit is on one local branch. No remote has it, and so the CI workflow it adds has never run. \textbf{Since:} the branch is on the remote. The workflow runs on pull requests and on pushes to \code{main} and \code{next}, so it has still not run; a pull request would start it.
 \item \textbf{A fresh checkout does not build from the README.} It asks for a copy of another branch's packages. The CI workflow has a way that should work without it. The README now names it, and nobody has tried it.
-\item \textbf{Six \code{prototype} folders} with 469 files remain beside the library, with seven copies of the Yul semantics in total. They explain how the design was found. A tag would do that as well.
-\item \textbf{2{,}036 of 11{,}975 declarations} (13{,}558 of 91{,}878 lines) are not reached from the nine theorems. A part of them serves the examples and the test programs. We did not separate the rest.
+\item \textbf{Six \code{prototype} folders} with 469 files remain beside the library, with seven copies of the Yul semantics in total. They explain how the design was found. A tag would do that as well. \textbf{Done since} (decision 118): the seven folders (486 files) are out of the tree; the commit \code{a268dc8e}, which is on the remote, keeps them, and \code{tools/prototype-files.txt} lists them, so the docstrings that cite them are still checked.
+\item \textbf{2{,}036 of 11{,}975 declarations} (13{,}558 of 91{,}878 lines) are not reached from the nine theorems. A part of them serves the examples and the test programs. We did not separate the rest. \textbf{Separated since} (decision 121): \code{tools/Reach.lean} sorts every declaration written in a file by what uses it: the proof of a statement, an example, a test program, a theorem that \code{Checks.lean} reports, or nothing. The full check fails when a declaration joins those that nothing uses, so their list (\code{tools/unused.txt}) can only shrink. Removing them showed what such a walk cannot see (decision 129): tactics, simp sets and their members, mutual blocks, lemmas that a \code{simp} list names. With these counted, 244 declarations are used by nothing; 33 others were deleted. 234 of the 244 are in trusted files, and wait for the owner's approval to go.
 \end{itemize}
 
 \subsection{A second review, and what it changed}\label{sec:roast}
@@ -301,28 +305,43 @@ Five are not fixed here, and the reasons are the scope of the work, not its diff
 
 \begin{itemize}
 \item Every audit was by a language model. An audit by a person outside the project is still needed.
-\item ``Same as Rust'' means ``same as the Lean port''. That the port is the Rust program is tested (Section~\ref{sec:found}), not proved.
+\item ``Same as Rust'' means ``same as the Lean port''. That the port is the Rust program is tested (Section~\ref{sec:found}), not proved. The test is now much wider: 6{,}095 calls of 193 generated keys gave Rust's verdict (decision 127).
 \item The direct quotient can not be deployed: the Rust generator that prints it is on a branch that is not merged, and the Rust crates are not ours to change.
-\item Four trees of code for the same program (Section~\ref{sec:repr}). Merging them is a rewrite.
+\item Four trees of code for the same program, and loops with one annotated copy per pass (Section~\ref{sec:repr}, and the paragraph on loops above). Changing either is a rewrite (decision 128).
 \item \code{Coverage} is large for what a user gets from it. We stopped adding to it.
 \end{itemize}
 
+\subsection{A third round: the open points}\label{sec:third}
+
+After the second review the user asked us to fix what could be fixed here (PLAN \S3, decisions 117 to 131). Each paragraph above that ends in ``done since'' or ``corrected'' says what changed. In short:
+
+\begin{itemize}
+\item \textbf{The headline for the strings}: \code{CertifiedText}, the eleventh statement (decision 117).
+\item \textbf{The supported class} without the planner, but for one field that runs the compiler and says so; it is now exactly the generator's acceptance on the 25 recorded and 53 generated keys (decisions 123, 130).
+\item \textbf{The trusted core}: one function for the check and its reason, which found three wrong reasons (H8); named states; region names as a type (decisions 122, 131).
+\item \textbf{The proofs}: one notion of a normal run, one induction over the code, general rules in \code{Coverage}; tactics in the tutorial; lemmas for the code of the builders; structures for the chain's states (decisions 119, 122, 125).
+\item \textbf{The generator}: one lowering of the gates; the printed comments as data (decisions 124, 126).
+\item \textbf{The tools}: the names in docstrings are checked; the trusted definitions are listed and fingerprinted one by one; what nothing uses is listed and may only shrink; the prototypes left the tree (decisions 118, 120, 121, 129).
+\item \textbf{Rust against the port} on generated keys: two new findings outside the port (A6, F40), a second case of A5, and three gaps of our own tests and class (H9, H10, H11) (decision 127).
+\end{itemize}
+
+The changes of the trusted files (the new statement, the class, the type of region names) were shown to the user and approved (\code{docs/reviews.md}, R6; decision 132).
+
 \subsection{What to do next}
 
-The four small corrections are made, and the two proofs that this list asked for first are done. What remains, in the order we would do it:
-
 \begin{center}\small
-\begin{tabularx}{\textwidth}{@{}rYll@{}}
+\begin{tabularx}{\textwidth}{@{}rYlY@{}}
 \toprule
- & Change & Gain & Effort \\
+ & Change & Effort & Status \\
 \midrule
-1 & Push the branch and let the CI run & the work survives a disk failure & minutes \\
-2 & Run Rust and the port on proofs for many more circuits, above all changed ones; 862 calls for 22 keys are done & the main gap gets smaller (Section~\ref{sec:found}) & medium \\
-3 & State the headline for the two strings & one theorem from text to verdict & small \\
-4 & Publish the list of trusted definitions, and fingerprint definitions instead of files & a review of 5{,}000 lines, not 38{,}000 & small \\
-5 & Define the supported class without the generator & users can tell whether their key is in it & medium \\
-6 & Lower gates once; one function for the check and its reason; structures for the states of the proofs & fewer places to change & medium \\
-7 & An audit by someone outside the project & & \\
+1 & Push the branch and let the CI run & minutes & pushed; the CI runs on a pull request, which is the user's to open \\
+2 & Run Rust and the port on proofs for many more circuits, above all changed ones & medium & done for 193 generated keys (decision 127); the calls of 181 more are not run \\
+3 & State the headline for the two strings & small & done (decision 117) \\
+4 & Publish the list of trusted definitions, and fingerprint definitions instead of files & small & done (decision 120) \\
+5 & Define the supported class without the generator & medium & done but for the compiler's field (decisions 123, 130) \\
+6 & Lower gates once; one function for the check and its reason; structures for the states of the proofs & medium & done (decisions 119, 122, 126) \\
+7 & Remove the 234 unused declarations of the trusted files & small & waits for the owner's approval \\
+8 & An audit by someone outside the project & & open \\
 \bottomrule
 \end{tabularx}
 \end{center}

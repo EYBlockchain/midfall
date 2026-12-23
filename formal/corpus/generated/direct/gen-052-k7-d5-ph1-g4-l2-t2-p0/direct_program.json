@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "m": 11,
+  "gates": {"base":0,"count":3},
+  "permutation": {"base":3,"count":0},
+  "lookup": {"base":3,"count":6},
+  "trash": {"base":9,"count":2},
+  "simple_selector_cols": [3],
+  "vectors": [],
+  "runs": [],
+  "tables": [],
+  "pool": [],
+  "small_constants": ["0x13","0x10","0x1"],
+  "constant_table": {"words":0,"run_offsets":[],"pool_offset":0},
+  "helper_shapes": {"linear":[],"by_degree":[],"products":[]},
+  "layout": {
+    "state_mptr": 18912,
+    "state_words": 13,
+    "main_acc": 18912,
+    "r_mptr": 18944,
+    "y_pow_mptr": 18976,
+    "buckets": [18880],
+    "stack_mptr": 19328,
+    "stack_words": 6,
+    "views": [],
+    "shifted_views": [],
+    "tables": [],
+    "family_scratch_mptr": 19328,
+    "family_scratch_words": 6,
+    "total_words": 19,
+    "const_table_mptr": 7168,
+    "runs": [],
+    "pool": [],
+    "slots": [[["advice",0,0],15488],[["advice",0,1],15616],[["advice",1,-1],15584],[["advice",1,0],15392],[["advice",2,1],15456],[["advice",3,0],15360],[["advice",4,0],15424],[["advice",6,1],15552],[["fixed",0,0],15744],[["fixed",5,0],15872],[["instance",1,0],9312]],
+    "schedule": [["identity",0],["identity",1],["identity",2]]
+  },
+  "identities": [
+    {"j":0,"gate_index":0,"gate_name":"generated gate 0","polynomial_index":0,"constraint_name":"poly 0","target":{"bucket":0,"fixed_column":3},"y_exponent":10,"expr":["mul",["selector",3],["add",["mul",["mul",["instance",1,0],["instance",1,0]],["advice",1,0]],["neg",["advice",3,0]]]]},
+    {"j":1,"gate_index":0,"gate_name":"generated gate 0","polynomial_index":1,"constraint_name":"poly 1","target":{"bucket":0,"fixed_column":3},"y_exponent":9,"expr":["mul",["selector",3],["add",["add",["mul",["mul",["advice",1,0],["advice",2,1]],["const","0x13"]],["neg",["mul",["advice",0,0],["advice",0,0]]]],["neg",["advice",4,0]]]]},
+    {"j":2,"gate_index":2,"gate_name":"generated gate 2","polynomial_index":0,"constraint_name":"poly 0","target":"main","y_exponent":8,"expr":["mul",["fixed",5,0],["add",["add",["add",["mul",["const","0x10"],["mul",["mul",["advice",1,-1],["advice",1,-1]],["fixed",0,0]]],["mul",["advice",0,1],["const","0x1"]]],["const","0x1"]],["neg",["advice",6,1]]]]}
+  ]
+}

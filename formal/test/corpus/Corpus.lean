@@ -61,7 +61,8 @@ def readColumn (o : JValue) : Except String Column := do
 
 /-- A gate expression. The exporter writes the degree of every node (`degree`); it is compared
 with `Expression.degree`, so a reading that lost structure would be noticed. The key is final, so
-selectors were already replaced by fixed columns; a remaining one is refused. -/
+selectors were already replaced by fixed columns; a remaining one is refused. Challenges and scaled
+terms occur in no circuit of `corpus/pin-outputs`, only in `corpus/generated`. -/
 partial def readExpr (o : JValue) : Except String (Expression (Fr r)) := do
   let col := jNat o "col"
   let rot := (Rotation.value ·) <$> readInt o "rot"
@@ -75,6 +76,8 @@ partial def readExpr (o : JValue) : Except String (Expression (Fr r)) := do
     | .ok "negated" => do return .negated (← sub "a")
     | .ok "sum" => do return .sum (← sub "a") (← sub "b")
     | .ok "product" => do return .product (← sub "a") (← sub "b")
+    | .ok "scaled" => do return .scaled (← sub "a") (← readFr (← jString o "f"))
+    | .ok "challenge" => do return .challenge ⟨← jNat o "index", ⟨← jNat o "phase"⟩⟩
     | .ok k => .error s!"unknown expression {k}"
     | .error m => .error m
   let e ← e
@@ -144,10 +147,16 @@ def readPoints (o : JValue) (k : String) : Except String (Array Bytes) := do
     | none => .error s!"{k}: not a point"
 
 /-- The verifying key, its commitments as EIP-2537 encodings. The domain is computed by the port of
-`EvaluationDomain::new`; `audit` compares it with the recorded constants. -/
+`EvaluationDomain::new`; `audit` compares it with the recorded constants.
+
+The domain is built with the degree that key generation gave it, `quotient_poly_degree + 1`
+(`EvaluationDomain::new` sets `quotient_poly_degree = j - 1`), not with `cs_degree`. The two differ
+when key generation lowers the degree after it made the domain: `replace_selectors_with_fixed`
+rebuilds the gates with `*`, which drops a product with the constant zero (register A9). Building
+it from `cs_degree` made such a key look consistent, and `CountsAgree` could not refuse it. -/
 def readKey (vk cs : JValue) : Except String (VerifyingKey (Fr r) Bytes) := do
   let deg ← jNat vk "cs_degree"
-  let dom ← match EvaluationDomain.new frFc deg (← jNat vk "k") with
+  let dom ← match EvaluationDomain.new frFc ((← jNat vk "quotient_poly_degree") + 1) (← jNat vk "k") with
     | .ok d => .ok d
     | .error _ => .error "the domain cannot be built"
   return { domain := dom

@@ -76,7 +76,7 @@ structure Fits {p : ℕ} (L : Layout) (D : Placed p) : Prop where
   /-- The result word is in `data`. -/
   quotEval : InData D.A.toMainMap D.A.quotEval
   /-- The payload has room for the table of constants. -/
-  words : 32 + D.P.tableWords.length ≤ (L.region "vk").words
+  words : 32 + D.P.tableWords.length ≤ (L.region .vk).words
   /-- The table of constants is in the payload. -/
   table : ∀ ro, L.rom = some ro → ∀ i (h : i < D.P.tableWords.length),
     ro.wordAt (32 * (32 + i)) = BitVec.ofNat 256 (D.P.tableWords[i]).val
@@ -119,23 +119,23 @@ theorem RomAt.ok {L : Layout} {S : DSet} {a v : Nat} (h : RomAt L S a v) {ns : L
 structure Mem {p : ℕ} (L : Layout) (D : Placed p) (z y : Nat) (As : List (Area (Fr p)))
     (S : DSet) : Prop where
   /-- Every word of `data`. -/
-  dat : ∀ i < (L.region "data").words, S.has L "data" i = true
+  dat : ∀ i < (L.region .data).words, S.has L .data i = true
   /-- Every word of the payload. -/
-  vk : ∀ i < (L.region "vk").words, S.has L "vk" i = true
+  vk : ∀ i < (L.region .vk).words, S.has L .vk i = true
   /-- Addresses that are none of memory. -/
   far : ∀ r i, 2 ^ 256 ≤ L.addr r i → S.has L r i = true
   /-- The word with `r`. -/
-  r : S.has L "msm" 1 = true
+  r : S.has L .msm 1 = true
   /-- The first buckets. -/
-  sel : ∀ i < D.A.nsel, i < z → S.has L "sel" i = true
+  sel : ∀ i < D.A.nsel, i < z → S.has L .sel i = true
   /-- The main sum, the last one. -/
-  numer : D.A.nsel < z → S.has L "numer" 0 = true
+  numer : D.A.nsel < z → S.has L .numer 0 = true
   /-- The first powers of `y`. -/
-  spow : ∀ i < y, S.has L "spow" i = true
+  spow : ∀ i < y, S.has L .spow i = true
   /-- The areas are those of the program. -/
   sub : ∀ a ∈ As, a ∈ D.areas
   /-- The areas are written. -/
-  area : ∀ a ∈ As, ∀ i < a.size, S.has L "msm" (D.areaAt a + i) = true
+  area : ∀ a ∈ As, ∀ i < a.size, S.has L .msm (D.areaAt a + i) = true
 
 section
 variable {p : ℕ} {L : Layout} {D : Placed p} {z y : Nat} {As : List (Area (Fr p))} {S : DSet}
@@ -156,25 +156,25 @@ theorem has_write_same {r : RegionName} {i j w : Nat} (h1 : i ≤ j) (h2 : j < i
 
 /-- **The addresses of the regions**, and the inequalities between them. -/
 theorem Fits.addrs (h : Fits L D) :
-    (∀ i, L.addr "data" i = D.A.dataBase + 32 * i) ∧ (∀ i, L.addr "vk" i = D.A.vk + 32 * i) ∧
-    (∀ i, L.addr "sel" i = D.A.sel + 32 * i) ∧ (∀ i, L.addr "numer" i = D.A.numer + 32 * i) ∧
-    (∀ i, L.addr "spow" i = D.A.spow + 32 * i) ∧ (∀ i, L.addr "msm" i = D.A.numer + 32 * i) :=
+    (∀ i, L.addr .data i = D.A.dataBase + 32 * i) ∧ (∀ i, L.addr .vk i = D.A.vk + 32 * i) ∧
+    (∀ i, L.addr .sel i = D.A.sel + 32 * i) ∧ (∀ i, L.addr .numer i = D.A.numer + 32 * i) ∧
+    (∀ i, L.addr .spow i = D.A.spow + 32 * i) ∧ (∀ i, L.addr .msm i = D.A.numer + 32 * i) :=
   ⟨fun i => by rw [Layout.addr, h.main.dat], fun i => by rw [Layout.addr, h.main.vk],
     fun i => by rw [Layout.addr, h.main.sel], fun i => by rw [Layout.addr, h.main.numer],
     fun i => by rw [Layout.addr, h.main.spow], fun i => by rw [Layout.addr, h.main.msm]⟩
 
 /-- The sizes of the regions, and the order of everything. -/
 theorem Fits.order (h : Fits L D) :
-    (L.region "data").words = (D.A.sel - D.A.dataBase) / 32 ∧
-    (L.region "vk").words = (D.A.dataBase - D.A.vk) / 32 ∧
-    (L.region "sel").words = D.A.nsel ∧ (L.region "numer").words = 1 ∧
-    (L.region "spow").words = D.P.m ∧ (L.region "msm").words = (D.A.top - D.A.numer) / 32 ∧
+    (L.region .data).words = (D.A.sel - D.A.dataBase) / 32 ∧
+    (L.region .vk).words = (D.A.dataBase - D.A.vk) / 32 ∧
+    (L.region .sel).words = D.A.nsel ∧ (L.region .numer).words = 1 ∧
+    (L.region .spow).words = D.P.m ∧ (L.region .msm).words = (D.A.top - D.A.numer) / 32 ∧
     0x80 ≤ D.A.vk ∧ D.A.vk ≤ D.A.dataBase ∧ D.A.dataBase ≤ D.A.sel ∧
     D.A.numer = D.A.sel + 32 * D.A.nsel ∧ D.A.spow = D.A.numer + 64 ∧
     D.A.numer + 32 * (2 + D.P.m + D.areaWords) ≤ D.A.stack ∧ D.A.stack ≤ D.A.top ∧
     D.A.top < 2 ^ 32 + 32 := by
   obtain ⟨⟨_, _, _, _, _, _, _, _, _⟩, _, _, _, _, _, _, _, _, _⟩ := (MainMap.ok_iff _).mp h.ok
-  have hb := L.bounded "msm"
+  have hb := L.bounded .msm
   rw [h.main.msm] at hb
   have h1 := h.numer
   have h2 := h.spow
@@ -186,7 +186,7 @@ theorem Fits.order (h : Fits L D) :
 
 /-- The regions that the section writes are not read-only. -/
 theorem Fits.isRom (h : Fits L D) {r : RegionName}
-    (hr : r ∈ ["data", "sel", "numer", "spow", "msm"]) : L.isRom r = false := by
+    (hr : r ∈ [.data, .sel, .numer, .spow, .msm]) : L.isRom r = false := by
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
   rcases hr with rfl | rfl | rfl | rfl | rfl <;> exact h.main.isRom (by decide)
 
@@ -196,14 +196,14 @@ theorem Fits.free (h : Fits L D) {x : String} (hx : x ≠ "vk") : L.varFree x = 
 
 /-- **The slots after the store of `r`**, the first one of the section: those of the cut before the
     section, and the word with `r`. -/
-theorem Mem.start (h : Fits L D) : Mem L D 0 0 [] ((persD L false).write L "msm" 1 1) where
+theorem Mem.start (h : Fits L D) : Mem L D 0 0 [] ((persD L false).write L .msm 1 1) where
   dat := fun i hi => has_write_keep (persD_data h.main h.ok false hi) (.inl (by
     have := h.order; rw [h.addrs.1, h.addrs.2.2.2.2.2]; omega))
   vk := fun i hi => has_write_keep (persD_vk h.main h.ok false hi) (.inl (by
     have := h.order; rw [h.addrs.2.1, h.addrs.2.2.2.2.2]; omega))
   far := fun r i hi => by
-    have b1 := L.bounded "data"
-    have b2 := L.bounded "vk"
+    have b1 := L.bounded .data
+    have b2 := L.bounded .vk
     have := h.order
     have h0 : noneD.has L r i = true := by rw [has_noneD, decide_eq_false (by omega)]; rfl
     exact has_write_keep (has_write_keep (has_write_keep h0
@@ -232,40 +232,40 @@ theorem Mem.finish (h : Fits L D) (hM : Mem L D (D.A.nsel + 1) y As S) :
 
 /-- An evaluation. -/
 theorem Mem.read_data (h : Fits L D) (hM : Mem L D z y As S) {a : Nat}
-    (ha : InData D.A.toMainMap a) : Readable L S a ("data", dataIx D.A.dataBase a) := by
+    (ha : InData D.A.toMainMap a) : Readable L S a (.data, dataIx D.A.dataBase a) := by
   obtain ⟨h1, h2, h3⟩ := ha
-  have hw : dataIx D.A.dataBase a < (L.region "data").words := by
+  have hw : dataIx D.A.dataBase a < (L.region .data).words := by
     rw [h.order.1, dataIx]; omega
   exact ⟨by rw [h.addrs.1, dataIx]; omega, hw, hM.dat _ hw⟩
 
 /-- The word with `r`. -/
 theorem Mem.read_r (h : Fits L D) (hM : Mem L D z y As S) :
-    Readable L S (D.msmAddr 1) ("msm", 1) := by
+    Readable L S (D.msmAddr 1) (.msm, 1) := by
   obtain ⟨-, -, -, -, -, o6, -⟩ := h.order
   have := h.order
   exact ⟨by rw [h.addrs.2.2.2.2.2]; rfl, by rw [o6]; omega, hM.r⟩
 
 /-- The main sum. -/
 theorem Mem.read_numer (h : Fits L D) (hM : Mem L D z y As S) (hz : D.A.nsel < z) :
-    Readable L S D.A.numer ("numer", 0) := by
+    Readable L S D.A.numer (.numer, 0) := by
   obtain ⟨-, -, -, o4, -⟩ := h.order
   exact ⟨by rw [h.addrs.2.2.2.1]; rfl, by rw [o4]; exact Nat.one_pos, hM.numer hz⟩
 
 /-- A bucket. -/
 theorem Mem.read_sel (h : Fits L D) (hM : Mem L D z y As S) {i : Nat} (hi : i < D.A.nsel)
-    (hz : i < z) : Readable L S (D.A.sel + 32 * i) ("sel", i) := by
+    (hz : i < z) : Readable L S (D.A.sel + 32 * i) (.sel, i) := by
   obtain ⟨-, -, o3, -⟩ := h.order
   exact ⟨(h.addrs.2.2.1 i).symm, by rw [o3]; exact hi, hM.sel i hi hz⟩
 
 /-- A power of `y`. -/
 theorem Mem.read_spow (h : Fits L D) (hM : Mem L D z y As S) {i : Nat} (hi : i < y)
-    (hy : i < D.P.m) : Readable L S (D.A.spow + 32 * i) ("spow", i) := by
+    (hy : i < D.P.m) : Readable L S (D.A.spow + 32 * i) (.spow, i) := by
   obtain ⟨-, -, -, -, o5, -⟩ := h.order
   exact ⟨(h.addrs.2.2.2.2.1 i).symm, by rw [o5]; exact hy, hM.spow i hi⟩
 
 /-- The words of the areas are inside the region `msm`. -/
 theorem Fits.area_room (h : Fits L D) {a : Area (Fr p)} (ha : a ∈ D.areas) :
-    D.areaAt a + a.size ≤ (L.region "msm").words := by
+    D.areaAt a + a.size ≤ (L.region .msm).words := by
   obtain ⟨-, -, -, -, -, o6, -⟩ := h.order
   have := h.order
   have := area_end D ha
@@ -274,7 +274,7 @@ theorem Fits.area_room (h : Fits L D) {a : Area (Fr p)} (ha : a ∈ D.areas) :
 /-- A word of an area. -/
 theorem Mem.read_area (h : Fits L D) (hM : Mem L D z y As S) {a : Area (Fr p)} (ha : a ∈ As)
     {i : Nat} (hi : i < a.size) :
-    Readable L S (D.msmAddr (D.areaAt a) + 32 * i) ("msm", D.areaAt a + i) := by
+    Readable L S (D.msmAddr (D.areaAt a) + 32 * i) (.msm, D.areaAt a + i) := by
   have := h.area_room (hM.sub a ha)
   exact ⟨by rw [h.addrs.2.2.2.2.2]; simp only [Placed.msmAddr]; omega,
     by simp only; omega, hM.area a ha i hi⟩
@@ -287,13 +287,13 @@ theorem Mem.rom (h : Fits L D) (hM : Mem L D z y As S) {i : Nat} {c : Fr p}
   obtain ⟨hlt, hc⟩ := List.getElem?_eq_some_iff.mp hi
   obtain ⟨pay, hp⟩ := h.main.rom
   have hw := h.words
-  have hb := L.bounded "vk"
+  have hb := L.bounded .vk
   have ha := h.table _ hp i hlt
   have hv := h.main.vk
-  have e : D.constAddr i = (L.region "vk").base + 32 * (32 + i) := by rw [hv]; rfl
+  have e : D.constAddr i = (L.region .vk).base + 32 * (32 + i) := by rw [hv]; rfl
   have e2 : (BitVec.ofNat 256 (D.constAddr i)).toNat = D.constAddr i := by
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-  have e3 : D.constAddr i - (L.region "vk").base = 32 * (32 + i) := by omega
+  have e3 : D.constAddr i - (L.region .vk).base = 32 * (32 + i) := by omega
   unfold RomAt romOk
   rw [hp]
   simp only [e2, e3, RomOp.len, RomOp.apply, ha, hc, Bool.and_eq_true, decide_eq_true_eq]

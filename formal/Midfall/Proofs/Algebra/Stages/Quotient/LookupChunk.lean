@@ -92,7 +92,7 @@ theorem lkChunk_adds (S : QCommon p vk pp ls ts) {V0 : Vars} (hr : look V0 "r" =
   obtain ⟨hr1, hy1, hβ, hθ⟩ := look_lkHead (M := M) (a := vals) (P := natP) (V0 := V0)
   rw [hr] at hr1
   have hh := HelpersIn.left (HelpersIn.block (C := C) hh)
-  have hW : ∀ k, stackPW (3 * M) k → ∃ i, k = .mem "stack" i := fun k ⟨i, _, h⟩ => ⟨i, h⟩
+  have hW : ∀ k, stackPW (3 * M) k → ∃ i, k = .mem .stack i := fun k ⟨i, _, h⟩ => ⟨i, h⟩
   have hF := mapM_ok hc
   have hlen : (densT vals ca).length = c.length := by simp [densT, hF.length_eq]
   -- Strategy: by the number of inputs, as the generator does. Both cases end with

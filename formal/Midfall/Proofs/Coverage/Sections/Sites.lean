@@ -151,7 +151,7 @@ theorem lag_sites (P : LagrangePlan) (s : Nat) :
       intro f n hf
       refine ACode.Quiet.sites ?_ n
       simp only [overTablePC]; quiet
-    have hq := fun n => ht (fun e => .store (pv "mptr") "data" (P.tab e)
+    have hq := fun n => ht (fun e => .store (pv "mptr") .data (P.tab e)
       (.op3 .addmod (pv "x") (.op2 .sub (pv "r") (pv "pow_of_omega")) (pv "r"))) n fun _ => trivial
     have hb : sitesL (batchInvertI (P.batchAt s)) s = some (s + 2) := batch_sites (P.batchAt s)
     simp only [denominatorsPC, toACodeL_append, sitesL_append]

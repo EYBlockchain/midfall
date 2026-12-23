@@ -131,7 +131,7 @@ def plansOf (src : String) : Except String Plans := do
 /-- The layout of the memory map `m`, with a key of zeros; an error if a region is out of range. -/
 def corpusLayout (m : MainMap) : Except String Layout :=
   if h : (m.table.all fun p => decide (p.2.base + 32 * p.2.words < 2 ^ 32)) = true then
-    .ok (Layout.ofRegions m.table (some ⟨"vk", "vk", Array.replicate (m.dataBase - m.vk) 0⟩) h [])
+    .ok (Layout.ofRegions m.table (some ⟨.vk, "vk", Array.replicate (m.dataBase - m.vk) 0⟩) h [])
   else .error "a region is out of range"
 
 /-- The number of the first line for which `p` holds. -/

@@ -36,7 +36,7 @@ open Midfall.Proofs.Coverage (cutS tNames baseNames entryS)
 def ctxOf (A : Contracts) : Option Ctx :=
   let t := A.shell.layout.mainMap.table
   if h : t.all (fun q => decide (q.2.base + 32 * q.2.words < 2 ^ 32)) = true then
-    some ⟨Layout.ofRegions t (some ⟨"vk", "vk", (A.key.runtime.drop 1).toArray⟩) h A.main.tabs,
+    some ⟨Layout.ofRegions t (some ⟨.vk, "vk", (A.key.runtime.drop 1).toArray⟩) h A.main.tabs,
       partsFns A.main.parts⟩
   else none
 
@@ -58,7 +58,7 @@ def sectionsOf (M : MainPlan) : List (String × List ACode) :=
 def showState (S : SState) : String :=
   let h (n : Nat) := hexS n
   let K := S.K.map fun (x, v) => s!"{x}={h v.toNat}"
-  let D := S.D.entries.map fun e => s!"[{h e.lo},{h e.hi}){e.own.getD "-"}"
+  let D := S.D.entries.map fun e => s!"[{h e.lo},{h e.hi}){(e.own.map toString).getD "-"}"
   s!"ns {S.ns}\n      K {K}\n      clean {S.clean} flags {S.flags}\n      D {D}"
 
 /-- **The states at the cuts of one circuit**, in the layout `mode`. -/

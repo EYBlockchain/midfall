@@ -1,0 +1,141 @@
+{
+  "advice_column_phase": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "advice_queries": [
+    [
+      2,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      3,
+      -1
+    ],
+    [
+      4,
+      0
+    ],
+    [
+      0,
+      1
+    ],
+    [
+      5,
+      1
+    ],
+    [
+      6,
+      0
+    ],
+    [
+      0,
+      -1
+    ],
+    [
+      7,
+      -1
+    ]
+  ],
+  "blinding_factors": 6,
+  "cs_degree": 3,
+  "extended_k": 6,
+  "fixed_commitments_compressed_hex": [
+    "a9a4c424b58ebdb53a53840a2473799ebd5fd4dfc256b1763dfd4feb969fd84b3b8ac3f62db38fcecfe998a74c6a1161",
+    "b5a143ab028c94388bcc7a12793b499d1e19edc161540dbdd908f8ce269bf04fa320333d570335dd11be815b84f45306",
+    "b612de93848ba31a663362116bbb88b9040a0eeaf805897a54cbb5e69b8a2d0b93f3e32e858047dedfdad59a1b875882",
+    "8516fd2e04b378d44fb9ed72a9090495d5808a8886d35ac760d75f47e9385abe8946b01001ea49e29c3bb64e11976d23",
+    "919e2cfeab44074b705b39bc988ee6d3cad0500ab15ede3c3576d4075e73f185a03bb1941de09154d53b58631554b076",
+    "ae13bc27a75ca6fc46ce786efd1fd81b421d6f7bc0c5c728c896f9836e024897e88aa2674a569f93d757d707aa3b7c9b"
+  ],
+  "fixed_queries": [
+    [
+      1,
+      0
+    ],
+    [
+      0,
+      -1
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      3,
+      -1
+    ],
+    [
+      4,
+      1
+    ],
+    [
+      5,
+      0
+    ]
+  ],
+  "instance_queries": [
+    [
+      1,
+      0
+    ]
+  ],
+  "k": 5,
+  "n": 32,
+  "nb_public_inputs": 1,
+  "num_advice_columns": 8,
+  "num_challenges": 0,
+  "num_committed_instances": 1,
+  "num_fixed_columns": 6,
+  "num_instance_columns": 2,
+  "num_lookups": 0,
+  "num_trashcans": 0,
+  "omega_be_hex": "50e0903a157988bab4bcd40e22f55448bf6e88fb4c38fb8a360c60997369df4e",
+  "omega_inv_be_hex": "5e73ed8c432405d0ae25b21df6c52b2a6c7876bf0928e68fae34a81e1cfca2ec",
+  "permutation_commitments_compressed_hex": [],
+  "quotient_poly_degree": 2,
+  "scalar_num_bits": 255,
+  "schema": 1,
+  "selector_flags": [
+    {
+      "col_idx": 0,
+      "is_simple": false
+    },
+    {
+      "col_idx": 1,
+      "is_simple": false
+    },
+    {
+      "col_idx": 2,
+      "is_simple": false
+    },
+    {
+      "col_idx": 3,
+      "is_simple": false
+    },
+    {
+      "col_idx": 4,
+      "is_simple": false
+    },
+    {
+      "col_idx": 5,
+      "is_simple": true
+    }
+  ],
+  "transcript_repr_be_hex": "25be972e4fdac517d525a91563913d47a8c00cfcd3a53bddab9df8e371045777",
+  "truncated_challenges": true
+}

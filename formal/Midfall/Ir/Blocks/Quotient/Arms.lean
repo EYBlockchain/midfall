@@ -1,4 +1,5 @@
 import Midfall.Ir.Helpers
+import Midfall.Ir.Blocks.Comments.Quotient
 import Midfall.Ir.Blocks.Quotient.Layout
 
 /-!
@@ -11,6 +12,9 @@ the arms of the opcodes with at most one operand and `fold_selector`, as decorat
 one value, printed and proved about (SPEC §9, "Text"); and the frames of the three native arms,
 around bodies given as a parameter. `Modarith7.lean` and `Records.lean` have the arms that read
 records, `Dispatch.lean` the switch and the loop. Layer 2 (`Ir`) of SPEC §5.3.
+
+The comment lines it prints are data, in `Midfall.Ir.Blocks.Comments.Quotient`; the code
+refers to them by name.
 
 ## Main definitions
 * `advPC`, `ptrPC`, `spillPC`, `constReadPX`: the pieces the arms share.
@@ -80,7 +84,7 @@ def ptrPC (t : List Trivia) (p : Nat) : List PCode :=
 /-- `if q_has_top { mstore(q_sp, q_top) q_sp := add(q_sp, 0x20) }`: store the cached top at
     `stack[d]` and move the stack pointer up. -/
 def spillPC (d : Nat) : PCode :=
-  .ifNZ (pv "q_has_top") [.store (pv "q_sp") "stack" d (pv "q_top"),
+  .ifNZ (pv "q_has_top") [.store (pv "q_sp") .stack d (pv "q_top"),
     .assign "q_sp" (padd (pv "q_sp") (ph 0x20))] false
 
 /-- `mload(add(q_const_mptr, shl(5, qconst)))`: constant `c` of the table, a read-only read. -/
@@ -95,29 +99,25 @@ variable (cfg : QCfg) (len : Nat)
 /-- **Opcode `0x05`** (`push_mem_u16`), `d` words spilled: push the data word at the operand
     `p`. -/
 def pushMemU16PC (d p : Nat) : List PCode :=
-  ptrPC [c' "Operand layout: u16 absolute memory pointer. The",
-    c' "memory planner keeps the hot quotient frame below",
-    c' "64 KiB when this compact form is emitted."] p ++
-  [spillPC d, .assign "q_top" (.load (pv "q_ptr") "data" (dIdx cfg len p)),
+  ptrPC Comments.Quotient.pushMem p ++
+  [spillPC d, .assign "q_top" (.load (pv "q_ptr") .data (dIdx cfg len p)),
    .assign "q_has_top" (pd 1)]
 
 /-- **Opcodes `0x06` (`add`, `o = addmod`) and `0x07` (`mul`, `o = mulmod`)**, `d` words spilled:
     pop one spilled word and combine it with the top; `t` are the arm's comment lines. -/
 def popPC (o : Op3) (t : List Trivia) (d : Nat) : List PCode :=
   [.pre t (.assign "q_sp" (.op2 .sub (pv "q_sp") (ph 0x20))),
-   .assign "q_top" (.op3 o (.load (pv "q_sp") "stack" (d - 1)) (pv "q_top") (pv "r"))]
+   .assign "q_top" (.op3 o (.load (pv "q_sp") .stack (d - 1)) (pv "q_top") (pv "r"))]
 
 /-- **Opcode `0x08`** (`neg`): negate the top. -/
 def negPC : List PCode :=
-  [.pre [c' "addmod(0, r - x, r) maps zero back to zero and every",
-         c' "nonzero scalar to its canonical additive inverse."]
+  [.pre Comments.Quotient.neg
      (.assign "q_top" (.op3 .addmod (pd 0) (.op2 .sub (pv "r") (pv "q_top")) (pv "r")))]
 
 /-- **Opcode `0x09`** (`push_const_u8`), `d` words spilled: push constant `c` of the table. The
     cursor is advanced last. -/
 def pushConstU8PC (d c : Nat) : List PCode :=
-  [.pre [c' "One-byte variant for the common case where the",
-         c' "constant table has fewer than 256 referenced slots."]
+  [.pre Comments.Quotient.pushConst
      (.letE "qconst" (.rom .byte0 (pv "q_pc") c)),
    spillPC d, .assign "q_top" (constReadPX cfg c), .assign "q_has_top" (pd 1), advPC 1]
 
@@ -132,42 +132,31 @@ def constU8PC (o : Op3) (t : List Trivia) (c : Nat) : List PCode :=
     combine the top with the data word at the operand `p`; `t` are the arm's comment lines. -/
 def memU16PC (o : Op3) (t : List Trivia) (p : Nat) : List PCode :=
   ptrPC t p ++
-  [.assign "q_top" (.op3 o (pv "q_top") (.load (pv "q_ptr") "data" (dIdx cfg len p)) (pv "r"))]
+  [.assign "q_top" (.op3 o (pv "q_top") (.load (pv "q_ptr") .data (dIdx cfg len p)) (pv "r"))]
 
 /-- **Opcode `0x0b`** (`fold_selector`), bucket `idx`, power `gap`: one read gives the three
     operand bytes; the main accumulator is multiplied by `y`; the bucket is multiplied by the
     power word `gap` (unless `gap` is 0), then gains the top. -/
 def foldSelectorPC (idx gap : Nat) : List PCode :=
   let numer := ph (cfg.numerAddr len)
-  [.pre [c' "Operand layout packed into three bytes:",
-         c' "  high byte: selector bucket index;",
-         c' "  low u16 : y-power gap since this selector's",
-         c' "            previous contribution."]
+  [.pre Comments.Quotient.foldSelectorLayout
      (.letE "q_selector_payload" (.rom (.top 3) (pv "q_pc") (idx * 65536 + gap))),
    advPC 3,
    .letE "q_sel_idx" (.op2 .shr (pd 16) (pv "q_selector_payload")),
    .letE "q_sel_gap" (.op2 .and (pv "q_selector_payload") (ph 0xffff)),
    .letE "q_eval" (pv "q_top"),
    .assign "q_has_top" (pd 0),
-   .pre [c' "Simple-selector identity: keep the same y-batch",
-         c' "position as main identities, then advance only this",
-         c' "selector bucket by its codegen-known gap.",
-         c' "",
-         c' "The global fully-evaluated accumulator is still",
-         c' "multiplied by y so later main identities land at the",
-         c' "same y powers as Rust's reverse fold."]
-     (.store numer "numer" 0 (pmulmod (.load numer "numer" 0) (pv "y") (pv "r"))),
+   .pre Comments.Quotient.foldSelector
+     (.store numer .numer 0 (pmulmod (.load numer .numer 0) (pv "y") (pv "r"))),
    .letE "q_target_ptr" (padd (pn "SELECTOR_ACC_MPTR" (cfg.selAddr len))
      (.op2 .shl (pd 5) (pv "q_sel_idx"))),
-   .letE "q_sel_acc" (.load (pv "q_target_ptr") "sel" idx),
+   .letE "q_sel_acc" (.load (pv "q_target_ptr") .sel idx),
    .ifNZ (pv "q_sel_gap") [
-     .pre [c' "Selector buckets are sparse in the global",
-           c' "identity stream. Precomputed y^gap advances only",
-           c' "this selector's local accumulator."]
+     .pre Comments.Quotient.foldSelectorGap
        (.assign "q_sel_acc" (pmulmod (pv "q_sel_acc")
-         (.load (padd (ph (cfg.spowAddr len)) (.op2 .shl (pd 5) (pv "q_sel_gap"))) "spow" gap)
+         (.load (padd (ph (cfg.spowAddr len)) (.op2 .shl (pd 5) (pv "q_sel_gap"))) .spow gap)
          (pv "r")))] false,
-   .store (pv "q_target_ptr") "sel" idx (.op3 .addmod (pv "q_sel_acc") (pv "q_eval") (pv "r"))]
+   .store (pv "q_target_ptr") .sel idx (.op3 .addmod (pv "q_sel_acc") (pv "q_eval") (pv "r"))]
 
 /-! ### The native frames -/
 
@@ -186,43 +175,25 @@ def natResetPC (t1 t2 : List Trivia) : List PCode :=
 /-- **Opcode `0x19`** (`native_permutation`): the reset, then the generated body `b`. -/
 def nativePermPC (b : List PCode) : List PCode :=
   natResetPC cfg len
-    [c' "Native callbacks are identity-boundary opcodes. They",
-     c' "must not inherit any partially evaluated VM stack",
-     c' "state from the previous expression."]
-    [c' "The generated loop below uses program.stack_mptr as",
-     c' "its scratch-table base, not as a conventional VM",
-     c' "stack. The Rust memory planner must reserve enough",
-     c' "words for structured_permutation_scratch_words(meta)",
-     c' "whenever this opcode can appear."] ++
-  prePC [c' "The generated lines below call the same fold snippets",
-         c' "used by interpreted expressions, so trace IDs and",
-         c' "y-batch positions remain contiguous."] b
+    Comments.Quotient.permReset
+    Comments.Quotient.permScratch ++
+  prePC Comments.Quotient.permFold b
 
 /-- **Opcode `0x1f`** (`native_lookup`): the reset, then the generated body `b`. -/
 def nativeLookupPC (b : List PCode) : List PCode :=
   natResetPC cfg len
-    [c' "Reset VM stack state before entering structured",
-     c' "lookup Yul. Lookup callbacks own their scratch",
-     c' "layout and perform all needed folds internally."]
-    [c' "The generated loop below uses program.stack_mptr as",
-     c' "f+beta/prefix/suffix scratch rather than as a",
-     c' "conventional VM stack. The Rust memory planner must",
-     c' "reserve structured_lookup_scratch_words(meta)."] ++
-  prePC [c' "Generated LogUp code follows the same y-batch order",
-         c' "as the Rust identity stream."] b
+    Comments.Quotient.lookupReset
+    Comments.Quotient.lookupScratch ++
+  prePC Comments.Quotient.lookupFold b
 
 /-- **Opcode `0x1b`** (`native_identity`), identity `k`: read the index, reset, and dispatch on the
     index to the generated body `nb (.ident j)`; the inner `default` reverts, on one line. -/
 def nativeIdentPC (nb : NK → List PCode) (k : Nat) : List PCode :=
-  [.pre [c' "Operand layout: u16 native callback index. The",
-         c' "manifest validates that callback indexes appear in",
-         c' "generated order and target existing switch cases."]
+  [.pre Comments.Quotient.identLayout
      (.letE "q_native_idx" (.rom (.top 2) (pv "q_pc") k)), advPC 2] ++
   natResetPC cfg len
-    [c' "Heavy identities are whole expressions, so clear the",
-     c' "interpreter stack before dispatching."] [] ++
-  [.pre [c' <| "Native identity sub-cases are generated from selected heavy gate " ++
-      "identities."]
+    Comments.Quotient.identReset [] ++
+  [.pre Comments.Quotient.identCases
      (.switch (pv "q_native_idx") cfg.nident (fun j => j)
        (fun j => if j < cfg.nident then nb (.ident j) else [.revert0])
        (fun j => if j < cfg.nident then { key := .dec } else { flat := true }))]
@@ -235,7 +206,7 @@ theorem toACodeL_prePC (t : List Trivia) (b : List PCode) : toACodeL (prePC t b)
 
 /-- The spill, decorations dropped. -/
 theorem spillPC_toACode (d : Nat) : (spillPC d).toACode =
-    .ifNZ (av "q_has_top") [.store (av "q_sp") "stack" d (av "q_top"),
+    .ifNZ (av "q_has_top") [.store (av "q_sp") .stack d (av "q_top"),
       .assign "q_sp" (aadd (av "q_sp") (al 0x20))] := rfl
 
 /-- The constant's read, formats dropped. -/
@@ -245,15 +216,15 @@ theorem constReadPX_toAExpr (c : Nat) : (constReadPX cfg c).toAExpr =
 /-- Opcode `0x05`, decorations dropped. -/
 theorem pushMemU16PC_toACode (d p : Nat) : toACodeL (pushMemU16PC cfg len d p) =
     [.letE "q_ptr" (.rom (.top 2) (av "q_pc") p), .assign "q_pc" (aadd (av "q_pc") (al 2)),
-     .ifNZ (av "q_has_top") [.store (av "q_sp") "stack" d (av "q_top"),
+     .ifNZ (av "q_has_top") [.store (av "q_sp") .stack d (av "q_top"),
        .assign "q_sp" (aadd (av "q_sp") (al 0x20))],
-     .assign "q_top" (.load (av "q_ptr") "data" (dIdx cfg len p)),
+     .assign "q_top" (.load (av "q_ptr") .data (dIdx cfg len p)),
      .assign "q_has_top" (al 1)] := rfl
 
 /-- Opcodes `0x06` and `0x07`, decorations dropped. -/
 theorem popPC_toACode (o : Op3) (t : List Trivia) (d : Nat) : toACodeL (popPC o t d) =
     [.assign "q_sp" (.op2 .sub (av "q_sp") (al 0x20)),
-     .assign "q_top" (.op3 o (.load (av "q_sp") "stack" (d - 1)) (av "q_top") (av "r"))] := rfl
+     .assign "q_top" (.op3 o (.load (av "q_sp") .stack (d - 1)) (av "q_top") (av "r"))] := rfl
 
 /-- Opcode `0x08`, decorations dropped. -/
 theorem negPC_toACode : toACodeL negPC =
@@ -262,7 +233,7 @@ theorem negPC_toACode : toACodeL negPC =
 /-- Opcode `0x09`, decorations dropped. -/
 theorem pushConstU8PC_toACode (d c : Nat) : toACodeL (pushConstU8PC cfg d c) =
     [.letE "qconst" (.rom .byte0 (av "q_pc") c),
-     .ifNZ (av "q_has_top") [.store (av "q_sp") "stack" d (av "q_top"),
+     .ifNZ (av "q_has_top") [.store (av "q_sp") .stack d (av "q_top"),
        .assign "q_sp" (aadd (av "q_sp") (al 0x20))],
      .assign "q_top" (.rom .word (aadd (av "q_const_mptr") (.op2 .shl (al 5) (av "qconst")))
        (cAt cfg c)),
@@ -280,7 +251,7 @@ theorem constU8PC_toACode (o : Op3) (t : List Trivia) (c : Nat) :
 theorem memU16PC_toACode (o : Op3) (t : List Trivia) (p : Nat) :
     toACodeL (memU16PC cfg len o t p) =
     [.letE "q_ptr" (.rom (.top 2) (av "q_pc") p), .assign "q_pc" (aadd (av "q_pc") (al 2)),
-     .assign "q_top" (.op3 o (av "q_top") (.load (av "q_ptr") "data" (dIdx cfg len p))
+     .assign "q_top" (.op3 o (av "q_top") (.load (av "q_ptr") .data (dIdx cfg len p))
        (av "r"))] := rfl
 
 /-- Opcode `0x0b`, decorations dropped. -/
@@ -290,14 +261,14 @@ theorem foldSelectorPC_toACode (idx gap : Nat) : toACodeL (foldSelectorPC cfg le
      .letE "q_sel_idx" (.op2 .shr (al 16) (av "q_selector_payload")),
      .letE "q_sel_gap" (.op2 .and (av "q_selector_payload") (al 0xffff)),
      .letE "q_eval" (av "q_top"), .assign "q_has_top" (al 0),
-     .store (al (cfg.numerAddr len)) "numer" 0
-       (.op3 .mulmod (.load (al (cfg.numerAddr len)) "numer" 0) (av "y") (av "r")),
+     .store (al (cfg.numerAddr len)) .numer 0
+       (.op3 .mulmod (.load (al (cfg.numerAddr len)) .numer 0) (av "y") (av "r")),
      .letE "q_target_ptr" (aadd (al (cfg.selAddr len)) (.op2 .shl (al 5) (av "q_sel_idx"))),
-     .letE "q_sel_acc" (.load (av "q_target_ptr") "sel" idx),
+     .letE "q_sel_acc" (.load (av "q_target_ptr") .sel idx),
      .ifNZ (av "q_sel_gap") [.assign "q_sel_acc" (.op3 .mulmod (av "q_sel_acc")
-       (.load (aadd (al (cfg.spowAddr len)) (.op2 .shl (al 5) (av "q_sel_gap"))) "spow" gap)
+       (.load (aadd (al (cfg.spowAddr len)) (.op2 .shl (al 5) (av "q_sel_gap"))) .spow gap)
        (av "r"))],
-     .store (av "q_target_ptr") "sel" idx (.op3 .addmod (av "q_sel_acc") (av "q_eval")
+     .store (av "q_target_ptr") .sel idx (.op3 .addmod (av "q_sel_acc") (av "q_eval")
        (av "r"))] := rfl
 
 /-- The reset of the native arms, decorations dropped. -/

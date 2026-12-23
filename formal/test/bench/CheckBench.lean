@@ -39,13 +39,13 @@ def mWords (k : Nat) : Nat := if k = 0 then 800 else 20 + (k * 37) % 200
 
 /-- The regions, with their bases: `big` from `0x1000`, then `a`, `b`, then `m0 … m29` back to
     back. -/
-def benchRegions : List (String × Region) :=
-  let fixed : List (String × Region) :=
-    [("big", ⟨0x1000, 100000⟩), ("a", ⟨0x1000 + 32 * 100000, 10000⟩),
-     ("b", ⟨0x1000 + 32 * 110000, 10000⟩)]
+def benchRegions : List (RegionName × Region) :=
+  let fixed : List (RegionName × Region) :=
+    [(.ex "big", ⟨0x1000, 100000⟩), (.ex "a", ⟨0x1000 + 32 * 100000, 10000⟩),
+     (.ex "b", ⟨0x1000 + 32 * 110000, 10000⟩)]
   let start := 0x1000 + 32 * 120000
-  let ms := (List.range 30).foldl (fun (acc : List (String × Region) × Nat) k =>
-    (acc.1 ++ [(s!"m{k}", ⟨acc.2, mWords k⟩)], acc.2 + 32 * mWords k)) ([], start)
+  let ms := (List.range 30).foldl (fun (acc : List (RegionName × Region) × Nat) k =>
+    (acc.1 ++ [(.ex s!"m{k}", ⟨acc.2, mWords k⟩)], acc.2 + 32 * mWords k)) ([], start)
   fixed ++ ms.1
 
 /-- The benchmark layout. Bases and sizes are reduced modulo powers of two so that the bound is
@@ -63,43 +63,43 @@ def benchL : Layout where
 def benchC : Ctx := ⟨benchL, []⟩
 
 /-- The literal address of `r[i]`. -/
-def adr (r : String) (i : Nat) : AExpr := .lit (benchL.addr r i)
+def adr (r : RegionName) (i : Nat) : AExpr := .lit (benchL.addr r i)
 
 /-- `acc := mload(r[i])`: a read of a slot. -/
-def rd (r : String) (i : Nat) : ACode := .assign "acc" (.load (adr r i) r i)
+def rd (r : RegionName) (i : Nat) : ACode := .assign "acc" (.load (adr r i) r i)
 
 /-- `mstore(r[i], v)`. -/
-def st (r : String) (i v : Nat) : ACode := .store (adr r i) r i (.lit v)
+def st (r : RegionName) (i v : Nat) : ACode := .store (adr r i) r i (.lit v)
 
 /-- The state the programs start from: nothing in scope, clean; the slot set `D`. -/
 def start (D : DSet) : SState := ⟨[], [], D, true, []⟩
 
 /-- 1. Straight line: `n` stores to `big[0 … n-1]`, then `n` reads of them. -/
 def straight (n : Nat) : List ACode :=
-  [.letE "acc" (.lit 0)] ++ (List.range n).map (fun j => st "big" j j) ++
-    (List.range n).map (fun j => rd "big" j)
+  [.letE "acc" (.lit 0)] ++ (List.range n).map (fun j => st (.ex "big") j j) ++
+    (List.range n).map (fun j => rd (.ex "big") j)
 
 /-- 2. Joins (SPEC §18.5): `k` conditionals in a row on unknown conditions, the `j`-th writing
     `big[2j]` on one path only, then a read of each of those slots. Every second slot, so that
     the written slots do not merge into one interval. -/
 def joins (k : Nat) : List ACode :=
   [.letE "acc" (.lit 0)] ++
-    (List.range k).map (fun j => .ifNZ (.cd (.lit (32 * j))) [st "big" (2 * j) 1]) ++
-    (List.range k).map (fun j => rd "big" (2 * j))
+    (List.range k).map (fun j => .ifNZ (.cd (.lit (32 * j))) [st (.ex "big") (2 * j) 1]) ++
+    (List.range k).map (fun j => rd (.ex "big") (2 * j))
 
 /-- 3. A loop of `n` iterations: iteration `i` writes `a[i]`, reads it back into `b[i]`. The
     addresses are variables (`pa`, `pb`) so that every iteration erases to the same Yul. -/
 def loop (n : Nat) : List ACode :=
-  [.forN n [.letE "i" (.lit 0), .letE "pa" (adr "a" 0), .letE "pb" (adr "b" 0)]
+  [.forN n [.letE "i" (.lit 0), .letE "pa" (adr (.ex "a") 0), .letE "pb" (adr (.ex "b") 0)]
     (.op2 .lt (.var "i") (.lit n))
     (fun _ => [.assign "i" (.op2 .add (.var "i") (.lit 1)),
       .assign "pa" (.op2 .add (.var "pa") (.lit 32)),
       .assign "pb" (.op2 .add (.var "pb") (.lit 32))])
-    (fun i => [.store (.var "pa") "a" i (.var "i"),
-      .store (.var "pb") "b" i (.load (.var "pa") "a" i)])]
+    (fun i => [.store (.var "pa") (.ex "a") i (.var "i"),
+      .store (.var "pb") (.ex "b") i (.load (.var "pa") (.ex "a") i)])]
 
 /-- The name of mixed region `k`. -/
-def mR (k : Nat) : String := s!"m{k}"
+def mR (k : Nat) : RegionName := .ex s!"m{k}"
 
 /-- One round `t` of the mixed program: a store and a read in region `m (t mod 30)`; every tenth
     round a conditional store into the next region; every 25th a `calldatacopy` of up to eight
@@ -121,12 +121,12 @@ def mixedRound (t : Nat) : List ACode :=
 def mixed (R : Nat) : List ACode :=
   let rounds := fun (o : Nat) => (List.range R).flatMap fun t => mixedRound (o + t)
   [.letE "acc" (.lit 0)] ++ rounds 0 ++
-  [.forN 800 [.letE "i" (.lit 0), .letE "p" (adr "m0" 0)]
+  [.forN 800 [.letE "i" (.lit 0), .letE "p" (adr (.ex "m0") 0)]
     (.op2 .lt (.var "i") (.lit 800))
     (fun _ => [.assign "i" (.op2 .add (.var "i") (.lit 1)),
       .assign "p" (.op2 .add (.var "p") (.lit 32))])
-    (fun i => [.store (.var "p") "m0" i (.var "i"),
-      .store (.var "p") "m0" i (.load (.var "p") "m0" i)])] ++
+    (fun i => [.store (.var "p") (.ex "m0") i (.var "i"),
+      .store (.var "p") (.ex "m0") i (.load (.var "p") (.ex "m0") i)])] ++
   rounds R
 
 mutual

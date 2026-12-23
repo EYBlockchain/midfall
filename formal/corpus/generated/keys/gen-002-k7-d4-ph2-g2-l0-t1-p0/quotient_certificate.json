@@ -1,0 +1,50 @@
+{
+  "certificate_hash": "0x63df967690fc3fd63f7ee30597bc7d3f48ea6e7a7507c6544fcfcc1d1e3a409d",
+  "entries": [
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 139,
+      "expression_hash": "0x6da3c1b690edadbb9a83ac60eb7cd9321e69ba418d84d06e4e22c9412784ca92",
+      "global_index": 0,
+      "selector_gap": 0,
+      "source": {
+        "constraint_index": 0,
+        "constraint_name": "poly 0",
+        "family": "gate",
+        "gate_index": 1,
+        "gate_name": "generated gate 1",
+        "polynomial_index": 0
+      },
+      "target": {
+        "fixed_column": 3,
+        "selector_index": 0
+      }
+    },
+    {
+      "execution": "StructuredTail",
+      "expression_encoding_len": 256,
+      "expression_hash": "0xd16a7cb2352afdab1f184c45946ba2718f2537f10d260aa3f9bd29b195c3aae3",
+      "global_index": 1,
+      "selector_gap": null,
+      "source": {
+        "family": "trash",
+        "trash_index": 0,
+        "trash_name": "generated gate 0"
+      },
+      "target": "main"
+    }
+  ],
+  "gate_identities": 1,
+  "lookup_identities": 0,
+  "permutation_identities": 0,
+  "quotient_constants_hash": "0xa6fb31152732c7f9418fad6a7bac3ef9a01054cf684aa7b6bc03ec92972fd0f3",
+  "selector_tail_exponents": [
+    1
+  ],
+  "simple_selector_cols": [
+    3
+  ],
+  "trash_identities": 1,
+  "version": 1,
+  "vm_bytecode_hash": "0x19b34c7986886316c2241b44a75c70220eb3e983c5601154590328863a211d3e"
+}

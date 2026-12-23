@@ -143,7 +143,7 @@ variable {H : Halo2.Hash} {I : GenInput} {z : QuotientSizes} {p : Plan} {c : Quo
     region below `2^32`. -/
 theorem traceMptr_lt (hA : Assembled H I z p c Q codehash A) (hQ : QuotientOf H p c Q) :
     p.layout.traceMptr < 2 ^ 32 := by
-  have hb := A.ctx.L.bounded "inv"
+  have hb := A.ctx.L.bounded .inv
   rw [hA.inv] at hb
   have hm := hQ.map_ok
   unfold Midfall.Ir.MainMap.ok at hm

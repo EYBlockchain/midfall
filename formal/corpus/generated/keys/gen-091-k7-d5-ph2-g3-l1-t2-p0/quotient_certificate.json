@@ -1,0 +1,98 @@
+{
+  "certificate_hash": "0x2118f449e769b78fd7eac90c7f642bf4f72aac9a38948d8742d8c8c5c8fcf145",
+  "entries": [
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 130,
+      "expression_hash": "0x7faad426f6965c804c429cad2cb611935b67a08b95f1cc97fab51559e1ce607c",
+      "global_index": 0,
+      "selector_gap": null,
+      "source": {
+        "constraint_index": 0,
+        "constraint_name": "poly 0",
+        "family": "gate",
+        "gate_index": 2,
+        "gate_name": "generated gate 2",
+        "polynomial_index": 0
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativeLookup",
+      "expression_encoding_len": 18,
+      "expression_hash": "0xbcbb0d1f72001feb31cc0657dba73a4f8c3f2c108fea5ded13d55c97a40c6751",
+      "global_index": 1,
+      "selector_gap": null,
+      "source": {
+        "family": "lookup",
+        "identity_index": 0,
+        "lookup_index": 0,
+        "lookup_name": "lookup_0"
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativeLookup",
+      "expression_encoding_len": 727,
+      "expression_hash": "0xf678966e688d5cbfc2ce301f0b4f951147e9b4ef2639334e2f81af6e29bd5b54",
+      "global_index": 2,
+      "selector_gap": null,
+      "source": {
+        "family": "lookup",
+        "identity_index": 1,
+        "lookup_index": 0,
+        "lookup_name": "lookup_0"
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativeLookup",
+      "expression_encoding_len": 151,
+      "expression_hash": "0xdb077f1dc9c48926a741a92e556a639ed77dc82c02a197e96b916b3171dcbf58",
+      "global_index": 3,
+      "selector_gap": null,
+      "source": {
+        "family": "lookup",
+        "identity_index": 2,
+        "lookup_index": 0,
+        "lookup_name": "lookup_0"
+      },
+      "target": "main"
+    },
+    {
+      "execution": "StructuredTail",
+      "expression_encoding_len": 252,
+      "expression_hash": "0x910ea7925cb5dbd7cd1bc948086ea3cb748a524be947b2818b0c70bcc3106f18",
+      "global_index": 4,
+      "selector_gap": null,
+      "source": {
+        "family": "trash",
+        "trash_index": 0,
+        "trash_name": "generated gate 0"
+      },
+      "target": "main"
+    },
+    {
+      "execution": "StructuredTail",
+      "expression_encoding_len": 162,
+      "expression_hash": "0x57862c7523588a41703e987cf7cd2bbf65b6df9c7206957154f827270d98e187",
+      "global_index": 5,
+      "selector_gap": null,
+      "source": {
+        "family": "trash",
+        "trash_index": 1,
+        "trash_name": "generated gate 1"
+      },
+      "target": "main"
+    }
+  ],
+  "gate_identities": 1,
+  "lookup_identities": 3,
+  "permutation_identities": 0,
+  "quotient_constants_hash": "0xa6fb31152732c7f9418fad6a7bac3ef9a01054cf684aa7b6bc03ec92972fd0f3",
+  "selector_tail_exponents": [],
+  "simple_selector_cols": [],
+  "trash_identities": 2,
+  "version": 1,
+  "vm_bytecode_hash": "0x0a295d25bff3262102e537e7aa09ca4d66e1b5e901941cbee45f3b156d39fcd2"
+}

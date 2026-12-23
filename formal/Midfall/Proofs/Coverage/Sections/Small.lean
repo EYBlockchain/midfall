@@ -15,8 +15,9 @@ None.
 * `guard_ok`, `rs_ok`, `fin_ok`.
 
 ## Proof strategy
-Each is a straight line of one or two statements: evaluate the check on the bound
-(`Acc.of_check`), with the slot facts of `Common` for the two slots read or written.
+Each is a straight line of one or two statements: the rule of `let` (`Acc1.letE_le`), or the
+check evaluated on the bound (`Acc.of_check`), with the slot facts of `Common` for the two slots
+read or written.
 
 ## Assumptions
 `m.ok = true`; for the return, `RETURN_MPTR` is the low base (`hlow`).
@@ -39,9 +40,8 @@ theorem rs_ok (h : IsMain C.L m) (mode : LayoutMode) :
   have hr := h.varFree (y := "r") (by decide)
   have hs := h.varFree (y := "success") (by decide)
   show Acc C none (entryS C.L mode) [.letE "r" (.lit frMod), .letE "success" (.lit 1)] _
-  refine Acc.cons (Acc1.of_check ⟨_, check_letE_ok rfl (by simp [entryS]) hr, rfl, SLe.refl _ _⟩)
-    (Acc.cons (Acc1.of_check ⟨_, check_letE_ok rfl (by simp [entryS]) hs, rfl, SLe.refl _ _⟩)
-      (Acc.nil ?_))
+  refine Acc.cons (Acc1.letE_le rfl (by simp [entryS]) hr (SLe.refl _ _))
+    (Acc.cons (Acc1.letE_le rfl (by simp [entryS]) hs (SLe.refl _ _)) (Acc.nil ?_))
   · refine ⟨rfl, fun x v hx => ?_, DLe.refl _ _, Or.inl rfl⟩
     by_cases hxr : x = "r"
     · subst hxr
@@ -54,9 +54,9 @@ theorem rs_ok (h : IsMain C.L m) (mode : LayoutMode) :
     the base of the scratch below the payload. -/
 theorem fin_ok (h : IsMain C.L m) (hm : m.ok = true) {rA : Nat} (hlow : rA = m.low)
     {S T : SState} (hc : S.clean = true) : Acc C none S (toACodeL (finalPC rA)) T := by
-  obtain ⟨hreg, hw⟩ := h.lowWords hm (r := "out") (by decide)
-  have ha : rA = C.L.addr "out" 0 := by simp [Layout.addr, hreg, hlow]
-  have hs : slotOk C.L "out" 0 = true := by simp [slotOk, hreg]; omega
+  obtain ⟨hreg, hw⟩ := h.lowWords hm (r := .out) (by decide)
+  have ha : rA = C.L.addr .out 0 := by simp [Layout.addr, hreg, hlow]
+  have hs : slotOk C.L .out 0 = true := by simp [slotOk, hreg]; omega
   rw [finalPC_toACode]
   refine Acc.cons (Acc1.store_lit ha hs (h.isRom (by decide))) (Acc.cons
     (Acc1.ret_lit (T' := T) hc ha hs ?_) (Acc.nil (SLe.refl _ _)))
@@ -69,12 +69,12 @@ theorem guard_ok (h : IsMain C.L m) (hm : m.ok = true) (mode : LayoutMode) :
   cases mode
   · exact Acc.nil (SLe.refl _ _)
   · obtain ⟨⟨_, _, _, _, _, _, _, _, _⟩, -⟩ := (MainMap.ok_iff m).mp hm
-    have ha : C.L.addr "fmp" 0 = 0x40 := by simp [Layout.addr, h.fmp]
-    have hD : (C.L.entryD 0x80 (lowBase .raised)).has C.L "fmp" 0 = true :=
+    have ha : C.L.addr .fmp 0 = 0x40 := by simp [Layout.addr, h.fmp]
+    have hD : (C.L.entryD 0x80 (lowBase .raised)).has C.L .fmp 0 = true :=
       entryD_has h _ _ _ _ (by omega) (by omega) (by omega)
     refine Acc.of_check ⟨⟨some (entryS C.L .raised), none⟩, ?_, rfl, SLe.refl _ _⟩
     show checkL C none (entryS C.L .raised) 0
-      [.ifNZ (.op2 .gt (.load (.lit 0x40) "fmp" 0) (.lit (lowBase .raised))) [.revert0]] = _
+      [.ifNZ (.op2 .gt (.load (.lit 0x40) .fmp 0) (.lit (lowBase .raised))) [.revert0]] = _
     simp [checkL, ACode.check, AExpr.ok, AExpr.stat, atE, bindE, exitBlock, joinO, entryS, ha,
       slotOk, h.fmp, hD, skipS, skipClean]
 

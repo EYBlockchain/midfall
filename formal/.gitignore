@@ -1,7 +1,2 @@
 .toolchain/
 .lake/
-prototype/.lake/
-prototype-call/.lake/
-prototype-code/.lake/
-prototype-merge/.lake/
-prototype-param/.lake/

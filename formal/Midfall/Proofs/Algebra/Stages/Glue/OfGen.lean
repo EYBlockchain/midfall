@@ -71,7 +71,7 @@ structure PartsFacts (p : Midfall.Gen.Parts) (A : Artifacts) : Prop where
   /-- A region is the one that the table has under that name; no such name, the empty region. -/
   region : ∀ n, A.ctx.L.region n = (p.table.lookup n).getD ⟨0, 0⟩
   /-- The read-only region is called `vk`, and it holds the payload. -/
-  rom : A.ctx.L.rom = some ⟨"vk", "vk", p.payload⟩
+  rom : A.ctx.L.rom = some ⟨.vk, "vk", p.payload⟩
   /-- The payload. -/
   payload : A.payload = p.payload.toList
 
@@ -108,7 +108,7 @@ structure StageFacts (M : MainPlan) (S : ShellPlan) (K : KeyPlan) (A : Artifacts
   /-- A region of the memory is the one that the assembler's table has under that name. -/
   region : ∀ n, A.ctx.L.region n = (S.layout.mainMap.table.lookup n).getD ⟨0, 0⟩
   /-- The read-only region is called `vk`, and it holds the payload. -/
-  rom : A.ctx.L.rom = some ⟨"vk", "vk", A.payload.toArray⟩
+  rom : A.ctx.L.rom = some ⟨.vk, "vk", A.payload.toArray⟩
   /-- The payload is the key contract's code after its first byte. -/
   payload : A.payload = K.runtime.tail
 
@@ -139,10 +139,10 @@ theorem stageFacts_of_assemble {I : GenInput} {M : MainPlan} {S : ShellPlan} {K 
     key, the scratch of the batch inversion, and the word of the free-memory pointer. No condition
     on the sizes `p`. -/
 theorem mainMap_regions (p : Midfall.Gen.LayoutPlan) :
-    (p.mainMap.table.lookup "vk").getD ⟨0, 0⟩ = ⟨p.vkMptr, p.payloadWords⟩ ∧
-    (p.mainMap.table.lookup "inv").getD ⟨0, 0⟩ =
+    (p.mainMap.table.lookup .vk).getD ⟨0, 0⟩ = ⟨p.vkMptr, p.payloadWords⟩ ∧
+    (p.mainMap.table.lookup .inv).getD ⟨0, 0⟩ =
       ⟨p.selectorAccMptr, (p.traceMptr - p.selectorAccMptr) / 32⟩ ∧
-    (p.mainMap.table.lookup "fmp").getD ⟨0, 0⟩ = ⟨0x40, 1⟩ := by
+    (p.mainMap.table.lookup .fmp).getD ⟨0, 0⟩ = ⟨0x40, 1⟩ := by
   refine ⟨?_, rfl, rfl⟩
   show (⟨p.vkMptr, (p.challengeMptr - p.vkMptr) / 32⟩ : Region) = _
   have h : p.challengeMptr = p.vkMptr + 32 * p.payloadWords := rfl
@@ -189,9 +189,9 @@ theorem assembled_of_gen {H : Halo2.Hash} {I : GenInput} {A : Artifacts}
           headCode := F.headCode
           code := F.code
           fns := F.fns
-          vk := (F.region "vk").trans r1
-          inv := (F.region "inv").trans r2
-          fmp := fun _ => (F.region "fmp").trans r3
+          vk := (F.region .vk).trans r1
+          inv := (F.region .inv).trans r2
+          fmp := fun _ => (F.region .fmp).trans r3
           rom := F.rom }
       quot := B.quot
       tail := B.tail }⟩

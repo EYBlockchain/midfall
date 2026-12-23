@@ -130,7 +130,7 @@ theorem program_reads [Fact (Nat.Prime p)] (hp : p = frMod) {deg : Nat} {P : DPr
   | error e => rw [hl'] at hy; cases hy
   | ok z =>
       rw [hl'] at hy; cases hy
-      have := (lowerN_lower hp hl').2
+      have := lowerN_named hp hl'
       clear * - this
       induction y with
       | const _ | selector _ => exact this
@@ -182,7 +182,7 @@ theorem Sound.of_plan (hp : Plan.of I z = .ok p) (hd : DirectOf p d)
 theorem Fits.of_plan (hp : Plan.of I z = .ok p) (hd : DirectOf p d)
     (hm : p.layout.mainMap.ok = true) {L : Layout} (hL : IsMain L p.layout.mainMap) {K : KeyPlan}
     (hK : p.keyPlan (blockOf p d).code = .ok K)
-    (hrom : L.rom = some ⟨"vk", "vk", (K.runtime.drop 1).toArray⟩) : Fits L (p.placed d) := by
+    (hrom : L.rom = some ⟨.vk, "vk", (K.runtime.drop 1).toArray⟩) : Fits L (p.placed d) := by
   -- Strategy: the addresses by definition; the payload by `keyPlan_words` and `runtime_wordAt`.
   obtain ⟨h1, -⟩ := directPlan_inv hd.plan
   have F := checked_of_plan hp
@@ -196,7 +196,7 @@ theorem Fits.of_plan (hp : Plan.of I z = .ok p) (hd : DirectOf p d)
   obtain ⟨k1, k2, -⟩ := keyPlan_words hK
   have hpay : p.layout.payloadWords = 32 + p.quotient.consts + p.quotient.programWords +
       4 * p.protocol.fixedColumns + 4 * p.protocol.permColumns := rfl
-  have hvk : (L.region "vk").words = p.layout.payloadWords := by
+  have hvk : (L.region .vk).words = p.layout.payloadWords := by
     rw [hL.vk]
     have : p.layout.mainMap.dataBase = p.layout.mainMap.vk + 32 * p.layout.payloadWords := rfl
     simp only [this]; omega

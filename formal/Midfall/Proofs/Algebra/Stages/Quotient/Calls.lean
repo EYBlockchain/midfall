@@ -15,8 +15,9 @@ calls `q_limb7`. Layer: algebra (SPEC §10), part 1.
 * `Pow5Only c`: the statements `c` call no function but `q_pow5`.
 
 ## Main statements
-* `permBody_calls`, `lookupBody_calls`, `trash_calls`: **the three bodies call no function but
-  `q_pow5`.**
+* `lookupBody_calls`, `trash_calls`: **the bodies of the lookups and of the trash arguments call
+  no function but `q_pow5`.** (The same theorem for the permutation's body was used by no proof,
+  and is removed: PLAN §3, decision 129.)
 
 ## Proof strategy
 The printer of expressions (`VExpr.emit`, `compress`) adds lines, none of which is a call of
@@ -137,30 +138,6 @@ variable (P : NativePlan)
 theorem fold_calls (s : FoldSite) (v : String) : callsL (foldPC P s v) = [] := by
   unfold foldPC familyFoldPC
   cases P.fold <;> simp [mainFoldPC, advancePC, callsL, callsP]
-
-/-- A table filled from memory calls no function. -/
-theorem copyRuns_calls (d : Nat) (dst : String) (k0 : Nat) (pfx : String) :
-    ∀ (fuel k : Nat) (es : List CopyEntry), callsL (copyRunsPC d dst k0 pfx fuel k es) = []
-  | 0, _, _ => by simp [copyRunsPC, callsL]
-  | _ + 1, _, [] => by simp [copyRunsPC, callsL]
-  | fuel + 1, k, e :: es => by
-      have h1 := copyRuns_calls d dst k0 pfx fuel
-      unfold copyRunsPC
-      split
-      · dsimp only
-        rw [apply_ite callsL]
-        simp [callsL, callsP, copyRunPC, cloopPC, h1]
-      · simp [callsL, callsP, h1]
-
-/-- **The permutation's body calls no function.** -/
-theorem permBody_calls (pp : PermPlan) : Pow5Only (permBodyPC P pp) := by
-  refine .of_nil ?_
-  unfold permBodyPC permContPC
-  split
-  · rfl
-  · split <;>
-      simp [callsL, callsP, callsL_append, permHeadPC, permTablesPC, permBoundaryPC, permSetsPC,
-        cloopPC, copyRuns_calls, fold_calls, permColPC]
 
 /-- The lines of a scope. -/
 theorem code_calls {n : Names} (h : NoLimb n.lines) : Pow5Only (n.code P) :=

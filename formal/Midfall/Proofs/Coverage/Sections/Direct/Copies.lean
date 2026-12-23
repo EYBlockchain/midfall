@@ -129,18 +129,18 @@ theorem copyRun_ok (h : Fits C.L D) (hD : Sound D) (hy : y ≤ D.P.m) {v : Limbs
   refine AccM.one fun S ⟨hS, hP⟩ => ?_
   obtain ⟨c1, c2, c3⟩ := copied_spec hv
   have hb := vectors_plain (List.mem_filter.mp hv).1 c2
-  have hro := h.isRom (r := "msm") (by decide)
+  have hro := h.isRom (r := .msm) (by decide)
   have room := h.area_room c3
   have hsz : (Area.vec v).size = v.len := rfl
   have o := h.order
-  have hva : D.vecAddr v + 32 * i = C.L.addr "msm" (D.areaAt (.vec v) + i) := by
+  have hva : D.vecAddr v + 32 * i = C.L.addr .msm (D.areaAt (.vec v) + i) := by
     rw [h.addrs.2.2.2.2.2]
     simp only [Placed.vecAddr, c1, Bool.false_eq_true, ite_false, Placed.msmAddr]
     omega
   have hd := plusWords_ok (L := C.L) (ns := ns) (S := S) (D.P.vecName v) (D.vecAddr v) i
   rw [hva] at hd
   have rd : ∀ j < n, D.dataAt (v.read i) + j = D.dataAt (v.read (i + j)) ∧
-      Readable C.L S (D.addr (v.read (i + j))) ("data", D.dataAt (v.read (i + j))) := fun j hj => by
+      Readable C.L S (D.addr (v.read (i + j))) (.data, D.dataAt (v.read (i + j))) := fun j hj => by
     obtain ⟨q1, q2, q3⟩ := hD.limb v hb i (by omega)
     refine ⟨?_, hS.read_data h (hD.limb v hb (i + j) (by omega))⟩
     simp only [Placed.dataAt, dataIx, ha j hj]

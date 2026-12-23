@@ -62,12 +62,12 @@ structure Start : Prop where
   /-- The key's address variable is bound. -/
   hvk : "vk" ∈ ns
   /-- The data words are meaningful. -/
-  hdata : ∀ i < cfg.ndata, D.has L "data" i = true
+  hdata : ∀ i < cfg.ndata, D.has L .data i = true
   /-- The payload was loaded. -/
-  hrom : ∀ i < cfg.nrom (qlen prog), D.has L "vk" i = true
+  hrom : ∀ i < cfg.nrom (qlen prog), D.has L .vk i = true
 
 /-- The slots after the accumulator and `t` buckets are set to 0 and `u` powers are stored. -/
-def Dq (t u : Nat) : DSet := ((D.write L "numer" 0 1).write L "sel" 0 t).write L "spow" 1 u
+def Dq (t u : Nat) : DSet := ((D.write L .numer 0 1).write L .sel 0 t).write L .spow 1 u
 
 /-- **The start state for the interpreter**: the names around the block, and the slots after the
     lines before the first identity. No value is recorded. -/
@@ -118,21 +118,21 @@ theorem Dq_low (h : Fit L cfg prog) {t u : Nat} {r : RegionName} {i : Nat}
 
 /-- The accumulator, after the lines. -/
 theorem Dq_numer (h : Fit L cfg prog) {t u : Nat} (ht : t ≤ cfg.nsel) :
-    (Dq L D t u).has L "numer" 0 = true := by
+    (Dq L D t u).has L .numer 0 = true := by
   obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
   simp only [Dq, DSet.has_write_iff, h.numer, h.sel, h.spow]
   exact .inr ⟨.inr ⟨.inl ⟨trivial, by omega, by omega⟩, by omega⟩, by omega⟩
 
 /-- The buckets, after the lines. -/
 theorem Dq_sel (h : Fit L cfg prog) {t u i : Nat} (hi : i < t) (ht : t ≤ cfg.nsel) :
-    (Dq L D t u).has L "sel" i = true := by
+    (Dq L D t u).has L .sel i = true := by
   obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
   simp only [Dq, DSet.has_write_iff, h.sel, h.spow]
   exact .inr ⟨.inl ⟨trivial, by omega, by omega⟩, by omega⟩
 
 /-- The powers, after the lines. -/
 theorem Dq_spow {t u i : Nat} (h1 : 1 ≤ i) (hi : i < 1 + u) :
-    (Dq L D t u).has L "spow" i = true := by
+    (Dq L D t u).has L .spow i = true := by
   simp only [Dq, DSet.has_write_iff]; exact .inl ⟨trivial, h1, hi⟩
 
 /-- **The start facts of the interpreter.** -/
@@ -186,7 +186,7 @@ theorem Start.fresh1 (hs : Start L cfg prog ns D) {x : String}
 /-- **The three registers and the accumulator.** -/
 theorem regs_ok (h : Fit L cfg prog) (hs : Start L cfg prog ns D) (hy : cfg.yIdx < cfg.ndata) :
     Acc (qC L F) none (lb ns [] D) (toACodeL (qRegsPC cfg (qlen prog)))
-      (lb (ns1 ns) (K1 cfg) (D.write L "numer" 0 1)) := by
+      (lb (ns1 ns) (K1 cfg) (D.write L .numer 0 1)) := by
   rw [qRegsPC_toACode]
   have n1 : "y" ∉ ns := hs.fresh (by decide)
   have n2 : "q_const_mptr" ∉ ns := hs.fresh (by decide)
@@ -205,7 +205,7 @@ theorem regs_ok (h : Fit L cfg prog) (hs : Start L cfg prog ns D) (hy : cfg.yIdx
 /-- **The buckets are set to 0.** -/
 theorem buckets_ok (h : Fit L cfg prog) (hs : Start L cfg prog ns D) (D : DSet) :
     Acc (qC L F) none (lb (ns1 ns) (K1 cfg) D) (toACodeL (qBucketsPC cfg (qlen prog)))
-      (lb (ns1 ns) (K1 cfg) (D.write L "sel" 0 cfg.nsel)) := by
+      (lb (ns1 ns) (K1 cfg) (D.write L .sel 0 cfg.nsel)) := by
   -- Strategy: `count_ok` with the counter's value `32 j`; the store is `store_to`.
   obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
   have hsm := h.small
@@ -217,7 +217,7 @@ theorem buckets_ok (h : Fit L cfg prog) (hs : Start L cfg prog ns D) (D : DSet) 
     exact Acc.nil ⟨rfl, fun _ _ h => h, dle_zero _ _ _, .of_bot rfl rfl⟩
   have ni : "q_sel_zero_off" ∉ ns1 ns := hs.fresh1 (by decide)
   refine Acc.cons (Acc1.strengthen (count_ok (v := fun j => 32 * j)
-    (fun j => D.write L "sel" 0 j) hS ni (h.varFree (by decide)) ⟨rfl, rfl⟩ (fun j hj => ?_)
+    (fun j => D.write L .sel 0 j) hS ni (h.varFree (by decide)) ⟨rfl, rfl⟩ (fun j hj => ?_)
     (fun j hj => ?_) (fun j => rfl) fun j hj => ?_)
     ⟨rfl, fun _ _ h => h, dle_zero _ _ _, .of_bot rfl rfl⟩) (Acc.nil (SLe.refl _ _))
   · refine ⟨by simp [PExpr.toAExpr, AExpr.ok], ?_⟩
@@ -228,20 +228,20 @@ theorem buckets_ok (h : Fit L cfg prog) (hs : Start L cfg prog ns D) (D : DSet) 
     simp only [PExpr.toAExpr, AExpr.stat, look_cons, ite_true, Op2.eval, ← BitVec.ofNat_add]
     rfl
   · have hK := hS.known ni (BitVec.ofNat 256 (32 * j))
-    refine Acc1.block_to [] (Acc.cons (Acc1.store_to (D' := D.write L "sel" 0 (j + 1)) ?_ ?_ rfl ?_
+    refine Acc1.block_to [] (Acc.cons (Acc1.store_to (D' := D.write L .sel 0 (j + 1)) ?_ ?_ rfl ?_
       h.isRom.2.1 ?_) (Acc.nil (SLe.refl _ _))) rfl rfl rfl rfl hK.keys (DLe.refl _ _)
     · simp [PExpr.toAExpr, AExpr.ok, selPE]
     · simp only [selPE, PExpr.toAExpr, AExpr.stat, look_cons, ite_true, Op2.eval,
         ← BitVec.ofNat_add, Layout.addr, h.sel]
     · rw [h.sel]; exact hj
-    · have := dle_snoc (L := L) D "sel" 0 j
+    · have := dle_snoc (L := L) D .sel 0 j
       rwa [Nat.zero_add] at this
 
 /-- **The powers of `y` are stored.** `hp`: without a bucket there is no table. -/
 theorem powers_ok (h : Fit L cfg prog) (hs : Start L cfg prog ns D)
     (hp : cfg.nsel = 0 → cfg.npow ≤ 1) (D : DSet) :
     Acc (qC L F) none (lb (ns1 ns) (K1 cfg) D) (toACodeL (qPowersPC cfg (qlen prog)))
-      (lb (ns1 ns) (K1 cfg) (D.write L "spow" 1 (cfg.npow - 1))) := by
+      (lb (ns1 ns) (K1 cfg) (D.write L .spow 1 (cfg.npow - 1))) := by
   -- Strategy: a block with one variable whose value is not kept, then `count_ok` with the
   -- counter's value `t + 1`.
   obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
@@ -258,12 +258,12 @@ theorem powers_ok (h : Fit L cfg prog) (hs : Start L cfg prog ns D)
   have ni : "q_y_power_i" ∉ "q_y_power" :: ns1 ns := by
     rw [List.mem_cons, not_or]; exact ⟨by decide, hs.fresh1 (by decide)⟩
   refine Acc.cons (Acc1.block_to ["q_y_power"]
-    (U := lb (ns1 ns) (K1 cfg) (D.write L "spow" 1 (cfg.npow - 1)))
-    (T' := lb ("q_y_power" :: ns1 ns) (K1 cfg) (D.write L "spow" 1 (cfg.npow - 1)))
+    (U := lb (ns1 ns) (K1 cfg) (D.write L .spow 1 (cfg.npow - 1)))
+    (T' := lb ("q_y_power" :: ns1 ns) (K1 cfg) (D.write L .spow 1 (cfg.npow - 1)))
     (Acc.cons (Acc1.letE_new hS rfl nw (h.varFree (by decide)))
     (Acc.cons ?_ (Acc.nil (SLe.refl _ _)))) rfl rfl rfl rfl hS.keys (DLe.refl _ _))
     (Acc.nil (SLe.refl _ _))
-  refine Acc1.strengthen (count_ok (v := fun j => j + 1) (fun j => D.write L "spow" 1 j) hS1
+  refine Acc1.strengthen (count_ok (v := fun j => j + 1) (fun j => D.write L .spow 1 j) hS1
     ni (h.varFree (by decide)) ⟨rfl, rfl⟩ (fun j hj => ?_) (fun j hj => ?_) (fun j => rfl)
     fun j hj => ?_) ⟨rfl, fun _ _ h => h, dle_zero _ _ _, .of_bot rfl rfl⟩
   · refine ⟨by simp [PExpr.toAExpr, AExpr.ok], ?_⟩
@@ -275,7 +275,7 @@ theorem powers_ok (h : Fit L cfg prog) (hs : Start L cfg prog ns D)
   · have hK := hS1.known ni (BitVec.ofNat 256 (j + 1))
     have hr := hK.hr; have hyn := hK.hy rfl
     refine Acc1.block_to [] (Acc.cons (Acc1.assign_keep ?_ (by simp) ?_ (h.varFree (by decide)))
-      (Acc.cons (Acc1.store_to (D' := D.write L "spow" 1 (j + 1)) ?_ ?_ ?_ ?_
+      (Acc.cons (Acc1.store_to (D' := D.write L .spow 1 (j + 1)) ?_ ?_ ?_ ?_
       h.isRom.2.2.2.1 ?_) (Acc.nil (SLe.refl _ _)))) rfl rfl rfl rfl hK.keys (DLe.refl _ _)
     · simp only [PExpr.toAExpr, AExpr.ok, decide_eq_true hr, decide_eq_true hyn, Bool.and_true]
       simp
@@ -288,7 +288,7 @@ theorem powers_ok (h : Fit L cfg prog) (hs : Start L cfg prog ns D)
       exact this
     · simp [PExpr.toAExpr, AExpr.ok]
     · rw [h.spow]; dsimp only; omega
-    · have := dle_snoc (L := L) D "spow" 1 j
+    · have := dle_snoc (L := L) D .spow 1 j
       rwa [Nat.add_comm 1 j] at this
 
 /-- **The lines before the first identity are accepted**, and what follows starts in `GS … 0`. -/

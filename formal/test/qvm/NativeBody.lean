@@ -185,7 +185,7 @@ structure Env where
 
 /-- The slot at byte address `a`: the first of the interpreter's regions that has a word there. -/
 def slotAt (L : Layout) (a : Nat) : Option (RegionName × Nat) :=
-  ["vk", "data", "sel", "numer", "spow", "stack"].findSome? fun r =>
+  ([.vk, .data, .sel, .numer, .spow, .stack] : List RegionName).findSome? fun r =>
     let R := L.region r
     if R.base ≤ a ∧ a < R.base + 32 * R.words ∧ (a - R.base) % 32 = 0 then
       some (r, (a - R.base) / 32)

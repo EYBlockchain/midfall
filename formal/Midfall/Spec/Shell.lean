@@ -147,7 +147,7 @@ def selectorAuthorizedVk : Nat := 0x42b72597
     to the free pointer's value, and with the guard that range ends at or below the base.
 
     It is the Yul of the first statement of the checked code `Artifacts.code` (decision 40): the
-    erasure of `.ifNZ (.op2 .gt (.load (.lit 0x40) "fmp" 0) (.lit 0x1000)) [.revert0]`, which
+    erasure of `.ifNZ (.op2 .gt (.load (.lit 0x40) .fmp 0) (.lit 0x1000)) [.revert0]`, which
     reads the one-word region of the free-memory pointer at `0x40`
     (`Midfall.Examples.guard_erase`). It is inside the checked code, so the meaning of the code
     covers it and no theorem treats it specially. In the shell model the free pointer is the

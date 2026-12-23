@@ -47,8 +47,8 @@ variable {C : Ctx} {env : ExecEnv} {ω : Oracle} {D : Placed r}
 
 /-- **The word of a sum**: the main one, or the bucket of a selector. -/
 def accSlot : Target → Slot
-  | .main => .mem "numer" 0
-  | .sel s => .mem "sel" s
+  | .main => .mem .numer 0
+  | .sel s => .mem .sel s
 
 /-- Different targets have different words. -/
 theorem accSlot_inj {t u : Target} (h : accSlot t = accSlot u) : t = u := by
@@ -87,7 +87,7 @@ theorem identity_sem (hF : HelpersIn C.F D) (hR : Room D) {ρ : Read → Scal} {
     (hg : g ∈ D.P.gates) (hl : g.expr.Fitted) {j : Nat}
     (hf : C.F.lookup (identityName j) = some (identityPF D j g).sig.2) {V : Vars}
     (hr : look V "q_r" = some rW) {σ : Store} (h : GateOk D ρ g σ) {y a : Scal}
-    (hy : σ (.mem "spow" (D.P.m - 1 - j)) = wd (y ^ (D.P.m - 1 - j)))
+    (hy : σ (.mem .spow (D.P.m - 1 - j)) = wd (y ^ (D.P.m - 1 - j)))
     (ha : σ (accSlot g.target) = wd a) :
     (callPC (identityPF D j g)).toACode.sem C env ω V σ =
       .next V (σ.set (accSlot g.target) (wd (a + y ^ (D.P.m - 1 - j) * g.expr.den ρ))) := by

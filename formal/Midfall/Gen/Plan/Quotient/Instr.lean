@@ -22,7 +22,7 @@ needs.
 * `CInstr.toQ`, `toQL`: the interpreter's instruction, when it has it.
 * `CError`: why the compiler fails. `refusal`: the instructions that are not proved.
 * `Effect`, `CInstr.effect`, `stepDepth`, `maxDepth`: the stack discipline and the depth needed.
-* `usedOps`, `usedTokens`: which arms the generated interpreter must have.
+* `usedOps`: which arms the generated interpreter must have.
 
 ## Main statements
 None (definitions only).
@@ -271,9 +271,5 @@ def sortedSet (l : List Nat) : List Nat := l.eraseDups.mergeSort (fun a b => dec
 /-- **The opcodes of a program**, in increasing order: the arms the generated interpreter gets
     (Rust `quotient_program_usage`, `vm/mod.rs:1922-1940`). -/
 def usedOps (code : List CInstr) : List Nat := sortedSet (code.map CInstr.op)
-
-/-- **The memory symbols of a program**, in increasing order. -/
-def usedTokens (code : List CInstr) : List Nat :=
-  sortedSet (code.filterMap fun | .pushToken t => some t | _ => none)
 
 end Midfall.Gen.Quotient

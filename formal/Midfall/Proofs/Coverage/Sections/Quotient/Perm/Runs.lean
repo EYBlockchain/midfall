@@ -154,7 +154,7 @@ theorem copyRuns_ok (E : Env L m R X G)
       -- induction.
       rw [List.length_cons] at hl hr ⊢
       have hone : Acc (qC L F) fs (GS L R X ns K (k0 + k))
-          (toACodeL (PCode.store (padd (pv dst) (pm (32 * k))) "stack" (k0 + k)
+          (toACodeL (PCode.store (padd (pv dst) (pm (32 * k))) .stack (k0 + k)
             (e.valPE m.dataBase) :: copyRunsPC m.dataBase dst k0 pfx fuel (k + 1) es))
           (GS L R X ns K (k0 + k + (es.length + 1))) := by
         rw [show k0 + k + (es.length + 1) = k0 + (k + 1) + es.length by ring]

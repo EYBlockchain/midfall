@@ -1,0 +1,116 @@
+{
+  "advice_column_phase": [
+    0,
+    0,
+    1
+  ],
+  "advice_queries": [
+    [
+      2,
+      0
+    ],
+    [
+      1,
+      -1
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      0,
+      0
+    ]
+  ],
+  "blinding_factors": 8,
+  "cs_degree": 3,
+  "extended_k": 6,
+  "fixed_commitments_compressed_hex": [
+    "b5f8127a6feb41d9e4cda4d3a89e41c8b0fc97095f4aa4597c19b79b0bd41cf6bcd89b803f1fc381370f3be3f84cff61",
+    "b0f92ba761ac7a6d5e5407fba5c11709f6b588ad5014e6bf974abf90e9505adc7b288df941e04c585697374cc5de02cd",
+    "acc24b9b257e34256748d75b463716269f5a197f17dbd513297a38cdd8a79354544e58aea6271cce47b50685d0c83d95",
+    "94b674b3016c7e7d6dd23c4cf24b0f937eca48d81a940f4558e00dd8031eeba5f324a0cbf99e181a6fa462bc72057ce2",
+    "b5f8127a6feb41d9e4cda4d3a89e41c8b0fc97095f4aa4597c19b79b0bd41cf6bcd89b803f1fc381370f3be3f84cff61",
+    "94b674b3016c7e7d6dd23c4cf24b0f937eca48d81a940f4558e00dd8031eeba5f324a0cbf99e181a6fa462bc72057ce2",
+    "8ef6c24d6d8d72d40ccc2b2f2e0f598ab5b2f9e9786658150a4f09bffc8bd7e7979b632480ffa23439a5fac759200e2f"
+  ],
+  "fixed_queries": [
+    [
+      1,
+      0
+    ],
+    [
+      2,
+      0
+    ],
+    [
+      3,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      4,
+      0
+    ],
+    [
+      5,
+      0
+    ],
+    [
+      6,
+      0
+    ]
+  ],
+  "instance_queries": [],
+  "k": 5,
+  "n": 32,
+  "nb_public_inputs": 3,
+  "num_advice_columns": 3,
+  "num_challenges": 1,
+  "num_committed_instances": 1,
+  "num_fixed_columns": 7,
+  "num_instance_columns": 2,
+  "num_lookups": 2,
+  "num_trashcans": 0,
+  "omega_be_hex": "50e0903a157988bab4bcd40e22f55448bf6e88fb4c38fb8a360c60997369df4e",
+  "omega_inv_be_hex": "5e73ed8c432405d0ae25b21df6c52b2a6c7876bf0928e68fae34a81e1cfca2ec",
+  "permutation_commitments_compressed_hex": [],
+  "quotient_poly_degree": 2,
+  "scalar_num_bits": 255,
+  "schema": 1,
+  "selector_flags": [
+    {
+      "col_idx": 0,
+      "is_simple": false
+    },
+    {
+      "col_idx": 1,
+      "is_simple": false
+    },
+    {
+      "col_idx": 2,
+      "is_simple": false
+    },
+    {
+      "col_idx": 3,
+      "is_simple": false
+    },
+    {
+      "col_idx": 4,
+      "is_simple": false
+    },
+    {
+      "col_idx": 5,
+      "is_simple": false
+    },
+    {
+      "col_idx": 6,
+      "is_simple": true
+    }
+  ],
+  "transcript_repr_be_hex": "6b6a6dac3910b048f9adf55ae87dde63c81f2d3ee605e568a98e17fbeb7f6369",
+  "truncated_challenges": true
+}

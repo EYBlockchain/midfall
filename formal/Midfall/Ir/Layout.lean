@@ -12,8 +12,9 @@ store) is defined here with the operations the check uses, and read through one 
 It is a list of written byte intervals, each with the region whose slots it holds, or none.
 
 ## Main definitions
-* `RegionName`, `Region`, `Layout`, `Layout.addr`: where each region lives. `Layout.ofRegions`: a
-  layout from a table of regions.
+* `RegionName`, `Region`, `Layout`, `Layout.addr`: where each region lives (a region's name is a
+  constructor, printed by `RegionName.toString`). `Layout.ofRegions`: a layout from a table of
+  regions.
 * `Rom`, `Rom.bytes`, `Rom.wordAt`: the read-only region and its payload (an array, with a list
   view for statements). `Layout.isRom`, `Layout.varFree`, `Layout.RomNamed`: what the code may not
   write or assign because of it.
@@ -69,9 +70,83 @@ open YulSemantics YulSemantics.EVM
 
 /-! ### Regions, layout, store -/
 
-/-- The name of a memory region (`"evals"`, `"tmp"`, ...). Strings keep examples readable; the real
-    generator would use an enumeration. -/
-abbrev RegionName := String
+/-- **The name of a memory region.** One constructor per region of the main block
+    (`Midfall.Ir.MainMap.table`, in that order; the addresses are those of the Solidity constants
+    that the Rust generator prints, `lowering/layout/memory.rs`), then the names that the block
+    builders take by default, then one constructor for the examples. A name is only a name: where
+    its region lives is the layout's business (`Layout.region`), and two names may share bytes.
+    A misspelled name is a type error, not a failed check. -/
+inductive RegionName
+  /-- From `CHALLENGE_MPTR`, the word after the key's payload, up to `SELECTOR_ACC_MPTR`: every
+      word that outlives the block that writes it (challenges, commitments, evaluations, Lagrange
+      values, the quotient's value, the opening's points and power tables). -/
+  | data
+  /-- From `VK_MPTR`: the verifying key's payload, copied from the key contract; the read-only
+      region (`Layout.rom`). -/
+  | vk
+  /-- From `SELECTOR_ACC_MPTR`: the selector buckets, written by the quotient, read by the
+      opening. -/
+  | sel
+  /-- The quotient interpreter's accumulator, the word after the buckets. -/
+  | numer
+  /-- The quotient interpreter's powers of `y`. -/
+  | spow
+  /-- The quotient interpreter's stack. -/
+  | stack
+  /-- From `SELECTOR_ACC_MPTR` (`BATCH_INV_SCRATCH_MPTR`): the scratch of `batch_invert` in the
+      Lagrange block, before the buckets are used. -/
+  | inv
+  /-- From the interpreter's accumulator on: the frame of the opening's last multi-scalar
+      multiplication, once the interpreter is done. -/
+  | msm
+  /-- From `TRANSCRIPT_MPTR`: the transcript buffer that is hashed for the challenges. -/
+  | tr
+  /-- From `TRANSCRIPT_MPTR`: the accumulator's decoding. -/
+  | acc
+  /-- From `TRANSCRIPT_MPTR`: the opening's two-point sums. -/
+  | pcs
+  /-- From `TRANSCRIPT_MPTR`: the accumulator's batching. -/
+  | bat
+  /-- From `TRANSCRIPT_MPTR`: the frame of `ec_pairing`. -/
+  | pair
+  /-- From `TRANSCRIPT_MPTR`: the returned word (`RETURN_MPTR`), and the shell's probes. -/
+  | out
+  /-- The six words of `scalar_inv`'s frame, just below the payload. -/
+  | fr
+  /-- The word at `0x40`, Solidity's free-memory pointer. -/
+  | fmp
+  /-- The fixed table of point set `s` (`Layout.tabs`, `Midfall.Ir.evalTab`), from the
+      interpreter's accumulator on: the addresses of the evaluations that a loop of the opening
+      reads. -/
+  | ptr (s : Nat)
+  /-- The advice commitments: the default of the advice loop (`Midfall.Ir.advLoopPC`), for
+      the block alone. In the main block they are in `data`. -/
+  | adv
+  /-- The evaluations read from the proof: the default of the scalar loop
+      (`Midfall.Ir.frLoopPC`), for the block alone. In the main block they are in `data`. -/
+  | evals
+  /-- A challenge: the default of the squeeze call site (`Midfall.Ir.sqCallPC`) and of its
+      helper's entry (`Midfall.Ir.sqSig`), for the block alone. In the main block it is in
+      `data`. -/
+  | ch
+  /-- The evaluation `f` of the opening: the default of `Midfall.Ir.x4BlockPC`, for the block
+      alone. In the main block it is in `data`. -/
+  | fEval
+  /-- Any other name, for the examples and tests only (`Midfall/Examples/`, `test/`):
+      `tools/gates.py` rejects it anywhere else. -/
+  | ex (s : String)
+  deriving DecidableEq, Repr
+
+/-- The name as it was written when names were strings (`ptr3` for `ptr 3`): the check's error
+    messages print it (`s!"{r}[{i}]"`), and read as they did. -/
+def RegionName.toString : RegionName → String
+  | .data => "data" | .vk => "vk" | .sel => "sel" | .numer => "numer" | .spow => "spow"
+  | .stack => "stack" | .inv => "inv" | .msm => "msm" | .tr => "tr" | .acc => "acc"
+  | .pcs => "pcs" | .bat => "bat" | .pair => "pair" | .out => "out" | .fr => "fr"
+  | .fmp => "fmp" | .ptr s => s!"ptr{s}" | .adv => "adv" | .evals => "evals" | .ch => "ch"
+  | .fEval => "fEval" | .ex s => s
+
+instance : ToString RegionName := ⟨RegionName.toString⟩
 
 /-- A memory region: `words` consecutive 32-byte words starting at byte address `base`. -/
 structure Region where
@@ -168,11 +243,11 @@ def Layout.isRom (L : Layout) (r : RegionName) : Bool :=
   | none => false) || L.isTab r
 
 /-- The names of ordinary regions, that is, of regions that are never fixed tables: those of
-    `Midfall.Ir.MainMap.table` and those of the examples. `Layout.RomNamed` says so, and
-    `RomNamed.isRom` reads it. -/
+    `Midfall.Ir.MainMap.table` but `vk` and the tables, and the builders' defaults.
+    `Layout.RomNamed` says so, and `RomNamed.isRom` reads it. -/
 def Layout.plainNames : List RegionName :=
-  ["data", "sel", "numer", "spow", "stack", "inv", "msm", "tr", "acc", "pcs", "bat", "pair", "out",
-   "fr", "fmp", "adv", "evals", "ch", "fEval"]
+  [.data, .sel, .numer, .spow, .stack, .inv, .msm, .tr, .acc, .pcs, .bat, .pair, .out, .fr, .fmp,
+   .adv, .evals, .ch, .fEval]
 
 /-- **The read-only region, if there is one, is called `r` and its address variable `x`, and no
     fixed table has an ordinary name.** True of every layout without a read-only region and

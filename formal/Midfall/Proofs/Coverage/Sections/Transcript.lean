@@ -98,7 +98,7 @@ structure TrCx (C : Ctx) (m : MainMap) (T : TranscriptPlan) : Prop where
   /-- `common_uncompressed_g1` is in the table. -/
   g1 : C.F.lookup "common_uncompressed_g1" = some (g1PF 0).sig.2
   /-- `squeeze_to` is in the table. -/
-  sq : C.F.lookup "squeeze_to" = some (squeezePF m.low 0 "data" 0).sig.2
+  sq : C.F.lookup "squeeze_to" = some (squeezePF m.low 0 .data 0).sig.2
 
 /-! ### The scopes -/
 
@@ -144,10 +144,10 @@ namespace TrCx
 variable {C : Ctx} {m : MainMap} {T : TranscriptPlan} {fs : Option (List String)}
 
 /-- The sizes of the runs, in words of the buffer. -/
-theorem sizes (X : TrCx C m T) : 6 ≤ (C.L.region "tr").words ∧
-    firstRun (6 + T.numInstances) T.userPhases ≤ (C.L.region "tr").words ∧
-    1 + 4 * trComs T + T.numEvals + T.numPointSets ≤ (C.L.region "tr").words := by
-  have h1 := (X.main.lowWords X.ok (r := "tr") (by decide)).2
+theorem sizes (X : TrCx C m T) : 6 ≤ (C.L.region .tr).words ∧
+    firstRun (6 + T.numInstances) T.userPhases ≤ (C.L.region .tr).words ∧
+    1 + 4 * trComs T + T.numEvals + T.numPointSets ≤ (C.L.region .tr).words := by
+  have h1 := (X.main.lowWords X.ok (r := .tr) (by decide)).2
   have h2 := X.facts.first
   have h3 := X.facts.buf
   simp only [tr_region X.main]
@@ -155,12 +155,12 @@ theorem sizes (X : TrCx C m T) : 6 ≤ (C.L.region "tr").words ∧
 
 /-- **A squeeze into the named challenge `k`.** -/
 theorem named (X : TrCx C m T) {ns : List String} (hs : TrScope ns) {E : List (String × U256)}
-    {cn : String} {k w p : Nat} (hk : k < 10) (hw : w ≤ (C.L.region "tr").words) :
+    {cn : String} {k w p : Nat} (hk : k < 10) (hw : w ≤ (C.L.region .tr).words) :
     Acc1 C fs (trS C.L ns w p E) (namedSqPC T cn k w).toACode (trS C.L ns 1 p E) := by
   obtain ⟨h1, h2⟩ := in_data X.main X.facts.theta
   have hx : T.chIdx k = dataIx m.dataBase T.thetaMptr + k := by
     rw [TranscriptPlan.chIdx, X.facts.ch]; rfl
-  have hA : T.chAt k = C.L.addr "data" (T.chIdx k) := by
+  have hA : T.chAt k = C.L.addr .data (T.chIdx k) := by
     rw [hx, TranscriptPlan.chAt]
     simp only [Layout.addr] at h1 ⊢; omega
   exact sq_ok X.main X.ok X.sq hs X.facts.tm (fun _ => rfl)
@@ -175,35 +175,35 @@ theorem opening_ok (X : TrCx C m T) :
          .pre [.blank] (instBlockPC T.numInstances T.instanceCptr 5)] ++
         withPre [.blank] (proofCursorPC T.proofCptr T.commsMptrBase)))
       (trS C.L nsAdv (6 + T.numInstances) T.proofCptr
-        (("advice_walk", BitVec.ofNat 256 (C.L.addr "data" (T.dIx T.commsMptrBase))) :: rK)) := by
+        (("advice_walk", BitVec.ofNat 256 (C.L.addr .data (T.dIx T.commsMptrBase))) :: rK)) := by
   obtain ⟨W0, W1, -⟩ := X.sizes
   have W2 := le_firstRun T.userPhases (6 + T.numInstances)
   have hvf : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => X.main.varFree hy
-  have hro : C.L.isRom "tr" = false := X.main.isRom (by decide)
+  have hro : C.L.isRom .tr = false := X.main.isRom (by decide)
   obtain ⟨⟨hlow, _, _, _, _, _, _, _, _⟩, -⟩ := (MainMap.ok_iff m).mp X.ok
-  have ht0 : T.transcriptMptr = C.L.addr "tr" 0 := by
+  have ht0 : T.transcriptMptr = C.L.addr .tr 0 := by
     simp [Layout.addr, tr_region X.main, X.facts.tm]
-  have hvk : T.vkDigestMptr = C.L.addr "vk" 0 := by
+  have hvk : T.vkDigestMptr = C.L.addr .vk 0 := by
     simp [Layout.addr, X.main.vk, X.facts.digest.1]
-  have hv0 : 0 < (C.L.region "vk").words := by
+  have hv0 : 0 < (C.L.region .vk).words := by
     have := X.facts.digest.2; simp only [X.main.vk]; omega
-  have ha (i k : Nat) : BitVec.ofNat 256 (C.L.addr "tr" i) + BitVec.ofNat 256 (32 * k) =
-      BitVec.ofNat 256 (C.L.addr "tr" (i + k)) := by
+  have ha (i k : Nat) : BitVec.ofNat 256 (C.L.addr .tr i) + BitVec.ofNat 256 (32 * k) =
+      BitVec.ofNat 256 (C.L.addr .tr (i + k)) := by
     rw [BitVec.ofNat_add_ofNat]; simp only [Layout.addr]; congr 1; omega
   have hcom := (in_data X.main X.facts.comms).1
   -- the digest
   refine Acc.cons ((ti_low X.ti (by rw [X.facts.tm]; omega) hvf (by decide)).weaken
-    (T' := lb ("buf_len" :: baseNames) (("buf_len", BitVec.ofNat 256 (C.L.addr "tr" 0)) :: rK)
+    (T' := lb ("buf_len" :: baseNames) (("buf_len", BitVec.ofNat 256 (C.L.addr .tr 0)) :: rK)
       (trD C.L 0)) ⟨rfl, by rw [ht0]; exact KLe.refl _, trD_zero, FLe.refl _⟩) ?_
   refine Acc.cons (cw_low X.main X.ok X.cw List.mem_cons_self (by simp [look_cons])
     (by simp [AExpr.ok, AExpr.stat, PExpr.toAExpr, hvk, slotOk, hv0,
       persD_trD X.main X.ok (Nat.zero_le _) _ _ (persD_vk X.main X.ok false hv0)]) (by omega)
-    (K' := ("buf_len", BitVec.ofNat 256 (C.L.addr "tr" 1)) :: rK) (by simp only [rK]; kle)) ?_
+    (K' := ("buf_len", BitVec.ofNat 256 (C.L.addr .tr 1)) :: rK) (by simp only [rK]; kle)) ?_
   -- the identity
   refine Acc.cons (T1 := lb ("buf_len" :: baseNames)
-    (("buf_len", BitVec.ofNat 256 (C.L.addr "tr" 5)) :: rK) (trD C.L 5)) ?_ ?_
+    (("buf_len", BitVec.ofNat 256 (C.L.addr .tr 5)) :: rK) (trD C.L 5)) ?_ ?_
   · refine Acc1.weaken (Acc1.block (T := lb ("buf_len" :: baseNames)
-      (("buf_len", BitVec.ofNat 256 (C.L.addr "tr" 5)) :: rK) (trD C.L 5)) ?_ (exitTo_mk _ _ _ _ _))
+      (("buf_len", BitVec.ofNat 256 (C.L.addr .tr 5)) :: rK) (trD C.L 5)) ?_ (exitTo_mk _ _ _ _ _))
       ⟨rfl, kle_scopeK (ns := "buf_len" :: baseNames) (K := ("buf_len", _) :: rK)
         (by simp [baseNames]), DLe.refl _ _, FLe.of_bot rfl rfl⟩
     refine Acc.cons (store_tr X.main X.ok (by simp [AExpr.ok, PExpr.toAExpr]) rfl
@@ -219,14 +219,14 @@ theorem opening_ok (X : TrCx C m T) :
     rw [← ha 1 4]; simp only [rK, PExpr.toAExpr]; kle
   -- the public inputs
   refine Acc.cons (T1 := lb ("buf_len" :: baseNames)
-    (("buf_len", BitVec.ofNat 256 (C.L.addr "tr" (6 + T.numInstances))) :: rK)
+    (("buf_len", BitVec.ofNat 256 (C.L.addr .tr (6 + T.numInstances))) :: rK)
     (trD C.L (6 + T.numInstances))) ?_ ?_
   · have := inst_ok (fs := fs) X.main X.ok X.cw (ns := "buf_len" :: baseNames) (by decide)
       (by decide) (by decide) (by decide) T.numInstances (w := 5) (by omega) X.facts.inst
     rwa [show 5 + 1 + T.numInstances = 6 + T.numInstances by omega] at this
   -- the cursors
   refine Acc.cons (Acc1.letE_low (K' := ("buf_len", BitVec.ofNat 256
-    (C.L.addr "tr" (6 + T.numInstances))) :: ("proof_cptr", BitVec.ofNat 256 T.proofCptr) :: rK)
+    (C.L.addr .tr (6 + T.numInstances))) :: ("proof_cptr", BitVec.ofNat 256 T.proofCptr) :: rK)
     rfl (by simp [baseNames]) (hvf _ (by decide)) (by simp only [rK, PExpr.toAExpr]; kle)) ?_
   refine Acc.cons (Acc1.letE_low rfl (by simp [baseNames]) (hvf _ (by decide)) ?_)
     (Acc.nil (SLe.refl _ _))
@@ -277,11 +277,11 @@ theorem look_ok (X : TrCx C m T) {p p' w' : Nat} (t1 : List Trivia) (cn1 cn2 : S
     rw [hns] at hs ⊢
     simp only [hn, ite_false, TranscriptPlan.dIx, X.facts.ch, List.cons_append, List.nil_append]
     refine Acc.cons (Acc1.letE_low (K' := ("buf_len", BitVec.ofNat 256
-      (C.L.addr "tr" (1 + 4 * T.numPermutationZs))) :: ("proof_cptr", BitVec.ofNat 256 p) ::
+      (C.L.addr .tr (1 + 4 * T.numPermutationZs))) :: ("proof_cptr", BitVec.ofNat 256 p) ::
       ("lookup_helper_walk", BitVec.ofNat 256 T.lookupHelperBase) :: rK) rfl f1
       (X.main.varFree (by decide)) (by simp only [rK, PExpr.toAExpr]; kle)) ?_
     refine Acc.cons (Acc1.letE_low (K' := ("buf_len", BitVec.ofNat 256
-      (C.L.addr "tr" (1 + 4 * T.numPermutationZs))) :: ("proof_cptr", BitVec.ofNat 256 p) ::
+      (C.L.addr .tr (1 + 4 * T.numPermutationZs))) :: ("proof_cptr", BitVec.ofNat 256 p) ::
       ("lookup_helper_walk", BitVec.ofNat 256 T.lookupHelperBase) ::
       ("lookup_z_walk", BitVec.ofNat 256 T.lookupZBase) :: rK) rfl (by simp [f2])
       (X.main.varFree (by decide)) (by simp only [rK, PExpr.toAExpr]; kle)) ?_
@@ -297,7 +297,7 @@ theorem evals_ok (X : TrCx C m T) {ns : List String} (hs : TrScope ns) (t c : Li
     {cn : String} {p : Nat} (hp : p + 32 * T.numEvals < 2 ^ 256) :
     Acc1 C fs (trS C.L ns 1 p rK)
       (PCode.pre t (.block [.letE "eval_buf" (pn cn T.reversedEvalsMptr),
-        frLoopPC c true T.numEvals 1 (T.dIx T.reversedEvalsMptr) "data"])).toACode
+        frLoopPC c true T.numEvals 1 (T.dIx T.reversedEvalsMptr) .data])).toACode
       (trS C.L ns (1 + T.numEvals) (p + 32 * T.numEvals) rK) := by
   obtain ⟨-, -, W1⟩ := X.sizes
   obtain ⟨a1, c1⟩ := in_data X.main X.facts.evals
@@ -308,7 +308,7 @@ theorem evals_ok (X : TrCx C m T) {ns : List String} (hs : TrScope ns) (t c : Li
     (Acc.cons (fr_loop X.main X.ok X.cw (List.mem_cons_of_mem _ hs.bl)
       (List.mem_cons_of_mem _ hs.pc) (List.mem_cons_of_mem _ hs.r)
       (by simp [hs.fresh (x := "end") (by decide)]) (by simp [hs.fresh (x := "eval") (by decide)])
-      (by simp [hs.r]) true c "data" T.numEvals (fun _ => ⟨rfl, List.mem_cons_self, c1⟩)
+      (by simp [hs.r]) true c .data T.numEvals (fun _ => ⟨rfl, List.mem_cons_self, c1⟩)
       (by omega) hp) (Acc.nil (SLe.refl _ _)))) (exitTo_cons (xs := ["eval_buf"]) rfl))
       ⟨rfl, ?_, DLe.refl _ _, FLe.of_bot rfl rfl⟩
   · simp only [frK, rK, ite_true, List.cons_append, List.nil_append, Nat.add_zero, Nat.mul_zero,
@@ -316,7 +316,7 @@ theorem evals_ok (X : TrCx C m T) {ns : List String} (hs : TrScope ns) (t c : Li
     kle
   · intro y v hy
     have hy' := kle_scopeK (ns := ns) (K := ("buf_len", BitVec.ofNat 256
-      (C.L.addr "tr" (1 + T.numEvals))) :: ("proof_cptr", BitVec.ofNat 256
+      (C.L.addr .tr (1 + T.numEvals))) :: ("proof_cptr", BitVec.ofNat 256
         (p + 32 * T.numEvals)) :: rK) (by simp [hs.bl, hs.pc, hs.r]) _ _ hy
     rw [look_scopeK] at hy' ⊢
     split at hy'
@@ -330,17 +330,17 @@ theorem evals_ok (X : TrCx C m T) {ns : List String} (hs : TrScope ns) (t c : Li
 
 /-- **The mask of `x3`**, when the option asks for it. -/
 theorem mask_ok (X : TrCx C m T) {ns : List String} {K : List (String × U256)} {w : Nat}
-    (hw : w ≤ (C.L.region "tr").words) :
+    (hw : w ≤ (C.L.region .tr).words) :
     Acc C fs (lb ns K (trD C.L w))
-      (toACodeL (if T.truncatedChallenges then [x3MaskPC (T.chAt 8) (T.chIdx 8) "data"] else []))
+      (toACodeL (if T.truncatedChallenges then [x3MaskPC (T.chAt 8) (T.chIdx 8) .data] else []))
       (lb ns K (trD C.L w)) := by
   obtain ⟨h1, h2⟩ := in_data X.main X.facts.theta
   have hx : T.chIdx 8 = dataIx m.dataBase T.thetaMptr + 8 := by
     rw [TranscriptPlan.chIdx, X.facts.ch]; rfl
-  have hA : T.chAt 8 = C.L.addr "data" (T.chIdx 8) := by
+  have hA : T.chAt 8 = C.L.addr .data (T.chIdx 8) := by
     rw [hx, TranscriptPlan.chAt]
     simp only [Layout.addr] at h1 ⊢; omega
-  have hi : T.chIdx 8 < (C.L.region "data").words := by omega
+  have hi : T.chIdx 8 < (C.L.region .data).words := by omega
   split
   · exact Acc.cons (store_data X.main X.ok rfl (by
       simp [AExpr.ok, AExpr.stat, PExpr.toAExpr, ← hA, slotOk, hi,
@@ -361,16 +361,16 @@ theorem close_ok {ns : List String} (hpc : "proof_cptr" ∈ ns) (hsu : "success"
 
 /-- **From `y` to `x2`**: the quotient's limbs, `x`, the evaluations, `x1`, `x2`. -/
 theorem limbs_ok (X : TrCx C m T) {ns : List String} (hs : TrScope ns)
-    (hq : "quotient_walk" ∉ ns) {w p : Nat} (hw : w ≤ (C.L.region "tr").words)
+    (hq : "quotient_walk" ∉ ns) {w p : Nat} (hw : w ≤ (C.L.region .tr).words)
     (hp : p + 128 * T.numQuotients + 32 * T.numEvals < 2 ^ 256)
     {t1 t2 t3 t4 t5 t6 t7 : List Trivia} {c1 c2 c3 c4 c5 c6 : String} :
     Acc C fs (trS C.L ns w p rK)
       (toACodeL [.pre t1 (namedSqPC T c1 4 w),
         .pre t2 (.letE "quotient_walk" (pn c2 T.quotientBase)),
-        g1LoopPC t3 "quotient_walk" "data" [] T.numQuotients 1 (T.dIx T.quotientBase),
+        g1LoopPC t3 "quotient_walk" .data [] T.numQuotients 1 (T.dIx T.quotientBase),
         .pre t4 (namedSqPC T c3 5 (1 + 4 * T.numQuotients)),
         .pre t5 (.block [.letE "eval_buf" (pn c4 T.reversedEvalsMptr),
-          frLoopPC t6 true T.numEvals 1 (T.dIx T.reversedEvalsMptr) "data"]),
+          frLoopPC t6 true T.numEvals 1 (T.dIx T.reversedEvalsMptr) .data]),
         .pre t7 (namedSqPC T c5 6 (1 + T.numEvals)), namedSqPC T c6 7 1])
       (trS C.L ("quotient_walk" :: ns) 1 (p + 128 * T.numQuotients + 32 * T.numEvals) rK) := by
   obtain ⟨W0, -, W1⟩ := X.sizes
@@ -390,7 +390,7 @@ theorem limbs_ok (X : TrCx C m T) {ns : List String} (hs : TrScope ns)
 theorem qEvals_ok (X : TrCx C m T) {ns : List String} (hs : TrScope ns) {p : Nat}
     (hp : p + 32 * T.numPointSets < 2 ^ 256) {t1 t2 t3 : List Trivia} {c1 c2 : String} :
     Acc C fs (trS C.L ns 1 p rK)
-      (toACodeL [.pre t1 (.store (pn c1 T.qEvalCptrMptr) "data" (T.dIx T.qEvalCptrMptr)
+      (toACodeL [.pre t1 (.store (pn c1 T.qEvalCptrMptr) .data (T.dIx T.qEvalCptrMptr)
           (pv "proof_cptr")), frLoopPC t2 false T.numPointSets 1 0,
         .pre t3 (namedSqPC T c2 9 (1 + T.numPointSets))])
       (trS C.L ns 1 (p + 32 * T.numPointSets) rK) := by
@@ -401,7 +401,7 @@ theorem qEvals_ok (X : TrCx C m T) {ns : List String} (hs : TrScope ns) {p : Nat
     (by simp only [AExpr.stat, PExpr.toAExpr, ← a1]) (by omega) (by omega)) (Acc.cons ?_
       (Acc.cons (X.named hs (by decide) (by omega)) (Acc.nil (SLe.refl _ _))))
   exact fr_loop (E := rK) (a := 0) X.main X.ok X.cw hs.bl hs.pc hs.r (hs.fresh (by decide))
-    (hs.fresh (by decide)) (by simp [hs.r]) false _ "evals" T.numPointSets (by simp) (by omega) hp
+    (hs.fresh (by decide)) (by simp [hs.r]) false _ .evals T.numPointSets (by simp) (by omega) hp
 
 end TrCx
 
@@ -417,7 +417,7 @@ theorem tr_ok {C : Ctx} {m : MainMap} (h : IsMain C.L m) (hm : m.ok = true) (T :
     (hi : C.F.lookup "transcript_init" = some (transcriptInitPF T.transcriptMptr).sig.2)
     (hw : C.F.lookup "common_word" = some (commonWordPF 0).sig.2)
     (hg : C.F.lookup "common_uncompressed_g1" = some (g1PF 0).sig.2)
-    (hs : C.F.lookup "squeeze_to" = some (squeezePF T.transcriptMptr 0 "data" 0).sig.2) :
+    (hs : C.F.lookup "squeeze_to" = some (squeezePF T.transcriptMptr 0 .data 0).sig.2) :
     Acc C none (cutS C.L baseNames false true) (toACodeL (transcriptPC T))
       (cutS C.L (tNames T) false true) := by
   have X : TrCx C m T := ⟨h, hm, hT, hi, hw, hg, hT.tm ▸ hs⟩

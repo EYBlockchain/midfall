@@ -73,22 +73,22 @@ open Midfall.Ir Midfall.Proofs.Coverage
 /-- The layout: `fr` (the precompile frame) at `0x2600` with six words, `out` at `0x80` with one;
     every other name the empty region. -/
 def flL : Layout where
-  region r := if r = "fr" then ⟨0x2600, 6⟩ else if r = "out" then ⟨0x80, 1⟩ else ⟨0, 0⟩
+  region r := if r = .fr then ⟨0x2600, 6⟩ else if r = .out then ⟨0x80, 1⟩ else ⟨0, 0⟩
   bounded r := by
-    by_cases h : r = "fr"
+    by_cases h : r = .fr
     · simp [h]
-    · by_cases h' : r = "out" <;> simp [h, h']
+    · by_cases h' : r = .out <;> simp [h, h']
 
 /-- The context: `flL`, no helper. -/
 def flC : Ctx := ⟨flL, []⟩
 
 /-- The precompile call of an iteration: six words at `fr[0]` to `modexp`, one word back. -/
-abbrev flIO : CallIO := cio 0x05 (al 0x2600) "fr" 0 6 (al 0x2600) "fr" 0 1
+abbrev flIO : CallIO := cio 0x05 (al 0x2600) .fr 0 6 (al 0x2600) .fr 0 1
 
 /-- Iteration `j`: copy the calldata word at `ptr` into `fr[3]`; if no call has failed yet, call
     the precompile (site `j`) into `success`; advance `ptr`. -/
 def flBody (j : Nat) : List ACode :=
-  [.store (al 0x2660) "fr" 3 (.cd (av "ptr")),
+  [.store (al 0x2660) .fr 3 (.cd (av "ptr")),
    .ifNZ (av "success") [.callFlag j "success" flIO],
    .assign "ptr" (aadd (av "ptr") (al 0x20))]
 
@@ -102,12 +102,13 @@ def flP (n : Nat) : List ACode :=
   flLoop n :: ACode.guard (.op1 .iszero (av "success")) :: toACodeL (finalPC 0x80)
 
 /-- The frame's six words meaningful (written before the loop). -/
-def flD : DSet := DSet.all.write flL "fr" 0 6
+def flD : DSet := DSet.all.write flL .fr 0 6
 
 /-- The start state: `success` and `ptr` in scope, `ptr = p0`, the frame meaningful; a failure
     may be pending, recorded in the flag `success`. -/
 def flS (p0 : Nat) : SState :=
-  ⟨["success", "ptr"], [("ptr", BitVec.ofNat 256 p0)], flD, false, ["success"]⟩
+  { ns := ["success", "ptr"], K := [("ptr", BitVec.ofNat 256 p0)], D := flD, clean := false,
+    flags := ["success"] }
 
 /-- The names the loop changes. -/
 def flN : List String := ["success", "ptr"]
@@ -118,30 +119,34 @@ abbrev flQ (n p0 j : Nat) : SState :=
 
 /-- Writing a frame word, or the answer word, keeps the frame meaningful; and joining the frame
     with itself is the frame (computed). -/
-theorem flD_write3 : flD.write flL "fr" 3 1 = flD := by decide +kernel
+theorem flD_write3 : flD.write flL .fr 3 1 = flD := by decide +kernel
 /-- See `flD_write3`. -/
-theorem flD_write0 : flD.write flL "fr" 0 1 = flD := by decide +kernel
+theorem flD_write0 : flD.write flL .fr 0 1 = flD := by decide +kernel
 /-- See `flD_write3`. -/
 theorem flD_join : flD.join flD = flD := by decide +kernel
 
 /-- The precompile call's slot checks hold whenever the frame is meaningful. -/
 theorem fl_io (ns : List String) (K : List (String × U256)) (cl : Bool) (fl : List String) :
-    ioOk flL ⟨ns, K, flD, cl, fl⟩ flIO = true := by
-  have h6 : ((List.range 6).all fun j => DSet.has flL flD "fr" (0 + j)) = true := by decide +kernel
-  have h1 : ((List.range 1).all fun j => DSet.has flL flD "fr" (0 + j)) = true := by decide +kernel
+    ioOk flL { ns := ns, K := K, D := flD, clean := cl, flags := fl } flIO = true := by
+  have h6 : ((List.range 6).all fun j => DSet.has flL flD .fr (0 + j)) = true := by decide +kernel
+  have h1 : ((List.range 1).all fun j => DSet.has flL flD .fr (0 + j)) = true := by decide +kernel
   simp only [ioOk, AExpr.ok, AExpr.stat, Bool.true_and, h6, h1]
   simp [flL, Layout.addr, Layout.isRom, Layout.isTab, CallIO.lenE, AExpr.ok, AExpr.stat]
 
 /-- **The check of iteration `j`, exactly**, from the rule's head bound: the frame stays
     meaningful, `ptr` advances by 32, `success` is still a flag and the path is not clean. -/
 theorem fl_body (n p0 j : Nat) :
-    (ACode.block (flBody j)).check flC none (flQ n p0 j) = .ok ⟨some ⟨["end", "success", "ptr"],
-      [("ptr", BitVec.ofNat 256 (p0 + 32 * j) + 0x20#256),
-       ("end", BitVec.ofNat 256 (p0 + 32 * n))], flD, false, ["success"]⟩, none⟩ := by
+    (ACode.block (flBody j)).check flC none (flQ n p0 j) = .ok
+      ⟨some
+        { ns := ["end", "success", "ptr"],
+          K := [("ptr", BitVec.ofNat 256 (p0 + 32 * j) + 0x20#256),
+            ("end", BitVec.ofNat 256 (p0 + 32 * n))],
+          D := flD, clean := false, flags := ["success"] },
+        none⟩ := by
   -- Strategy: unfold the check statement by statement; the slot facts are the computed
   -- `flD_write3`, `flD_write0`, `flD_join`, `fl_io`; the known values by `simp`.
-  have hs3 : slotOk flL "fr" 3 = true := by decide
-  have ha3 : BitVec.ofNat 256 (flL.addr "fr" 3) = BitVec.ofNat 256 0x2660 := by decide
+  have hs3 : slotOk flL .fr 3 = true := by decide
+  have ha3 : BitVec.ofNat 256 (flL.addr .fr 3) = BitVec.ofNat 256 0x2660 := by decide
   have hvf : ∀ y, flL.varFree y = true := fun _ => rfl
   have hro : ∀ q, flL.isRom q = false := fun _ => rfl
   simp [ACode.check, checkL, flBody, flC, cursorQ, flS, flN, keepK, AExpr.ok, AExpr.stat, hs3,
@@ -161,7 +166,8 @@ theorem fl_body (n p0 j : Nat) :
     Used by `flP_accepts`. -/
 theorem fl_loop (n p0 : Nat) (hov : p0 + 32 * n < 2 ^ 256) :
     Acc1 flC none (flS p0) (flLoop n)
-      ⟨["success", "ptr"], scopeK ["success", "ptr"] (flQ n p0 n).K, flD, false, ["success"]⟩ := by
+      { ns := ["success", "ptr"], K := scopeK ["success", "ptr"] (flQ n p0 n).K, D := flD,
+        clean := false, flags := ["success"] } := by
   -- Strategy: `Acc1.forCursorF` with the flag list `["success"]`; the iteration by `fl_body`.
   refine Acc1.forCursorF (S := flS p0) "ptr" "end" p0 32 flN
     (fun _ => []) (fun _ => flD) ["success"] flBody (fun i => ?_) (by simp [flS]) (by simp [flS])

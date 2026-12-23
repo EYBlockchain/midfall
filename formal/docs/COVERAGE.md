@@ -73,7 +73,7 @@ Files are in `Midfall/Proofs/Coverage/Sections/`; lines count documentation.
 | the Lagrange section | `lag_ok`, `LagFacts.of_plan` | `BatchInvert`, `LagrangeParts`, `Lagrange` | 900 |
 | the quotient block, with the interpreter | `quot_ok`, `QuotFacts.of_plan` | `Quotient`, `Quotient/`, `../Blocks/Quotient/` | 10,930 |
 | the quotient block, direct; it uses the native bodies of `Quotient/` | `direct_accepted` | `Direct/` | 3,730 |
-| the linearization (**the smallest complete example**) | `lin_ok` | `Lin` | 290 |
+| the linearization (**the smallest complete example**) | `lin_ok` | `Lin` | 262 |
 | the multi-open | `open_ok`, `OpenFacts.of_plan` | `Opening`, `Opening/` | 3,500 |
 | the pairings | `pair_ok`, `PairFacts.of_plan` | `PairingParts`, `Pairing` | 560 |
 | every precompile call is numbered | `sitesOk_build` | `Sites`, `Quiet`, `QuietQuotient`, `OfBuild` | 940 |
@@ -117,12 +117,16 @@ programs are equal, and so are the sizes (`directOf`).
 
 `midfall-corpus --supported corpus/pin-outputs` computes every condition on the 25 recorded circuits
 and compares with what the generator does: they agree on all; 23 are inside; `ethereum-signature` is
-outside (`counts`), and `public-words--acc-point-and-scalar-fixed-tail` is outside (`accNoTail`).
+outside (`counts`), and `public-words--acc-point-and-scalar-fixed-tail` is outside
+(`accNoTail`). On the 53 keys of `corpus/generated/keys` they agree too: 43 are inside; 10 are
+outside, by `counts` (6), `pointSetsFixed` (1) and `compiler` (3: a gate polynomial in the program
+without a simple selector). The class has 24 conditions; 23 are about the key alone, and one,
+`compiler`, runs the generator's compiler (PLAN §3 decision 123).
 
 | Conjunct | In plain words | Needed by | Largest in corpus | Deployed | To drop it |
 |---|---|---|---|---|---|
 | `accNoTail` | the accumulator ends the public inputs | `PlanError.accumulatorTail`; the check cannot follow a slot that depends on data | 0 of 23 have a tail | no tail | a check rule for data-dependent slots (decision 81) |
-| `opening` | no polynomial is opened twice at one rotation; at most 28 rotations; at most 65 polynomials with the same set of rotations; the different sets have at most 56 members together; there are at most 8 different sets | the refusals `duplicateQuery` and `window`; the 8: `MainMap.table` names eight tables, `assemble_ok` `hsets` | 4 rotations, 43 polynomials, 11 members, 5 sets | the same | the 8: generate the table names from the number of sets |
+| `opening` | no polynomial is opened twice at one rotation; at most 28 rotations (`rotationRoom`); at most 65 polynomials with the same set of rotations (`setPolysRoom`); the different sets have at most 56 members together (`setEvalsRoom`); there are at most 8 different sets (`pointSetRegions`) | the refusals `duplicateQuery` and `window`; the 8: `MainMap.table` names eight tables, `assemble_ok` `hsets` | 4 rotations, 43 polynomials, 11 members, 5 sets | the same | the 8: generate the table names from the number of sets |
 | `rotations` | two rotations of the opening queries that are equal modulo the number of rows are the same rotation | `PlanError.rotationsMeet` | holds | holds | a refusal added in Lean: name evaluations by point |
 | `adviceOpened` | every advice column is queried, at some rotation | `PlanError.uncoveredPoint` | holds | holds | check the points of the proof on their own |
 | `permutation` | every column in the permutation argument is read in the current row | `PlanError.permutationQuery`; the Rust verifier panics without it | holds | holds | nothing: such a key has no valid proof |
@@ -130,7 +134,8 @@ outside (`counts`), and `public-words--acc-point-and-scalar-fixed-tail` is outsi
 | `firstRun` | at most 67 public inputs, or one advice phase, or a challenge right after the first phase | what the transcript absorbs before its first challenge must fit its buffer (`FirstRunFits`; finding F38) | 37 public inputs | 19 public inputs | size the buffer by the whole first run (another text than Rust's for such keys) |
 | `size` | the counts of the key add up to at most `2^15`: columns, queries, challenges, gate polynomials, permutation columns, lookups and their inputs, trash arguments, and the degree | memory ends below `2^32` (`Layout.bounded`, `Sized.top`); the calldata is shorter than `2^64` | 186; memory ends at 54240 | 171; 54240 | nothing: a layout needs a bound |
 | `gateReads` | if there is a gate polynomial, one of them reads an advice cell | bounds the quotient's program: it is before the evaluations, whose addresses have two bytes (`program_le`, for the interpreter) | holds; 2 of 23 have no gate polynomial | holds | a bound on the length of the program by the size of the gates |
-| `quotient` | the quotient compiler accepts the gates, lookups and trash arguments: six tests on the gates, one gate at a time (`QuotientOk`) | `compile_total`; the planner's tests in both compilations | holds; at most 178 constants of 256, 22 selectors of 256, 58 identities of 65536; the highest gate address is 35680 of 65535 (Rust prints a contract above that too, with addresses of four bytes) | holds | prove the refused instructions; two-byte operands for constants |
+| `quotient` (`QuotientReadable`, `Spec/Quotient.lean`) | every polynomial of the quotient (gates, lookups, trash arguments) has no virtual selector and reads only the key's own queries and challenges; each gate's first simple selector is in a column that holds one; for the interpreter, there are at most 256 simple selectors | `quotientSupported_of` (`Sections/QuotientInput.lean`) with `compiler`; `compile_total` | holds; at most 22 selectors of 256, 58 identities of 65536 | holds | nothing for the readable part |
+| `compiler` (**runs the generator**, `Gen/Plan/Compiler.lean`) | at the addresses of the first plan: for the interpreter, the gate polynomials in its program (those after the first four that the gas heuristic does not make native) have a simple selector, use proved instructions only and have at most 256 constants together; each one after the first four compiles alone; the lines of those printed as Yul read bound names; and every address plus the program's growth is below `0x10000`; for the direct quotient, the table and vectors fit in `2^16` words | the generator's own tests, on the same polynomials: conditions 6 to 8 of `compilable` (in the field `compiles`) and the fields `emits`, `names`, `range` of `QuotientOk`, and `room` of `DirectOk`; they depend on the planner's addresses, on the sharing of subexpressions (F20) and on the gas heuristic, whose choice the second plan repeats (`quotientProgram_up`) | holds; at most 178 constants of 256 in a program; three circuits have gate polynomials without a simple selector, all among the first four; the highest gate address is 35680 of 65535 (Rust prints a contract above that too, with addresses of four bytes) | holds | prove the refused instructions (`fold_main` among them), and a bound on the program's growth from the size of the gates (PLAN §3 decision 123) |
 | `keyShape`, `challengePhase`, `degree`, `lookups`, `blinding`, `counts`, `pointSetsFixed` | the key is well formed | the refusals of the same names | `counts` fails for `ethereum-signature`; the others hold | all hold | each has its own reason in `Supported.lean`: some are refusals of the Rust generator; `counts` refuses keys on which the Rust *verifier* panics (Rust still prints their contract); `pointSetsFixed` is not Rust's |
 | `domain` | `ω` has order `2^k`, `ω⁻¹` is its inverse, the barycentric weight is `1 / 2^k` | `PlanError.domain` | holds | holds | nothing: true of every key that Rust makes |
 
@@ -151,9 +156,14 @@ of the key's queries and counts.
   The first form of `gateReads`, "some gate reads an advice cell", was too strong: the class
   disagreed with `gen` on `shape-4` and `shape-6`, whose only gate moved to a trash argument.
 
-* `quotient` is made of the planner's own tests, field by field. That each is needed is known by
-  reading, not by proof. `compilable`, the compiler's condition alone, is not enough
-  (`compilable_not_enough`).
+* `quotient` and `compiler` are made of the planner's own tests, field by field; those of
+  `compiler` are asked of the same polynomials as the planner asks them. That each is needed is
+  known by reading, not by proof. `compilable`, the compiler's condition alone, is not enough
+  (`compilable_not_enough`). The first form asked a simple selector and proved instructions of
+  every gate polynomial after the first four, also of those that the gas heuristic makes native:
+  the class disagreed with `gen` on three generated keys, `gen-044` and `gen-064` (a native
+  polynomial without a selector) and `gen-065` (a native polynomial with the refused instruction
+  `push_mem_token`, for a word named by a symbol).
 
 ## 7. Limits
 

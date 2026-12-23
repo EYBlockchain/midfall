@@ -1,0 +1,108 @@
+{
+  "advice_column_phase": [
+    0,
+    0,
+    1
+  ],
+  "advice_queries": [
+    [
+      2,
+      0
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      1,
+      -1
+    ],
+    [
+      0,
+      1
+    ]
+  ],
+  "blinding_factors": 7,
+  "cs_degree": 5,
+  "extended_k": 10,
+  "fixed_commitments_compressed_hex": [
+    "836e882b9d508eea5f7c158f41e66c50d6a922b66da8898978f9a5e8a15bff09da54765f0ac58540c38d2173fa59eb3c",
+    "a3c01f20b54d0d7b22713edd5df43afccd047ff7ab9e543fa5b76284eb54fb39e17cd2117b98aefca1e5290c35739ee5",
+    "ae32ec945b6b5c286262ad07f26d762a2a20b329fe8a800689a120b50b592dbbce748532b49b64e49e8c89d601bc5c68",
+    "879af583e7ecd3b1fce658a291457ec8dc7287e04a897fb21f1fcdff7b58db84d4f71ad6c7a18ff0da87a56b13c1b785",
+    "a76360577369b59c1ef6918c901363b0f8390fc5e6bc96c521a8df03f2c5a138150fcdff8322da17e0925cf0e8c52e80"
+  ],
+  "fixed_queries": [
+    [
+      1,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      2,
+      0
+    ],
+    [
+      3,
+      0
+    ],
+    [
+      4,
+      0
+    ]
+  ],
+  "instance_queries": [
+    [
+      1,
+      0
+    ]
+  ],
+  "k": 8,
+  "n": 256,
+  "nb_public_inputs": 2,
+  "num_advice_columns": 3,
+  "num_challenges": 2,
+  "num_committed_instances": 1,
+  "num_fixed_columns": 5,
+  "num_instance_columns": 2,
+  "num_lookups": 1,
+  "num_trashcans": 0,
+  "omega_be_hex": "4f9b4098e2e9f12e6b368121ac0cf4ad0a0865a899e8deff4935bd2f817f694b",
+  "omega_inv_be_hex": "18ba7658084c71a467e701a945e9b713df7b4ee66e4caccb7d01866add958780",
+  "permutation_commitments_compressed_hex": [
+    "a64705d762e892b56fa3cc51db9ad0d84feb0c87ddad65ec4b3172b242fdaa4bb6e4afe628822221dd6edbfcae1cf56d",
+    "a378da24572d21f3152e0f34f52c4455c3894133c59ecd7ea61b8f8aeb44564eb6fc0e45d897dbc624cf83999fb9a9c5",
+    "8a54d9abb1c75024bb2d6b9a396ecdd7395c67de8c05e907733e2c0ef741b305b19fe7b7844bf02e0b288fe54ac81908",
+    "871ac31b78c9dd88056fb717dca91c7ba73f7acf0e504ab041ca508fc0486ae49f6a80603a66b58007c0accdf0ab718c"
+  ],
+  "quotient_poly_degree": 4,
+  "scalar_num_bits": 255,
+  "schema": 1,
+  "selector_flags": [
+    {
+      "col_idx": 0,
+      "is_simple": false
+    },
+    {
+      "col_idx": 1,
+      "is_simple": false
+    },
+    {
+      "col_idx": 2,
+      "is_simple": false
+    },
+    {
+      "col_idx": 3,
+      "is_simple": true
+    },
+    {
+      "col_idx": 4,
+      "is_simple": false
+    }
+  ],
+  "transcript_repr_be_hex": "2df08a76e37abda050347c8d29f74562a91274ecb8c2196c9a886374f7772102",
+  "truncated_challenges": true
+}

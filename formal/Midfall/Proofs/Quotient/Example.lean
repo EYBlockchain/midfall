@@ -104,8 +104,8 @@ def y : Fr p := 41
 
 /-- What a native call does to the store: it adds the identity `i`. -/
 def foldStore (i : Item p) (σ : Store) : Store := match i.target with
-  | .main => σ.set (.mem "numer" 0) (Op3.addmod.eval
-      (Op3.mulmod.eval (σ (.mem "numer" 0)) (frWord y) rW) (frWord i.val) rW)
+  | .main => σ.set (.mem .numer 0) (Op3.addmod.eval
+      (Op3.mulmod.eval (σ (.mem .numer 0)) (frWord y) rW) (frWord i.val) rW)
   | .sel s => foldS rW (frWord y) s (i.gap.getD 0) (frWord i.val) σ
 
 /-- **Compile, run, and evaluate the theorems' conclusions**: the program is well-formed; the main
@@ -121,10 +121,10 @@ def outcome (cs : ConstraintSystem (Fr p)) (forms : List Form) : Option (List Bo
   let pv : List (Fr p) := (List.range n.perm).map fun i => (100 + i : Nat)
   let A := Accs.zero.foldAll y (its.take (forms.count .inline))
   let σ : Store := fun
-    | .mem "data" i => if i = 40 then 37 else ((ae[i]?).map frWord).getD 5
-    | .mem "spow" g => frWord (y ^ g)
-    | .mem "sel" s => frWord (A.bucket s)
-    | .mem "numer" 0 => frWord A.main
+    | .mem .data i => if i = 40 then 37 else ((ae[i]?).map frWord).getD 5
+    | .mem .spow g => frWord (y ^ g)
+    | .mem .sel s => frWord (A.bucket s)
+    | .mem .numer 0 => frWord A.main
     | _ => 77
   let nat : NK → Nat → Store → Store := fun
     | .ident k, _, σ => (((nativeItems (forms.zip its))[k]?).map fun i => foldStore i σ).getD σ
@@ -133,9 +133,9 @@ def outcome (cs : ConstraintSystem (Fr p)) (forms : List Form) : Option (List Bo
   let σ' := (Qvm.run (cfgOf P) P.bytes.length nat rW (frWord y) prog 9 σ prog.length).2
   let B := A.foldAll y (its.drop (forms.count .inline) ++ onMain pv)
   let ids := (P.gates.map (·.target)).zip vs ++ pv.map fun v => (Target.main, v)
-  return [wf (cfgOf P) prog, σ' (.mem "numer" 0) == frWord B.main,
-    σ' (.mem "sel" 0) == frWord (B.bucket 0), σ' (.mem "sel" 1) == frWord (B.bucket 1),
-    (List.range 64).all fun i => σ' (.mem "data" i) == σ (.mem "data" i),
+  return [wf (cfgOf P) prog, σ' (.mem .numer 0) == frWord B.main,
+    σ' (.mem .sel 0) == frWord (B.bucket 0), σ' (.mem .sel 1) == frWord (B.bucket 1),
+    (List.range 64).all fun i => σ' (.mem .data i) == σ (.mem .data i),
     B.main == batched y .main ids,
     P.tails.zipIdx.all fun t => B.bucket t.2 * y ^ t.1 == batched y (.sel t.2) ids]
 

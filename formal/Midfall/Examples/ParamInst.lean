@@ -65,9 +65,9 @@ theorem excF_cw : excF.lookup "common_word" = some ⟨["buf_len", "word"], ["ret
 open YulSemantics.SyntaxEq in
 /-- Every annotated instance of `common_word` erases to its body. -/
 theorem cwI_erase (i : Nat) :
-    stmtsBeq (emitL [.store (av "buf_len") "tr" i (av "word"),
+    stmtsBeq (emitL [.store (av "buf_len") .tr i (av "word"),
       .assign "ret" (aadd (av "buf_len") (al 32))]) cwYul = true := by
-  rw [show emitL [.store (av "buf_len") "tr" i (av "word"),
+  rw [show emitL [.store (av "buf_len") .tr i (av "word"),
       .assign "ret" (aadd (av "buf_len") (al 32))] = cwYul from rfl]
   decide +kernel
 
@@ -75,13 +75,15 @@ theorem cwI_erase (i : Nat) :
     statically the address of `tr[i]`. -/
 theorem cw_check (L : Layout) (fs : Option (List String)) (S : SState) (i : Nat) (a e : AExpr)
     (x : String) (hc : S.clean = false) (hf : S.flags = []) (hx : x ∈ S.ns) (hao : a.ok L S = true)
-    (heo : e.ok L S = true) (ha : a.stat S.K = some (BitVec.ofNat 256 (L.addr "tr" i)))
-    (hi : i < (L.region "tr").words) (hR : L.RomNamed "vk" "vk") (hxk : x ≠ "vk") :
+    (heo : e.ok L S = true) (ha : a.stat S.K = some (BitVec.ofNat 256 (L.addr .tr i)))
+    (hi : i < (L.region .tr).words) (hR : L.RomNamed .vk "vk") (hxk : x ≠ "vk") :
     (ACode.call false [x] "common_word" [a, e] (cwI i)).check (pC L) fs S =
-      .ok ⟨some ⟨S.ns, kset S.K x (some (BitVec.ofNat 256 (L.addr "tr" i) + 32)),
-        S.D.write L "tr" i 1, false, []⟩, none⟩ := by
+      .ok
+        ⟨some
+          { ns := S.ns, K := kset S.K x (some (BitVec.ofNat 256 (L.addr .tr i) + 32)),
+            D := S.D.write L .tr i 1, clean := false, flags := [] }, none⟩ := by
   have hvf : ∀ y, y ≠ "vk" → L.varFree y = true := fun _ => hR.varFree
-  have hro : L.isRom "tr" = false := hR.isRom (by decide)
+  have hro : L.isRom .tr = false := hR.isRom (by decide)
   simp [ACode.check, checkL, pC, excF_cw, cwI_erase, cwI, AExpr.ok, AExpr.stat, hao, heo, ha, hx,
     slotOk, hi, fnStart, known, bindE, atE, exitBlock, exitTo, joinO, kset, look_cons, ksetMany,
     Except.map, Op2.eval, callClean, callFlags, retFlags, setFlag, isFlagE, noFlagL, ACode.noFlag,
@@ -102,24 +104,25 @@ structure InstPre (L : Layout) (S : SState) (n cptr0 t0 : Nat) : Prop where
   /-- `let inst_be` needs a fresh name. -/
   ib : "inst_be" ∉ S.ns
   /-- The `mstore` address must be statically that of `tr[t0]`. -/
-  K : look S.K "buf_len" = some (BitVec.ofNat 256 (L.addr "tr" t0))
+  K : look S.K "buf_len" = some (BitVec.ofNat 256 (L.addr .tr t0))
   /-- The `n + 1` words written lie in `tr`. -/
-  tr : t0 + n < (L.region "tr").words
+  tr : t0 + n < (L.region .tr).words
   /-- The loop condition compares `cptr0 + 32 j` with `cptr0 + 32 n` without wrap-around. -/
   cp : cptr0 + 32 * n < 2 ^ 256
   /-- The read-only region, if any, and its address variable are called `vk`: the block writes
       neither. -/
-  rom : L.RomNamed "vk" "vk"
+  rom : L.RomNamed .vk "vk"
 
 /-- The state after `buf_len := common_word(buf_len, n)` (exactly as the check computes it). -/
 def instP0 (L : Layout) (S : SState) (t0 : Nat) : SState :=
-  ⟨S.ns, kset S.K "buf_len" (some (BitVec.ofNat 256 (L.addr "tr" t0) + 32)),
-   S.D.write L "tr" t0 1, false, []⟩
+  { ns := S.ns, K := kset S.K "buf_len" (some (BitVec.ofNat 256 (L.addr .tr t0) + 32)),
+    D := S.D.write L .tr t0 1, clean := false, flags := [] }
 
 /-- The state after `let instance_cptr := cptr0` (exactly as the check computes it). -/
 def instP1 (L : Layout) (S : SState) (cptr0 t0 : Nat) : SState :=
-  ⟨"instance_cptr" :: S.ns, kset (instP0 L S t0).K "instance_cptr" (some (BitVec.ofNat 256 cptr0)),
-   (instP0 L S t0).D, false, []⟩
+  { ns := "instance_cptr" :: S.ns,
+    K := kset (instP0 L S t0).K "instance_cptr" (some (BitVec.ofNat 256 cptr0)),
+    D := (instP0 L S t0).D, clean := false, flags := [] }
 
 /-- The instance loop's erased body. -/
 def instBodyYul : List (Stmt EVM.Op) := emitL (instBodyP 0 0)
@@ -138,17 +141,18 @@ theorem inst_erase (t0 i : Nat) :
 /-- The instance loop's cursor entry at iteration `j`: `buf_len` is the address of
     `tr[t0 + 1 + j]` (the instance count went to `tr[t0]`). -/
 def instE (L : Layout) (t0 j : Nat) : List (String × U256) :=
-  [("buf_len", BitVec.ofNat 256 (L.addr "tr" (t0 + 1 + j)))]
+  [("buf_len", BitVec.ofNat 256 (L.addr .tr (t0 + 1 + j)))]
 
 /-- The instance loop's meaningful slots at the head of iteration `j`: `tr[t0 … t0+j]` written. -/
-def instD (L : Layout) (S : SState) (t0 j : Nat) : DSet := S.D.write L "tr" t0 (j + 1)
+def instD (L : Layout) (S : SState) (t0 j : Nat) : DSet := S.D.write L .tr t0 (j + 1)
 
 /-- The state after the loop: the head bound of iteration `n` (`cursorQ`, keeping what `S` knows
     outside `instNames`), restricted to the block's scope. -/
 def instLoopEnd (L : Layout) (S : SState) (n cptr0 t0 : Nat) : SState :=
-  ⟨"instance_cptr" :: S.ns, scopeK ("instance_cptr" :: S.ns)
-    (cursorQ S "instance_cptr" "instance_cptr_end" cptr0 32 n instNames (instE L t0)
-      (instD L S t0) [] n).K, instD L S t0 n, false, []⟩
+  { ns := "instance_cptr" :: S.ns,
+    K := scopeK ("instance_cptr" :: S.ns) (cursorQ S "instance_cptr" "instance_cptr_end" cptr0 32 n
+      instNames (instE L t0) (instD L S t0) [] n).K, D := instD L S t0 n, clean := false,
+    flags := [] }
 
 /-- **The instance loop is accepted for every `n`** (as a lower-bound triple): from the state
     after `let instance_cptr := cptr0`, the check accepts the loop and ends above `instLoopEnd`. -/
@@ -176,7 +180,7 @@ theorem inst_loop (L : Layout) (S : SState) (n cptr0 t0 : Nat) (fs : Option (Lis
   · simp only [instBodyP, instPostP, assignsL, ACode.assigns, List.append_nil, List.cons_append,
       List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hy
     rcases hy with rfl | rfl | rfl | rfl <;> decide
-  · have hi : t0 + 1 + j < (L.region "tr").words := by have := hP.tr; omega
+  · have hi : t0 + 1 + j < (L.region .tr).words := by have := hP.tr; omega
     refine ⟨?T1, ?T2, ?h1, ?h2, ?ns, ?c, ?E, ?D⟩
     -- (2)
     case h1 =>
@@ -220,8 +224,8 @@ theorem inst_loop (L : Layout) (S : SState) (n cptr0 t0 : Nat) (fs : Option (Lis
 
 /-- The lower bound after the whole instance block. -/
 def instFin (L : Layout) (S : SState) (n t0 : Nat) : SState :=
-  ⟨S.ns, ("buf_len", BitVec.ofNat 256 (L.addr "tr" (t0 + 1 + n))) :: keepK instNames S,
-   DSet.write L S.D "tr" t0 (n + 1), false, []⟩
+  { ns := S.ns, K := ("buf_len", BitVec.ofNat 256 (L.addr .tr (t0 + 1 + n))) :: keepK instNames S,
+    D := DSet.write L S.D .tr t0 (n + 1), clean := false, flags := [] }
 
 /-- **The instance block is accepted for every `n`** (as a lower-bound triple). -/
 theorem inst_block (L : Layout) (S : SState) (n cptr0 t0 : Nat) (fs : Option (List String))
@@ -231,7 +235,7 @@ theorem inst_block (L : Layout) (S : SState) (n cptr0 t0 : Nat) (fs : Option (Li
   -- `let`, the
   -- loop (`inst_loop`), the guard; (2) the block's scope exit; (3) weaken to `instFin`, name by
   -- name.
-  have ht0 : t0 < (L.region "tr").words := by have := hP.tr; omega
+  have ht0 : t0 < (L.region .tr).words := by have := hP.tr; omega
   refine Acc1.weaken (Acc1.block (T := instLoopEnd L S n cptr0 t0) ?_ (exitTo_cons (xs :=
       ["instance_cptr"]) rfl)) ?_
   · refine Acc.cons (T1 := instP0 L S t0) ?_ (Acc.cons (T1 := instP1 L S cptr0 t0) ?_
@@ -282,10 +286,10 @@ theorem instBlockP_accepts (L : Layout) (n cptr0 t0 : Nat) (fs : Option (List St
     ∃ R, (instBlockP n cptr0 t0).check (pC L) fs S = .ok R ∧ R.lv = none ∧
       ∀ S', R.nx = some S' →
         S'.ns = S.ns ∧
-        look S'.K "buf_len" = some (BitVec.ofNat 256 (L.addr "tr" (t0 + 1 + n))) ∧
+        look S'.K "buf_len" = some (BitVec.ofNat 256 (L.addr .tr (t0 + 1 + n))) ∧
         (∀ x v, x ∉ instNames → x ∈ S.ns → look S.K x = some v → look S'.K x = some v) ∧
-        (∀ r i, (r = "tr" ∧ t0 ≤ i ∧ i ≤ t0 + n) ∨
-            ((L.addr r i + 32 ≤ L.addr "tr" t0 ∨ L.addr "tr" t0 + 32 * (n + 1) ≤ L.addr r i) ∧
+        (∀ r i, (r = .tr ∧ t0 ≤ i ∧ i ≤ t0 + n) ∨
+            ((L.addr r i + 32 ≤ L.addr .tr t0 ∨ L.addr .tr t0 + 32 * (n + 1) ≤ L.addr r i) ∧
               S.D.has L r i = true) →
           S'.D.has L r i = true) := by
   -- Strategy: (1) `inst_block` from the state without flag information (`botF S`), below `S`;

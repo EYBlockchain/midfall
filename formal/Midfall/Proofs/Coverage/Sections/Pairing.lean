@@ -107,20 +107,24 @@ theorem Acc1.flagIfS {C : Ctx} {fs : Option (List String)} {ns : List String}
     {K : List (String × U256)} {D : DSet} {n a : Nat} {x : String} {ei eo : AExpr}
     {ri ro : RegionName} {ii wi io wo : Nat} {D' : DSet} (hx : x ∈ ns)
     (hf : C.L.varFree x = true) (hK : look K x = none) (hKn : ∀ p ∈ K, p.1 ∈ ns)
-    (h1 : ei.ok C.L ⟨ns, K, D, true, [x]⟩ = true) (h2 : eo.ok C.L ⟨ns, K, D, true, [x]⟩ = true)
+    (h1 : ei.ok C.L { ns := ns, K := K, D := D, clean := true, flags := [x] } = true)
+    (h2 : eo.ok C.L { ns := ns, K := K, D := D, clean := true, flags := [x] } = true)
     (h3 : ei.stat K = some (BitVec.ofNat 256 (C.L.addr ri ii)))
     (h4 : eo.stat K = some (BitVec.ofNat 256 (C.L.addr ro io)))
     (h5 : ii + wi ≤ (C.L.region ri).words) (h6 : io + wo ≤ (C.L.region ro).words)
     (h7 : ∀ j < wi, D.has C.L ri (ii + j) = true) (h8 : ∀ j < wo, D.has C.L ro (io + j) = true)
     (h9 : C.L.isRom ro = false) (hD : DLe C.L D' (D.write C.L ro io wo)) (hD' : DLe C.L D' D) :
-    Acc1 C fs ⟨ns, K, D, false, [x]⟩
+    Acc1 C fs { ns := ns, K := K, D := D, clean := false, flags := [x] }
       (.ifNZ (.var x) [.callFlag n x ⟨a, ei, ri, ii, wi, eo, ro, io, wo, none⟩])
-      ⟨ns, K, D', false, [x]⟩ := by
-  have hb : bodyS ⟨ns, K, D, false, [x]⟩ (.var x) = ⟨ns, K, D, true, [x]⟩ := by
+      { ns := ns, K := K, D := D', clean := false, flags := [x] } := by
+  have hb : bodyS { ns := ns, K := K, D := D, clean := false, flags := [x] } (.var x) =
+    { ns := ns, K := K, D := D, clean := true, flags := [x] } := by
     simp [bodyS, isFlagE]
-  have hsk : skipS ⟨ns, K, D, false, [x]⟩ (.var x) = ⟨ns, K, D, false, [x]⟩ := by
+  have hsk : skipS { ns := ns, K := K, D := D, clean := false, flags := [x] } (.var x) =
+    { ns := ns, K := K, D := D, clean := false, flags := [x] } := by
     simp [skipS, skipClean]
-  refine Acc1.ifNZ (Tb := ⟨ns, K, D', false, [x]⟩) (ok_var hx) ?_ (exitTo_cons (xs := []) rfl) ?_ ?_
+  refine Acc1.ifNZ (Tb := { ns := ns, K := K, D := D', clean := false, flags := [x] }) (ok_var hx)
+    ?_ (exitTo_cons (xs := []) rfl) ?_ ?_
   · rw [hb]
     exact Acc.cons (Acc1.callFlagS hx hf hK h1 h2 h3 h4 h5 h6 h7 h8 h9 hD) (Acc.nil (SLe.refl _ _))
   · refine ⟨rfl, ?_, DLe.refl _ _, Or.inr ⟨rfl, by simp [scopeF, hx]⟩⟩
@@ -153,20 +157,21 @@ def batN (ns : List String) : List String := "acc_pair_alpha" :: "batch_ptr" :: 
 /-- The bound between the statements of the batching block after the hash: `success` is the flag,
     and the frame's 17 words are written. -/
 def batS (L : Layout) (ns : List String) : SState :=
-  ⟨batN ns, [("batch_ptr", BitVec.ofNat 256 (L.addr "bat" 4)), ("r", BitVec.ofNat 256 frMod)],
-    lowD L "bat" 4 17, false, ["success"]⟩
+  { ns := batN ns,
+    K := [("batch_ptr", BitVec.ofNat 256 (L.addr .bat 4)), ("r", BitVec.ofNat 256 frMod)],
+    D := lowD L .bat 4 17, clean := false, flags := ["success"] }
 
 /-- **One side of the batching is accepted**: the accumulator's point times the multiplier, plus the
     opening's point, stored over it. For any two points of `data`, at `k` and `a`. -/
 theorem foldAcc_ok (h : IsMain C.L m) (hm : m.ok = true) {ns : List String} (hr : "r" ∈ ns)
-    (hs : "success" ∈ ns) (hw : 21 ≤ (C.L.region "bat").words) (n1 n2 : String) (k a : Nat)
-    (hk : k + 4 ≤ (C.L.region "data").words) (ha : a + 4 ≤ (C.L.region "data").words)
+    (hs : "success" ∈ ns) (hw : 21 ≤ (C.L.region .bat).words) (n1 n2 : String) (k a : Nat)
+    (hk : k + 4 ≤ (C.L.region .data).words) (ha : a + 4 ≤ (C.L.region .data).words)
     (t : List Trivia) (s : Nat) :
-    Acc C none (batS C.L ns) (toACodeL (foldAccPC 4 ⟨n1, C.L.addr "data" k, k⟩
-      ⟨n2, C.L.addr "data" a, a⟩ t s)) (batS C.L ns) := by
+    Acc C none (batS C.L ns) (toACodeL (foldAccPC 4 ⟨n1, C.L.addr .data k, k⟩
+      ⟨n2, C.L.addr .data a, a⟩ t s)) (batS C.L ns) := by
   have hv : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
   have hz := h.zone hm
-  have hz' := lowZone h hm (r := "bat") (by decide)
+  have hz' := lowZone h hm (r := .bat) (by decide)
   simp only [foldAccPC, G1Slot.copyTo, G1Slot.e, toACodeL, PCode.toACode, PExpr.toAExpr,
     flagCallIfPC, PCallIO.toCallIO, Option.map_none]
   unfold batS batN
@@ -181,7 +186,7 @@ theorem foldAcc_ok (h : IsMain C.L m) (hm : m.ok = true) {ns : List String} (hr 
 /-- A named slot of `data`, with the region's numbers: `t` is the word of `THETA_MPTR`. -/
 theorem thetaG1_eq (h : IsMain C.L m) (hm : m.ok = true) {P : PairingPlan} (hP : PairFacts m P)
     (n : String) (w : Nat) : thetaG1 P.challengeMptr P.thetaMptr n w =
-      ⟨n, C.L.addr "data" ((P.thetaMptr - m.dataBase) / 32 + w),
+      ⟨n, C.L.addr .data ((P.thetaMptr - m.dataBase) / 32 + w),
         (P.thetaMptr - m.dataBase) / 32 + w⟩ := by
   obtain ⟨-, _, _, _, _, _, _, _, _, _⟩ := (MainMap.ok_iff m).mp hm
   obtain ⟨⟨-, -, h1⟩, -, ⟨h2, h3, h4⟩, -⟩ := hP
@@ -196,20 +201,20 @@ theorem batch_block_ok (h : IsMain C.L m) (hm : m.ok = true) {P : PairingPlan}
       (cutS C.L ns false false) := by
   have hv : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
   have hz := h.zone hm
-  have hz' := lowZone h hm (r := "bat") (by decide)
+  have hz' := lowZone h hm (r := .bat) (by decide)
   have hs' := thetaG1_eq h hm hP
   obtain ⟨⟨p1, -, -⟩, ⟨p4, -, p6⟩, ⟨p7, p8, p9⟩, -⟩ := hP
-  have hbw : 21 ≤ (C.L.region "bat").words := by
-    simp only [h.low "bat" (by decide)]; omega
-  have hdw : (P.thetaMptr - m.dataBase) / 32 + 52 ≤ (C.L.region "data").words := by
+  have hbw : 21 ≤ (C.L.region .bat).words := by
+    simp only [h.low .bat (by decide)]; omega
+  have hdw : (P.thetaMptr - m.dataBase) / 32 + 52 ≤ (C.L.region .data).words := by
     simp only [h.dat]; omega
-  have hb : P.batchPtr = C.L.addr "bat" 4 := by
-    simp only [Layout.addr, h.low "bat" (by decide), p4]
-  have hx : lowIx P.lowMptr (C.L.addr "bat" 4) = 4 := by
+  have hb : P.batchPtr = C.L.addr .bat 4 := by
+    simp only [Layout.addr, h.low .bat (by decide), p4]
+  have hx : lowIx P.lowMptr (C.L.addr .bat 4) = 4 := by
     rw [← hb, p1, p4, lowIx]; omega
   generalize (P.thetaMptr - m.dataBase) / 32 = t at hs' hdw
   obtain ⟨hn1, hn2⟩ := hn
-  have h0 : DLe C.L (lowD C.L "bat" 4 0) (persD C.L false) := by
+  have h0 : DLe C.L (lowD C.L .bat 4 0) (persD C.L false) := by
     intro r i hh
     rw [lowD, DSet.has_write_iff] at hh
     rcases hh with ⟨_, hh⟩ | hh
@@ -219,15 +224,18 @@ theorem batch_block_ok (h : IsMain C.L m) (hm : m.ok = true) {P : PairingPlan}
     PCode.toACode, toACodeL_append]
   unfold cutS
   refine Acc1.blockS ["acc_pair_alpha", "batch_ptr"] (K1 := [("batch_ptr", BitVec.ofNat 256
-    (C.L.addr "bat" 4)), ("r", BitVec.ofNat 256 frMod)]) (F1 := ["success"]) (((Acc.append
+    (C.L.addr .bat 4)), ("r", BitVec.ofNat 256 frMod)]) (F1 := ["success"]) (((Acc.append
     (T1 := batS C.L ns) ?_ (foldAcc_ok h hm hr hs hbw _ _ _ _ (by omega) (by omega) _ _)).append
     (foldAcc_ok h hm hr hs hbw _ _ _ _ (by omega) (by omega) _ _)).weaken
       ⟨rfl, KLe.refl _, persD_lowD h hm (by decide) (by omega), FLe.refl _⟩) ?_ ?_
   · simp only [G1Slot.copyTo, G1Slot.e, toACodeL, PCode.toACode, PExpr.toAExpr]
-    slet (C.L.addr "bat" 4)
-    refine Acc.strengthen (S0 := ⟨"batch_ptr" :: ns, [("batch_ptr", BitVec.ofNat 256
-      (C.L.addr "bat" 4)), ("r", BitVec.ofNat 256 frMod)], lowD C.L "bat" 4 0, false,
-      ["success"]⟩) ?_ ⟨rfl, KLe.refl _, h0, FLe.refl _⟩
+    slet (C.L.addr .bat 4)
+    refine Acc.strengthen
+      (S0 :=
+        { ns := "batch_ptr" :: ns,
+          K := [("batch_ptr", BitVec.ofNat 256 (C.L.addr .bat 4)), ("r", BitVec.ofNat 256 frMod)],
+          D := lowD C.L .bat 4 0, clean := false, flags := ["success"] }) ?_
+      ⟨rfl, KLe.refl _, h0, FLe.refl _⟩
     sstore (lowD_write (w' := 1) h hm (by decide) (by omega) (by omega) (by omega) (by omega))
     scopy (lowD_write (w' := 5) h hm (by decide) (by omega) (by omega) (by omega) (by omega))
     scopy (lowD_write (w' := 9) h hm (by decide) (by omega) (by omega) (by omega) (by omega))
@@ -287,14 +295,14 @@ theorem pair_ok (h : IsMain C.L m) (hm : m.ok = true) (P : PairingPlan) (hP : Pa
     intro n
     simp only [pairingRhsSlot, pairingLhsSlot, hs', requireSuccess, PCode.toACode, PExpr.toAExpr,
       toACodeL]
-    have hf : P.framePtr = C.L.addr "pair" 20 := by
-      simp only [Layout.addr, h.low "pair" (by decide), p5]
+    have hf : P.framePtr = C.L.addr .pair 20 := by
+      simp only [Layout.addr, h.low .pair (by decide), p5]
     unfold cutS
     refine Acc.cons (Acc1.guardS hs (Or.inr (by simp)) (by simp [look_cons])) (Acc.cons
       (ecPairing_call h hm P _ _ n 0 0 0 he hf (by rw [p1, p5, lowIx]; omega) ?_ ?_ ?_ ?_ ?_ hs
         (by simp [look_cons]) (ok_var hs) rfl rfl rfl rfl) (Acc.nil (SLe.refl _ _)))
     · simp only [Layout.addr, h.vk, p2]; omega
-    · simp only [h.low "pair" (by decide)]; omega
+    · simp only [h.low .pair (by decide)]; omega
     · simp only [h.vk]; omega
     · simp only [h.dat]; omega
     · simp only [h.dat]; omega

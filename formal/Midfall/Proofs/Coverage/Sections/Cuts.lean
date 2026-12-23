@@ -55,8 +55,8 @@ def noneD : DSet := ⟨[⟨0, 2 ^ 256, none⟩]⟩
 /-- **The slots that outlive a section**: every word of the key's payload (`vk`) and of `data`,
     and with `sel` every selector sum. Nothing else: in particular no scratch. -/
 def persD (L : Layout) (sel : Bool) : DSet :=
-  let D := (noneD.write L "vk" 0 (L.region "vk").words).write L "data" 0 (L.region "data").words
-  if sel then D.write L "sel" 0 (L.region "sel").words else D
+  let D := (noneD.write L .vk 0 (L.region .vk).words).write L .data 0 (L.region .data).words
+  if sel then D.write L .sel 0 (L.region .sel).words else D
 
 /-- The names in scope from `rAndSuccessPC` on: the two it declares and the shell's two. -/
 def baseNames : List String := ["success", "r", "vk", "shell_selector"]
@@ -81,7 +81,8 @@ def allNames : List String :=
     modulus; the slots `persD`; and on the flag side either "no failed call is untested" (`clean`)
     or "`success` is 0 if a call has failed". -/
 def cutS (L : Layout) (ns : List String) (sel clean : Bool) : SState :=
-  ⟨ns, [("r", BitVec.ofNat 256 frMod)], persD L sel, clean, if clean then [] else ["success"]⟩
+  { ns := ns, K := [("r", BitVec.ofNat 256 frMod)], D := persD L sel, clean := clean,
+    flags := if clean then [] else ["success"] }
 
 /-- The names in scope after the transcript section of the plan `T`. -/
 def tNames (T : TranscriptPlan) : List String :=

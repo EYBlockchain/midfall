@@ -77,22 +77,19 @@ def lagV2' (P : LagrangePlan) (x om : Fr r) (mp : U256) (V : Vars) : Vars :=
 
 /-- The first lines: `ω`, the cursor, and the end of the table. -/
 theorem denHead_sem {C : Ctx} {env : ExecEnv} {ω : Oracle} (P : LagrangePlan) (x om : Fr r)
-    (V : Vars) (σ : Store) (h4 : σ (.mem "vk" 4) = wd om) :
-    semL C env ω (toACodeL ([.pre [.blank] (.letE "omega" (.load
-        (pn "OMEGA_MPTR" (P.vkMptr + 32 * 4)) "vk" 4)), .letE "mptr" P.xNE,
-      .letE "mptr_end" (padd (pv "mptr") (ph (32 * (P.numInstances + P.numNegLagranges))))] ++
-      (if P.numInstances = 0 then
-        [.assign "mptr_end" (padd (pv "mptr_end") (ph 0x20))] else []))) (lagV1 P x V) σ =
+    (V : Vars) (σ : Store) (h4 : σ (.mem .vk 4) = wd om) :
+    semL C env ω (denHeadA P) (lagV1 P x V) σ =
       .next (lagV2' P x om (BitVec.ofNat 256 P.xN) V) σ := by
+  rw [denHeadA]
   by_cases h : P.numInstances = 0
   · rw [ite_eq_left h]
-    simp only [List.cons_append, List.nil_append, LagrangePlan.xNE]
+    simp only [List.cons_append, List.nil_append]
     line [h4, eval_add]
     rw [lagV2', lagEnd, LagrangePlan.den, ite_eq_left h,
       show P.xN + 32 * (P.numInstances + P.numNegLagranges) + 0x20 =
         P.xN + 32 * (P.numInstances + P.numNegLagranges + 1) by omega]
   · rw [ite_eq_right h]
-    simp only [List.cons_append, List.nil_append, LagrangePlan.xNE]
+    simp only [List.cons_append, List.nil_append]
     line [h4, eval_add]
     rw [lagV2', lagEnd, LagrangePlan.den, ite_eq_right h, Nat.add_zero]
 
@@ -113,13 +110,13 @@ theorem denominators_sem {C : Ctx} {env : ExecEnv} {Pc : Precompiles}
     (hF : C.F.lookup "batch_invert" = some (PFn.sig (batchInvertPF (P.batchAt s))).2)
     (hl : 2 ≤ P.numNegLagranges) (ha : P.xN + 32 * (P.den + 1) < 2 ^ 256) (x om omi : Fr r)
     (hω : om ^ 2 ^ P.k = 1) (hi : om * omi = 1) (V : Vars) (σ : Store) (hV : Flags V)
-    (h4 : σ (.mem "vk" 4) = wd om) (h6 : σ (.mem "vk" 6) = wd (omi ^ P.numNegLagranges)) :
+    (h4 : σ (.mem .vk 4) = wd om) (h6 : σ (.mem .vk 6) = wd (omi ^ P.numNegLagranges)) :
     ∃ σ', semL C env (.ordinary Pc) (toACodeL (denominatorsPC P s)) (lagV1 P x V) σ =
         .next (if x ^ 2 ^ P.k = 1 then vset (lagV2 P x om V) "success" 0 else lagV2 P x om V) σ' ∧
       (x ^ 2 ^ P.k ≠ 1 →
         TabIs P (fun e => (x - rowRootT om omi P.numNegLagranges e)⁻¹) σ' ∧
-        σ' (.mem "data" (P.tab P.den)) = wd (x ^ 2 ^ P.k - 1)⁻¹) ∧
-      ∀ k, ¬ cells "data" (P.tab 0) (P.den + 1) k → ¬ cells "inv" 0 (P.den + 5) k → σ' k = σ k := by
+        σ' (.mem .data (P.tab P.den)) = wd (x ^ 2 ^ P.k - 1)⁻¹) ∧
+      ∀ k, ¬ cells .data (P.tab 0) (P.den + 1) k → ¬ cells .inv 0 (P.den + 5) k → σ' k = σ k := by
   have hr := hV.2
   have hs := hV.1
   have hden : 2 ≤ P.den := by rw [LagrangePlan.den]; omega
@@ -133,10 +130,10 @@ theorem denominators_sem {C : Ctx} {env : ExecEnv} {Pc : Precompiles}
     (by simp [look_cons, lagV2', lagV1]) (by simp [look_cons, lagV2', lagV1]) h6
     (fun e he w => by
       simp [PExpr.toAExpr, AExpr.eval, look_cons, vset, lagV2', lagV1, hr, wd_sub])
-  set τ := (writes σ "data" (fun t => P.tab 0 + t)
-    (fun e => wd (x - rowRootT om omi P.numNegLagranges e)) P.den).set (.mem "data" (P.tab P.den))
+  set τ := (writes σ .data (fun t => P.tab 0 + t)
+    (fun e => wd (x - rowRootT om omi P.numNegLagranges e)) P.den).set (.mem .data (P.tab P.den))
       (wd (x ^ 2 ^ P.k - 1)) with hτ
-  have hu : ∀ e < P.den + 1, τ (.mem "data" (P.tab 0 + e)) = wd (denT P x om omi e) := by
+  have hu : ∀ e < P.den + 1, τ (.mem .data (P.tab 0 + e)) = wd (denT P x om omi e) := by
     intro e he
     rw [hτ, denT, Store.set]
     by_cases h : e < P.den
@@ -144,41 +141,24 @@ theorem denominators_sem {C : Ctx} {env : ExecEnv} {Pc : Precompiles}
         have := (Slot.mem.inj h').2; rw [htab P.den] at this; omega]
       exact writes_up _ _ _ h
     · rw [ite_eq_right h, ite_eq_left (by rw [htab P.den, show e = P.den by omega])]
-  have h3 : semL C env (.ordinary Pc) [.letE "x_n_minus_1" (.op3 .addmod (av "x_n")
-        (.op2 .sub (av "r") (al 1)) (av "r")),
-      .store (av "mptr_end") "data" (P.tab P.den) (av "x_n_minus_1")]
+  have h3 : semL C env (.ordinary Pc) (denTailA P)
       (vset (lagV2' P x om (BitVec.ofNat 256 P.xN) V) "mptr" (lagEnd P))
-      (writes σ "data" (fun t => P.tab 0 + t)
+      (writes σ .data (fun t => P.tab 0 + t)
         (fun e => wd (x - rowRootT om omi P.numNegLagranges e)) P.den) =
       .next (lagV2 P x om V) τ := by
-    simp only [lagV2', lagV1]
+    simp only [denTailA, lagV2', lagV1]
     line [hr, show BitVec.ofNat 256 1 = wd 1 from wd_one.symm, wd_sub]
     rfl
   obtain ⟨σ', h5, h6', h7⟩ := batchInvert_sem (C := C) (env := env) hP (P.batchAt s) (by
-      show 2 ≤ P.den + 1; omega) (by show "data" ≠ "inv"; decide) hF (denT P x om omi)
-    (lagV2 P x om V) τ P.xNE.toAExpr (PExpr.toAExpr (padd (pv "mptr_end") (ph 0x20)))
-    (PExpr.toAExpr (pn "BATCH_INV_SCRATCH_MPTR" P.batchInvMptr)) P.xN rfl (by
-      simp only [PExpr.toAExpr, AExpr.eval, lagV2, look_cons, String.reduceEq, ite_true, ite_false,
+      show 2 ≤ P.den + 1; omega) (by show RegionName.data ≠ .inv; decide) hF (denT P x om omi)
+    (lagV2 P x om V) τ (al P.xN) (aadd (av "mptr_end") (al 0x20)) (al P.batchInvMptr) P.xN rfl (by
+      simp only [AExpr.eval, lagV2, look_cons, String.reduceEq, ite_true, ite_false,
         Option.getD_some, lagEnd, eval_add]
       rfl) ha (by simp [look_cons, lagV2, lagV1, hs]) (by simp [look_cons, lagV2, lagV1, hr]) hu
-  have hcode : toACodeL (denominatorsPC P s) = toACodeL ([.pre [.blank] (.letE "omega" (.load (pn
-        "OMEGA_MPTR" (P.vkMptr + 32 * 4)) "vk" 4)), .letE "mptr" P.xNE,
-      .letE "mptr_end" (padd (pv "mptr") (ph (32 * (P.numInstances + P.numNegLagranges))))] ++
-      (if P.numInstances = 0 then
-        [.assign "mptr_end" (padd (pv "mptr_end") (ph 0x20))] else [])) ++
-      ((overTablePC P fun e => .store (pv "mptr") "data" (P.tab e) (.op3 .addmod (pv "x")
-        (.op2 .sub (pv "r") (pv "pow_of_omega")) (pv "r"))).toACode ::
-      ([.letE "x_n_minus_1" (.op3 .addmod (av "x_n") (.op2 .sub (av "r") (al 1)) (av "r")),
-        .store (av "mptr_end") "data" (P.tab P.den) (av "x_n_minus_1")] ++
-      [.call false ["success"] "batch_invert" [av "success", P.xNE.toAExpr,
-        PExpr.toAExpr (padd (pv "mptr_end") (ph 0x20)),
-        PExpr.toAExpr (pn "BATCH_INV_SCRATCH_MPTR" P.batchInvMptr), av "r"]
-        (batchInvertI (P.batchAt s))])) := by
-    rw [denominatorsPC, toACodeL_append, toACodeL_append, toACodeL_append, List.append_assoc]
-    split <;> rfl
   have hall := denT_ne_zero P x om omi hω hi
   refine ⟨σ', ?_, fun hx => ?_, fun k hk hk' => ?_⟩
-  · rw [hcode, semL_append_next _ h1, semL_cons_next _ h2, semL_append_next _ h3, semL_single, h5,
+  · rw [denominatorsPC_toACode, semL_append_next _ h1, semL_cons_next _ h2,
+      semL_append_next _ h3, semL_single, h5,
       show (P.batchAt s).n = P.den + 1 from rfl]
     by_cases hx : x ^ 2 ^ P.k = 1
     · rw [ite_eq_left hx, ite_eq_right fun h => hall.mp h hx]
@@ -190,7 +170,7 @@ theorem denominators_sem {C : Ctx} {env : ExecEnv} {Pc : Precompiles}
       rwa [denT, ite_eq_left he] at h'
     · have h' := h P.den (by show P.den < P.den + 1; omega)
       rwa [denT, ite_eq_right (by omega)] at h'
-  · have hne : k ≠ .mem "data" (P.tab P.den) := fun h => hk ⟨P.den, by omega, h⟩
+  · have hne : k ≠ .mem .data (P.tab P.den) := fun h => hk ⟨P.den, by omega, h⟩
     rw [h7 k hk hk', hτ, Store.set, ite_eq_right hne]
     exact writes_other _ _ _ fun ⟨t, ht, h⟩ => hk ⟨t, by omega, h⟩
 

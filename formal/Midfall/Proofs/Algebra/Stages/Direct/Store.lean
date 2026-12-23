@@ -62,16 +62,16 @@ variable (D : Placed r) (ρ : Read → Scal)
     value, and `msm[1]` is `r`. -/
 structure Base (σ : Store) : Prop where
   /-- The evaluations and challenges. -/
-  reads : ∀ s, σ (.mem "data" (D.dataAt s)) = wd (ρ s)
+  reads : ∀ s, σ (.mem .data (D.dataAt s)) = wd (ρ s)
   /-- The modulus. -/
-  modulus : σ (.mem "msm" 1) = rW
+  modulus : σ (.mem .msm 1) = rW
 
 /-- **The area `a` is written**: each word has its value. -/
 def Made (a : Area Scal) (σ : Store) : Prop :=
-  ∀ i < a.size, σ (.mem "msm" (D.areaAt a + i)) = wd (a.val ρ i)
+  ∀ i < a.size, σ (.mem .msm (D.areaAt a + i)) = wd (a.val ρ i)
 
 /-- The slots of an area. -/
-def AreaW (a : Area Scal) (s : Slot) : Prop := ∃ i < a.size, s = .mem "msm" (D.areaAt a + i)
+def AreaW (a : Area Scal) (s : Slot) : Prop := ∃ i < a.size, s = .mem .msm (D.areaAt a + i)
 
 /-- **The words where the vector `v` is read have the values of its limbs.** -/
 def LimbsOk (v : Limbs Scal) (σ : Store) : Prop :=
@@ -109,22 +109,22 @@ variable {D : Placed r} {ρ : Read → Scal} {σ σ' : Store}
 /-! ### What a write keeps -/
 
 /-- The words of `Base` stay if neither `data` nor `msm[1]` is written. -/
-theorem Base.keep (h : Base D ρ σ) (hd : ∀ i, σ' (.mem "data" i) = σ (.mem "data" i))
-    (hr : σ' (.mem "msm" 1) = σ (.mem "msm" 1)) : Base D ρ σ' :=
+theorem Base.keep (h : Base D ρ σ) (hd : ∀ i, σ' (.mem .data i) = σ (.mem .data i))
+    (hr : σ' (.mem .msm 1) = σ (.mem .msm 1)) : Base D ρ σ' :=
   ⟨fun s => (hd _).trans (h.reads s), hr.trans h.modulus⟩
 
 /-- `msm[1]` is no word of an area. -/
-theorem areaW_one (a : Area Scal) : ¬ AreaW D a (.mem "msm" 1) := by
+theorem areaW_one (a : Area Scal) : ¬ AreaW D a (.mem .msm 1) := by
   rintro ⟨i, -, h⟩
   have := area_start D a
   simp only [Slot.mem.injEq, true_and] at h
   omega
 
 /-- A word of another region is no word of an area. -/
-theorem areaW_other {a : Area Scal} {q : RegionName} (h : q ≠ "msm") (i : Nat) :
+theorem areaW_other {a : Area Scal} {q : RegionName} (h : q ≠ .msm) (i : Nat) :
     ¬ AreaW D a (.mem q i) := by
   rintro ⟨j, -, h'⟩
-  exact h (by simpa using congrArg (fun | .mem q _ => q | _ => "") h')
+  exact h (by simpa using congrArg (fun | .mem q _ => q | _ => .data) h')
 
 /-- **Writing one area keeps `Base`.** -/
 theorem Base.area {a : Area Scal} (h : Base D ρ σ) (hf : ∀ s, ¬ AreaW D a s → σ' s = σ s) :
@@ -142,7 +142,7 @@ theorem Made.other {a b : Area Scal} (ha : a ∈ D.areas) (hb : b ∈ D.areas) (
   omega
 
 /-- What is written stays if `msm` is not written. -/
-theorem Made.keep {a : Area Scal} (hm : ∀ i, σ' (.mem "msm" i) = σ (.mem "msm" i))
+theorem Made.keep {a : Area Scal} (hm : ∀ i, σ' (.mem .msm i) = σ (.mem .msm i))
     (h : Made D ρ a σ) : Made D ρ a σ' := fun i hi => (hm _).trans (h i hi)
 
 /-- **A vector has its words** if it is read where the evaluations are, or if its area is made. -/
@@ -243,7 +243,7 @@ theorem calls_give (hF : HelpersIn C.F D) (hR : Room D) (hb : Base D ρ σ) (g :
   | pairs cs x y =>
       intro _ ht hc hl
       have hc := hc _ (List.mem_singleton_self _)
-      have hw : ∀ i < cs.length, σ (.mem "msm" (D.tableAt (g, x, y) i)) = wd (tableDen ρ x y i) :=
+      have hw : ∀ i < cs.length, σ (.mem .msm (D.tableAt (g, x, y) i)) = wd (tableDen ρ x y i) :=
         fun i hi => ht (x, y) (List.mem_singleton_self _) i (Nat.lt_of_lt_of_eq hi hl)
       exact .cons ⟨_, hF.degree _ (degreeSize_mem hc), fun V =>
         ⟨_, degreeBody_sem (at' := D.tableAt (g, x, y))

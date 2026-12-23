@@ -65,10 +65,10 @@ variable {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
     part of the key that the verdict reads. -/
 structure RepG2 (c₂ : G2Enc G₂) (params : ParamsVerifierKZG G₁ G₂) (σ : Store) : Prop where
   /-- `G2_BASE_MPTR`. -/
-  g2 : ∀ j < 8, σ (.mem "vk" (16 + j)) =
+  g2 : ∀ j < 8, σ (.mem .vk (16 + j)) =
     wordFrom (c₂.toEip params.nG2Prepared⁻¹).data.toList (32 * j)
   /-- `NEG_S_G2_BASE_MPTR`. -/
-  negSG2 : ∀ j < 8, σ (.mem "vk" (24 + j)) =
+  negSG2 : ∀ j < 8, σ (.mem .vk (24 + j)) =
     wordFrom (c₂.toEip params.sG2Prepared⁻¹).data.toList (32 * j)
 
 /-- **The typed check is the equation that the contract asks for**: the right point against the
@@ -104,14 +104,14 @@ def ecVars (a b ret : U256) : Vars :=
     answer over the first of them. -/
 def ecIO (f : ℕ) : Midfall.Ir.CallIO :=
   Midfall.Ir.PCallIO.toCallIO
-    { addr := 0x0f, inE := pv "scratch", inR := "pair", inI := f, inW := 24,
-      outE := pv "scratch", outR := "pair", outI := f, outW := 1 }
+    { addr := 0x0f, inE := pv "scratch", inR := .pair, inI := f, inW := 24,
+      outE := pv "scratch", outR := .pair, outI := f, outW := 1 }
 
 /-- The store after the four copies of the helper: at word `f` of the region `pair`, the point at
     `data[il …]`, the first point of `G₂` of the key, the point at `data[ir …]`, the second one. -/
 def ecFill (f il ir : ℕ) (σ : Store) : Store :=
-  (((σ.setM "pair" f "data" il 4).setM "pair" (f + 4) "vk" 16 8).setM "pair" (f + 12) "data" ir
-    4).setM "pair" (f + 16) "vk" 24 8
+  (((σ.setM .pair f .data il 4).setM .pair (f + 4) .vk 16 8).setM .pair (f + 12) .data ir
+    4).setM .pair (f + 16) .vk 24 8
 
 /-- **What the precompile answers on the frame of the helper**: one word, 1 when
     `e(R1, Q1) + e(R2, Q2) = 0` and 0 otherwise.
@@ -121,39 +121,39 @@ def ecFill (f il ir : ℕ) (σ : Store) : Store :=
 theorem ecFill_answer (hP : HonestPrecompiles Pc product) (hH : Eip2537.Holds g1 c₂ product)
     (hc : G1CodecLaws g1) (σ : Store) (f il ir : ℕ) (R1 R2 : G₁) (Q1 Q2 : G₂)
     (h1 : (c₂.toEip Q1).size = 256) (h2 : (c₂.toEip Q2).size = 256)
-    (hR1 : RepPt g1 "data" il R1 σ) (hR2 : RepPt g1 "data" ir R2 σ)
-    (hQ1 : ∀ j < 8, σ (.mem "vk" (16 + j)) = wordFrom (c₂.toEip Q1).data.toList (32 * j))
-    (hQ2 : ∀ j < 8, σ (.mem "vk" (24 + j)) = wordFrom (c₂.toEip Q2).data.toList (32 * j)) :
+    (hR1 : RepPt g1 .data il R1 σ) (hR2 : RepPt g1 .data ir R2 σ)
+    (hQ1 : ∀ j < 8, σ (.mem .vk (16 + j)) = wordFrom (c₂.toEip Q1).data.toList (32 * j))
+    (hQ2 : ∀ j < 8, σ (.mem .vk (24 + j)) = wordFrom (c₂.toEip Q2).data.toList (32 * j)) :
     ∃ w : U256, Pc (BitVec.ofNat 256 0x0f)
-        (wordsBytes (fun j => ecFill f il ir σ (.mem "pair" (f + j))) 24) = some (wordBytes w) ∧
+        (wordsBytes (fun j => ecFill f il ir σ (.mem .pair (f + j))) 24) = some (wordBytes w) ∧
       (w = 1 ∨ w = 0) ∧ (w = 1 ↔ P.e (Additive.ofMul R1) (Additive.ofMul Q1) +
         P.e (Additive.ofMul R2) (Additive.ofMul Q2) = 0) := by
   -- the four copies
-  set σ₁ := σ.setM "pair" f "data" il 4 with e₁
-  have f₁ : ∀ k, ¬ regionW "pair" f 4 k → σ₁ k = σ k := setM_frame _ _ _ _ _ _
-  set σ₂ := σ₁.setM "pair" (f + 4) "vk" 16 8 with e₂
-  have f₂ : ∀ k, ¬ regionW "pair" (f + 4) 8 k → σ₂ k = σ₁ k := setM_frame _ _ _ _ _ _
-  set σ₃ := σ₂.setM "pair" (f + 12) "data" ir 4 with e₃
-  have f₃ : ∀ k, ¬ regionW "pair" (f + 12) 4 k → σ₃ k = σ₂ k := setM_frame _ _ _ _ _ _
-  set σ₄ := σ₃.setM "pair" (f + 16) "vk" 24 8 with e₄
-  have f₄ : ∀ k, ¬ regionW "pair" (f + 16) 8 k → σ₄ k = σ₃ k := setM_frame _ _ _ _ _ _
+  set σ₁ := σ.setM .pair f .data il 4 with e₁
+  have f₁ : ∀ k, ¬ regionW .pair f 4 k → σ₁ k = σ k := setM_frame _ _ _ _ _ _
+  set σ₂ := σ₁.setM .pair (f + 4) .vk 16 8 with e₂
+  have f₂ : ∀ k, ¬ regionW .pair (f + 4) 8 k → σ₂ k = σ₁ k := setM_frame _ _ _ _ _ _
+  set σ₃ := σ₂.setM .pair (f + 12) .data ir 4 with e₃
+  have f₃ : ∀ k, ¬ regionW .pair (f + 12) 4 k → σ₃ k = σ₂ k := setM_frame _ _ _ _ _ _
+  set σ₄ := σ₃.setM .pair (f + 16) .vk 24 8 with e₄
+  have f₄ : ∀ k, ¬ regionW .pair (f + 16) 8 k → σ₄ k = σ₃ k := setM_frame _ _ _ _ _ _
   have e : ecFill f il ir σ = σ₄ := rfl
   rw [e]
-  have r₁ : RepPt g1 "pair" f R1 σ₁ := RepPt.copy hR1
-  have r₂ : ∀ j < 8, σ₂ (.mem "pair" (f + 4 + j)) =
+  have r₁ : RepPt g1 .pair f R1 σ₁ := RepPt.copy hR1
+  have r₂ : ∀ j < 8, σ₂ (.mem .pair (f + 4 + j)) =
       wordFrom (c₂.toEip Q1).data.toList (32 * j) := fun j hj => by
     refine (ite_eq_left ⟨rfl, by omega, by omega⟩).trans ?_
     rw [Nat.add_sub_cancel_left, f₁ _ (by simp [regionW_mem]), hQ1 j hj]
-  have r₃ : RepPt g1 "pair" (f + 12) R2 σ₃ :=
+  have r₃ : RepPt g1 .pair (f + 12) R2 σ₃ :=
     RepPt.copy ((hR2.frame f₁ fun j hj => by simp [regionW_mem]).frame f₂
       fun j hj => by simp [regionW_mem])
-  have r₄ : ∀ j < 8, σ₄ (.mem "pair" (f + 16 + j)) =
+  have r₄ : ∀ j < 8, σ₄ (.mem .pair (f + 16 + j)) =
       wordFrom (c₂.toEip Q2).data.toList (32 * j) := fun j hj => by
     refine (ite_eq_left ⟨rfl, by omega, by omega⟩).trans ?_
     rw [Nat.add_sub_cancel_left, f₃ _ (by simp [regionW_mem]), f₂ _ (by simp [regionW_mem]),
       f₁ _ (by simp [regionW_mem]), hQ2 j hj]
   -- a later copy does not touch what an earlier one wrote
-  exact pairing_answer hP hH hc R1 R2 Q1 Q2 h1 h2 (fun j => σ₄ (.mem "pair" (f + j)))
+  exact pairing_answer hP hH hc R1 R2 Q1 Q2 h1 h2 (fun j => σ₄ (.mem .pair (f + j)))
     (fun j hj => by
       rw [← r₁ j hj, f₄ _ (by simp only [regionW_mem]; omega),
         f₃ _ (by simp only [regionW_mem]; omega), f₂ _ (by simp only [regionW_mem]; omega)])
@@ -172,10 +172,10 @@ theorem ecFill_answer (hP : HonestPrecompiles Pc product) (hH : Eip2537.Holds g1
 theorem ecPairing_sem (hP : HonestPrecompiles Pc product) (hH : Eip2537.Holds g1 c₂ product)
     (hc : G1CodecLaws g1) (C : Ctx) (env : ExecEnv) (S : Midfall.Ir.PairingPlan) (σ : Store)
     (il ir s : ℕ) (a b : U256) (R1 R2 : G₁) (Q1 Q2 : G₂) (h1 : (c₂.toEip Q1).size = 256)
-    (h2 : (c₂.toEip Q2).size = 256) (hR1 : RepPt g1 "data" il R1 σ)
-    (hR2 : RepPt g1 "data" ir R2 σ)
-    (hQ1 : ∀ j < 8, σ (.mem "vk" (16 + j)) = wordFrom (c₂.toEip Q1).data.toList (32 * j))
-    (hQ2 : ∀ j < 8, σ (.mem "vk" (24 + j)) = wordFrom (c₂.toEip Q2).data.toList (32 * j)) :
+    (h2 : (c₂.toEip Q2).size = 256) (hR1 : RepPt g1 .data il R1 σ)
+    (hR2 : RepPt g1 .data ir R2 σ)
+    (hQ1 : ∀ j < 8, σ (.mem .vk (16 + j)) = wordFrom (c₂.toEip Q1).data.toList (32 * j))
+    (hQ2 : ∀ j < 8, σ (.mem .vk (24 + j)) = wordFrom (c₂.toEip Q2).data.toList (32 * j)) :
     (P.e (Additive.ofMul R1) (Additive.ofMul Q1) +
         P.e (Additive.ofMul R2) (Additive.ofMul Q2) = 0 →
       ∃ σ', semL C env (Oracle.ordinary Pc) (Midfall.Ir.ecPairingI S il ir s) (ecVars a b 0) σ =
@@ -209,7 +209,7 @@ theorem ecPairing_sem (hP : HonestPrecompiles Pc product) (hH : Eip2537.Holds g1
     · have hok : (ecIO f).lenOk (wordBytes w) = true := by
         simp [Midfall.Ir.CallIO.lenOk, wordBytes, ecIO, Midfall.Ir.PCallIO.toCallIO]
       show (match Pc (BitVec.ofNat 256 0x0f)
-        (wordsBytes (fun j => ecFill f il ir σ (.mem "pair" (f + j))) 24) with
+        (wordsBytes (fun j => ecFill f il ir σ (.mem .pair (f + j))) 24) with
         | none => _
         | some out => _) = _
       rw [hw]
@@ -219,7 +219,7 @@ theorem ecPairing_sem (hP : HonestPrecompiles Pc product) (hH : Eip2537.Holds g1
       exact congrArg (Midfall.Ir.Res.next · σ₁) (vset_self V "ret" _ (by
         simp [hV, ecVars, look_cons, YulSemantics.EVM.b2w]))
     refine semL_cons_next _ ?_
-    have hσ : σ₁ (.mem "pair" f) = w := setOut_word _ (ecIO f) rfl w
+    have hσ : σ₁ (.mem .pair f) = w := setOut_word _ (ecIO f) rfl w
     have hand : (1 : U256) &&& w = w := by rcases h01 with rfl | rfl <;> decide
     simp only [PCode.toACode, Midfall.Ir.PExpr.toAExpr, Midfall.Ir.ACode.sem, Midfall.Ir.AExpr.eval,
       ← hf]
@@ -311,7 +311,7 @@ theorem verdict_refines (C : Ctx) (env : ExecEnv) (p : Plan) (params : ParamsVer
         .next (ecVars a b 1) σ' :=
       congrArg (Midfall.Ir.Res.next · σ') (restoreV_cons _ _ _ rfl)
     rw [hret] at hcall
-    refine ⟨σ'.set (.mem "out" 0) (BitVec.ofNat 256 1), ?_⟩
+    refine ⟨σ'.set (.mem .out 0) (BitVec.ofNat 256 1), ?_⟩
     rw [hrun, semL_cons_next _ hcall]
     simp [Midfall.Ir.finalPC_toACode, semL, Midfall.Ir.ACode.sem, Midfall.Ir.AExpr.eval, Store.set]
   · intro h

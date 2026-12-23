@@ -266,7 +266,7 @@ theorem QuotFacts.of_plan {I : GenInput} {s : QuotientSizes} {p : Plan}
     (hp : Plan.of I s = .ok p) (hg : p.quotient.gate = 0) {H : Hash} {q : CompiledQuotient}
     (hq : p.compile H = .ok q) {b : QuotientBlock} (hb : q.block = .ok b) {K : KeyPlan}
     (hK : p.keyPlan q.code = .ok K) {L : Layout}
-    (hrom : L.rom = some ⟨"vk", "vk", (K.runtime.drop 1).toArray⟩)
+    (hrom : L.rom = some ⟨.vk, "vk", (K.runtime.drop 1).toArray⟩)
     (htop : p.layout.traceMptr < 2 ^ 32) : QuotFacts L p.layout.mainMap b := by
   -- Strategy: take the planner's steps apart; the parts by `Parted.parts`, the program by
   -- `Made.wf`, the payload by `rom_plan`, the sizes from the test of the map.

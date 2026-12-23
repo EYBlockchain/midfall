@@ -48,9 +48,9 @@ mutual
     copy of the program into memory is excluded: only the key's load has it. -/
 def OnlyIn (S : ℕ → Prop) : ACode → Prop
   | .ret .. | .codeCopy .. => False
-  | .store _ reg i _ => reg = "data" → S i
-  | .copyCd _ reg i _ w | .copyM _ reg i _ _ _ w => reg = "data" → ∀ j < w, S (i + j)
-  | .callRevert _ io | .callFlag _ _ io => io.outR = "data" → ∀ j < io.outW, S (io.outI + j)
+  | .store _ reg i _ => reg = .data → S i
+  | .copyCd _ reg i _ w | .copyM _ reg i _ _ _ w => reg = .data → ∀ j < w, S (i + j)
+  | .callRevert _ io | .callFlag _ _ io => io.outR = .data → ∀ j < io.outW, S (io.outI + j)
   | .block b | .ifNZ _ b | .call _ _ _ _ b | .withCall _ _ _ _ _ _ b =>
       OnlyInL S b
   | .forN n init _ post body =>
@@ -99,7 +99,7 @@ end
 
 /-- A word of `data` among the written cells is in `S`. -/
 private theorem cells_data {S : ℕ → Prop} {reg : RegionName} {i n q : ℕ}
-    (h : reg = "data" → ∀ j < n, S (i + j)) (hc : cells reg i n (.mem "data" q)) : S q := by
+    (h : reg = .data → ∀ j < n, S (i + j)) (hc : cells reg i n (.mem .data q)) : S q := by
   obtain ⟨j, hj, e⟩ := hc
   simp only [Slot.mem.injEq] at e
   exact e.2 ▸ h e.1.symm j hj
@@ -107,7 +107,7 @@ private theorem cells_data {S : ℕ → Prop} {reg : RegionName} {i n q : ℕ}
 mutual
 /-- A statement with the property writes no other word of `data`. -/
 theorem OnlyIn.writes {S : ℕ → Prop} {q : ℕ} : ∀ {c : ACode}, OnlyIn S c →
-    slotsW c (.mem "data" q) → S q
+    slotsW c (.mem .data q) → S q
   | .ret .., h, _ | .codeCopy .., h, _ => by simp only [OnlyIn] at h
   | .letE .., _, h | .let0 _, _, h | .assign .., _, h | .pop .., _, h | .leave, _, h
   | .revert0, _, h => by
@@ -143,7 +143,7 @@ theorem OnlyIn.writes {S : ℕ → Prop} {q : ℕ} : ∀ {c : ACode}, OnlyIn S c
       exact OnlyInL.writes (h j hj) hw
 /-- **Code with the property writes no other word of `data`.** -/
 theorem OnlyInL.writes {S : ℕ → Prop} {q : ℕ} : ∀ {cs : List ACode}, OnlyInL S cs →
-    slotsWL cs (.mem "data" q) → S q
+    slotsWL cs (.mem .data q) → S q
   | [], _, h => by simp only [slotsWL] at h
   | c :: cs, h, hw => by
       simp only [OnlyInL] at h

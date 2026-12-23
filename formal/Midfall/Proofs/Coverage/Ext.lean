@@ -18,7 +18,7 @@ same entries, so a composition proves nothing again about the blocks it joins. L
 * `check_ext`, `checkL_ext`: **a larger helper table keeps every acceptance**, with the same
   result.
 * `Acc1.ext`, `Acc.ext`: the same for triples.
-* `FSub.single`, `FSub.of_forall`: table inclusions from lookups.
+* `FSub.single`: a table inclusion from a lookup.
 
 ## Proof strategy
 Structural recursion on the code, as `check_mono` (`Midfall.Proofs.Coverage.Mono`): the check
@@ -255,16 +255,5 @@ theorem FSub.single {a : String × FnSig} {F' : Fns} (h : F'.lookup a.1 = some a
   split at hf
   · rename_i he; cases hf; rw [beq_iff_eq.mp he]; exact h
   · cases hf
-
-/-- A table whose every entry resolves, in `F'`, to itself is included in `F'`. -/
-theorem FSub.of_forall {F F' : Fns} (h : ∀ a ∈ F, F'.lookup a.1 = some a.2) : FSub F F' := by
-  induction F with
-  | nil => intro f sig hf; cases hf
-  | cons a F ih =>
-      intro f sig hf
-      simp only [List.lookup] at hf
-      split at hf
-      · rename_i he; cases hf; rw [beq_iff_eq.mp he]; exact h a (by simp)
-      · exact ih (fun b hb => h b (by simp [hb])) f sig hf
 
 end Midfall.Proofs.Coverage

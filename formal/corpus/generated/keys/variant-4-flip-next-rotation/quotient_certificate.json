@@ -1,0 +1,69 @@
+{
+  "certificate_hash": "0xeaf8ac833aa9848c6b0b2d777e45abfe1f419997ecf1960fd889d248435b4f30",
+  "entries": [
+    {
+      "execution": "NativeLookup",
+      "expression_encoding_len": 18,
+      "expression_hash": "0x97f5e3757976cc01b836a893106ea5fd633807f9cfd8ca96cc10b6266f5af107",
+      "global_index": 0,
+      "selector_gap": null,
+      "source": {
+        "family": "lookup",
+        "identity_index": 0,
+        "lookup_index": 0,
+        "lookup_name": "lookup_0"
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativeLookup",
+      "expression_encoding_len": 132,
+      "expression_hash": "0x81d32720454331563b799c44cce5266874c3bf7a9ac4769f2fc1c8c52a57131e",
+      "global_index": 1,
+      "selector_gap": null,
+      "source": {
+        "family": "lookup",
+        "identity_index": 1,
+        "lookup_index": 0,
+        "lookup_name": "lookup_0"
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativeLookup",
+      "expression_encoding_len": 151,
+      "expression_hash": "0x70b3d581c811ebf2b04bdbb462a806f14dec73496a670a6fdb349c26570bb0ae",
+      "global_index": 2,
+      "selector_gap": null,
+      "source": {
+        "family": "lookup",
+        "identity_index": 2,
+        "lookup_index": 0,
+        "lookup_name": "lookup_0"
+      },
+      "target": "main"
+    },
+    {
+      "execution": "StructuredTail",
+      "expression_encoding_len": 189,
+      "expression_hash": "0x14b23d00d74af32d9c1590c6930c3469a4864180d86fe3eedee4aa3e42b83ea5",
+      "global_index": 3,
+      "selector_gap": null,
+      "source": {
+        "family": "trash",
+        "trash_index": 0,
+        "trash_name": "shape-fuzz arithmetic"
+      },
+      "target": "main"
+    }
+  ],
+  "gate_identities": 0,
+  "lookup_identities": 3,
+  "permutation_identities": 0,
+  "quotient_constants_hash": "0xa6fb31152732c7f9418fad6a7bac3ef9a01054cf684aa7b6bc03ec92972fd0f3",
+  "selector_tail_exponents": [],
+  "simple_selector_cols": [],
+  "trash_identities": 1,
+  "version": 1,
+  "vm_bytecode_hash": "0x0a295d25bff3262102e537e7aa09ca4d66e1b5e901941cbee45f3b156d39fcd2"
+}

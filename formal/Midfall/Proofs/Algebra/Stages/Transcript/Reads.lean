@@ -257,8 +257,8 @@ theorem AtWalk.next {s s' : Sponge (Fr r) G} {w m : ℕ} {V V' : Vars} {σ σ' :
     (hm : (encodeContractProof g1 ms).size = 32 * m) (hV : Flags V')
     (hb : look V' "buf_len" = some (BitVec.ofNat 256 (tp.transcriptMptr + 32 * (w + m))))
     (hp : look V' "proof_cptr" = some (BitVec.ofNat 256 (nextCptr g1 tp s + 32 * m)))
-    (h1 : ∀ j < w, σ' (.mem "tr" j) = σ (.mem "tr" j))
-    (h2 : ∀ j < m, σ' (.mem "tr" (w + j)) =
+    (h1 : ∀ j < w, σ' (.mem .tr j) = σ (.mem .tr j))
+    (h2 : ∀ j < m, σ' (.mem .tr (w + j)) =
       wordFrom env.calldata (nextCptr g1 tp s + 32 * j)) :
     AtWalk g1 env tp s' (w + m) V' σ' := by
   obtain ⟨t1, t2, -, t4, t5⟩ := h.took ht

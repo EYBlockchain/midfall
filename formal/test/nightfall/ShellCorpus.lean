@@ -198,8 +198,8 @@ def firstDiff (mine file : List String) : Option String :=
     and after the selector buckets, with the sizes the other parts give them. -/
 def checks (p : LayoutPlan) (code : List PCode) : Bool :=
   let table : List (RegionName × Region) :=
-    [("out", ⟨p.low, (p.vkMptr - p.low) / 32⟩),
-     ("inv", ⟨p.selectorAccMptr, (p.traceMptr - p.selectorAccMptr) / 32⟩)]
+    [(.out, ⟨p.low, (p.vkMptr - p.low) / 32⟩),
+     (.inv, ⟨p.selectorAccMptr, (p.traceMptr - p.selectorAccMptr) / 32⟩)]
   if h : table.all (fun r => decide (r.2.base + 32 * r.2.words < 2 ^ 32)) = true then
     let start : SState :=
       { ns := [], K := [], D := DSet.all.kill p.low p.traceMptr, clean := true, flags := [] }

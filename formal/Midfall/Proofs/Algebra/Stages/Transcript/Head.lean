@@ -58,9 +58,9 @@ def headVars (V : Vars) (b n c j : ℕ) : Vars :=
 /-- The store after the public data up to public input `j`: the key's digest, 128 zero bytes, the
     number of public inputs, the public inputs. -/
 def headStore (cd : List UInt8) (σ : Store) (n c : ℕ) : ℕ → Store
-  | 0 => ((((((σ.set (.mem "tr" 0) (σ (.mem "vk" 0))).set (.mem "tr" 1) 0).set (.mem "tr" 2) 0).set
-      (.mem "tr" 3) 0).set (.mem "tr" 4) 0).set (.mem "tr" 5) (BitVec.ofNat 256 n))
-  | k + 1 => (headStore cd σ n c k).set (.mem "tr" (6 + k)) (wordFrom cd (c + 32 * k))
+  | 0 => ((((((σ.set (.mem .tr 0) (σ (.mem .vk 0))).set (.mem .tr 1) 0).set (.mem .tr 2) 0).set
+      (.mem .tr 3) 0).set (.mem .tr 4) 0).set (.mem .tr 5) (BitVec.ofNat 256 n))
+  | k + 1 => (headStore cd σ n c k).set (.mem .tr (6 + k)) (wordFrom cd (c + 32 * k))
 
 /-- One iteration of the instance loop when the public input is below `r` and no check has failed:
     `success` stays 1. -/
@@ -91,8 +91,8 @@ theorem head_start (C : Ctx) (env : ExecEnv) (ω : Oracle) (V : Vars) (σ : Stor
     (hh : TranscriptHelpers C tm) :
     semL C env ω (toACodeL (headPC vA tm ++ [idAbsorbPC 1])) V σ = .next
       (("buf_len", BitVec.ofNat 256 (tm + 160)) :: V)
-      (((((σ.set (.mem "tr" 0) (σ (.mem "vk" 0))).set (.mem "tr" 1) 0).set (.mem "tr" 2) 0).set
-        (.mem "tr" 3) 0).set (.mem "tr" 4) 0) := by
+      (((((σ.set (.mem .tr 0) (σ (.mem .vk 0))).set (.mem .tr 1) 0).set (.mem .tr 2) 0).set
+        (.mem .tr 3) 0).set (.mem .tr 4) 0) := by
   simp [headPC, idAbsorbPC, toACodeL, PCode.toACode, PExpr.toAExpr, semL, ACode.sem, AExpr.eval,
     Op2.eval, look_cons, tiI, cwI, hh.init, hh.word, fnEnv, vsetMany, vset, PFn.sig, commonWordPF,
     transcriptInitPF, blockRes, restoreV]
@@ -107,8 +107,8 @@ theorem head_block (C : Ctx) (env : ExecEnv) (ω : Oracle) (V : Vars) (σ : Stor
     (hs : look V "success" = some 1) (hr : look V "r" = some rW) (hc : c + 32 * n < 2 ^ 256)
     (hw : ∀ j < n, (wordFrom env.calldata (c + 32 * j)).ult rW = true) :
     (instBlockP n c 5).sem C env ω (("buf_len", BitVec.ofNat 256 (tm + 160)) :: V)
-      (((((σ.set (.mem "tr" 0) (σ (.mem "vk" 0))).set (.mem "tr" 1) 0).set (.mem "tr" 2) 0).set
-        (.mem "tr" 3) 0).set (.mem "tr" 4) 0) =
+      (((((σ.set (.mem .tr 0) (σ (.mem .vk 0))).set (.mem .tr 1) 0).set (.mem .tr 2) 0).set
+        (.mem .tr 3) 0).set (.mem .tr 4) 0) =
       .next (("buf_len", BitVec.ofNat 256 (tm + 32 * (6 + n))) :: V)
         (headStore env.calldata σ n c n) := by
   obtain ⟨V', σ', hl, rfl, rfl⟩ := forIter_inv
@@ -121,8 +121,8 @@ theorem head_block (C : Ctx) (env : ExecEnv) (ω : Oracle) (V : Vars) (σ : Stor
   rw [Nat.zero_add] at hl
   have h1 : (ACode.call false ["buf_len"] "common_word" [av "buf_len", al n] (cwI 5)).sem C env ω
       (("buf_len", BitVec.ofNat 256 (tm + 160)) :: V)
-      (((((σ.set (.mem "tr" 0) (σ (.mem "vk" 0))).set (.mem "tr" 1) 0).set (.mem "tr" 2) 0).set
-        (.mem "tr" 3) 0).set (.mem "tr" 4) 0) =
+      (((((σ.set (.mem .tr 0) (σ (.mem .vk 0))).set (.mem .tr 1) 0).set (.mem .tr 2) 0).set
+        (.mem .tr 3) 0).set (.mem .tr 4) 0) =
       .next (("buf_len", BitVec.ofNat 256 (tm + 192)) :: V) (headStore env.calldata σ n c 0) := by
     simp [semL, ACode.sem, AExpr.eval, Op2.eval, look_cons, cwI, hF, fnEnv, vsetMany, vset, PFn.sig,
       commonWordPF, blockRes, restoreV, headStore]
@@ -168,22 +168,22 @@ theorem head_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) (V : Vars) (σ : Store)
 
 /-- The words of the buffer after the public data, and nothing else has changed. -/
 theorem headStore_at (cd : List UInt8) (σ : Store) (n c : ℕ) : ∀ m,
-    headStore cd σ n c m (.mem "tr" 0) = σ (.mem "vk" 0) ∧
-    (∀ j < 4, headStore cd σ n c m (.mem "tr" (1 + j)) = 0) ∧
-    headStore cd σ n c m (.mem "tr" 5) = BitVec.ofNat 256 n ∧
-    (∀ j < m, headStore cd σ n c m (.mem "tr" (6 + j)) = wordFrom cd (c + 32 * j)) ∧
+    headStore cd σ n c m (.mem .tr 0) = σ (.mem .vk 0) ∧
+    (∀ j < 4, headStore cd σ n c m (.mem .tr (1 + j)) = 0) ∧
+    headStore cd σ n c m (.mem .tr 5) = BitVec.ofNat 256 n ∧
+    (∀ j < m, headStore cd σ n c m (.mem .tr (6 + j)) = wordFrom cd (c + 32 * j)) ∧
     ∀ k, ¬ TrW (6 + m) k → headStore cd σ n c m k = σ k
   | 0 => by
       refine ⟨by simp [headStore, Store.set], fun j hj => ?_, by simp [headStore, Store.set],
         fun j hj => absurd hj (by omega), fun k hk => ?_⟩
       · have : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 := by omega
         rcases this with rfl | rfl | rfl | rfl <;> simp [headStore, Store.set]
-      · have h : ∀ j < 6, k ≠ .mem "tr" j := fun j hj e => hk ⟨j, by omega, e⟩
+      · have h : ∀ j < 6, k ≠ .mem .tr j := fun j hj e => hk ⟨j, by omega, e⟩
         simp [headStore, Store.set, h 0, h 1, h 2, h 3, h 4, h 5]
   | m + 1 => by
       obtain ⟨h1, h2, h3, h4, h5⟩ := headStore_at cd σ n c m
-      have hne : ∀ i, i ≠ 6 + m → headStore cd σ n c (m + 1) (.mem "tr" i) =
-          headStore cd σ n c m (.mem "tr" i) := fun i hi => by simp [headStore, Store.set, hi]
+      have hne : ∀ i, i ≠ 6 + m → headStore cd σ n c (m + 1) (.mem .tr i) =
+          headStore cd σ n c m (.mem .tr i) := fun i hi => by simp [headStore, Store.set, hi]
       refine ⟨by rw [hne 0 (by omega), h1], fun j hj => by rw [hne _ (by omega), h2 j hj],
         by rw [hne 5 (by omega), h3], fun j hj => ?_, fun k hk => ?_⟩
       · by_cases h : j = m
@@ -248,7 +248,7 @@ variable {G : Type} [Group G] {g1 : G1Codec G} {H : Halo2.Hash} {C : Ctx} {env :
     Used by `transcript_refines`. -/
 theorem head_walk (cx : TrCtx g1 H C env tp) (ω : Oracle) (digest : Fr r) (inst : Array (Fr r))
     (ms : List (Msg (Fr r) G)) (V : Vars) (σ : Store) (hV : Flags V)
-    (hd : σ (.mem "vk" 0) = wd digest) (hs : inst.size = tp.numInstances)
+    (hd : σ (.mem .vk 0) = wd digest) (hs : inst.size = tp.numInstances)
     (hi : ∀ j < tp.numInstances, wordFrom env.calldata (tp.instanceCptr + 32 * j) =
       wd (inst.getD j 0))
     (hp : tp.proofCptr + (encodeContractProof g1 ms).size = tp.numInstanceCptr)
@@ -271,10 +271,10 @@ theorem head_walk (cx : TrCtx g1 H C env tp) (ω : Oracle) (digest : Fr r) (inst
   · rw [h2, show 6 + tp.numInstances = 1 + 4 + 1 + tp.numInstances by omega, wordsBytes_add,
       wordsBytes_add, wordsBytes_add, wordsBytes_one, b1, hd, wordsBytes_one, b3]
     have h0 : wordsBytes (fun j => headStore env.calldata σ tp.numInstances tp.instanceCptr
-        tp.numInstances (.mem "tr" (1 + j))) 4 = (g1.toEip 1).data.toList := by
+        tp.numInstances (.mem .tr (1 + j))) 4 = (g1.toEip 1).data.toList := by
       rw [wordsBytes_congr (g := fun _ => 0#256) b2, cx.codec.toEip_one, zeros_128]
     have h5 := wordsBytes_list inst.toList (fun j => headStore env.calldata σ tp.numInstances
-      tp.instanceCptr tp.numInstances (.mem "tr" (6 + j))) (fun j hj => by
+      tp.instanceCptr tp.numInstances (.mem .tr (6 + j))) (fun j hj => by
         have hj : j < tp.numInstances := by simpa [hs] using hj
         rw [b4 j hj, hi j hj]
         simp [List.getD_eq_getElem?_getD, Array.getD_eq_getD_getElem?])

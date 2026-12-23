@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "m": 12,
+  "gates": {"base":0,"count":2},
+  "permutation": {"base":2,"count":0},
+  "lookup": {"base":2,"count":10},
+  "trash": {"base":12,"count":0},
+  "simple_selector_cols": [7],
+  "vectors": [],
+  "runs": [],
+  "tables": [],
+  "pool": [
+    {"name":"QC_0","value":"0x20ba6bfed98a998850f33c5cabf8cba94b62327ec0ee13e97b941836bef8e984","label":"0x20ba6bfed98a998850f33c5cabf8cba94b62327ec0ee13e97b941836bef8e984"},
+    {"name":"QC_1","value":"0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000000","label":"(-1)"}
+  ],
+  "small_constants": ["0x9"],
+  "constant_table": {"words":2,"run_offsets":[],"pool_offset":0},
+  "helper_shapes": {"linear":[],"by_degree":[],"products":[]},
+  "layout": {
+    "state_mptr": 19264,
+    "state_words": 14,
+    "main_acc": 19264,
+    "r_mptr": 19296,
+    "y_pow_mptr": 19328,
+    "buckets": [19232],
+    "stack_mptr": 19712,
+    "stack_words": 9,
+    "views": [],
+    "shifted_views": [],
+    "tables": [],
+    "family_scratch_mptr": 19712,
+    "family_scratch_words": 9,
+    "total_words": 23,
+    "const_table_mptr": 7136,
+    "runs": [],
+    "pool": [7136,7168],
+    "slots": [[["advice",0,-1],15872],[["advice",0,0],15840],[["advice",0,1],15744],[["advice",1,-1],15904],[["advice",1,0],15936],[["advice",1,1],15968],[["advice",2,0],15808],[["advice",3,0],15776],[["advice",4,0],15712],[["fixed",0,0],16064],[["instance",1,0],9632],[["challenge",0],8608]],
+    "schedule": [["identity",0],["identity",1]]
+  },
+  "identities": [
+    {"j":0,"gate_index":0,"gate_name":"generated gate 0","polynomial_index":0,"constraint_name":"poly 0","target":{"bucket":0,"fixed_column":7},"y_exponent":11,"expr":["mul",["selector",7],["add",["add",["advice",0,1],["mul",["challenge",0],["advice",3,0]]],["neg",["advice",4,0]]]]},
+    {"j":1,"gate_index":0,"gate_name":"generated gate 0","polynomial_index":1,"constraint_name":"poly 1","target":{"bucket":0,"fixed_column":7},"y_exponent":10,"expr":["mul",["selector",7],["add",["add",["add",["add",["add",["mul",["mul",["advice",0,0],["fixed",0,0]],["advice",0,-1]],["mul",["mul",["advice",1,-1],["advice",1,-1]],["advice",0,0]]],["mul",["mul",["mul",["advice",1,0],["advice",0,1]],["advice",1,1]],["const","0x20ba6bfed98a998850f33c5cabf8cba94b62327ec0ee13e97b941836bef8e984"]]],["mul",["mul",["mul",["instance",1,0],["advice",0,0]],["instance",1,0]],["const","0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000000"]]],["const","0x9"]],["neg",["advice",2,0]]]]}
+  ]
+}

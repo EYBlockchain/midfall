@@ -110,18 +110,16 @@ theorem tab_getD (p : Plan) (S : PointSet) {i k : ℕ} (hi : i < S.coms.length)
   simp [schedSet, hk]
 
 /-- The region of a table is not `data`. -/
-theorem evalTab_ne_data (s : ℕ) : evalTab s ≠ "data" := by
-  have h := idxName_ne (b := "ptr") (s := "data") (by decide) s
-  exact h
+theorem evalTab_ne_data (s : ℕ) : evalTab s ≠ .data := by simp [evalTab]
 
 /-! ### The loop -/
 
 /-- The body of the loop of the set `S` at iteration `i`, which treats polynomial `i + 1`. -/
 def rollBody (p : Plan) (S : PointSet) (i : ℕ) : List PCode :=
-  [.letE "pow" (.load (pv "pow_p") "data" (p.opening.ix .x1Powers + (i + 1)))] ++
+  [.letE "pow" (.load (pv "pow_p") .data (p.opening.ix .x1Powers + (i + 1)))] ++
     ((List.range S.rots.length).map fun k => OpeningSchedule.addEvalPC k
       (.load (.rom .word (if k = 0 then pv "eval_p" else padd (pv "eval_p") (pm (32 * k)))
-          ((p.opening.tab (schedSet p S)).getD ((i + 1) * S.rots.length + k) 0)) "data"
+          ((p.opening.tab (schedSet p S)).getD ((i + 1) * S.rots.length + k) 0)) .data
         (dataIx p.opening.challengeMptr
           ((p.opening.tab (schedSet p S)).getD ((i + 1) * S.rots.length + k) 0))) (pv "pow")) ++
     [.assign "pow_p" (padd (pv "pow_p") (pm 32)),
@@ -150,7 +148,7 @@ theorem roll_iter (hS : S ∈ p.sets) (hx : RepX1 p rd.x1 σ) (hE : EvalsAt p rd
   have hlen : A.length = B.length := by simpa using congrArg List.length hN
   -- `let pow`
   set A₁ : Vars := ("pow", wd (powT (cutT p) rd.x1 (j + 1))) :: A with hA₁
-  have r₁ : Runs C env ω V τ [.letE "pow" (.load (pv "pow_p") "data"
+  have r₁ : Runs C env ω V τ [.letE "pow" (.load (pv "pow_p") .data
       (p.opening.ix .x1Powers + (j + 1)))] A A₁ := Runs.let (hx (j + 1) (by omega))
   have g₁ : Grows (· = "pow") A A₁ := grows_let A "pow" _
   have hA₁r : look A₁ "r" = none := by
@@ -158,7 +156,7 @@ theorem roll_iter (hS : S ∈ p.sets) (hx : RepX1 p rd.x1 σ) (hE : EvalsAt p rd
   -- the sums
   obtain ⟨A₂, r₂, s₂, n₂⟩ := addRow (C := C) (env := env) (ω := ω) (V := V) (σ := τ) S.rots.length
     (fun k => .load (.rom .word (if k = 0 then pv "eval_p" else padd (pv "eval_p") (pm (32 * k)))
-        ((p.opening.tab (schedSet p S)).getD ((j + 1) * S.rots.length + k) 0)) "data"
+        ((p.opening.tab (schedSet p S)).getD ((j + 1) * S.rots.length + k) 0)) .data
       (dataIx p.opening.challengeMptr
         ((p.opening.tab (schedSet p S)).getD ((j + 1) * S.rots.length + k) 0))) (pv "pow")
     (partT p rd q S (j + 1)) (evT p rd q S (j + 1)) (powT (cutT p) rd.x1 (j + 1)) (A₀ := A₁)
@@ -252,7 +250,7 @@ theorem evalSet_rolled_refines {Pc : Precompiles} (C : Ctx) (env : ExecEnv) (p :
       (p.opening.evalAdr ((schedSet p S).refs.getD j .linearization)))
     (fun j => ⟨_, by rw [Nat.zero_add]; rfl⟩)
     (fun j _ τ => by cases (schedSet p S).refs.getD j .linearization <;> rfl) σ
-  have hd : ∀ j, σ₁ (.mem "data" j) = σ (.mem "data" j) := fun j =>
+  have hd : ∀ j, σ₁ (.mem .data j) = σ (.mem .data j) := fun j =>
     f₁ _ fun k _ h => evalTab_ne_data s (Slot.mem.inj h).1.symm
   have hx₁ : RepX1 p rd.x1 σ₁ := fun i hi => (hd _).trans (hx i hi)
   have hE₁ : EvalsAt p rd q σ₁ := fun S hS c hc rot hrot => (hd _).trans (hE S hS c hc rot hrot)

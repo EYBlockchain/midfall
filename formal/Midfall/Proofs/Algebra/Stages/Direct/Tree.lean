@@ -127,7 +127,7 @@ variable {D} {env : ExecEnv} {σ : Store} {ρ : Read → Scal}
 /-- **An expression in one line has its value**, if its evaluations are in memory, `r` is the
     modulus, and the variable that stands for the call has the call's value. -/
 theorem px_val {W : Vars} (hr : look W "r" = some rW) : ∀ {e : DExpr Scal},
-    (∀ s ∈ e.reads, σ (.mem "data" (D.dataAt s)) = wd (ρ s)) → (∀ a ∈ holes ρ e, Has W hole a) →
+    (∀ s ∈ e.reads, σ (.mem .data (D.dataAt s)) = wd (ρ s)) → (∀ a ∈ holes ρ e, Has W hole a) →
     Loose ((px D e).toAExpr.eval env W σ) (e.den ρ) := by
   intro e
   induction e with
@@ -293,7 +293,7 @@ variable {C : Ctx} {env : ExecEnv} {ω : Oracle} {σ : Store} {D : Placed r} {ρ
 structure Ready (C : Ctx) (env : ExecEnv) (ω : Oracle) (D : Placed r) (ρ : Read → Scal) (g : Nat)
     (σ : Store) (e : DExpr Scal) : Prop where
   /-- The evaluations. -/
-  reads : ∀ s ∈ e.reads, σ (.mem "data" (D.dataAt s)) = wd (ρ s)
+  reads : ∀ s ∈ e.reads, σ (.mem .data (D.dataAt s)) = wd (ρ s)
   /-- The calls. -/
   calls : List.Forall₂ (HelperCall.Gives C env ω σ) (callOf D g e) (holes ρ e)
 
@@ -320,7 +320,7 @@ theorem forall₂_split {α β : Type} {R : α → β → Prop} : ∀ {l l' : Li
 
 /-- The two parts of a sum or a product. -/
 theorem Ready.split {a b : DExpr Scal}
-    (hr : ∀ s ∈ a.reads ++ b.reads, σ (.mem "data" (D.dataAt s)) = wd (ρ s))
+    (hr : ∀ s ∈ a.reads ++ b.reads, σ (.mem .data (D.dataAt s)) = wd (ρ s))
     (hc : List.Forall₂ (HelperCall.Gives C env ω σ) (callOf D g a ++ callOf D g b)
       (holes ρ a ++ holes ρ b)) :
     Ready C env ω D ρ g σ a ∧ Ready C env ω D ρ g σ b := by

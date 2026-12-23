@@ -98,7 +98,7 @@ theorem Env.of_fit (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg p
 /-- A power can be read at the address `spow + 32 t`. -/
 theorem spow_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog m) {t : Nat}
     (h1 : 1 ≤ t) (ht : t < cfg.npow) :
-    (AExpr.load (.op2 .add (.lit m.spow) (.lit (32 * t))) "spow" t).ok L
+    (AExpr.load (.op2 .add (.lit m.spow) (.lit (32 * t))) .spow t).ok L
       (lb ns K (Dh L cfg prog S0 d)) = true :=
   load_at rfl (stat_add _ _ _) (by rw [Layout.addr, h.spow, hm.spow]) (by rw [h.spow]; exact ht)
     (hasQ_spow h hP d t h1 ht)
@@ -106,7 +106,7 @@ theorem spow_ok (h : Fit L cfg prog) (hP : QPre L cfg S0) (hm : MapFits cfg prog
 /-- A bucket can be read through a variable that holds its address. -/
 theorem sel_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) {x : String} {t : Nat}
     (ht : t < cfg.nsel) (hx : x ∈ ns) (hK : look K x = some (BitVec.ofNat 256 (m.sel + 32 * t))) :
-    (AExpr.load (.var x) "sel" t).ok L (lb ns K (Dh L cfg prog S0 d)) = true :=
+    (AExpr.load (.var x) .sel t).ok L (lb ns K (Dh L cfg prog S0 d)) = true :=
   load_at (ok_var hx) (stat_var hK) (by rw [Layout.addr, h.sel, hm.sel]) (by rw [h.sel]; exact ht)
     (hasQ_sel h S0 d t ht)
 
@@ -114,7 +114,7 @@ theorem sel_ok (h : Fit L cfg prog) (hm : MapFits cfg prog m) {x : String} {t : 
 theorem sel_store (h : Fit L cfg prog) (hm : MapFits cfg prog m) {e : AExpr} {x : String} {t : Nat}
     (ht : t < cfg.nsel) (hx : x ∈ ns) (hK : look K x = some (BitVec.ofNat 256 (m.sel + 32 * t)))
     (he : e.ok L (lb ns K (Dh L cfg prog S0 d)) = true) :
-    Acc1 (qC L F) fs (lb ns K (Dh L cfg prog S0 d)) (.store (.var x) "sel" t e)
+    Acc1 (qC L F) fs (lb ns K (Dh L cfg prog S0 d)) (.store (.var x) .sel t e)
       (lb ns K (Dh L cfg prog S0 d)) :=
   Acc1.store_to (by simpa [AExpr.ok] using hx) (by rw [AExpr.stat, hK, Layout.addr, h.sel, hm.sel])
     he (by rw [h.sel]; exact ht) h.isRom.2.1 (dle_rewrite h S0 d _ _ (.inl ⟨rfl, ht⟩))

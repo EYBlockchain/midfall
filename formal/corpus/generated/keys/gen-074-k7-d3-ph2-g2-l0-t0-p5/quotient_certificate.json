@@ -1,0 +1,247 @@
+{
+  "certificate_hash": "0xbda02b2b3171381c7a59695a4d18c97c9c7785514246c32867d6f7ec1a911294",
+  "entries": [
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 56,
+      "expression_hash": "0x594d8ee38b4ec7f578b23ef35adc63a815f83d1d7cc1eef5209f1aa8d9ea6d15",
+      "global_index": 0,
+      "selector_gap": 0,
+      "source": {
+        "constraint_index": 0,
+        "constraint_name": "poly 0",
+        "family": "gate",
+        "gate_index": 0,
+        "gate_name": "generated gate 0",
+        "polynomial_index": 0
+      },
+      "target": {
+        "fixed_column": 0,
+        "selector_index": 0
+      }
+    },
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 49,
+      "expression_hash": "0x1ad90af11439ea7d4df11cebab1419eab8ef5aeb4a1db2d681bf90464c368c7c",
+      "global_index": 1,
+      "selector_gap": 1,
+      "source": {
+        "constraint_index": 1,
+        "constraint_name": "poly 1",
+        "family": "gate",
+        "gate_index": 0,
+        "gate_name": "generated gate 0",
+        "polynomial_index": 1
+      },
+      "target": {
+        "fixed_column": 0,
+        "selector_index": 0
+      }
+    },
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 56,
+      "expression_hash": "0x20d332436c0b7c9ee3939857f7e0e12ac37db45a037ec9e4e29822c1f19aa055",
+      "global_index": 2,
+      "selector_gap": 0,
+      "source": {
+        "constraint_index": 0,
+        "constraint_name": "poly 0",
+        "family": "gate",
+        "gate_index": 1,
+        "gate_name": "generated gate 1",
+        "polynomial_index": 0
+      },
+      "target": {
+        "fixed_column": 1,
+        "selector_index": 1
+      }
+    },
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 102,
+      "expression_hash": "0x8ce298f20972e468e893861f95872dc9ef4594d7808c78c568b4d416bc92bdae",
+      "global_index": 3,
+      "selector_gap": 1,
+      "source": {
+        "constraint_index": 1,
+        "constraint_name": "poly 1",
+        "family": "gate",
+        "gate_index": 1,
+        "gate_name": "generated gate 1",
+        "polynomial_index": 1
+      },
+      "target": {
+        "fixed_column": 1,
+        "selector_index": 1
+      }
+    },
+    {
+      "execution": "NativeIdentity { native_index: 0 }",
+      "expression_encoding_len": 102,
+      "expression_hash": "0x8b05a064c95556193b0bac055857ad2fae2467417d17eb4eb6f329d1875e0ed8",
+      "global_index": 4,
+      "selector_gap": 1,
+      "source": {
+        "constraint_index": 2,
+        "constraint_name": "poly 2",
+        "family": "gate",
+        "gate_index": 1,
+        "gate_name": "generated gate 1",
+        "polynomial_index": 2
+      },
+      "target": {
+        "fixed_column": 1,
+        "selector_index": 1
+      }
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 49,
+      "expression_hash": "0x3b10ed509bfa954dd866f8ff82d6669c061c72465465b873384d6d87d5ad7473",
+      "global_index": 5,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 0
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 37,
+      "expression_hash": "0x03b96d864ebb04f2e0d732c5e2e5cc460287aa57dd80f6877b2c25e64605ae97",
+      "global_index": 6,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 1
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 26,
+      "expression_hash": "0xf2c59b09d860b3938a295b7b64c6e3ddf71feea559c654a3ea4113ae887588a0",
+      "global_index": 7,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 2
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 26,
+      "expression_hash": "0x2042080e8c878740ba385b62d13f096c2377dabc55bce6a5ef14df3d80606188",
+      "global_index": 8,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 3
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 26,
+      "expression_hash": "0x1021854f09a829a34a0bb5f609ea017e8e5e376bebe7ebcb4174f7f15ab118fd",
+      "global_index": 9,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 4
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 26,
+      "expression_hash": "0x2ea2391a9d36894a20c7849373f26c2e95121ff50380046da4ebdf32452a5d44",
+      "global_index": 10,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 5
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 152,
+      "expression_hash": "0x2b6a309ec09534e28dd812c7d002566611fc5d11c99ea4a18a1869ce3813f60b",
+      "global_index": 11,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 6
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 152,
+      "expression_hash": "0x68ba5d9480707dd130a0a740b64c1143068eda6541c31b199baf1e802251bf2c",
+      "global_index": 12,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 7
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 152,
+      "expression_hash": "0x7eb58f65bdc329836fb71f3fa1b922cc124c5706d7a725d3418dc6d57affb7ef",
+      "global_index": 13,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 8
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 152,
+      "expression_hash": "0x148ce9b6c490d0d716b78268b8f39b3da5bf78985b52e79d1d38c5981fc9a619",
+      "global_index": 14,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 9
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 138,
+      "expression_hash": "0xb1fea5634959d530ce09c93db4813c0c07ace8fa601975867e1764a4da3a8037",
+      "global_index": 15,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 10
+      },
+      "target": "main"
+    }
+  ],
+  "gate_identities": 5,
+  "lookup_identities": 0,
+  "permutation_identities": 11,
+  "quotient_constants_hash": "0xa6fb31152732c7f9418fad6a7bac3ef9a01054cf684aa7b6bc03ec92972fd0f3",
+  "selector_tail_exponents": [
+    14,
+    11
+  ],
+  "simple_selector_cols": [
+    0,
+    1
+  ],
+  "trash_identities": 0,
+  "version": 1,
+  "vm_bytecode_hash": "0xff8f649f1cdadd0b8070e7dd3e296b78a16c2f06d4d1eccb3e8d662e576ee038"
+}

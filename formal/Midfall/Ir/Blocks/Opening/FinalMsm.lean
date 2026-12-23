@@ -1,5 +1,6 @@
 import Midfall.Ir.Blocks.Opening
 import Midfall.Ir.Blocks.Opening.Plan
+import Midfall.Ir.Blocks.Comments.Opening
 
 /-!
 # Midfall.Ir.Blocks.Opening.FinalMsm: the last multi-scalar multiplication
@@ -10,6 +11,9 @@ value `v`, and the commitment it belongs to, computed by one call of the precomp
 every commitment of the key and of the proof (the Reference verifier's `finalCom` and `vCalc`,
 `Midfall.Halo2.MultiPrepare`). Written once, as decorated code (`PCode`) that is printed and
 checked, for every opening schedule. Layer 2 (`Ir`) of SPEC §5.3.
+
+The comment lines it prints are data, in `Midfall.Ir.Blocks.Comments.Opening`; the code
+refers to them by name.
 
 ## Main definitions
 * `MsmFrame`: where the input of the multi-scalar multiplication is written; `msmFrame`: the
@@ -71,10 +75,10 @@ frame that started earlier would overwrite buckets before they are read; the che
 read (a control of `test/nightfall/PcsPieces.lean`).
 
 ## Main statements
-None (definitions only).
+* `pairPC_toACode`: one pair with the decorations dropped (`rfl`).
 
 ## Proof strategy
-Not applicable.
+`rfl`.
 
 ## Assumptions
 `OpeningSchedule.wf`.
@@ -106,13 +110,20 @@ def pairPC (fr : MsmFrame) (k : Nat) (src : PExpr) (sl : RegionName × Nat) (e :
   [copyPt (pm (fr.addr + 160 * k)) fr.reg (fr.ix + 5 * k) src sl,
    .store (pm (fr.addr + 160 * k + 128)) fr.reg (fr.ix + 5 * k + 4) e]
 
+/-- **Pair `k` with the decorations dropped**: the copy of the point's four words from the slot
+    `sl`, then the store of its scalar in the fifth word. -/
+theorem pairPC_toACode (fr : MsmFrame) (k : Nat) (src : PExpr) (sl : RegionName × Nat)
+    (e : PExpr) : toACodeL (pairPC fr k src sl e) =
+      [.copyM (.lit (fr.addr + 160 * k)) fr.reg (fr.ix + 5 * k) src.toAExpr sl.1 sl.2 4,
+       .store (.lit (fr.addr + 160 * k + 128)) fr.reg (fr.ix + 5 * k + 4) e.toAExpr] := rfl
+
 namespace OpeningSchedule
 
 variable (S : OpeningSchedule)
 
 /-- The schedule's frame: the region `msm`, from the word after the selector buckets
     (`pcs_final_msm_scratch_mptr`). -/
-def msmFrame : MsmFrame := ⟨"msm", 0, S.scratch⟩
+def msmFrame : MsmFrame := ⟨.msm, 0, S.scratch⟩
 
 /-- `lin_query_scalar_k`: the scalar of the linearized commitment, whose first pair is `k`. -/
 abbrev linQ (k : Nat) : String := idxName "lin_query_scalar_" k
@@ -139,7 +150,7 @@ def limbPC (fr : MsmFrame) (k j : Nat) : List PCode :=
 def selectorPC (fr : MsmFrame) (k j a : Nat) : List PCode :=
   pairPC fr (k + S.numQuotients + j) (ph a) (S.slot a)
     (pmulmod (pv (linQ k))
-      (.load (padd (pn "SELECTOR_ACC_MPTR" S.selMptr) (pm (32 * j))) "sel" j) (pv "r"))
+      (.load (padd (pn "SELECTOR_ACC_MPTR" S.selMptr) (pm (32 * j))) .sel j) (pv "r"))
 
 /-- **The linearized commitment**, from pair `k`: its scalar `e`, the limbs, the selectors
     (`mod.rs:1611-1651`). -/
@@ -166,20 +177,19 @@ def pairsPC (fr : MsmFrame) : Nat → List (Nat × Nat × ComRef) → List PCode
     the call, `v` stored (`mod.rs:1529-1687`). -/
 def finalMsmPC (site : Nat) (fr : MsmFrame := S.msmFrame) : List PCode :=
   let n := S.sets.length
-  [.pre [c' "build final_com and v (KZG single-opening proof, fused MSM)",
-      c' s!"final MSM input length from circuit/VK shape: {S.msmTerms} term(s)"]
-     (x4GluePC (S.at' .x4) (S.ix .x4) "data"),
+  [.pre (Comments.Opening.finalMsm S.msmTerms)
+     (x4GluePC (S.at' .x4) (S.ix .x4) .data),
    .letE "lin_x_split" (S.ld .quotient),
    .letE "lin_one_minus_x_n" (S.winLd .quotient 1),
    .letE "Q_EVAL_CPTR" (S.ld .qEvalCptr)] ++
-  x4BlockPC n S.truncated (S.at' .fEval) "data" (S.ix .fEval) ++
+  x4BlockPC n S.truncated (S.at' .fEval) .data (S.ix .fEval) ++
   S.pairsPC fr 0 S.entries ++
-  pairPC fr (S.msmTerms - 1) (S.adr .fCom) ("data", S.ix .fCom) (pv (idxName "x4_pow_" n)) ++
+  pairPC fr (S.msmTerms - 1) (S.adr .fCom) (.data, S.ix .fCom) (pv (idxName "x4_pow_" n)) ++
   [flagCallIfPC "success" site
      { addr := 0x0c, inE := pm fr.addr, inR := fr.reg, inI := fr.ix, inW := 5 * S.msmTerms,
-       outE := S.adr .finalCom, outR := "data", outI := S.ix .finalCom, outW := 4,
+       outE := S.adr .finalCom, outR := .data, outI := S.ix .finalCom, outW := 4,
        inF := .hexMin, outF := .hexMin },
-   .store (S.adr .v) "data" (S.ix .v) (pv "v")]
+   .store (S.adr .v) .data (S.ix .v) (pv "v")]
 
 end OpeningSchedule
 

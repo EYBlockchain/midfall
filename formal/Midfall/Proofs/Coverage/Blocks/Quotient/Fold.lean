@@ -56,7 +56,7 @@ theorem fold_ok {x g : Nat} (A : At L cfg prog ops a (.foldSelector x g)) (hP : 
     (hb 2 (by decide)) (hb 3 (by decide))
   obtain ⟨h16, h17⟩ := pay_fields x g hx8 hg16
   have hn := hasQ_numer h S0 a.depth
-  have hle := dle_rewrite h S0 a.depth "numer" 0 (Or.inr ⟨rfl, rfl⟩)
+  have hle := dle_rewrite h S0 a.depth .numer 0 (Or.inr ⟨rfl, rfl⟩)
   have hs := hle _ _ (hasQ_sel h S0 a.depth x hx)
   have hp := fun h1 => hle _ _ (hasQ_spow h hP a.depth g h1 (hg.resolve_left (by omega)))
   have hfin := dle_numer_sel h S0 a.depth x hx

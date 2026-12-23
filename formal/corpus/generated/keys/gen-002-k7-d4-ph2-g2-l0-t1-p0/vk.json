@@ -1,0 +1,103 @@
+{
+  "advice_column_phase": [
+    0,
+    0,
+    0,
+    1
+  ],
+  "advice_queries": [
+    [
+      3,
+      0
+    ],
+    [
+      0,
+      1
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      2,
+      0
+    ],
+    [
+      0,
+      -1
+    ]
+  ],
+  "blinding_factors": 7,
+  "cs_degree": 4,
+  "extended_k": 9,
+  "fixed_commitments_compressed_hex": [
+    "92a32546780cfc22bd1ec2900fcd9387ca307bd42daa3564faaff45707315cf37f4a7705c64f3a685597989aa1508c66",
+    "8831d75b5741156a1a368f8d8227543a306c0b50b07d5100a0a513fe46b4529b66316f9828210b801b0957faf1a3fcd6",
+    "98c677433c13d8070e7a4ba83cd9e6054824c06781170dfe82684d1a67c797495f791d585fcd4eadd5c0ea0af6c2af85",
+    "9709b4b78186e1d5659af62d56ad3f8578e2914e7cf0178fd1140f43dd627ebe7a5365ad16a4128aa258269575d26f4d"
+  ],
+  "fixed_queries": [
+    [
+      0,
+      0
+    ],
+    [
+      1,
+      -1
+    ],
+    [
+      2,
+      0
+    ],
+    [
+      3,
+      0
+    ]
+  ],
+  "instance_queries": [
+    [
+      1,
+      0
+    ]
+  ],
+  "k": 7,
+  "n": 128,
+  "nb_public_inputs": 2,
+  "num_advice_columns": 4,
+  "num_challenges": 0,
+  "num_committed_instances": 1,
+  "num_fixed_columns": 4,
+  "num_instance_columns": 2,
+  "num_lookups": 0,
+  "num_trashcans": 1,
+  "omega_be_hex": "6898111413588742b7c68b4d7fdd60d098d0caac87f5713c5130c2c1660125be",
+  "omega_inv_be_hex": "60c7efec34093e9a725ce48f79bf9cd60081066e578d78bf6207cd2f20df9d12",
+  "permutation_commitments_compressed_hex": [],
+  "quotient_poly_degree": 3,
+  "scalar_num_bits": 255,
+  "schema": 1,
+  "selector_flags": [
+    {
+      "col_idx": 0,
+      "is_simple": false
+    },
+    {
+      "col_idx": 1,
+      "is_simple": false
+    },
+    {
+      "col_idx": 2,
+      "is_simple": false
+    },
+    {
+      "col_idx": 3,
+      "is_simple": true
+    }
+  ],
+  "transcript_repr_be_hex": "14074071f0179466c22b7d285b1859596ee31c30475b7412e3c1a25ece902374",
+  "truncated_challenges": true
+}

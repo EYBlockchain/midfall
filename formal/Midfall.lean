@@ -48,6 +48,8 @@ import Midfall.Spec.Verdict
 import Midfall.Spec.Precompiles
 import Midfall.Spec.Setting
 import Midfall.Spec.Accumulator
+import Midfall.Spec.Schedule
+import Midfall.Spec.Quotient
 import Midfall.Spec.Supported
 import Midfall.Spec.Text
 
@@ -64,6 +66,18 @@ import Midfall.Ir.Deco
 import Midfall.Ir.Cst
 import Midfall.Ir.PCode
 import Midfall.Ir.Helpers
+import Midfall.Ir.Blocks.Comments.Accumulator
+import Midfall.Ir.Blocks.Comments.BatchInvert
+import Midfall.Ir.Blocks.Comments.Final
+import Midfall.Ir.Blocks.Comments.Helpers
+import Midfall.Ir.Blocks.Comments.Lagrange
+import Midfall.Ir.Blocks.Comments.Linearization
+import Midfall.Ir.Blocks.Comments.Opening
+import Midfall.Ir.Blocks.Comments.Pairing
+import Midfall.Ir.Blocks.Comments.Quotient
+import Midfall.Ir.Blocks.Comments.Shell
+import Midfall.Ir.Blocks.Comments.Transcript
+import Midfall.Ir.Blocks.Comments.VkLoad
 import Midfall.Ir.Blocks.Regions
 import Midfall.Ir.Blocks.Transcript
 import Midfall.Ir.Blocks.Opening
@@ -263,6 +277,7 @@ import Midfall.Proofs.Coverage.Sections.QuotientPlan.Families
 import Midfall.Proofs.Coverage.Sections.QuotientPlan.Plan
 import Midfall.Proofs.Coverage.Sections.QuotientPlan.Key
 import Midfall.Proofs.Coverage.Sections.QuotientPlan
+import Midfall.Proofs.Coverage.Sections.QuotientInput
 import Midfall.Proofs.Coverage.Sections.Transcript.NoFlag
 import Midfall.Proofs.Coverage.Sections.Transcript.State
 import Midfall.Proofs.Coverage.Sections.Transcript.Loops
@@ -354,6 +369,7 @@ import Midfall.Proofs.Text.Unique
 import Midfall.Proofs.Lowering.Assemble
 import Midfall.Proofs.Main
 import Midfall.Proofs.Rarity
+import Midfall.Proofs.TextHeadline
 import Midfall.Proofs.Witness.Curves
 import Midfall.Proofs.Witness.Generic
 import Midfall.Proofs.Witness.Law
@@ -381,6 +397,7 @@ import Midfall.Examples.TranscriptWalk
 import Midfall.Proofs.Checks
 import Midfall.Statements
 import Midfall.Proofs.Algebra.Stages.Chain
+import Midfall.Proofs.Algebra.Stages.CodeInduct
 import Midfall.Proofs.Algebra.Stages.Compare
 import Midfall.Proofs.Algebra.Stages.Early
 import Midfall.Proofs.Algebra.Stages.EarlyCode
@@ -401,6 +418,7 @@ import Midfall.Proofs.Algebra.Stages.QuotientPlan
 import Midfall.Proofs.Algebra.Stages.QuotientQueries
 import Midfall.Proofs.Algebra.Stages.QuotientRel
 import Midfall.Proofs.Algebra.Stages.Refine
+import Midfall.Proofs.Algebra.Stages.Runs
 import Midfall.Proofs.Algebra.Stages.Scope
 import Midfall.Proofs.Algebra.Stages.Split
 import Midfall.Proofs.Algebra.Stages.Transcript

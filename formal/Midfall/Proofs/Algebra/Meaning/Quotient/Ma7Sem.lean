@@ -89,7 +89,7 @@ def Vq (a : QAbs) (top y : U256) (V0 : Vars) : Vars :=
 
 /-- A live top is spilled to stack word `depth`. -/
 def spillS (a : QAbs) (top : U256) (σ : Store) : Store :=
-  if a.top then σ.set (.mem "stack" a.depth) top else σ
+  if a.top then σ.set (.mem .stack a.depth) top else σ
 
 /-! ### The reference sum of `modarith7` -/
 
@@ -105,17 +105,17 @@ theorem accN_succ (f : Nat → U256 → U256) (n : Nat) (acc : U256) :
 /-- One linear term `acc + c·data[p]`. -/
 def linTerm (r : U256) (σ : Store) (t : Nat × Nat) (acc : U256) : U256 :=
   Op3.addmod.eval acc (Op3.mulmod.eval (BitVec.ofNat 256 (cAt cfg t.1))
-    (σ (.mem "data" (dIdx cfg len t.2))) r) r
+    (σ (.mem .data (dIdx cfg len t.2))) r) r
 
 /-- One term of a row with left value `x`: `acc + (x·data[p])·c`. -/
 def rowTerm (r : U256) (σ : Store) (x : U256) (t : Nat × Nat) (acc : U256) : U256 :=
-  Op3.addmod.eval acc (Op3.mulmod.eval (Op3.mulmod.eval x (σ (.mem "data" (dIdx cfg len t.2))) r)
+  Op3.addmod.eval acc (Op3.mulmod.eval (Op3.mulmod.eval x (σ (.mem .data (dIdx cfg len t.2))) r)
     (BitVec.ofNat 256 (cAt cfg t.1)) r) r
 
 /-- One extra product: `acc + (data[p]·data[q])·c`. -/
 def prodTerm (r : U256) (σ : Store) (t : Nat × Nat × Nat) (acc : U256) : U256 :=
-  Op3.addmod.eval acc (Op3.mulmod.eval (Op3.mulmod.eval (σ (.mem "data" (dIdx cfg len t.2.1)))
-    (σ (.mem "data" (dIdx cfg len t.2.2))) r) (BitVec.ofNat 256 (cAt cfg t.1)) r) r
+  Op3.addmod.eval acc (Op3.mulmod.eval (Op3.mulmod.eval (σ (.mem .data (dIdx cfg len t.2.1)))
+    (σ (.mem .data (dIdx cfg len t.2.2))) r) (BitVec.ofNat 256 (cAt cfg t.1)) r) r
 
 /-- A `LIN7` block: its seven terms in order. -/
 def linBlock (r : U256) (σ : Store) (b : List (Nat × Nat)) (acc : U256) : U256 :=
@@ -123,7 +123,7 @@ def linBlock (r : U256) (σ : Store) (b : List (Nat × Nat)) (acc : U256) : U256
 
 /-- A `BILIN7_ROW` block: its seven terms in order. -/
 def rowBlock (r : U256) (σ : Store) (b : Nat × List (Nat × Nat)) (acc : U256) : U256 :=
-  accN (fun i => rowTerm cfg len r σ (σ (.mem "data" (dIdx cfg len b.1))) (b.2.getD i (0, 0))) 7 acc
+  accN (fun i => rowTerm cfg len r σ (σ (.mem .data (dIdx cfg len b.1))) (b.2.getD i (0, 0))) 7 acc
 
 /-- **The terms of the groups, in the template's order**, added to `acc`: `LIN7`, `BILIN7_ROW`,
     extra linear terms, extra products (the pairwise group is empty in a well-formed program). -/
@@ -140,7 +140,7 @@ def MA7.seedVal (m : MA7) : U256 :=
 /-- The condition factor of `ma7Val`. -/
 def condMul (r : U256) (σ : Store) (m : MA7) (acc : U256) : U256 :=
   match m.cond with
-  | some p => Op3.mulmod.eval (σ (.mem "data" (dIdx cfg len p))) acc r
+  | some p => Op3.mulmod.eval (σ (.mem .data (dIdx cfg len p))) acc r
   | none => acc
 
 /-- **The reference sum of `modarith7`** on the store `σ` (after the spill): the seed, plus the
@@ -242,15 +242,15 @@ theorem row_sem : (rowGroupPC cfg len ro k0 m.rows).toACode.sem C env ω
   -- Strategy: `grp_sem` twice; the row's head puts the left value above the outer counter.
   refine grp_sem C env ω cfg len m cw cp d t top y V0 σ [] _ 23 k0 _ _ _ _ (fun b _ acc => ?_) acc
   have h := grp_sem C env ω cfg len m cw cp d t top y V0 σ
-    [("q_lhs_value", σ (.mem "data" (dIdx cfg len (m.rows.getD b (0, [])).1))),
+    [("q_lhs_value", σ (.mem .data (dIdx cfg len (m.rows.getD b (0, [])).1))),
       ("q_lhs", BitVec.ofNat 256 (m.rows.getD b (0, [])).1), ("q_row_block", BitVec.ofNat 256 b)]
     7 3 (k0 + 23 * b + 2) "q_i" (pd 7) (fun i =>
       let t := (m.rows.getD b (0, [])).2.getD i (0, 0)
       term3PC cfg ro (k0 + 23 * b + 2 + 3 * i) "q_rhs" ++
       [accAddPC (prodTermPX cfg (pv "q_lhs_value")
-        (.load (pv "q_rhs") "data" (dIdx cfg len t.2)) t.1)])
+        (.load (pv "q_rhs") .data (dIdx cfg len t.2)) t.1)])
     (fun i => rowTerm cfg len ((look V0 "r").getD 0) σ
-          (σ (.mem "data" (dIdx cfg len (m.rows.getD b (0, [])).1)))
+          (σ (.mem .data (dIdx cfg len (m.rows.getD b (0, [])).1)))
           ((m.rows.getD b (0, [])).2.getD i (0, 0)))
     (fun i _ acc => by m7sem; simp [rowTerm]) acc
   simp only [List.cons_append, List.nil_append] at h
@@ -258,7 +258,7 @@ theorem row_sem : (rowGroupPC cfg len ro k0 m.rows).toACode.sem C env ω
   have e : semL C env ω (toACodeL (rowHeadPC cfg len (m.rows.getD b (0, [])).1))
       (("q_row_block", BitVec.ofNat 256 b) ::
         MV cfg len m cw cp acc ⟨k0 + 23 * b, d, t⟩ top y V0) σ =
-      .next (("q_lhs_value", σ (.mem "data" (dIdx cfg len (m.rows.getD b (0, [])).1))) ::
+      .next (("q_lhs_value", σ (.mem .data (dIdx cfg len (m.rows.getD b (0, [])).1))) ::
         ("q_lhs", BitVec.ofNat 256 (m.rows.getD b (0, [])).1) ::
         ("q_row_block", BitVec.ofNat 256 b) ::
         MV cfg len m cw cp acc ⟨k0 + 23 * b + 2, d, t⟩ top y V0) σ := by m7sem

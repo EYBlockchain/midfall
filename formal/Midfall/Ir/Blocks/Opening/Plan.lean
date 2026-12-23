@@ -214,18 +214,18 @@ def ix (w : OpeningWord) : Nat := dataIx S.challengeMptr (S.at' w)
 def adr (w : OpeningWord) : PExpr := pn w.entry.1 (S.at' w)
 
 /-- `mload(NAME)`: a read of a named word. -/
-def ld (w : OpeningWord) : PExpr := .load (S.adr w) "data" (S.ix w)
+def ld (w : OpeningWord) : PExpr := .load (S.adr w) .data (S.ix w)
 
 /-- `add(NAME, 32 i)`: the address of word `i` of a window, `i = 0` included. Rust writes these
     offsets with `{:#x}`. -/
 def winA (w : OpeningWord) (i : Nat) : PExpr := padd (S.adr w) (pm (32 * i))
 
 /-- `mload(add(NAME, 32 i))`: a read of word `i` of a window. -/
-def winLd (w : OpeningWord) (i : Nat) : PExpr := .load (S.winA w i) "data" (S.ix w + i)
+def winLd (w : OpeningWord) (i : Nat) : PExpr := .load (S.winA w i) .data (S.ix w + i)
 
 /-- `mstore(add(NAME, 32 i), e)`: word `i` of a window gets `e`. -/
 def winSt (w : OpeningWord) (i : Nat) (e : PExpr) : PCode :=
-  .store (S.winA w i) "data" (S.ix w + i) e
+  .store (S.winA w i) .data (S.ix w + i) e
 
 /-- The address of word `i` of the key's header (`VkHeaderSlot`, `layout/mod.rs:218-249`), under
     its Solidity constant `name`. -/
@@ -234,7 +234,7 @@ def keyAdr (name : String) (i : Nat) : PExpr := pn name (S.vkMptr + 32 * i)
 /-- The region and word of an address that is a commitment: the key's payload below
     `CHALLENGE_MPTR`, `data` above. -/
 def slot (a : Nat) : RegionName × Nat :=
-  if a < S.challengeMptr then ("vk", (a - S.vkMptr) / 32) else ("data", dataIx S.challengeMptr a)
+  if a < S.challengeMptr then (.vk, (a - S.vkMptr) / 32) else (.data, dataIx S.challengeMptr a)
 
 /-! ### Evaluations -/
 
@@ -250,7 +250,7 @@ def evalAdr : EvalRef → PExpr
   | .linearization => S.adr .quotientEval
 
 /-- `mload(…)`: an evaluation. -/
-def evalLd (e : EvalRef) : PExpr := .load (S.evalAdr e) "data" (dataIx S.challengeMptr (S.evalAt e))
+def evalLd (e : EvalRef) : PExpr := .load (S.evalAdr e) .data (dataIx S.challengeMptr (S.evalAt e))
 
 /-- **The addresses the loop of a set reads**, in order. -/
 def tab (P : OpeningSet) : List Nat := P.refs.map S.evalAt

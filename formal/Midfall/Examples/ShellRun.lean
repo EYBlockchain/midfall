@@ -79,8 +79,8 @@ def runStart (mode : LayoutMode) : List PCode :=
 
 /-- After the key section: return 1 if the first public input is 0, else 0. -/
 def runEnd (mode : LayoutMode) : List PCode :=
-  [.store (ph (lowBase mode)) "out" 0 (.op1 .iszero (.cd (ph 0xc4))),
-   .ret (ph (lowBase mode)) "out" 0]
+  [.store (ph (lowBase mode)) .out 0 (.op1 .iszero (.cd (ph 0xc4))),
+   .ret (ph (lowBase mode)) .out 0]
 
 /-- The main block, as one part: the guard, the key section and the return, for the layouts
     `start` and `stop`. -/
@@ -93,7 +93,7 @@ def runParts (mode : LayoutMode) : Parts where
   vkSol := ""
   headCode := toACodeL (abiGuardPC runPlan.numInstanceC)
   main := runMain mode mode
-  table := [("fmp", ⟨0x40, 1⟩), ("out", ⟨lowBase mode, 1⟩), ("vk", ⟨0x2000, 12⟩)]
+  table := [(.fmp, ⟨0x40, 1⟩), (.out, ⟨lowBase mode, 1⟩), (.vk, ⟨0x2000, 12⟩)]
   payload := runPayload.toArray
 
 /-- The contract, if the last stage accepts the parts. -/
@@ -142,21 +142,21 @@ def refuses (mode : LayoutMode) (p : Parts) (why : String) : Bool :=
   main := runMain .pin .raised }
   "the main code does not start with the layout guard"
 -- a region too far
-#guard refuses .pin { runParts .pin with table := [("vk", ⟨2 ^ 32, 12⟩)] }
+#guard refuses .pin { runParts .pin with table := [(.vk, ⟨2 ^ 32, 12⟩)] }
   "a region ends above 2^32"
 -- the first block is empty, has two guards, writes memory, or reads a variable not in scope
 #guard refuses .pin { runParts .pin with headCode := [] } "the first block is not one guard"
 #guard refuses .pin { runParts .pin with
   headCode := toACodeL (abiGuardPC 0xa4 ++ abiGuardPC 0xa4) } "the first block is not one guard"
-#guard refuses .pin { runParts .pin with headCode := [.store (.lit 0x40) "fmp" 0 (.lit 0)] }
+#guard refuses .pin { runParts .pin with headCode := [.store (.lit 0x40) .fmp 0 (.lit 0)] }
   "the first block is not one guard"
 #guard refuses .pin { runParts .pin with headCode := [.ifNZ (.var "vk") [.revert0]] }
   "the first block: "
 -- a precompile call that is not number 0
 #guard refuses .pin { runParts .pin with
   main := runMain .pin .pin ++ [.code [.callRevert 1
-    { addr := 5, inE := ph 0x80, inR := "out", inI := 0, inW := 1
-      outE := ph 0x80, outR := "out", outI := 0, outW := 1 }]] }
+    { addr := 5, inE := ph 0x80, inR := .out, inI := 0, inW := 1
+      outE := ph 0x80, outR := .out, outI := 0, outW := 1 }]] }
   "the precompile calls are not numbered in program order"
 -- the main code reads the key before loading it, or the key is shorter than its region
 #guard refuses .pin { runParts .pin with

@@ -55,20 +55,22 @@ theorem Acc1.block_to {C : Ctx} {fs : Option (List String)} {T T' U : SState} {b
 /-- **The state after `let`s of known values**: the names and values `ds`, innermost first, over
     `T`; then `x` holds `v`. -/
 def decls (ds : List (String × U256)) (x : String) (v : U256) (T : SState) : SState :=
-  ⟨ds.map Prod.fst ++ T.ns, (x, v) :: ds ++ T.K, T.D, false, []⟩
+  { ns := ds.map Prod.fst ++ T.ns, K := (x, v) :: ds ++ T.K, D := T.D, clean := false, flags := [] }
 
 /-- **`let x := e` with `e` known**: `x` is known. -/
 theorem Acc1.letE_known {C : Ctx} {fs : Option (List String)} {T : SState} {x : String}
     {e : AExpr} {v : U256} (he : e.ok C.L T = true) (hv : e.stat T.K = some v)
     (hx : x ∉ T.ns) (hf : C.L.varFree x = true) :
-    Acc1 C fs T (.letE x e) ⟨x :: T.ns, (x, v) :: T.K, T.D, false, []⟩ :=
+    Acc1 C fs T (.letE x e)
+      { ns := x :: T.ns, K := (x, v) :: T.K, D := T.D, clean := false, flags := [] } :=
   Acc1.letE_low he hx hf (kle_front hv)
 
 /-- **`x := e` with `e` known**: `x` is known. -/
 theorem Acc1.assign_known {C : Ctx} {fs : Option (List String)} {T : SState} {x : String}
     {e : AExpr} {v : U256} (he : e.ok C.L T = true) (hv : e.stat T.K = some v)
     (hx : x ∈ T.ns) (hf : C.L.varFree x = true) :
-    Acc1 C fs T (.assign x e) ⟨T.ns, (x, v) :: T.K, T.D, false, []⟩ :=
+    Acc1 C fs T (.assign x e)
+      { ns := T.ns, K := (x, v) :: T.K, D := T.D, clean := false, flags := [] } :=
   Acc1.assign_low he hx hf (kle_front hv)
 
 /-! ### The surrounding code -/
@@ -80,7 +82,7 @@ variable (L cfg prog) in
 /-- **The bound at program byte `pc`** in code with the names `ns` in scope, the values `K pc` known
     and `d` words spilled. -/
 def SB (S0 : SState) (ns : List String) (K : Nat → List (String × U256)) (d pc : Nat) : SState :=
-  ⟨ns, K pc, Dh L cfg prog S0 d, false, []⟩
+  { ns := ns, K := K pc, D := Dh L cfg prog S0 d, clean := false, flags := [] }
 
 /-- **What code around records and loops keeps**: the names `ns` in scope and, when `q_pc` is at
     program byte `pc`, the known values `K pc`; `acc` is the accumulator. -/
@@ -192,10 +194,12 @@ theorem cursor_ok (M : Mid cfg prog acc ns K) {S0 : SState} {d n : Nat} (w k0 : 
       (SB L cfg prog S0 ns K d (k0 + w * n)) := by
   -- Strategy: `Acc1.forN` with the bound at iteration `j` having `q_pc` at `k0 + w j`; the
   -- condition compares two known addresses below `2^256`.
-  have hex : ∀ pc, exitTo ns (SB L cfg prog S0 ns K d pc) = .ok ⟨ns, scopeK ns (K pc),
-      Dh L cfg prog S0 d, false, []⟩ := fun pc => exitTo_same rfl
+  have hex : ∀ pc, exitTo ns (SB L cfg prog S0 ns K d pc) = .ok
+    { ns := ns, K := scopeK ns (K pc), D := Dh L cfg prog S0 d, clean := false, flags := [] } := fun
+    pc => exitTo_same rfl
   have hle : ∀ pc, SLe L (SB L cfg prog S0 ns K d pc)
-      ⟨ns, scopeK ns (K pc), Dh L cfg prog S0 d, false, []⟩ := fun pc =>
+      { ns := ns, K := scopeK ns (K pc), D := Dh L cfg prog S0 d, clean := false, flags := [] } :=
+        fun pc =>
     ⟨rfl, fun x v hx => by rw [look_scopeK, ite_eq_left (M.mem hx).1]; exact hx, DLe.refl _ _,
       FLe.of_bot rfl rfl⟩
   have hcond : ∀ j, j ≤ n → (AExpr.op2 .lt (av "q_pc") (av e)).ok L

@@ -12,6 +12,9 @@ braces of its own and under its three comment lines. The evaluation of `f` (the 
 last two) is a parameter, since it is built elsewhere (`Midfall.Ir.Blocks.Opening.FEval`). Layer 2
 (`Ir`) of SPEC §5.3.
 
+The comment lines it prints are data, in `Midfall.Ir.Blocks.Comments.Opening`; the code
+refers to them by name.
+
 ## Main definitions
 * `subBlockPC n body`: sub-block `n`, for any body.
 * `openingBodies`, `openingPC`: the bodies in order, and the section. They use `nf + 5` precompile
@@ -34,10 +37,13 @@ The numbers follow from the number `n` of point sets: 1 the rotation points, 2 t
 multiplication, `n + 5` the pairing's points.
 
 ## Main statements
-None (definitions only).
+* `subBlocks_toACode`: numbered sub-blocks with their comments dropped are one block per body.
+* `openingPC_toACode`: the section with the decorations dropped is one block of these blocks. The
+  check's proof (`Midfall.Proofs.Coverage.open_ok`) and the semantics' proof
+  (`Midfall.Proofs.Algebra.Stages.openingC_eq`) both rewrite with it.
 
 ## Proof strategy
-Not applicable.
+Induction on the list of bodies: the number of a sub-block is in its comment only, which goes.
 
 ## Assumptions
 `OpeningSchedule.wf`.
@@ -58,20 +64,7 @@ namespace Midfall.Ir
 
 /-- **Sub-block `n`** (counted from 1), with its comment (`Pcs.yul:13-20`). -/
 def subBlockPC (n : Nat) (body : List PCode) : PCode :=
-  .pre [c' s!"Generated PCS sub-block {n}. These lines are",
-        c' "emitted by the multi-prepare lowering pass and are kept",
-        c' "grouped so gas checkpoints can attribute their cost."] (.block body)
-
-/-- The section's banner (`Pcs.yul:1-10`). Its first line is four spaces further in: the partial is
-    included at that indentation (hazard H11 of `docs/generator-inventory.md`). -/
-def openingBanner : List Trivia :=
-  [.shifted 4 bar, c' "PCS computation (multi-prepare emitter from Step 5).", c' "",
-   c' "The Rust lowering stage has already expanded the KZG multi-open",
-   c' "equation into a sequence of generated Yul sub-blocks. Those",
-   c' "blocks populate:",
-   c' "  - F_EVAL_MPTR / V_MPTR scalar batching values;",
-   c' "  - FINAL_COM_MPTR for the fused commitment MSM;",
-   c' "  - PAIRING_LHS_MPTR and PAIRING_RHS_MPTR for the final pairing.", c' bar]
+  .pre (Comments.Opening.subBlock n) (.block body)
 
 namespace OpeningSchedule
 
@@ -85,9 +78,25 @@ def openingBodies (site nf : Nat) (fEval : List PCode) : List (List PCode) :=
 
 /-- **The multi-open section.** -/
 def openingPC (site nf : Nat) (fEval : List PCode) : PCode :=
-  .pre openingBanner (.block
+  .pre Comments.Opening.banner (.block
     ((S.openingBodies site nf fEval).zipIdx.map fun (b, i) => subBlockPC (i + 1) b))
 
 end OpeningSchedule
+
+/-- **Numbered sub-blocks, with their comments dropped**, are one block per body, whatever the
+    first number `n`. -/
+theorem subBlocks_toACode (l : List (List PCode)) (n : Nat) :
+    toACodeL ((l.zipIdx n).map fun (b, i) => subBlockPC (i + 1) b) =
+      l.map fun b => ACode.block (toACodeL b) := by
+  induction l generalizing n with
+  | nil => rfl
+  | cons b l ih => rw [List.zipIdx_cons, List.map_cons, toACodeL, ih]; rfl
+
+/-- **The multi-open section with the decorations dropped**: one block, of one block per body of
+    `openingBodies`, in order. -/
+theorem OpeningSchedule.openingPC_toACode (S : OpeningSchedule) (site nf : Nat)
+    (fEval : List PCode) : (S.openingPC site nf fEval).toACode =
+      .block ((S.openingBodies site nf fEval).map fun b => ACode.block (toACodeL b)) := by
+  rw [OpeningSchedule.openingPC, PCode.toACode, PCode.toACode, subBlocks_toACode]
 
 end Midfall.Ir

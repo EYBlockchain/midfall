@@ -102,12 +102,12 @@ theorem transcript_refines (ω : Oracle) (hh : TranscriptHelpers C p.transcript.
     (by rw [hpl]; rfl) (by rw [hpl]; exact hbytes)
   rw [hhead] at hs
   cases hs
-  obtain ⟨V₂, σ₂, hm₂, hw₂, ho₂, hf₂⟩ := trace_walk cx ω hp s₁ t s₂ V₁ σ₁ hw₁ htrace
-  obtain ⟨V₃, σ₃, hm₃, hw₃, ho₃, hf₃⟩ := algebra_walk cx ω t s₂ a s₃ V₂ σ₂ hw₂ halg
+  obtain ⟨V₂, σ₂, hm₂, ⟨hw₂, ho₂⟩, hf₂⟩ := trace_walk cx ω hp s₁ t s₂ V₁ σ₁ hw₁ htrace
+  obtain ⟨V₃, σ₃, hm₃, ⟨hw₃, ho₃⟩, hf₃⟩ := algebra_walk cx ω t s₂ a s₃ V₂ σ₂ hw₂ halg
   have hB := ho₃ ((parts_stable hp t).1 σ₂ σ₃ hf₃ ho₂)
-  obtain ⟨V₄, σ₄, hm₄, hw₄, ho₄, hf₄⟩ := open_walk cx ω s₃ b s₄ V₃ σ₃ hw₃ hopen
+  obtain ⟨V₄, σ₄, hm₄, ⟨hw₄, ho₄⟩, hf₄⟩ := open_walk cx ω s₃ b s₄ V₃ σ₃ hw₃ hopen
   have hB' := (parts_stable hp a).2 σ₃ σ₄ hf₄ hB
-  refine ⟨V₄, σ₄, ?_, hw₄.flags, repReads_of_parts hp a b σ₄ hB' (ho₄ hrest), ?_⟩
+  refine ⟨V₄, σ₄, ?_, ⟨hw₄.flags, repReads_of_parts hp a b σ₄ hB' (ho₄ hrest)⟩, ?_⟩
   · rw [transcript_code]
     simp only [semL_seqM, seqM, hm₁, hm₂, hm₃, hm₄]
     exact close_walk ω s₄ 5 V₄ σ₄ hw₄ hrest

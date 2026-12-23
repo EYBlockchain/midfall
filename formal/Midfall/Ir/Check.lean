@@ -12,9 +12,11 @@ iteration, checks each helper instance at its call site, and fails with the path
 and the reason. `sound` (`Midfall.Proofs.Lowering.Sound`) says what acceptance buys.
 
 ## Main definitions
-* `SState`: the static state. `slotOk`, `AExpr.ok`, `AExpr.why`: the expression check. `romOk`: the
-  check of a read of the read-only region, against the payload. `tabOk`: of a read of a fixed
-  table; `AExpr.fits`: of a store into one.
+* `SState`: the static state. `slotOk`, `AExpr.ok`: the expression check. `romOk`: the check of a
+  read of the read-only region, against the payload. `tabOk`: of a read of a fixed table;
+  `AExpr.fits`: of a store into one.
+* `ask`, `whyOf`, `AExpr.chk`, `ioChk`, `aroundChk`: the reasons of a failure, one function per
+  check with the check's cases; `AExpr.why`, `ioWhy`: the reason as a message.
 * `CErr`, `CRes`, `fail`, `atE`, `bindE`: the check's result and its monad.
 * `kjoin`, `fjoin`, `joinS`, `joinO`, `exitTo`, `exitBlock`: joins and scope exits.
 * `isFlagE`, `skipClean`, `setFlag`, `bodyS`, `skipS`, `paramFlags`, `retFlags`, `fnStart`,
@@ -23,10 +25,13 @@ and the reason. `sound` (`Midfall.Proofs.Lowering.Sound`) says what acceptance b
 * `loopChk`, `ACode.check`, `checkL`: the check. `accepts`: its Boolean verdict.
 
 ## Main statements
-None (definitions only).
+* `AExpr.chk_eq`, `ioChk_eq`, `aroundChk_eq`: the functions that give the reasons decide as the
+  check. So the reason of a failure is that of a condition that fails.
 
 ## Proof strategy
-Not applicable.
+For the three statements: the two sides are the same conjunction once `ask` and the sequence of
+checks are read as Booleans (`ask_isOk`, `bind_isOk`); induction on the expression for
+`AExpr.chk_eq`.
 
 ## Assumptions
 None.
@@ -114,32 +119,77 @@ def AExpr.ok (L : Layout) (S : SState) : AExpr → Bool
       | none => false
   | .ext _ a => a.ok L S
 
-/-- Why an expression fails the check (diagnostics only; no proof depends on it). -/
-def AExpr.why (L : Layout) (S : SState) : AExpr → String
-  | .var x => s!"variable {x} not in scope"
-  | .load a r i =>
-      if !a.ok L S then a.why L S
-      else match a.stat S.K with
-        | none => s!"mload address for {r}[{i}] not known at check time"
-        | some v =>
-            if v ≠ BitVec.ofNat 256 (L.addr r i) then
-              s!"mload address {v.toNat} is not the address {L.addr r i} of {r}[{i}]"
-            else if !slotOk L r i then s!"slot {r}[{i}] outside its region"
-            else s!"slot {r}[{i}] read but not meaningful (overwritten since)"
-  | .cd a | .op1 _ a | .ext _ a => a.why L S
-  | .rom _ a w => if !a.ok L S then a.why L S else s!"read-only load of value {w} not verified"
-  | .op2 _ a b => if !a.ok L S then a.why L S else b.why L S
-  | .op3 _ a b n => if !a.ok L S then a.why L S else if !b.ok L S then b.why L S else n.why L S
-  | .keccak a n r i w =>
-      if !a.ok L S then a.why L S else if !n.ok L S then n.why L S
-      else if a.stat S.K ≠ some (BitVec.ofNat 256 (L.addr r i)) then
+/-! ### The reasons of a failed check
+
+The check decides with Booleans (`AExpr.ok`, `ioOk`), which the proofs unfold. The reason of a
+failure comes from one more function per check, `AExpr.chk` and `ioChk`, which has the same cases in
+the same order and gives a reason for each condition. That it decides the same is a theorem
+(`AExpr.chk_eq`, `ioChk_eq`), so the two cannot drift apart: when the check fails, so does `chk`,
+and its reason is the one of its first condition that fails. -/
+
+/-- `.ok ()` when `b` holds, else the failure with the reason `msg`. -/
+def ask (b : Bool) (msg : String) : Except String Unit := if b then .ok () else .error msg
+
+/-- The reason of a failed result. A success has none (`"no failure"`); the check asks for a reason
+    only after a failure. -/
+def whyOf : Except String Unit → String
+  | .ok () => "no failure"
+  | .error msg => msg
+
+/-- `ask b msg` succeeds exactly when `b` holds. -/
+theorem ask_isOk (b : Bool) (msg : String) : (ask b msg).isOk = b := by
+  cases b <;> rfl
+
+/-- A sequence of two checks succeeds exactly when both do. -/
+theorem bind_isOk {β : Type} (x : Except String Unit) (f : Unit → Except String β) :
+    (x >>= f).isOk = (x.isOk && (f ()).isOk) := by
+  cases x <;> rfl
+
+/-- **The expression check with its reasons**: the cases of `AExpr.ok` in the same order, each
+    condition with the reason it fails. It succeeds exactly when `AExpr.ok` holds
+    (`AExpr.chk_eq`). -/
+def AExpr.chk (L : Layout) (S : SState) : AExpr → Except String Unit
+  | .lit _ | .cdsize => .ok ()
+  | .var x => ask (decide (x ∈ S.ns)) s!"variable {x} not in scope"
+  | .load a r i => do
+      a.chk L S
+      ask (decide (a.stat S.K = some (BitVec.ofNat 256 (L.addr r i))))
+        (match a.stat S.K with
+         | none => s!"mload address for {r}[{i}] not known at check time"
+         | some v => s!"mload address {v.toNat} is not the address {L.addr r i} of {r}[{i}]")
+      ask (slotOk L r i) s!"slot {r}[{i}] outside its region"
+      ask (S.D.has L r i) s!"slot {r}[{i}] read but not meaningful (overwritten since)"
+  | .cd a => a.chk L S
+  | .op1 _ a => a.chk L S
+  | .op2 _ a b => do a.chk L S; b.chk L S
+  | .op3 _ a b n => do a.chk L S; b.chk L S; n.chk L S
+  | .keccak a n r i w => do
+      a.chk L S
+      n.chk L S
+      ask (decide (a.stat S.K = some (BitVec.ofNat 256 (L.addr r i))))
         s!"keccak256 address is not statically the address of {r}[{i}]"
-      else if n.stat S.K ≠ some (BitVec.ofNat 256 (32 * w)) then
+      ask (decide (n.stat S.K = some (BitVec.ofNat 256 (32 * w))))
         s!"keccak256 length is not statically {32 * w}"
-      else if !decide (i + w ≤ (L.region r).words) then
-          s!"keccak256: {r}[{i}..+{w}] outside its region"
-      else s!"keccak256: a word of {r}[{i}..+{w}] not meaningful"
-  | .lit _ | .cdsize => "?"
+      ask (decide (i + w ≤ (L.region r).words)) s!"keccak256: {r}[{i}..+{w}] outside its region"
+      ask ((List.range w).all (fun j => S.D.has L r (i + j)))
+        s!"keccak256: a word of {r}[{i}..+{w}] not meaningful"
+  | .rom o a w => do
+      a.chk L S
+      ask (match a.stat S.K with
+          | some p => romOk L S.D p o w || tabOk L S.D p o w
+          | none => false) s!"read-only load of value {w} not verified"
+  | .ext _ a => a.chk L S
+
+/-- **The reasons decide as the check**: `AExpr.chk` succeeds exactly when `AExpr.ok` holds. So the
+    reason a failed check gives is that of a condition of `AExpr.ok` that fails. -/
+theorem AExpr.chk_eq (L : Layout) (S : SState) (e : AExpr) : (e.chk L S).isOk = e.ok L S := by
+  -- Strategy: induction on the expression; in each case both sides are the same conjunction once
+  -- `ask` and the sequence are read as Booleans. The read-only case compares two `match`es on the
+  -- static address, which agree by `rfl`.
+  induction e <;> simp only [AExpr.chk, AExpr.ok, ask_isOk, bind_isOk, Bool.and_assoc, *] <;> rfl
+
+/-- **Why an expression fails the check**: the reason `AExpr.chk` gives. Diagnostics only. -/
+def AExpr.why (L : Layout) (S : SState) (e : AExpr) : String := whyOf (e.chk L S)
 
 /-! ### The check -/
 
@@ -187,7 +237,8 @@ def fjoin (S1 S2 : SState) : List String :=
     form. -/
 def joinS (_L : Layout) (S1 S2 : SState) : Except CErr SState :=
   if S1.ns = S2.ns then
-    .ok ⟨S1.ns, kjoin S1.K S2.K, S1.D.join S2.D, S1.clean && S2.clean, fjoin S1 S2⟩
+    .ok { ns := S1.ns, K := kjoin S1.K S2.K, D := S1.D.join S2.D,
+          clean := S1.clean && S2.clean, flags := fjoin S1 S2 }
   else fail "join of states with different scopes"
 
 /-- Join of optional exit states (`none` is "no such exit"). -/
@@ -199,8 +250,8 @@ def joinO (L : Layout) : Option SState → Option SState → Except CErr (Option
 /-- Restrict a state to the scope `ns`, which must be a suffix of its names (leaving a block). -/
 def exitTo (ns : List String) (S' : SState) : Except CErr SState :=
   if S'.ns.drop (S'.ns.length - ns.length) = ns then
-    .ok ⟨ns, S'.K.filter (fun p => decide (p.1 ∈ ns)), S'.D, S'.clean,
-      S'.flags.filter (fun y => decide (y ∈ ns))⟩
+    .ok { ns := ns, K := S'.K.filter (fun p => decide (p.1 ∈ ns)), D := S'.D,
+          clean := S'.clean, flags := S'.flags.filter (fun y => decide (y ∈ ns)) }
   else fail "scope at block exit is not an extension of the scope at entry"
 
 /-- Leave a block opened at scope `ns`: the normal exit is restricted, the leave exit kept. -/
@@ -277,7 +328,8 @@ def callFlags (inst : List ACode) (S Sr : SState) (rets srets : List String) : L
     flags); clean as the caller; parameters whose argument is a flag expression are flags. -/
 def fnStart (sig : FnSig) (ks : List (Option U256)) (D : DSet) (cl : Bool) (pf : List String) :
     SState :=
-  ⟨sig.params ++ sig.rets, known (sig.params.zip ks) ++ sig.rets.map (·, 0), D, cl, pf ++ sig.rets⟩
+  { ns := sig.params ++ sig.rets, K := known (sig.params.zip ks) ++ sig.rets.map (·, 0), D := D,
+    clean := cl, flags := pf ++ sig.rets }
 
 /-- The address and slot checks of a call: input and output addresses statically those of the
     annotated words, the input length statically `32 * inW`, the words inside their regions and
@@ -294,23 +346,32 @@ def ioOk (L : Layout) (S : SState) (io : CallIO) : Bool :=
   && !L.isRom io.outR
   && io.lenE.ok L S && decide (io.lenE.stat S.K = some (BitVec.ofNat 256 (32 * io.inW)))
 
-/-- Why `ioOk` fails (diagnostics only). -/
-def ioWhy (L : Layout) (S : SState) (io : CallIO) : String :=
-  if !io.inE.ok L S then io.inE.why L S
-  else if !io.outE.ok L S then io.outE.why L S
-  else if io.inE.stat S.K ≠ some (BitVec.ofNat 256 (L.addr io.inR io.inI)) then
+/-- **The address and slot checks of a call, with their reasons**: the conditions of `ioOk` in the
+    same order. It succeeds exactly when `ioOk` holds (`ioChk_eq`). -/
+def ioChk (L : Layout) (S : SState) (io : CallIO) : Except String Unit := do
+  io.inE.chk L S
+  io.outE.chk L S
+  ask (decide (io.inE.stat S.K = some (BitVec.ofNat 256 (L.addr io.inR io.inI))))
     s!"call input address is not statically that of {io.inR}[{io.inI}]"
-  else if io.outE.stat S.K ≠ some (BitVec.ofNat 256 (L.addr io.outR io.outI)) then
+  ask (decide (io.outE.stat S.K = some (BitVec.ofNat 256 (L.addr io.outR io.outI))))
     s!"call output address is not statically that of {io.outR}[{io.outI}]"
-  else if !io.lenE.ok L S then io.lenE.why L S
-  else if io.lenE.stat S.K ≠ some (BitVec.ofNat 256 (32 * io.inW)) then
-    s!"call input length is not statically {32 * io.inW}"
-  else if !decide (io.inI + io.inW ≤ (L.region io.inR).words) then "call input outside its region"
-  else if !decide (io.outI + io.outW ≤ (L.region io.outR).words) then
-      "call output outside its region"
-  else if !(List.range io.inW).all (fun j => S.D.has L io.inR (io.inI + j)) then
+  ask (decide (io.inI + io.inW ≤ (L.region io.inR).words)) "call input outside its region"
+  ask (decide (io.outI + io.outW ≤ (L.region io.outR).words)) "call output outside its region"
+  ask ((List.range io.inW).all (fun j => S.D.has L io.inR (io.inI + j)))
     s!"call input {io.inR}[{io.inI}..+{io.inW}] not meaningful"
-  else s!"call output {io.outR}[{io.outI}..+{io.outW}] not meaningful before the call"
+  ask ((List.range io.outW).all (fun j => S.D.has L io.outR (io.outI + j)))
+    s!"call output {io.outR}[{io.outI}..+{io.outW}] not meaningful before the call"
+  ask (!L.isRom io.outR) s!"call output {io.outR}[{io.outI}] is in the read-only region"
+  io.lenE.chk L S
+  ask (decide (io.lenE.stat S.K = some (BitVec.ofNat 256 (32 * io.inW))))
+    s!"call input length is not statically {32 * io.inW}"
+
+/-- **The reasons of a call decide as its check**: `ioChk` succeeds exactly when `ioOk` holds. -/
+theorem ioChk_eq (L : Layout) (S : SState) (io : CallIO) : (ioChk L S io).isOk = ioOk L S io := by
+  simp only [ioChk, ioOk, bind_isOk, ask_isOk, AExpr.chk_eq, Bool.and_assoc]
+
+/-- Why `ioOk` fails: the reason `ioChk` gives. Diagnostics only. -/
+def ioWhy (L : Layout) (S : SState) (io : CallIO) : String := whyOf (ioChk L S io)
 
 /-- The static state after a call: the output words written. -/
 def CallIO.after (L : Layout) (io : CallIO) (D : DSet) : DSet :=
@@ -344,11 +405,29 @@ def loopChk (L : Layout) (c : AExpr) (chkB chkP : Nat → SState → Except CErr
 
 /-- The static state after `let x := e`. -/
 def SState.letS (S : SState) (x : String) (e : AExpr) : SState :=
-  ⟨x :: S.ns, kset S.K x (e.stat S.K), S.D, S.clean, setFlag S x (isFlagE S e)⟩
+  { ns := x :: S.ns, K := kset S.K x (e.stat S.K), D := S.D, clean := S.clean,
+    flags := setFlag S x (isFlagE S e) }
 
 /-- The static state after `x := e`. -/
 def SState.setS (S : SState) (x : String) (e : AExpr) : SState :=
-  ⟨S.ns, kset S.K x (e.stat S.K), S.D, S.clean, setFlag S x (isFlagE S e)⟩
+  { ns := S.ns, K := kset S.K x (e.stat S.K), D := S.D, clean := S.clean,
+    flags := setFlag S x (isFlagE S e) }
+
+/-- **The check of the expression around a call in an expression, with its reasons**: the name `h`
+    of the call's result is new and not the key's address variable, and the expression `e` passes
+    the check with `h` in scope. The conditions of that case of `ACode.check`, in the same order
+    (`aroundChk_eq`). -/
+def aroundChk (L : Layout) (S : SState) (h : String) (e : AExpr) : Except String Unit := do
+  ask (decide (h ∉ S.ns)) s!"the name {h} of its result is already in scope"
+  ask (L.varFree h) s!"the name {h} of its result is the key's address variable"
+  e.chk L { S with ns := h :: S.ns }
+
+/-- `aroundChk` succeeds exactly when the conditions of `ACode.check` on a call in an expression
+    hold. -/
+theorem aroundChk_eq (L : Layout) (S : SState) (h : String) (e : AExpr) :
+    (aroundChk L S h e).isOk =
+      (decide (h ∉ S.ns) && L.varFree h && e.ok L { S with ns := h :: S.ns }) := by
+  simp only [aroundChk, bind_isOk, ask_isOk, AExpr.chk_eq, Bool.and_assoc]
 
 /-- **The code writes nothing and always ends normally**, from the static state `S`: it is a list of
     `let`s and assignments that pass the check, and of `if`s whose condition is statically zero. The
@@ -372,8 +451,8 @@ mutual
 def ACode.check (C : Ctx) (fs : Option (List String)) (S : SState) : ACode → Except CErr CRes
   | .letE x e =>
       if e.ok C.L S && decide (x ∉ S.ns) && C.L.varFree x then
-        .ok ⟨some ⟨x :: S.ns, kset S.K x (e.stat S.K), S.D, S.clean, setFlag S x (isFlagE S e)⟩,
-            none⟩
+        .ok ⟨some { ns := x :: S.ns, K := kset S.K x (e.stat S.K), D := S.D,
+                    clean := S.clean, flags := setFlag S x (isFlagE S e) }, none⟩
       else if !e.ok C.L S then fail (e.why C.L S)
       else if !C.L.varFree x then fail s!"let {x}: the key's address variable"
       else fail s!"let {x}: name already in scope"
@@ -382,7 +461,8 @@ def ACode.check (C : Ctx) (fs : Option (List String)) (S : SState) : ACode → E
       else fail s!"let {x}: name already in scope, or the key's address variable"
   | .assign x e =>
       if e.ok C.L S && decide (x ∈ S.ns) && C.L.varFree x then
-        .ok ⟨some ⟨S.ns, kset S.K x (e.stat S.K), S.D, S.clean, setFlag S x (isFlagE S e)⟩, none⟩
+        .ok ⟨some { ns := S.ns, K := kset S.K x (e.stat S.K), D := S.D, clean := S.clean,
+                    flags := setFlag S x (isFlagE S e) }, none⟩
       else if !e.ok C.L S then fail (e.why C.L S)
       else if !C.L.varFree x then fail s!"{x} := …: the key's address variable"
       else fail s!"{x} := …: name not in scope"
@@ -457,18 +537,23 @@ def ACode.check (C : Ctx) (fs : Option (List String)) (S : SState) : ACode → E
               if decl then
                 if decide (rets.length = sig.rets.length) && decide rets.Nodup &&
                     rets.all (fun x => decide (x ∉ S.ns)) then
-                  .ok ⟨some ⟨rets ++ S.ns,
-                    known (rets.zip rk) ++ S.K.filter (fun p => decide (p.1 ∉ rets)), Sr.D,
-                    callClean inst S Sr, callFlags inst S Sr rets sig.rets⟩, none⟩
+                  .ok ⟨some
+                    { ns := rets ++ S.ns,
+                      K := known (rets.zip rk) ++ S.K.filter (fun p => decide (p.1 ∉ rets)),
+                      D := Sr.D, clean := callClean inst S Sr,
+                      flags := callFlags inst S Sr rets sig.rets }, none⟩
                 else fail s!"let … := {f}(…): result names"
               else if rets = [] then
                 if sig.rets = [] then
-                  .ok ⟨some ⟨S.ns, S.K, Sr.D, callClean inst S Sr, callFlags inst S Sr [] []⟩, none⟩
+                  .ok ⟨some
+                    { ns := S.ns, K := S.K, D := Sr.D, clean := callClean inst S Sr,
+                      flags := callFlags inst S Sr [] [] }, none⟩
                 else fail s!"{f}(…) as a statement returns values"
               else if decide (rets.length = sig.rets.length) && decide rets.Nodup &&
                   rets.all (fun x => decide (x ∈ S.ns)) then
-                .ok ⟨some ⟨S.ns, ksetMany S.K rets rk, Sr.D, callClean inst S Sr,
-                  callFlags inst S Sr rets sig.rets⟩, none⟩
+                .ok ⟨some
+                  { ns := S.ns, K := ksetMany S.K rets rk, D := Sr.D, clean := callClean inst S Sr,
+                    flags := callFlags inst S Sr rets sig.rets }, none⟩
               else fail s!"… := {f}(…): result names"
   | .withCall decl x h e f args inst =>
       match C.F.lookup f with
@@ -485,22 +570,25 @@ def ACode.check (C : Ctx) (fs : Option (List String)) (S : SState) : ACode → E
               (paramFlags S sig.params args)) inst then
             fail s!"call of {f} in an expression: the helper is not a list of lets"
           else if !(decide (h ∉ S.ns) && C.L.varFree h && e.ok C.L { S with ns := h :: S.ns }) then
-            fail s!"call of {f}: the expression around it: {e.why C.L { S with ns := h :: S.ns }}"
+            fail s!"call of {f}: the expression around it: {whyOf (aroundChk C.L S h e)}"
           else if !C.L.varFree x then fail s!"{x} := …: the key's address variable"
           else if decl then
             if x ∉ S.ns then
-              .ok ⟨some ⟨x :: S.ns, kset S.K x none, S.D, S.clean, setFlag S x false⟩, none⟩
+              .ok ⟨some { ns := x :: S.ns, K := kset S.K x none, D := S.D, clean := S.clean,
+                          flags := setFlag S x false }, none⟩
             else fail s!"let {x}: name already in scope"
           else if x ∈ S.ns then
-            .ok ⟨some ⟨S.ns, kset S.K x none, S.D, S.clean, setFlag S x false⟩, none⟩
+            .ok ⟨some { ns := S.ns, K := kset S.K x none, D := S.D, clean := S.clean,
+                        flags := setFlag S x false }, none⟩
           else fail s!"{x} := …: name not in scope"
   | .leave =>
       match fs with
       | none => fail "leave outside a function"
       | some fns =>
           if S.ns.drop (S.ns.length - fns.length) = fns then
-            .ok ⟨none, some ⟨fns, S.K.filter (fun p => decide (p.1 ∈ fns)), S.D, S.clean,
-              S.flags.filter (fun y => decide (y ∈ fns))⟩⟩
+            .ok ⟨none, some
+              { ns := fns, K := S.K.filter (fun p => decide (p.1 ∈ fns)), D := S.D,
+                clean := S.clean, flags := S.flags.filter (fun y => decide (y ∈ fns)) }⟩
           else fail "leave: function scope not a suffix"
   | .callRevert _ io =>
       if ioOk C.L S io then .ok ⟨some { S with D := io.after C.L S.D }, none⟩
@@ -511,7 +599,8 @@ def ACode.check (C : Ctx) (fs : Option (List String)) (S : SState) : ACode → E
       else if !(decide (x ∈ S.ns) && C.L.varFree x) then
         fail s!"{x} := staticcall: name not in scope, or the key's address variable"
       else if ioOk C.L S io then
-        .ok ⟨some ⟨S.ns, kset S.K x none, io.after C.L S.D, false, [x]⟩, none⟩
+        .ok ⟨some { ns := S.ns, K := kset S.K x none, D := io.after C.L S.D, clean := false,
+                    flags := [x] }, none⟩
       else fail (ioWhy C.L S io)
   | .ret a r i =>
       if !S.clean then fail "return while an earlier failure is untested"

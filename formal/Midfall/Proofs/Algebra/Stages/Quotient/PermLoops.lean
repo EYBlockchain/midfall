@@ -140,8 +140,8 @@ theorem permBoundary_adds (hz : PermSizes pp permA) (hm : pp.m ≠ 0) (hn : Fits
   let e := ((permA).zs.getD (pp.m - 1) (0, 0, none)).1
   have hb : permBoundary permA = [lg.l0 * (1 - z0), lg.lLast * (e * e - e)] :=
     permBoundary_eq _ hz.m hm
-  have h0 : σ (.mem "stack" pp.kCur) = wd z0 := ht.cur 0 (by omega)
-  have h1 : σ (.mem "stack" (pp.kCur + (pp.m - 1))) = wd e := ht.cur _ (by omega)
+  have h0 : σ (.mem .stack pp.kCur) = wd z0 := ht.cur 0 (by omega)
+  have h1 : σ (.mem .stack (pp.kCur + (pp.m - 1))) = wd e := ht.cur _ (by omega)
   obtain ⟨σ₁, e₁, a₁, f₁⟩ := familyFold_adds C env ω (natP).toMainMap (s := ⟨pp.first, none⟩)
     (V := ("q_perm_eval", wd (lg.l0 * (1 - z0))) :: V) (v := "q_perm_eval") (y := rd.y)
     (n := pp.first) (e := lg.l0 * (1 - z0))
@@ -153,18 +153,18 @@ theorem permBoundary_adds (hz : PermSizes pp permA) (hm : pp.m ≠ 0) (hn : Fits
     (by simpa [look_cons] using r1) (hy.of_look (by simpa [look_cons] using y1))
     (by simp [look_cons]) (.refl ..) hn a₁
   have hi₁ : inputs σ₁ := quotIn_stable' p _ (W := numerW) (by simp [numerW]) σ σ₁ f₁ hi
-  have h1' := (f₁ (.mem "stack" (pp.kCur + (pp.m - 1))) (by simp)).trans h1
+  have h1' := (f₁ (.mem .stack (pp.kCur + (pp.m - 1))) (by simp)).trans h1
   have s₁ : semL C env ω (toACodeL [.letE "q_perm_eval" (pd 0),
       .assign "q_perm_eval" (pmulmod ((natP).named "L_0_MPTR" (natP).l0)
-        (.op3 .addmod (pd 1) (.op2 .sub (pv "r") (.load (pv "q_perm_z_cur") "stack" pp.kCur))
+        (.op3 .addmod (pd 1) (.op2 .sub (pv "r") (.load (pv "q_perm_z_cur") .stack pp.kCur))
           (pv "r")) (pv "r"))]) V σ = .next (("q_perm_eval", wd (lg.l0 * (1 - z0))) :: V) σ := by
     simp [toACodeL, PCode.toACode, semL, ACode.sem, PExpr.toAExpr, AExpr.eval, look_cons, vset,
       r1, named_words hi, h0, one_wd, wd_sub, wd_mul]
   refine ⟨("q_perm_zn", wd e) :: ("q_perm_eval", wd (lg.lLast * (e * e - e))) :: V, σ₂, ?_,
-    ⟨wd (lg.lLast * (e * e - e)), wd e, by rw [hV]⟩, trivial, by rw [hb]; exact a₂,
+    ⟨⟨wd (lg.lLast * (e * e - e)), wd e, by rw [hV]⟩, trivial, by rw [hb]; exact a₂⟩,
     fun k hk => (f₂ k hk).trans (f₁ k hk)⟩
   have s₂ : semL C env ω (toACodeL [.letE "q_perm_zn" (.load (padd (pv "q_perm_z_cur")
-      (pm (32 * (pp.m - 1)))) "stack" (pp.kCur + (pp.m - 1))),
+      (pm (32 * (pp.m - 1)))) .stack (pp.kCur + (pp.m - 1))),
       .assign "q_perm_eval" (pmulmod ((natP).named "L_LAST_MPTR" (natP).lLast)
         (.op3 .addmod (pmulmod (pv "q_perm_zn") (pv "q_perm_zn") (pv "r"))
           (.op2 .sub (pv "r") (pv "q_perm_zn")) (pv "r")) (pv "r"))])
@@ -217,8 +217,8 @@ theorem permLinks_eq {F : Type} [CommRing F] (A : PermArg F) {m : Nat} (h : A.zs
 
 /-- The lines of one link: identity 3 for set `t + 1` in `q_perm_eval`; part of `permContPC`. -/
 def linkPC (P : NativePlan) (pp : PermPlan) (t : Nat) : List PCode :=
-  [.letE "q_perm_cur" (.load (tabAt "q_perm_z_cur" (pv "q_perm_i")) "stack" (pp.kCur + (t + 1))),
-   .letE "q_perm_prev" (.load (tabAt "q_perm_z_last" (.op2 .sub (pv "q_perm_i") (pd 1))) "stack"
+  [.letE "q_perm_cur" (.load (tabAt "q_perm_z_cur" (pv "q_perm_i")) .stack (pp.kCur + (t + 1))),
+   .letE "q_perm_prev" (.load (tabAt "q_perm_z_last" (.op2 .sub (pv "q_perm_i") (pd 1))) .stack
      (pp.kLast + t)),
    .assign "q_perm_eval" (pmulmod (P.named "L_0_MPTR" P.l0)
      (.op3 .addmod (pv "q_perm_cur") (.op2 .sub (pv "r") (pv "q_perm_prev")) (pv "r")) (pv "r"))]
@@ -244,11 +244,11 @@ theorem permLinks_adds (hz : PermSizes pp permA) (hn : Fits F (pp.first + 2 + (p
   split
   next h =>
     rw [show pp.m - 1 = 0 by omega]
-    exact ⟨V, σ, rfl, hV, trivial, ha, fun _ _ => rfl⟩
+    exact ⟨V, σ, rfl, ⟨hV, trivial, ha⟩, .rfl⟩
   next h =>
     let v : Nat → Fr r := fun t => lg.l0 * (((permA).zs.getD (t + 1) (0, 0, none)).1 -
       ((permA).zs.getD t (0, 0, none)).2.2.getD 0)
-    obtain ⟨V', σ', e, h1, -, h3, h4⟩ := Adds.loop (step := fun x v : Fr r => x * rd.y + v)
+    obtain ⟨V', σ', e, ⟨h1, -, h3⟩, h4⟩ := Adds.loop (step := fun x v : Fr r => x * rd.y + v)
       (rep := SumAt F rd.y) C env ω (W := numerW)
       (N := pp.m - 1) (n₀ := pp.first + 2) (i := "q_perm_i") (e := pd 1)
       (c := .op2 .lt (pv "q_perm_i") (pd pp.m)) (lay := .line)
@@ -258,9 +258,9 @@ theorem permLinks_adds (hz : PermSizes pp permA) (hn : Fits F (pp.first + 2 + (p
       (I := PermV natP pp V0) (fun V hV => hV.length)
       (fun t ht' w x V σ₁ hV hf ha => by
         have hi₁ : inputs σ₁ := quotIn_stable' p _ (W := numerW) (by simp [numerW]) σ σ₁ hf hi
-        have c1 : σ₁ (.mem "stack" (pp.kCur + (t + 1))) = _ :=
+        have c1 : σ₁ (.mem .stack (pp.kCur + (t + 1))) = _ :=
           (hf _ (by simp [numerW])).trans (ht.cur (t + 1) (by omega))
-        have c2 : σ₁ (.mem "stack" (pp.kLast + t)) = _ :=
+        have c2 : σ₁ (.mem .stack (pp.kLast + t)) = _ :=
           (hf _ (by simp [numerW])).trans (ht.last t ht')
         have hV' := hV.set_eval (wd (v t))
         obtain ⟨r1, y1, -, -⟩ := hV'.looks
@@ -287,7 +287,7 @@ theorem permLinks_adds (hz : PermSizes pp permA) (hn : Fits F (pp.first + 2 + (p
         rw [toACodeL_append, semL_append, s₁]
         exact e₂)
       hV (fun _ _ => rfl) ha
-    refine ⟨V', σ', ?_, h1, trivial, ?_, h4⟩
+    refine ⟨V', σ', ?_, ⟨h1, trivial, ?_⟩, h4⟩
     · rw [toACodeL, toACodeL, semL_single]; exact e
     · rwa [List.length_map, List.length_range]
 

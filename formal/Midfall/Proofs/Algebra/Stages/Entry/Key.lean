@@ -129,7 +129,7 @@ theorem Entry.mapped_at {G : Type} (f : G → Bytes) {A : Array Bytes} {B : Arra
     It says nothing on the key's `barycentricWeight`, which is not in the payload. -/
 theorem repKey_of_payload (hp : Plan.of I z = .ok p) (hd : Decodes E c₂ I vk params)
     {name : String} {K : KeyPlan} (hK : p.keyPlan c name = .ok K) (σ : Store)
-    (hσ : ∀ i < p.layout.payloadWords, σ (.mem "vk" i) = wordFrom K.runtime.tail (32 * i)) :
+    (hσ : ∀ i < p.layout.payloadWords, σ (.mem .vk i) = wordFrom K.runtime.tail (32 * i)) :
     RepKey E.g1 c₂ P.g₁ params p vk c σ := by
   have h := keyLens_of_plan hp hK
   have hin := (checked_of_plan hp).input
@@ -137,16 +137,16 @@ theorem repKey_of_payload (hp : Plan.of I z = .ok p) (hd : Decodes E c₂ I vk p
   have hv : p.input.vk = vk.mapG E.g1.toEip := by rw [hin]; exact hd.key
   -- A slot of `vk` is a word of the list.
   have at' : ∀ {i w : ℕ}, (p.keyWords c)[i]? = some w →
-      σ (.mem "vk" i) = BitVec.ofNat 256 w := by
+      σ (.mem .vk i) = BitVec.ofNat 256 w := by
     intro i w hi
     rw [hσ i (by rw [← (keyPlan_words hK).2.1]; exact (List.getElem?_eq_some_iff.mp hi).1),
       payload_wordFrom hK hi]
   have num : ∀ {j w : ℕ}, (numbers p c.certHash)[j]? = some w →
-      σ (.mem "vk" j) = BitVec.ofNat 256 w := fun hj => at' (KeyLens.number hj)
+      σ (.mem .vk j) = BitVec.ofNat 256 w := fun hj => at' (KeyLens.number hj)
   have hdom : p.input.vk.domain = vk.domain := by rw [hv]; rfl
   have hk : p.protocol.k = vk.domain.k := by rw [hpr, ← hin, ← hdom]; rfl
   have hpt : ∀ {b : Bytes} {i j : ℕ}, (p.keyWords c)[i]? = some (wordAt b j) →
-      σ (.mem "vk" i) = wordFrom b.data.toList (32 * j) := fun hi => by
+      σ (.mem .vk i) = wordFrom b.data.toList (32 * j) := fun hi => by
     rw [at' hi, word_wordAt]
   have hb : p.layout.challengeMptr = p.layout.vkMptr + 32 * (32 + p.quotient.consts +
     p.quotient.programWords + 4 * p.protocol.fixedColumns + 4 * p.protocol.permColumns) := rfl
@@ -209,7 +209,7 @@ end
     every section that does not write the key keeps `RepKey`. -/
 theorem RepKey.of_vk {G₁ G₂ : Type} [Inv G₂] {g1 : G1Codec G₁} {c₂ : G2Enc G₂} {gen : G₁}
     {params : ParamsVerifierKZG G₁ G₂} {p : Plan} {vk : VerifyingKey (Fr r) G₁} {c : QuotientCode}
-    {σ σ' : Store} (e : ∀ i, σ' (.mem "vk" i) = σ (.mem "vk" i))
+    {σ σ' : Store} (e : ∀ i, σ' (.mem .vk i) = σ (.mem .vk i))
     (hk : RepKey g1 c₂ gen params p vk c σ) : RepKey g1 c₂ gen params p vk c σ' where
   nInv := (e _).trans hk.nInv
   omega := (e _).trans hk.omega

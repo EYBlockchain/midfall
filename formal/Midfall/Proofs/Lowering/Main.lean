@@ -139,13 +139,13 @@ theorem guard_rejects {I : GenInput} {A : Artifacts} (f : GenFacts I A) (fmp : U
   have hok := guard_ok (hc ▸ hR)
   simp only [AExpr.ok, AExpr.stat, Bool.and_eq_true, decide_eq_true_eq, Option.some.injEq,
     and_true, true_and] at hok
-  have haddr : A.ctx.L.addr "fmp" 0 = 0x40 := by
+  have haddr : A.ctx.L.addr .fmp 0 = 0x40 := by
     have hb := A.ctx.L.addr_lt (of_decide_eq_true hok.1.2)
     have h := congrArg BitVec.toNat hok.1.1
-    exact ((toNat_ofNat_small (show A.ctx.L.addr "fmp" 0 < 2 ^ 32 by omega)).symm.trans h.symm)
+    exact ((toNat_ofNat_small (show A.ctx.L.addr .fmp 0 < 2 ^ 32 by omega)).symm.trans h.symm)
   -- (2)
-  have hload : Shell.entryStore A.ctx.L fmp (.mem "fmp" 0) = fmp := by
-    show loadWord (storeWord _ 0x40 fmp) (A.ctx.L.addr "fmp" 0) = fmp
+  have hload : Shell.entryStore A.ctx.L fmp (.mem .fmp 0) = fmp := by
+    show loadWord (storeWord _ 0x40 fmp) (A.ctx.L.addr .fmp 0) = fmp
     rw [haddr, Word.loadWord_storeWord_same]
   -- (3)
   have hgt : (BitVec.ofNat 256 I.layoutBase).ult fmp = true := by

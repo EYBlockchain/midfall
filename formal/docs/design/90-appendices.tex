@@ -2,7 +2,7 @@
 
 \section{The supported class}\label{app:supported}
 
-A key and its options are \emph{supported} if the following 23 conditions hold. \code{Coverage} says that the generator then succeeds. The list is in Lean first, and then in words.
+A key and its options are \emph{supported} if the following 24 conditions hold. \code{Coverage} says that the generator then succeeds. The list is in Lean first, and then in words.
 
 \need{8.0}
 \src{Midfall/Spec/Supported.lean}
@@ -15,7 +15,7 @@ structure Supported (I : GenInput) : Prop where
   accumulator : ∀ enc, I.config.accumulator = some enc →
     AccSupported enc I.ni I.vk.fixedCommitments.size I.vk.permutation.commitments.size
   accNoTail : ∀ enc, I.config.accumulator = some enc → I.ni = enc.offset + accPayloadWords enc.kind
-  keyShape : ∀ c ∈ keyChecks I, c.2 = true
+  keyShape : KeyFits I
   domain : orderExactly I.vk.domain.omega (2 ^ I.vk.domain.k) ∧
     I.vk.domain.omega * I.vk.domain.omegaInv = 1 ∧
     I.vk.domain.barycentricWeight * ((2 ^ I.vk.domain.k : ℕ) : Fr r) = 1
@@ -29,11 +29,14 @@ structure Supported (I : GenInput) : Prop where
   opening : OpeningFits (openingQueries I)
   adviceOpened : AdviceOpened I.vk.cs
   pointSetsFixed : PointSetsFixed I.vk (Features.of I.render)
-  lagrange : ∃ b, I.vk.cs.blindingFactors.toOption = some b ∧ max I.ni 1 + b + 2 ≤ 175
-  firstRun : I.ni ≤ 67 ∨ I.vk.cs.phases.length ≤ 1 ∨ phaseChallenges I.vk.cs ⟨0⟩ ≠ []
+  lagrange : ∃ b, I.vk.cs.blindingFactors.toOption = some b ∧
+    max I.ni 1 + b + 2 ≤ lagrangeTableRoom
+  firstRun : I.ni ≤ firstRunInputs ∨ I.vk.cs.phases.length ≤ 1 ∨
+    ∃ i < I.vk.cs.numChallenges, I.vk.cs.challengePhase[i]?.map (·.val) = some 0
   gateReads : GatesRead I.vk.cs
-  size : keySize I.vk ≤ 2 ^ 15
-  quotient : Gen.QuotientSupported I
+  size : keySize I.vk ≤ maxKeySize
+  quotient : QuotientReadable I
+  compiler : Gen.CompilerAccepts I
 \end{lean}
 
 In the table, \emph{Rust} means that the Rust generator refuses or panics too; \emph{Key}, that it is true of every key that Rust makes; \emph{V1}, that our generator does not do more yet;
@@ -53,7 +56,7 @@ Field & The key or the options satisfy & Kind \\
 \code{instanceQueriesCur} & every instance query is at the current row & Rust \\
 \code{accumulator} & the accumulator's encoding fits the public inputs and the key & Rust \\
 \code{accNoTail} & the accumulator ends the public inputs: no scalars for fixed bases & V1 \\
-\code{keyShape} & the parts of the key fit together (numbers of commitments, widths of points, indices of queries) & Key \\
+\code{keyShape} & the parts of the key fit together (\code{KeyFits}: $n = 2^k$, one commitment per fixed column, widths of points, a phase for every advice column and challenge, the simple selectors counted, every query of an existing column) & Key \\
 \code{domain} & $\omega$ has order exactly $2^k$; its inverse and the barycentric weight are right & Key \\
 \code{challengePhase} & the phase of every challenge has an advice column & Key \\
 \code{permutation} & every column of the permutation argument is read in the current row & Key \\
@@ -62,14 +65,15 @@ Field & The key or the options satisfy & Kind \\
 \code{blinding} & the blinding rows can be counted & Rust \\
 \code{counts} & contract and Rust verifier count the messages of a proof alike. Fails if a fixed column is opened at two rotations; the Rust verifier then panics on honest proofs & added \\
 \code{rotations} & different rotations are different rows modulo $2^k$ & added \\
-\code{opening} & no polynomial is opened twice at one rotation; at most 28 rotations, 65 polynomials in one point set, 56 members and 8 point sets & Size \\
+\code{opening} & no polynomial is opened twice at one rotation; at most 28 rotations, 65 polynomials in one point set, 56 members and 8 point sets (each a named constant: \code{rotationRoom}, \code{setPolysRoom}, \code{setEvalsRoom}, \code{pointSetRegions}) & Size \\
 \code{adviceOpened} & every advice column is opened somewhere & Rust \\
 \code{pointSetsFixed} & the number of point sets does not depend on $x$ & added \\
 \code{lagrange} & the public inputs (at least one) and the blinding factors are at most 173 together & Size \\
 \code{firstRun} & at most 67 public inputs, or one advice phase, or a challenge right after the first phase & Size \\
 \code{gateReads} & if there are gate polynomials, one of them reads an advice cell & Proof \\
 \code{size} & the counts of the key add up to at most $2^{15}$ & Proof \\
-\code{quotient} & the chosen quotient compiler accepts the gates, lookups and trash arguments: six tests for the interpreter, four for the direct quotient & V1 \\
+\code{quotient} & every polynomial of the quotient can be lowered: no virtual selector, only the key's own queries and challenges; each gate's first simple selector is in a column that holds one; for the interpreter, there are at most 256 simple selectors (\code{QuotientReadable}) & Key, Rust \\
+\code{compiler} & \textbf{runs the generator's compiler}, at the addresses of the first plan: for the interpreter, the gate polynomials in its program (after the first four, not native) have a simple selector, proved instructions only and at most 256 constants, each one after the first four compiles alone, the lines printed as Yul read bound names, addresses with two bytes; for the direct quotient, the table fits in $2^{16}$ words (\code{Gen.CompilerAccepts}) & V1 \\
 \end{longtable}}
 
 The deployed key has 19 public inputs, 43 polynomials in its largest point set, 5 point sets, and counts that add up to 171.

@@ -194,10 +194,6 @@ theorem plain_digit {c : Char} (h : c.isDigit = true) : plainChar c = true := by
 theorem noteOk_pre {a b : String} (h : plain a = true) : noteOk (a ++ b) = noteOk b := by
   rw [noteOk, String.toList_append, isInert_append h, noteOk]
 
-/-- A line indented: its tags are in the rest. -/
-@[text_ok] theorem noteOk_sp (k : Nat) (s : String) : noteOk (sp k ++ s) = noteOk s :=
-  noteOk_pre (plain_sp k)
-
 /-! ### Names -/
 
 /-- **A word that can name a variable**: letters, digits and `_`, the first a small letter, and with

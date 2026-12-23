@@ -33,7 +33,7 @@ variable {m : LayoutPlan} {code cert : Nat} {X : MoreConsts}
 /-- **The linearization**, if the constants `X_MPTR` and `QUOTIENT_MPTR` have its addresses. -/
 theorem codeOk_lin {p : LinPlan} (hx : m.slot .x = p.xMptr) (hq : m.slot .quotient = p.quotMptr) :
     codeOk (tab m code cert X) true (linearizationPC p) = true := by
-  simp only [linearizationPC, linBannerTrivia, bar, text_ok, hx, hq]
+  simp only [linearizationPC, bar, text_ok, hx, hq]
 
 /-- **The Lagrange block**, if its record has the memory map's addresses. -/
 theorem okL_lagrange {P : LagrangePlan} (hv : m.vkMptr = P.vkMptr) (ht : m.thetaMptr = P.thetaMptr)
@@ -64,7 +64,7 @@ theorem fnOk_ecPairing {P : PairingPlan} (hv : m.vkMptr = P.vkMptr) (il ir s : N
 theorem okL_finalPairing {P : PairingPlan} (ht : m.thetaMptr = P.thetaMptr) (hasAcc : Bool)
     (s : Nat) : okL (tab m code cert X) true (finalPairingPC P hasAcc s) = true := by
   simp only [finalPairingPC, accBatchPC, foldAccPC, flagCallIfPC,
-    pairingLhsSlot, pairingRhsSlot, accLhsSlot, accRhsSlot, thetaG1, accBatchNote, finalPairingNote,
+    pairingLhsSlot, pairingRhsSlot, accLhsSlot, accRhsSlot, thetaG1,
     requireSuccess, LayoutPlan.slot, ThetaSlot.word, text_ok, ht, ite_self]
 
 /-! ### Accumulator -/
@@ -76,7 +76,8 @@ theorem okL_finalPairing {P : PairingPlan} (ht : m.thetaMptr = P.thetaMptr) (has
 theorem fnOk_accDecoders (kind : AccKind) (n i : Nat) :
     ∀ f ∈ accDecodersPF kind n i, fnOk (tab m code cert X) f = true := by
   cases kind <;>
-  simp only [accDecodersPF, accShiftedPF, accDecodeNote, accIsPm1PF, accPackingPF, accCoordPF,
+  simp only [accDecodersPF, accShiftedPF, accDecodeNote, Comments.Accumulator.decodePointPair,
+    Comments.Accumulator.decodePointAndScalar, accIsPm1PF, accPackingPF, accCoordPF,
     accPointPF, accPointWordsPC, accPointCorePC, List.forall_mem_cons, List.not_mem_nil,
     false_implies, implies_true, text_ok]
 
@@ -111,7 +112,8 @@ theorem fnOk_accValidate {P : AccPlan} (ht : m.thetaMptr = P.thetaMptr)
   simp only [accValidatePF, accSetupPC, accLoadPC, accLhsMsmPC, accRhsPC, accRhsPairPC, accRhsMsmPC,
     nextPairPC, flagCallIfPC, AccPlan.lhs, AccPlan.rhs, accLhsSlot, accRhsSlot, thetaG1,
     String.reduceAppend, text_ok, hi, hT]
-  cases P.kind <;> simp only [text_ok, hN, LayoutPlan.slot, ThetaSlot.word, ht]
+  cases P.kind <;> simp only [Comments.Accumulator.lhsLayoutPair,
+    Comments.Accumulator.lhsLayoutFlag, text_ok, hN, LayoutPlan.slot, ThetaSlot.word, ht]
 
 /-- **All functions for the accumulator**; there are none without one. -/
 theorem fnOk_accHelpers {acc : Option AccPlan} (ht : ∀ P, acc = some P → m.thetaMptr = P.thetaMptr)

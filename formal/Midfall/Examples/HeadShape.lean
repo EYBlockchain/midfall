@@ -57,13 +57,14 @@ structure FactsWithoutShape (I : GenInput) (A : Artifacts) : Prop where
   /-- As `HeadChecked.block`. -/
   block : A.headGuard = emitL A.headCode
   /-- As `HeadChecked.checked`. -/
-  checked : ∃ R, checkL A.ctx none ⟨["shell_selector"], [], A.ctx.L.entryD 0 0, true, []⟩ 0
+  checked : ∃ R, checkL A.ctx none
+    { ns := ["shell_selector"], K := [], D := A.ctx.L.entryD 0 0, clean := true, flags := [] } 0
     A.headCode = .ok R
   /-- As `HeadChecked.sites`. -/
   sites : sitesL A.headCode 0 = some 0
   /-- As `GenFacts.guard`. -/
   guard : I.render.layout = .raised → ∃ rest,
-    A.code = .ifNZ (.op2 .gt (.load (.lit 0x40) "fmp" 0) (.lit (lowBase .raised))) [.revert0]
+    A.code = .ifNZ (.op2 .gt (.load (.lit 0x40) .fmp 0) (.lit (lowBase .raised))) [.revert0]
       :: rest
   /-- As `GenFacts.decoder`. -/
   decoder : ∀ (fmp : U256) (W : ExecEnv) (P : Precompiles) (H : Halo2.Hash) (call : Call),
@@ -93,13 +94,13 @@ def requireEq (a : AExpr) (n : Nat) : ACode := .ifNZ (.op1 .iszero (.op2 .eq a (
     `out`. -/
 def acceptEmpty : List ACode :=
   [requireEq (.cd (.lit 4)) 0x40, requireEq (.cd (.lit 0x24)) 0x60, requireEq (.cd (.lit 0x44)) 0,
-   requireEq (.cd (.lit 0x64)) 0, requireEq .cdsize 0x84, .store (.lit 0x1000) "out" 0 (.lit 1),
-   .ret (.lit 0x1000) "out" 0]
+   requireEq (.cd (.lit 0x64)) 0, requireEq .cdsize 0x84, .store (.lit 0x1000) .out 0 (.lit 1),
+   .ret (.lit 0x1000) .out 0]
 
 /-- The layout of the first two examples: the free-memory pointer's word, and one word at
     `0x1000`. -/
 def shapeLayout : Layout :=
-  Layout.ofRegions [("fmp", ⟨0x40, 1⟩), ("out", ⟨0x1000, 1⟩)] none rfl
+  Layout.ofRegions [(.fmp, ⟨0x40, 1⟩), (.out, ⟨0x1000, 1⟩)] none rfl
 
 /-- The result is a return of the word 1. -/
 def returnsOne : Res → Bool
@@ -153,7 +154,8 @@ theorem acceptEmpty_decoder {C : Ctx} {env : ExecEnv} {ω : Oracle} {V : Vars} {
 theorem mainChecked_of_eval {I : GenInput} {A : Artifacts} {base : Nat} (hb : I.layoutBase = base)
     (rs : List (RegionName × Region)) (h1 : A.main = emitFns A.ctx.F ++ emitL A.code)
     (h2 : accepts (checkL A.ctx none
-      ⟨["vk", "shell_selector"], [], A.ctx.L.entryD 0x80 base, true, []⟩ 0 A.code) = true)
+      { ns := ["vk", "shell_selector"], K := [], D := A.ctx.L.entryD 0x80 base, clean := true,
+        flags := [] } 0 A.code) = true)
     (h3 : sitesL A.code 0 = some 0) (hsmall : _)
     (h4 : A.ctx.L = Layout.ofRegions rs none hsmall)
     (h5 : rs.all (fun p => decide (base ≤ p.2.base ∨ p.2.base + 32 * p.2.words ≤ 0x80)) = true) :
@@ -173,11 +175,11 @@ def headWrites : Artifacts where
   verifierSol := ""
   vkSol := ""
   payload := []
-  headCode := [.store (.lit 0x40) "fmp" 0 (.lit 0)]
-  headGuard := emitL [.store (.lit 0x40) "fmp" 0 (.lit 0)]
-  code := .ifNZ (.op2 .gt (.load (.lit 0x40) "fmp" 0) (.lit (lowBase .raised))) [.revert0] ::
+  headCode := [.store (.lit 0x40) .fmp 0 (.lit 0)]
+  headGuard := emitL [.store (.lit 0x40) .fmp 0 (.lit 0)]
+  code := .ifNZ (.op2 .gt (.load (.lit 0x40) .fmp 0) (.lit (lowBase .raised))) [.revert0] ::
     acceptEmpty
-  main := emitL (.ifNZ (.op2 .gt (.load (.lit 0x40) "fmp" 0) (.lit (lowBase .raised)))
+  main := emitL (.ifNZ (.op2 .gt (.load (.lit 0x40) .fmp 0) (.lit (lowBase .raised)))
     [.revert0] :: acceptEmpty)
   ctx := ⟨shapeLayout, []⟩
 
@@ -193,9 +195,9 @@ theorem headWrites_facts {I : GenInput} (hI : I.render.layout = .raised) :
   decoder fmp W P H call := by
     rintro ⟨-, w, σ, hr, -⟩
     refine acceptEmpty_decoder (C := headWrites.ctx) (ω := Oracle.ordinary P)
-      (V := Shell.entryVars W) (σ := (Shell.entryStore shapeLayout fmp).set (.mem "fmp" 0) 0)
+      (V := Shell.entryVars W) (σ := (Shell.entryStore shapeLayout fmp).set (.mem .fmp 0) 0)
       (env := (Shell.callState W H call).env)
-      (pre := [.ifNZ (.op2 .gt (.load (.lit 0x40) "fmp" 0) (.lit (lowBase .raised))) [.revert0]])
+      (pre := [.ifNZ (.op2 .gt (.load (.lit 0x40) .fmp 0) (.lit (lowBase .raised))) [.revert0]])
       rfl rfl fun h => ?_
     rw [show Meaning.run headWrites fmp W P H call = _ from h] at hr; cases hr
 
@@ -275,21 +277,22 @@ def headAlias : Artifacts where
   verifierSol := ""
   vkSol := ""
   payload := []
-  headCode := [.store (.lit 0x1000) "a" 0 (.lit 1)]
-  headGuard := emitL [.store (.lit 0x1000) "a" 0 (.lit 1)]
-  code := [.ret (.lit 0x1000) "b" 0]
-  main := emitL [.ret (.lit 0x1000) "b" 0]
-  ctx := ⟨Layout.ofRegions [("a", ⟨0x1000, 1⟩), ("b", ⟨0x1000, 1⟩)] none rfl, []⟩
+  headCode := [.store (.lit 0x1000) (.ex "a") 0 (.lit 1)]
+  headGuard := emitL [.store (.lit 0x1000) (.ex "a") 0 (.lit 1)]
+  code := [.ret (.lit 0x1000) (.ex "b") 0]
+  main := emitL [.ret (.lit 0x1000) (.ex "b") 0]
+  ctx := ⟨Layout.ofRegions [(.ex "a", ⟨0x1000, 1⟩), (.ex "b", ⟨0x1000, 1⟩)] none rfl, []⟩
 
 /-- The meaning of `headAlias` returns 0 on every call. -/
 theorem headAlias_rejects (fmp : U256) (W : ExecEnv) (P : Precompiles) (H : Halo2.Hash)
     (call : Call) : ¬ Meaning.Accepts headAlias fmp W P H call := by
   rintro ⟨-, w, σ, hr, hw⟩
-  have h0 : Shell.entryStore headAlias.ctx.L fmp (.mem "b" 0) = 0 := by
+  have h0 : Shell.entryStore headAlias.ctx.L fmp (.mem (.ex "b") 0) = 0 := by
     show loadWord (storeWord (fun _ => 0) 0x40 fmp) 0x1000 = 0
     rw [Word.loadWord_storeWord_disjoint _ _ _ _ (by omega)]
     decide +kernel
-  have hr : Res.returned (Shell.entryStore headAlias.ctx.L fmp (.mem "b" 0)) _ = .returned w σ := hr
+  have hr : Res.returned (Shell.entryStore headAlias.ctx.L fmp (.mem (.ex "b") 0)) _ =
+      .returned w σ := hr
   rw [h0] at hr
   cases hr
   exact absurd (Bytes.wordBytes_inj hw) (by decide)

@@ -14,7 +14,7 @@ The opening argument as a function on field elements and points, shaped by the p
 `linearizeAt` must be (`QueriesMatch`). Layer: algebra (SPEC §10), the typed program.
 
 ## Main definitions
-* `rotPoint`: an opening point.
+* `rotPoint` (`Midfall/Proofs/Domain.lean`): an opening point.
 * `linComT`, `comT`, `evalT`: the linearized commitment, any opened commitment, any evaluation.
 * `refValue`: the group value of a commitment as the Reference uses it.
 * `QueriesMatch`: **the Reference's opening queries are the planned ones.**

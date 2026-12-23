@@ -1,0 +1,132 @@
+{
+  "advice_column_phase": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    2
+  ],
+  "advice_queries": [
+    [
+      5,
+      0
+    ],
+    [
+      3,
+      0
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      7,
+      0
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      6,
+      0
+    ],
+    [
+      4,
+      0
+    ],
+    [
+      2,
+      0
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      1,
+      1
+    ]
+  ],
+  "blinding_factors": 7,
+  "cs_degree": 5,
+  "extended_k": 9,
+  "fixed_commitments_compressed_hex": [
+    "926b4d17a4d1d4d13473a42aedc4a022dcca705fda719ffac2f60661586476523a24b63a24c4df1105a9b4faac793569",
+    "8550a17a2e3adbdc0171d088baa04aa154be0cf5ee5b100b20aae263d1a4893df8c8bebd1086319c9d15ac1051df9151",
+    "88ee8eab5c31dae3feb5cecf1d7bd85cc9ec55a9ba1f1664a0ce8384b95c97b3b1bb214265c78e04fba4dc171489e4a6",
+    "8c5f97702c3cff7bc2e7d22e2532f1a487e0ef8c362d79e61ca76482f96559c8a9a8b1063be3021f94315ec7a70fe6d7",
+    "a1b13801bef249b869d79882eb8ca8859fe765d1a60e6c84a2d38bc5261e9bb2b2cb6bff8f7a1c0c43c4a061df216ac4"
+  ],
+  "fixed_queries": [
+    [
+      0,
+      1
+    ],
+    [
+      1,
+      0
+    ],
+    [
+      2,
+      0
+    ],
+    [
+      3,
+      0
+    ],
+    [
+      4,
+      0
+    ]
+  ],
+  "instance_queries": [
+    [
+      0,
+      0
+    ]
+  ],
+  "k": 7,
+  "n": 128,
+  "nb_public_inputs": 2,
+  "num_advice_columns": 8,
+  "num_challenges": 2,
+  "num_committed_instances": 1,
+  "num_fixed_columns": 5,
+  "num_instance_columns": 2,
+  "num_lookups": 1,
+  "num_trashcans": 0,
+  "omega_be_hex": "6898111413588742b7c68b4d7fdd60d098d0caac87f5713c5130c2c1660125be",
+  "omega_inv_be_hex": "60c7efec34093e9a725ce48f79bf9cd60081066e578d78bf6207cd2f20df9d12",
+  "permutation_commitments_compressed_hex": [],
+  "quotient_poly_degree": 4,
+  "scalar_num_bits": 255,
+  "schema": 1,
+  "selector_flags": [
+    {
+      "col_idx": 0,
+      "is_simple": false
+    },
+    {
+      "col_idx": 1,
+      "is_simple": false
+    },
+    {
+      "col_idx": 2,
+      "is_simple": true
+    },
+    {
+      "col_idx": 3,
+      "is_simple": true
+    },
+    {
+      "col_idx": 4,
+      "is_simple": false
+    }
+  ],
+  "transcript_repr_be_hex": "2c3711184d320e6a4401cfe9f75dec157a8e951de7b1c6165f21d3df6c318ac6",
+  "truncated_challenges": true
+}

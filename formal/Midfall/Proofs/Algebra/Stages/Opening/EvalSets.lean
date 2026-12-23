@@ -62,7 +62,7 @@ theorem evalAt_word (p : Plan) (c : Option CommitSlot) (rot : ℤ) :
 theorem not_evalSetW {p : Plan} {s i : ℕ} {T : OpeningSet}
     (h : i < p.opening.ix .qEvalSet + p.opening.evalOff s ∨
       p.opening.ix .qEvalSet + p.opening.evalOff s + T.rots.length ≤ i) :
-    ¬ evalSetW p s T (.mem "data" i) := by
+    ¬ evalSetW p s T (.mem .data i) := by
   rintro (⟨j, hj, he⟩ | ⟨-, j, -, he⟩)
   · have := (Slot.mem.inj he).2; omega
   · exact evalTab_ne_data s (Slot.mem.inj he).1.symm
@@ -78,7 +78,7 @@ def SetsInv (p : Plan) (a : Reads (Fr r) G × Quot (Fr r)) (V : Vars) (σ : Stor
     (V' : Vars) (τ : Store) : Prop :=
   V' = V ∧ RepEvalsIn p a τ ∧
     (∀ s < m, ∀ S, p.sets[s]? = some S → RepSetEval p s (setEvalT p a.1 a.2 S) τ) ∧
-    ∀ k, ¬ evalSetsW p k → τ k = σ k
+    SameOut (evalSetsW p) σ τ
 
 /-- **The batched evaluations of all point sets.**
 
@@ -115,7 +115,8 @@ theorem evalSets_refines {Pc : Precompiles} (C : Ctx) (env : ExecEnv) (p : Plan)
         cases hr : T.rolled
         · exact evalSet_unrolled_refines C env p hs s _ T hS hT hr
         · exact evalSet_rolled_refines C env p hs s _ T hS hT hr
-      obtain ⟨τ', e', hb, hf'⟩ := hstep a V' τ hV ha'
+      obtain ⟨_, τ', e', ⟨hV'', hb⟩, hf'⟩ := hstep a V' τ hV ha'
+      rw [hV''] at e'
       have hin : p.opening.evalOff s + T.rots.length ≤ 56 := (evalOff_add_le _ hT hsl).trans h56
       have hq := openIx_word p .qEvalSet
       simp only [OpeningWord.entry] at hq
@@ -144,7 +145,7 @@ theorem evalSets_refines {Pc : Precompiles} (C : Ctx) (env : ExecEnv) (p : Plan)
           rw [hf' _ (not_evalSetW (.inl (by omega)))]
           exact hw t (by omega) S hS' k hk)
     V σ ⟨rfl, ha, fun s hs => absurd hs (by omega), fun _ _ => rfl⟩
-  refine ⟨τ, by rw [hcode]; exact e, fun s S hS => h₁ s ?_ S hS, h₂⟩
+  refine ⟨_, τ, by rw [hcode]; exact e, ⟨rfl, fun s S hS => h₁ s ?_ S hS⟩, h₂⟩
   rw [hlen]
   exact (List.getElem?_eq_some_iff.mp hS).1
 

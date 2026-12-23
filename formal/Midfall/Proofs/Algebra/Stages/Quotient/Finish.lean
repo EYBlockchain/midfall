@@ -58,12 +58,12 @@ variable {C : Ctx} {env : ExecEnv} {ω : Oracle}
     these buckets by `y` to its tail, and change nothing else. -/
 theorem tails_sem (cfg : QCfg) (len : ℕ) {V : Vars} (hr : look V "r" = some rW) (y : Fr r)
     (b : ℕ → Fr r) : ∀ (ts : List ℕ) (k : ℕ) (σ : Store),
-      (∀ s, k ≤ s → s < k + ts.length → σ (.mem "sel" s) = wd (b s)) →
-      (∀ t ∈ ts, t = 0 ∨ σ (.mem "spow" t) = wd (y ^ t)) →
+      (∀ s, k ≤ s → s < k + ts.length → σ (.mem .sel s) = wd (b s)) →
+      (∀ t ∈ ts, t = 0 ∨ σ (.mem .spow t) = wd (y ^ t)) →
       ∃ σ', semL C env ω (toACodeL (qTailsPC cfg len (tailLines ts k))) V σ = .next V σ' ∧
         (∀ s, k ≤ s → s < k + ts.length →
-          σ' (.mem "sel" s) = wd (b s * y ^ ts.getD (s - k) 0)) ∧
-        ∀ i, (∀ s, k ≤ s → s < k + ts.length → i ≠ .mem "sel" s) → σ' i = σ i := by
+          σ' (.mem .sel s) = wd (b s * y ^ ts.getD (s - k) 0)) ∧
+        ∀ i, (∀ s, k ≤ s → s < k + ts.length → i ≠ .mem .sel s) → σ' i = σ i := by
   intro ts
   induction ts with
   | nil =>
@@ -77,19 +77,19 @@ theorem tails_sem (cfg : QCfg) (len : ℕ) {V : Vars} (hr : look V "r" = some rW
     obtain ⟨σ₁, e₁, b₁, f₁⟩ : ∃ σ₁,
         semL C env ω (toACodeL (qTailsPC cfg len (tailLines (t :: ts) k))) V σ =
           semL C env ω (toACodeL (qTailsPC cfg len (tailLines ts (k + 1)))) V σ₁ ∧
-        σ₁ (.mem "sel" k) = wd (b k * y ^ t) ∧ ∀ i, i ≠ .mem "sel" k → σ₁ i = σ i := by
+        σ₁ (.mem .sel k) = wd (b k * y ^ t) ∧ ∀ i, i ≠ .mem .sel k → σ₁ i = σ i := by
       have h1 := hb k le_rfl (by omega)
       by_cases h0 : t = 0
       · refine ⟨σ, by simp [tailLines, h0], by simp [h0, h1], fun _ _ => rfl⟩
       · have h2 := p1.resolve_left h0
-        refine ⟨σ.set (.mem "sel" k) (wd (b k * y ^ t)), ?_, by simp [Store.set],
+        refine ⟨σ.set (.mem .sel k) (wd (b k * y ^ t)), ?_, by simp [Store.set],
           fun i hi => by simp [Store.set, hi]⟩
         have e : tailLines (t :: ts) k = ⟨k, t⟩ :: tailLines ts (k + 1) := by
           simp [tailLines, h0]
         have h3 : (ACode.block (toACodeL [.letE "q_sel_ptr" (padd (selPE cfg len) (ph (32 * k))),
-            .store (pv "q_sel_ptr") "sel" k (pmulmod (.load (pv "q_sel_ptr") "sel" k)
-              (.load (padd (ph (cfg.spowAddr len)) (ph (32 * t))) "spow" t) (pv "r"))])).sem
-            C env ω V σ = .next V (σ.set (.mem "sel" k) (wd (b k * y ^ t))) := by
+            .store (pv "q_sel_ptr") .sel k (pmulmod (.load (pv "q_sel_ptr") .sel k)
+              (.load (padd (ph (cfg.spowAddr len)) (ph (32 * t))) .spow t) (pv "r"))])).sem
+            C env ω V σ = .next V (σ.set (.mem .sel k) (wd (b k * y ^ t))) := by
           simp [toACodeL, PCode.toACode, PExpr.toAExpr, semL, ACode.sem, AExpr.eval, look_cons,
             hr, h1, h2, wd_mul, restoreV]
         rw [e, qTailsPC, List.map_cons, toACodeL, PCode.toACode, semL_cons_next _ h3]
@@ -125,9 +125,9 @@ theorem finish_sem (S : QSetting C p vk Q D) {V0 V : Vars}
     (hV : Inner V0 (wd rd.y) V) {a : Accs r} {σ : Store} (ha : AccRep Q.cfg rd.y a σ) :
     ∃ V' σ', semL C env ω (toACodeL (qFinishPC Q.cfg (qLen Q) Q.parts.tails Q.parts.quotEval)) V σ =
         .next V' σ' ∧ (∃ A, V' = A ++ V0) ∧
-      σ' (.mem "data" (slotIx p .quotientEval)) = wd (-a.main) ∧
+      σ' (.mem .data (slotIx p .quotientEval)) = wd (-a.main) ∧
       (∀ s < Q.cfg.nsel,
-        σ' (.mem "sel" s) = wd (a.bucket s * rd.y ^ D.program.tails.getD s 0)) ∧
+        σ' (.mem .sel s) = wd (a.bucket s * rd.y ^ D.program.tails.getD s 0)) ∧
       ∀ k, ¬ quotW p k → σ' k = σ k := by
   obtain ⟨⟨A, rfl⟩, hr, hy⟩ := hV
   have F := quotFacts S.toQPlanned
@@ -149,12 +149,12 @@ theorem finish_sem (S : QSetting C p vk Q D) {V0 V : Vars}
       rcases Nat.eq_zero_or_pos t with h | h
       · exact .inl h
       · exact .inr (ha.pow t h ((F.tailPow t ht).resolve_left (by omega)))
-  have hm : σ₁ (.mem "numer" 0) = wd a.main := (f₁ _ (by simp)).trans ha.main
+  have hm : σ₁ (.mem .numer 0) = wd a.main := (f₁ _ (by simp)).trans ha.main
   have h0 : (0 : U256) = wd 0 := zero_w r_frMod
   have hn : Op3.addmod.eval 0 (Op2.sub.eval rW (wd a.main)) rW = wd (-a.main) := by
     rw [h0, wd_sub, zero_sub]
   refine ⟨("linearization_expected_eval", wd (-a.main)) :: (A ++ V0),
-    σ₁.set (.mem "data" (slotIx p .quotientEval)) (wd (-a.main)), ?_, ⟨_ :: A, rfl⟩,
+    σ₁.set (.mem .data (slotIx p .quotientEval)) (wd (-a.main)), ?_, ⟨_ :: A, rfl⟩,
     by simp [Store.set], fun s hs => ?_, fun k hk => ?_⟩
   · rw [hc, semL_append_next _ e₁]
     simp only [qExpectedPC, toACodeL, PCode.toACode, PExpr.toAExpr, semL, ACode.sem, AExpr.eval, hq,
@@ -162,8 +162,8 @@ theorem finish_sem (S : QSetting C p vk Q D) {V0 V : Vars}
     rfl
   · have := b₁ s (Nat.zero_le _) (by rw [F.tails]; omega)
     simpa [Store.set] using this
-  · have h1 : k ≠ .mem "data" (slotIx p .quotientEval) := fun h => hk (.inr (.inr h))
-    have h2 : ∀ s, k ≠ .mem "sel" s := fun s h => hk (.inl (.inl ⟨s, .inr (.inl h)⟩))
+  · have h1 : k ≠ .mem .data (slotIx p .quotientEval) := fun h => hk (.inr (.inr h))
+    have h2 : ∀ s, k ≠ .mem .sel s := fun s h => hk (.inl (.inl ⟨s, .inr (.inl h)⟩))
     rw [← f₁ k fun s _ _ => h2 s]; simp [Store.set, h1]
 
 end

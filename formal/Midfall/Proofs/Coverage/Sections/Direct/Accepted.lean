@@ -126,7 +126,7 @@ theorem direct_accepted {I : GenInput} {z : QuotientSizes} {p : Plan} {d : Direc
     (hp : Plan.of I z = .ok p) (hd : DirectOf p d) (htop : p.layout.traceMptr < 2 ^ 32)
     (hm : p.layout.mainMap.ok = true) {C : Ctx} (hL : IsMain C.L p.layout.mainMap) {K : KeyPlan}
     (hK : p.keyPlan (blockOf p d).code = .ok K)
-    (hrom : C.L.rom = some ⟨"vk", "vk", (K.runtime.drop 1).toArray⟩)
+    (hrom : C.L.rom = some ⟨.vk, "vk", (K.runtime.drop 1).toArray⟩)
     (hF : InTable C.F (blockOf p d).section.fns) :
     Acc C none (cutS C.L (tNames p.transcript) false true)
       [(blockOf p d).section.code.toACode] (cutS C.L (tNames p.transcript) true true) := by

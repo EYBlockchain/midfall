@@ -1,4 +1,5 @@
 import Midfall.Ir.Helpers
+import Midfall.Ir.Blocks.Comments.Transcript
 
 /-!
 # Midfall.Ir.Blocks.Transcript.Reads: proof reads and challenge squeezes
@@ -13,6 +14,9 @@ scalar loop serves the evaluations and the `q_evals`. The acceptance triples of 
 of the squeeze are in `Midfall.Proofs.Coverage.Blocks.Transcript`, their meanings in
 `Midfall.Proofs.Algebra.Meaning.Transcript` (both stated at the advice loop's names and at a
 named challenge constant). Layer 2 (`Ir`) of SPEC §5.3.
+
+The comment lines it prints are data, in `Midfall.Ir.Blocks.Comments.Transcript`; the code
+refers to them by name.
 
 ## Main definitions
 * `g1ReadPC pre note dst wk r t a`: one G1 read: absorb the point at `proof_cptr`, copy it to
@@ -149,43 +153,33 @@ def g1LoopP (wk : String) (r : RegionName) (n t0 a0 : Nat) : ACode :=
 theorem g1LoopPC_toACode (pre : List Trivia) (wk : String) (r : RegionName) (note : List Trivia)
     (n t0 a0 : Nat) : (g1LoopPC pre wk r note n t0 a0).toACode = g1LoopP wk r n t0 a0 := rfl
 
-/-- The comment before the advice loop of user phase `phase` (1-based, the template's
-    `loop.index`). -/
-def phaseHdr (phase : Nat) : List Trivia :=
-  [c' s!"---- User phase {phase} ----",
-   c' "Advice commitments for this phase are absorbed before the phase's",
-   c' "challenge squeezes. The number of commitments and challenges is",
-   c' "generated from the protocol plan."]
-
 /-- The advice loop of user phase `phase` (Rust: the phase's index and its commitment count `n`,
     `UserPhase::advice_bytes = 128 n`, `render/models.rs:360`), with its comments; `t0` and `a0`
     are the first transcript and advice words. The G1 loop with the walk `advice_walk` over the
     region `r`: `data` in the whole contract (`Midfall.Ir.Blocks.Regions`), `adv` in the slice. -/
-def advLoopPC (phase n t0 a0 : Nat) (r : RegionName := "adv") : PCode :=
-  g1LoopPC (phaseHdr phase) "advice_walk" r
-    [c' "Store the commitment at its phase-ordered advice slot."] n t0 a0
+def advLoopPC (phase n t0 a0 : Nat) (r : RegionName := .adv) : PCode :=
+  g1LoopPC (Comments.Transcript.phase phase) "advice_walk" r Comments.Transcript.adviceStore n t0 a0
 
 /-- **The printed advice loop is the G1 loop at `advice_walk` and `adv`**, for every phase
     index, count and start words. -/
 theorem advLoopPC_toACode (phase n t0 a0 : Nat) :
-    (advLoopPC phase n t0 a0).toACode = g1LoopP "advice_walk" "adv" n t0 a0 := rfl
+    (advLoopPC phase n t0 a0).toACode = g1LoopP "advice_walk" .adv n t0 a0 := rfl
 
 /-! ### Scalar reads -/
 
 /-- Iteration body of a scalar loop: read the word at `proof_cptr`, revert unless it is below
     `r` (comment `chk` before the test), spill it to `ev[e]` when `spill`, absorb it at
     transcript word `t`, advance `proof_cptr` by 32 bytes. -/
-def frBodyPC (chk : List Trivia) (spill : Bool) (t e : Nat) (ev : RegionName := "evals") :
+def frBodyPC (chk : List Trivia) (spill : Bool) (t e : Nat) (ev : RegionName := .evals) :
     List PCode :=
   [.letE "eval" (.cd (pv "proof_cptr")),
    .pre chk (.ifNZ (.op1 .iszero (.op2 .lt (pv "eval") (pv "r"))) [.revert0] true)] ++
   (if spill then
-    [.pre [c' "Spill for quotient numerator and PCS codegen."]
+    [.pre Comments.Transcript.evalSpill
        (.store (pv "eval_buf") ev e (pv "eval")),
      .assign "eval_buf" (padd (pv "eval_buf") (ph 0x20))]
    else []) ++
-  [.pre (if spill then [c' "Absorb the exact BE field word used by the native",
-                        c' "Keccak transcript."] else [])
+  [.pre (if spill then Comments.Transcript.evalAbsorb else [])
      (.call false ["buf_len"] "common_word" [pv "buf_len", pv "eval"] (cwI t)),
    .assign "proof_cptr" (padd (pv "proof_cptr") (ph 0x20))]
 
@@ -193,7 +187,7 @@ def frBodyPC (chk : List Trivia) (spill : Bool) (t e : Nat) (ev : RegionName := 
     `abi/proof.rs:22`; `template_constants.word_bytes`, `render/models.rs:31`, is the 32), each
     range-checked, absorbed at transcript words `t0 …`, and spilled to `ev[e0 …]` (through
     `eval_buf`) when `spill`. The evaluation loop spills, the `q_eval` loop does not. -/
-def frLoopPC (chk : List Trivia) (spill : Bool) (n t0 e0 : Nat) (ev : RegionName := "evals") :
+def frLoopPC (chk : List Trivia) (spill : Bool) (n t0 e0 : Nat) (ev : RegionName := .evals) :
     PCode :=
   .forN n [.letE "end" (padd (pv "proof_cptr") (ph (32 * n)))]
     (.op2 .lt (pv "proof_cptr") (pv "end")) (fun _ => [])
@@ -205,28 +199,20 @@ def frLoopPC (chk : List Trivia) (spill : Bool) (n t0 e0 : Nat) (ev : RegionName
     `tr[0 … w-1]` (from `TRANSCRIPT_MPTR = tm`), store the challenge at `rc[ic]`, whose address
     is `a`: a named constant (`THETA_MPTR`) or, for a user-phase challenge,
     `add(CHALLENGE_MPTR, 32 k)`. Rust: the challenge's constant name or offset. -/
-def sqCallPC (a : PExpr) (tm w ic : Nat) (rc : RegionName := "ch") : PCode :=
+def sqCallPC (a : PExpr) (tm w ic : Nat) (rc : RegionName := .ch) : PCode :=
   .call false ["buf_len"] "squeeze_to" [pv "buf_len", a] (squeezeI tm w rc ic)
 
 /-- **The printed squeeze call site, decorations dropped.** -/
 theorem sqCallPC_toACode (a : PExpr) (tm w ic : Nat) :
     (sqCallPC a tm w ic).toACode =
-      .call false ["buf_len"] "squeeze_to" [av "buf_len", a.toAExpr] (squeezeI tm w "ch" ic) :=
+      .call false ["buf_len"] "squeeze_to" [av "buf_len", a.toAExpr] (squeezeI tm w .ch ic) :=
   rfl
 
 /-- The 128-bit mask of `x3` right after its squeeze, with the template's comment: `x3` is
     `rc[ic]`, at the constant `X3_MPTR` of value `cA`. Printed only when the Rust switch
     `truncated_challenges` (`render/models.rs:517`) is on. -/
-def x3MaskPC (cA ic : Nat) (rc : RegionName := "ch") : PCode :=
-  .pre [c' "truncated-challenges mirrors midnight-proofs",
-        c' "proofs/src/poly/kzg/mod.rs:",
-        c' "  - x3 is the f_com evaluation point and is truncated",
-        c' "    immediately after squeeze.",
-        c' "  - x1 and x4 remain full squeezed Fr words, but later PCS",
-        c' "    batching stores truncate(x1^i) and truncate(x4^i) while",
-        c' "    keeping the internal power accumulators full precision.",
-        c' "This direct x3 mask is therefore one part of the PCS truncation",
-        c' "rule, not the only truncated value used by the verifier."]
+def x3MaskPC (cA ic : Nat) (rc : RegionName := .ch) : PCode :=
+  .pre Comments.Transcript.x3Mask
     (.store (pn "X3_MPTR" cA) rc ic
       (.op2 .and (.load (pn "X3_MPTR" cA) rc ic) (ph mask128)))
 

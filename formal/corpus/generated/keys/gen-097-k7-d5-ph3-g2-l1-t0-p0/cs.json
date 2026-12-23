@@ -1,0 +1,359 @@
+{
+  "blinding_factors": 7,
+  "challenge_phase": [
+    0,
+    1
+  ],
+  "cs_degree": 5,
+  "gates": [
+    {
+      "constraint_names": [
+        "poly 0"
+      ],
+      "name": "generated gate 0",
+      "polys": [
+        {
+          "a": {
+            "col": 2,
+            "degree": 1,
+            "index": 2,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "a": {
+                "a": {
+                  "a": {
+                    "col": 3,
+                    "degree": 1,
+                    "index": 1,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 0
+                  },
+                  "degree": 1,
+                  "k": "negated"
+                },
+                "b": {
+                  "a": {
+                    "degree": 0,
+                    "f": "0000000000000000000000000000000000000000000000000000000000000006",
+                    "k": "constant"
+                  },
+                  "degree": 0,
+                  "f": "0000000000000000000000000000000000000000000000000000000000000001",
+                  "k": "scaled"
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "b": {
+                "col": 0,
+                "degree": 1,
+                "index": 2,
+                "k": "advice",
+                "phase": 0,
+                "rot": 0
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "b": {
+              "a": {
+                "col": 5,
+                "degree": 1,
+                "index": 0,
+                "k": "advice",
+                "phase": 1,
+                "rot": 0
+              },
+              "degree": 1,
+              "k": "negated"
+            },
+            "degree": 1,
+            "k": "sum"
+          },
+          "degree": 2,
+          "k": "product"
+        }
+      ],
+      "queried_selectors": [
+        {
+          "index": 2,
+          "is_simple": true
+        }
+      ]
+    },
+    {
+      "constraint_names": [
+        "poly 0",
+        "poly 1"
+      ],
+      "name": "generated gate 1",
+      "polys": [
+        {
+          "a": {
+            "col": 3,
+            "degree": 1,
+            "index": 3,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "a": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "col": 0,
+                        "degree": 1,
+                        "index": 0,
+                        "k": "fixed",
+                        "rot": 1
+                      },
+                      "degree": 1,
+                      "f": "73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffeffffff5a",
+                      "k": "scaled"
+                    },
+                    "b": {
+                      "a": {
+                        "degree": 0,
+                        "index": 0,
+                        "k": "challenge",
+                        "phase": 0
+                      },
+                      "degree": 0,
+                      "k": "negated"
+                    },
+                    "degree": 1,
+                    "k": "sum"
+                  },
+                  "b": {
+                    "a": {
+                      "col": 3,
+                      "degree": 1,
+                      "index": 1,
+                      "k": "advice",
+                      "phase": 0,
+                      "rot": 0
+                    },
+                    "degree": 1,
+                    "f": "73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000000",
+                    "k": "scaled"
+                  },
+                  "degree": 1,
+                  "k": "sum"
+                },
+                "b": {
+                  "col": 2,
+                  "degree": 1,
+                  "index": 4,
+                  "k": "advice",
+                  "phase": 0,
+                  "rot": 1
+                },
+                "degree": 1,
+                "k": "sum"
+              },
+              "b": {
+                "col": 6,
+                "degree": 1,
+                "index": 5,
+                "k": "advice",
+                "phase": 2,
+                "rot": 0
+              },
+              "degree": 1,
+              "k": "sum"
+            },
+            "b": {
+              "a": {
+                "col": 7,
+                "degree": 1,
+                "index": 3,
+                "k": "advice",
+                "phase": 2,
+                "rot": 0
+              },
+              "degree": 1,
+              "k": "negated"
+            },
+            "degree": 1,
+            "k": "sum"
+          },
+          "degree": 2,
+          "k": "product"
+        },
+        {
+          "a": {
+            "col": 3,
+            "degree": 1,
+            "index": 3,
+            "k": "fixed",
+            "rot": 0
+          },
+          "b": {
+            "a": {
+              "col": 2,
+              "degree": 1,
+              "index": 7,
+              "k": "advice",
+              "phase": 0,
+              "rot": 0
+            },
+            "b": {
+              "a": {
+                "col": 4,
+                "degree": 1,
+                "index": 6,
+                "k": "advice",
+                "phase": 0,
+                "rot": 0
+              },
+              "degree": 1,
+              "k": "negated"
+            },
+            "degree": 1,
+            "k": "sum"
+          },
+          "degree": 2,
+          "k": "product"
+        }
+      ],
+      "queried_selectors": [
+        {
+          "index": 3,
+          "is_simple": true
+        }
+      ]
+    }
+  ],
+  "lookups": [
+    {
+      "input_expressions": [
+        [
+          {
+            "a": {
+              "a": {
+                "col": 3,
+                "degree": 1,
+                "index": 1,
+                "k": "advice",
+                "phase": 0,
+                "rot": 0
+              },
+              "b": {
+                "a": {
+                  "degree": 0,
+                  "f": "72ed2c508e4bb2e8d2aafe3eac416b08d0c582304e458a3bb0ae34dad93ec57b",
+                  "k": "constant"
+                },
+                "b": {
+                  "col": 2,
+                  "degree": 1,
+                  "index": 7,
+                  "k": "advice",
+                  "phase": 0,
+                  "rot": 0
+                },
+                "degree": 1,
+                "k": "product"
+              },
+              "degree": 2,
+              "k": "product"
+            },
+            "degree": 2,
+            "f": "73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffeffffff7c",
+            "k": "scaled"
+          }
+        ],
+        [
+          {
+            "a": {
+              "a": {
+                "a": {
+                  "a": {
+                    "col": 1,
+                    "degree": 1,
+                    "index": 8,
+                    "k": "advice",
+                    "phase": 0,
+                    "rot": 0
+                  },
+                  "b": {
+                    "col": 0,
+                    "degree": 1,
+                    "index": 0,
+                    "k": "instance",
+                    "rot": 0
+                  },
+                  "degree": 2,
+                  "k": "product"
+                },
+                "degree": 2,
+                "f": "0000000000000000000000000000000000000000000000000000000000000001",
+                "k": "scaled"
+              },
+              "b": {
+                "col": 1,
+                "degree": 1,
+                "index": 9,
+                "k": "advice",
+                "phase": 0,
+                "rot": 1
+              },
+              "degree": 2,
+              "k": "sum"
+            },
+            "b": {
+              "degree": 0,
+              "f": "0000000000000000000000000000000000000000000000000000000000000001",
+              "k": "constant"
+            },
+            "degree": 2,
+            "k": "sum"
+          }
+        ]
+      ],
+      "num_chunks_at_cs_degree": 1,
+      "num_parallel_lookups": 2,
+      "selector": {
+        "col": 4,
+        "degree": 1,
+        "index": 4,
+        "k": "fixed",
+        "rot": 0
+      },
+      "table_expressions": [
+        {
+          "col": 1,
+          "degree": 1,
+          "index": 1,
+          "k": "fixed",
+          "rot": 0
+        }
+      ]
+    }
+  ],
+  "not_exported": [
+    "gate.queried_cells (circuit.rs:1627, pub(crate))",
+    "lookup name (logup.rs:172, pub(crate), no accessor)",
+    "minimum_degree (circuit.rs:1726, pub(crate), no accessor)",
+    "unblinded_advice_columns (circuit.rs:1687, pub(crate), no accessor)",
+    "general_column_annotations (circuit.rs:1720, pub(crate), no accessor)"
+  ],
+  "num_simple_selectors": 2,
+  "permutation_columns": [],
+  "schema": 1,
+  "source": "pin-corpus helper (public API of the pin 33281c58)",
+  "summary": {
+    "gate_poly_total": 3,
+    "num_gates": 2,
+    "num_lookups": 1,
+    "num_permutation_columns": 0,
+    "num_trashcans": 0
+  },
+  "trashcans": []
+}

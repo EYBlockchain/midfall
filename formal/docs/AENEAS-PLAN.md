@@ -5,7 +5,8 @@
 > (`corpus/function-runs/README.md`). Nothing else here is planned, and the questions of §10 are no longer open.
 
 Written 2026-12-22 for PLAN §3 decision 67, and revised the same day after the prototype of §8 was run.
-The prototype is in `formal/prototype-extraction/`; its `run.sh` repeats it from the Rust sources in 40 s.
+The prototype was in `formal/prototype-extraction/`, which is kept at commit a268dc8e (`git checkout a268dc8e --
+formal/prototype-extraction` restores it); its `run.sh` repeats it from the Rust sources in 40 s.
 **What the prototype changed: the recommendation (§0), and the table of what translates (§1.0).**
 
 **How to read the marks.** **Tried**: done in the prototype. **Fact**: read in the code or on a public

@@ -202,9 +202,9 @@ theorem x4_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) (V : Vars) (σ : Store)
     (trunc : Bool) (x q : U256) (hn : 0 < nSets) (hx : look V "x4" = some x)
     (hr : look V "r" = some rW) (hq : look V "Q_EVAL_CPTR" = some q) :
     semL C env ω (toACodeL (x4BlockPC nSets trunc fA)) V σ =
-      .next (("v", vFin trunc env.calldata q x (σ (.mem "fEval" 0)) nSets) ::
+      .next (("v", vFin trunc env.calldata q x (σ (.mem .fEval 0)) nSets) ::
         pV trunc x nSets ++ hdV trunc x nSets :: V) σ :=
-  x4_sem_at C env ω V σ nSets fA trunc x q "fEval" 0 hn hx hr hq
+  x4_sem_at C env ω V σ nSets fA trunc x q .fEval 0 hn hx hr hq
 
 /-! ### As numbers modulo `r` -/
 
@@ -245,13 +245,13 @@ theorem vFin_toNat (trunc : Bool) (cd : List UInt8) (q x f : U256) (nSets : Nat)
 /-! ### The `scalar_inv` call site -/
 
 /-- The precompile call of `scalar_inv`: six input words at `fr[0]`, one output word at `fr[0]`. -/
-abbrev siIO : CallIO := cio 0x05 (av "p") "fr" 0 6 (av "p") "fr" 0 1
+abbrev siIO : CallIO := cio 0x05 (av "p") .fr 0 6 (av "p") .fr 0 1
 
 /-- The store after the six frame stores: `[32, 32, 32, x, r - 2, r]` at `fr[0 … 5]`. -/
 def frameStore (σ : Store) (x : U256) : Store :=
-  (((((σ.set (.mem "fr" 0) (BitVec.ofNat 256 32)).set (.mem "fr" 1) (BitVec.ofNat 256 32)).set
-    (.mem "fr" 2) (BitVec.ofNat 256 32)).set (.mem "fr" 3) x).set (.mem "fr" 4)
-    (BitVec.ofNat 256 frMod - BitVec.ofNat 256 2)).set (.mem "fr" 5) (BitVec.ofNat 256 frMod)
+  (((((σ.set (.mem .fr 0) (BitVec.ofNat 256 32)).set (.mem .fr 1) (BitVec.ofNat 256 32)).set
+    (.mem .fr 2) (BitVec.ofNat 256 32)).set (.mem .fr 3) x).set (.mem .fr 4)
+    (BitVec.ofNat 256 frMod - BitVec.ofNat 256 2)).set (.mem .fr 5) (BitVec.ofNat 256 frMod)
 
 /-- The bytes sent to the modexp precompile for argument `x` (the frame, whatever the store). -/
 def siIn (x : U256) : List UInt8 := siIO.input (frameStore (fun _ => 0) x)
@@ -299,7 +299,7 @@ theorem si_sem (C : Ctx) (env : ExecEnv) (P : Precompiles) (y z : String) (s : N
         simp [siCallPC, PCode.toACode, PExpr.toAExpr, PFn.sig, scalarInvPF, ACode.sem, semL, hF,
             siI, fnEnv, AExpr.eval, Op1.eval, Op2.eval, blockRes,
           look_cons, hx, h0', b2w, Oracle.ordinary, frameStore, hin, hq]
-        cases hl : (cio 5 (av "p") "fr" 0 6 (av "p") "fr" 0 1).lenOk out
+        cases hl : (cio 5 (av "p") .fr 0 6 (av "p") .fr 0 1).lenOk out
         · simp
         · simp [restoreV, vset, look_cons, Store.setOut]
 

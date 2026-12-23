@@ -88,7 +88,7 @@ theorem codeOk_vkLoad {P : VkLoadPlan} (hv : m.vkMptr = P.vkA) (hw : m.payloadWo
     (hc : code = P.codehash) (hq : cert = P.certHash) (hl : proofCptr - 32 = P.proofLenC)
     (hn : m.numInstanceCptr = P.numInstanceC) (hi : m.instanceCptr = P.instanceC) :
     codeOk (tab m code cert X) true (vkLoadPC P) = true := by
-  simp only [vkLoadPC, vkBanner, vkKeyPC, vkHeaderPC, vkAbiPC, headerEq, foldSuccess,
+  simp only [vkLoadPC, vkKeyPC, vkHeaderPC, vkAbiPC, headerEq, foldSuccess,
     requireSuccess, bar, LayoutPlan.vkSlot, VkSlot.word, text_ok, hv, hw, hc, hq, hl, hn, hi]
 /-- The call that checks the accumulator, whatever the checked code it stands for. -/
 theorem okL_accPrecheck (inst : List ACode) :

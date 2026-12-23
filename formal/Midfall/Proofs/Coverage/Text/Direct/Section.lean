@@ -386,8 +386,8 @@ theorem resultPC_text (hT : Entries T D) : codeOk T true (resultPC D) = true := 
     sectionVars hT "q_r" (by simp)]
 
 /-- The comment before the section is harmless. -/
-theorem sectionTrivia_text : (sectionTrivia D).all (triviaOk true) = true := by
-  simp only [sectionTrivia, c', text_ok]
+theorem sectionNote_text : (sectionNote D).all (triviaOk true) = true := by
+  simp only [sectionNote, c', text_ok]
 
 /-- **The section can be printed**, if the families' functions have names. -/
 theorem sectionPC_text (hT : Entries T D) (h : Clean D.P) {fams : List PFn}
@@ -395,7 +395,7 @@ theorem sectionPC_text (hT : Entries T D) (h : Clean D.P) {fams : List PFn}
   have hv := sectionVars hT
   have hc : okL T true (fams.map callPC) = true := (okL_map _ _).2 fun f h' =>
     callPC_text hT (hf f h')
-  rw [sectionPC, codeOk_pre, sectionTrivia_text, codeOk_block]
+  rw [sectionPC, codeOk_pre, sectionNote_text, codeOk_block]
   simp only [okL_append, okL_cons, okL_nil, zeroPC_text hT, copiesPC_text hT, powersPC_text hT,
     loadR_text hT (x := "q_r") (by simp only [text_ok]), Bool.true_and, Bool.and_true]
   rw [okL_prePC _ _ (by simp only [c', text_ok])]

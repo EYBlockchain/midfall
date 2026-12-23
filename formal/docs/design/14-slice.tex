@@ -54,13 +54,10 @@ def linearizationPC (p : LinPlan) : PCode :=
   let q := dataIx p.dataBase p.quotMptr
   let hi := pv "x_pow_2i"
   let lo := pv "x_pow_2i_minus1"
-  .pre linBannerTrivia (.block
-    [.letE "x" (.load (pn "X_MPTR" p.xMptr) "data" (dataIx p.dataBase p.xMptr)),
+  .pre Comments.Linearization.banner (.block
+    [.letE "x" (.load (pn "X_MPTR" p.xMptr) .data (dataIx p.dataBase p.xMptr)),
      .letE "k" (pd p.k),
-     .pre [c' "Compute both x^n and x^(n-1) with the same squaring walk:",
-           c' "x_pow_2i tracks x^(2^i), while x_pow_2i_minus1 tracks",
-           c' "x^(2^i - 1)."]
-       (.letE "x_pow_2i" (pv "x")),
+     .pre Comments.Linearization.squaring (.letE "x_pow_2i" (pv "x")),
      .letE "x_pow_2i_minus1" (pd 1),
      .forN p.k [.letE "idx" (pd 0)] (.op2 .lt (pv "idx") (pv "k"))
        (fun _ => [.assign "idx" (padd (pv "idx") (pd 1))])
@@ -69,16 +66,14 @@ def linearizationPC (p : LinPlan) : PCode :=
           .assign "x_pow_2i" (pmulmod hi hi r)]) .line,
      .letE "x_split" lo,
      .letE "one_minus_x_n" (.op3 .addmod (pd 1) (.op2 .sub r hi) r),
-     .pre [.blank,
-           c' "PCS block 5 interprets this 2-word payload as scalar",
-           c' "metadata, not as a materialized G1 point."]
-       (.store (pn "QUOTIENT_MPTR" p.quotMptr) "data" q (pv "x_split")),
-     .store (padd (pn "QUOTIENT_MPTR" p.quotMptr) (ph 0x20)) "data" (q + 1)
+     .pre Comments.Linearization.payload
+       (.store (pn "QUOTIENT_MPTR" p.quotMptr) .data q (pv "x_split")),
+     .store (padd (pn "QUOTIENT_MPTR" p.quotMptr) (ph 0x20)) .data (q + 1)
        (pv "one_minus_x_n")])
 \end{lean}
 
-It is close to the text. \code{pv} is a variable, \code{pd} a decimal number, \code{ph} a hexadecimal one, \code{pn} a named constant. \code{.brk} and \code{.line} are formatting.
-\code{"data" q} is the annotation: the region and the index of the word. It is computed from the address and is not trusted, since the check compares the two.
+It is close to the text. \code{pv} is a variable, \code{pd} a decimal number, \code{ph} a hexadecimal one, \code{pn} a named constant. \code{.brk} and \code{.line} are formatting. The comments that the contract prints are data, named after their place (\code{Comments.Linearization.banner}, \code{.squaring}, \code{.payload}, in \code{Ir/Blocks/Comments/Linearization.lean}), so the builder is only code.
+\code{.data q} is the annotation: the region and the index of the word. It is computed from the address and is not trusted, since the check compares the two.
 
 \subsection{Why the check accepts it, for every key}
 
@@ -107,19 +102,26 @@ The body writes no memory, so the step from pass $j$ to $j+1$ is only $\code{idx
 meaningful. The proof needs four facts from the plan (\code{LinFacts}): where the region starts, that the two addresses are words of it, and that $k$ fits in a word. It says nothing about the
 \emph{values} of the variables.
 
-The proof goes through the block with one rule for each statement. For the first \code{let} and for the loop:
+The proof first gathers the facts that the step tactics of \code{Steps.lean} read from the context: that the block's six names are new (\code{hnew}), that the two addresses are those of words of \code{data} (\code{hax}, \code{hsx}, \code{haq}, \code{hsq}), and the loop's own triple (\code{hl}). Then it goes through the block with one tactic for each statement:
 
 \need{7.6}
 \src{Midfall/Proofs/Coverage/Sections/Lin.lean}
 \begin{lean}
-    · refine Acc.cons (Acc1.letE_low (K' := [("r", BitVec.ofNat 256 frMod)])
-        (by simp [AExpr.ok, AExpr.stat, ← hax, slotOk, hsx, persD_data h hm true hsx])
-        (hnew _ (by decide)) (hf _ (by decide)) (KLe.kset_fresh _ rfl)) ?_
-...
-      refine Acc.cons (lin_loop h P.k hP.k ns hns hr) ?_
+    rw [linearizationPC_toACode]
+    apply Acc1.blockS ["one_minus_x_n", "x_split", "x_pow_2i_minus1", "x_pow_2i", "k", "x"]
+    · sletU                     -- `let x := mload(X_MPTR)`: a slot of `persD`, its value unknown
+      slet P.k                  -- `let k := <k>`: known, for the condition of the loop
+      sletU                     -- `let x_pow_2i := x`
+      sletU                     -- `let x_pow_2i_minus1 := 1`: the bound forgets the value
+      step hl                   -- the loop: back to the same bound (`lin_loop`)
+      sletU                     -- `let x_split := x_pow_2i_minus1`
+      sletU                     -- `let one_minus_x_n := addmod(1, sub(r, x_pow_2i), r)`
+      sstore (hD _ (by omega))  -- `mstore(QUOTIENT_MPTR, x_split)`
+      sstore (hD _ (by omega))  -- `mstore(add(QUOTIENT_MPTR, 0x20), one_minus_x_n)`
+      exact Acc.nil (SLe.refl _ _)
 \end{lean}
 
-\code{Acc.cons} splits the goal in two: the statement, and the rest. The second line shows the three things that make the \code{mload} pass: the address is that of the slot (\code{hax}), the slot exists (\code{hsx}), and it is meaningful at this point (\code{persD\_data}). \code{simp} puts them together. The next two facts say that \code{x} is a new name and not the variable of the key's address.
+\code{linearizationPC\_toACode} is the code of the block after the erasure of its formatting, proved by \code{rfl} next to the builder (\code{Ir/Blocks/Linearization.lean}); the proof does not write the code out again. \code{sletU} accepts a \code{let} whose value the bound forgets: for the \code{mload}, it finds that the address is that of the slot (\code{hax}), that the slot exists (\code{hsx}), and that it is meaningful at this point (\code{persD}), and that \code{x} is a new name and not the variable of the key's address. \code{sstore} needs the bound after the store, \code{hD}.
 
 \subsection{What it computes}
 
@@ -132,9 +134,9 @@ def linStage (k : Nat) (x : Scal) : Scal × Scal := (x ^ (2 ^ k - 1), 1 - x ^ 2 
 
 theorem linearization_refines (C : Ctx) (env : ExecEnv) (ω : Oracle) (p : LinPlan) :
     Refines (linW p)
-      (fun (x : Scal) σ => σ (.mem "data" (dataIx p.dataBase p.xMptr)) = wd x)
-      (fun (b : Scal × Scal) σ => σ (.mem "data" (dataIx p.dataBase p.quotMptr)) = wd b.1 ∧
-        σ (.mem "data" (dataIx p.dataBase p.quotMptr + 1)) = wd b.2)
+      (fun (x : Scal) σ => σ (.mem .data (dataIx p.dataBase p.xMptr)) = wd x)
+      (fun (b : Scal × Scal) σ => σ (.mem .data (dataIx p.dataBase p.quotMptr)) = wd b.1 ∧
+        σ (.mem .data (dataIx p.dataBase p.quotMptr + 1)) = wd b.2)
       (fun x => some (linStage p.k x))
       (semL C env ω [(linearizationPC p).toACode]) := by
 \end{lean}
@@ -161,7 +163,7 @@ theorem pow_dbl (x : Scal) (j : Nat) : x ^ 2 ^ j * x ^ 2 ^ j = x ^ 2 ^ (j + 1) :
 \need{6.0}
 \begin{reading}{Midfall/Proofs/Algebra/Stages/Linearization.lean}
 \rd{Refines (linW p)}{The section changes the two slots of \code{linW} and no others.}
-\rd{(fun (x : Scal) σ => σ (.mem "data" (dataIx p.dataBase p.xMptr)) = wd x)}{Before: the store holds the word of a field element \code{x} at \code{X\_MPTR}.}
+\rd{(fun (x : Scal) σ => σ (.mem .data (dataIx p.dataBase p.xMptr)) = wd x)}{Before: the store holds the word of a field element \code{x} at \code{X\_MPTR}.}
 \rd{(fun x => some (linStage p.k x))}{It never rejects, and from \code{x} it computes the pair \code{linStage p.k x}.}
 \rd{(semL C env ω [(linearizationPC p).toACode])}{``It'' is the meaning of the code of this section, for any call data and any answers of the precompiles.}
 \end{reading}
@@ -174,14 +176,10 @@ theorem pow_dbl (x : Scal) (j : Nat) : x ^ 2 ^ j * x ^ 2 ^ j = x ^ 2 ^ (j + 1) :
 theorem lin_iter (C : Ctx) (env : ExecEnv) (ω : Oracle) (p : LinPlan) (x : Scal) (V : Vars)
     (σ : Store) (hr : look V "r" = some rW) (j : Nat) (w : U256) :
     iterStep
-      (fun _ W τ => blockRes W (semL C env ω (toACodeL
-        [.assign "x_pow_2i_minus1" (.brk (pmulmod (pmulmod (pv "x_pow_2i_minus1")
-            (pv "x_pow_2i_minus1") (pv "r")) (pv "x") (pv "r"))),
-         .assign "x_pow_2i" (pmulmod (pv "x_pow_2i") (pv "x_pow_2i") (pv "r"))]) W τ))
-      (fun _ W τ => blockRes W (semL C env ω (toACodeL
-        [.assign "idx" (padd (pv "idx") (pd 1))]) W τ)) j (loopV p x V j w) σ =
+      (fun _ W τ => blockRes W (semL C env ω linSquareA W τ))
+      (fun _ W τ => blockRes W (semL C env ω linStepA W τ)) j (loopV p x V j w) σ =
       .next (loopV p x V (j + 1) (Op2.eval .add w (BitVec.ofNat 256 1))) σ := by
-  simp only [iterStep, toACodeL, PCode.toACode, PExpr.toAExpr, semL, ACode.sem, AExpr.eval, loopV,
+  simp only [iterStep, linSquareA, linStepA, semL, ACode.sem, AExpr.eval, loopV,
     look_cons, vset, blockRes_next, hr, Option.getD_some, wd_mul, pow_step, pow_dbl,
     String.reduceEq, ite_true, ite_false]
   simp [restoreV, look_cons, vset]
@@ -194,7 +192,7 @@ The second is the loop. \code{forIter\_inv} is the induction rule for \code{forI
 \begin{lean}
 theorem lin_loop (C : Ctx) (env : ExecEnv) (ω : Oracle) (p : LinPlan) (x : Scal) (V : Vars)
     (σ : Store) (hr : look V "r" = some rW) :
-    (linLoop p.k).sem C env ω (("x_pow_2i_minus1", BitVec.ofNat 256 1) :: ("x_pow_2i", wd x) ::
+    (linLoopA p.k).sem C env ω (("x_pow_2i_minus1", BitVec.ofNat 256 1) :: ("x_pow_2i", wd x) ::
         ("k", BitVec.ofNat 256 p.k) :: ("x", wd x) :: V) σ =
       .next (("x_pow_2i_minus1", wd (x ^ (2 ^ p.k - 1))) :: ("x_pow_2i", wd (x ^ 2 ^ p.k)) ::
         ("k", BitVec.ofNat 256 p.k) :: ("x", wd x) :: V) σ := by
@@ -205,7 +203,7 @@ theorem lin_loop (C : Ctx) (env : ExecEnv) (ω : Oracle) (p : LinPlan) (x : Scal
       exact ⟨_, _, lin_iter C env ω p x V σ' hr j w, rfl, _, rfl⟩)
     (loopV p x V 0 (BitVec.ofNat 256 0)) σ ⟨rfl, _, rfl⟩
   rw [Nat.zero_add] at hloop
-  have h0 : semL C env ω (toACodeL [.letE "idx" (pd 0)]) (("x_pow_2i_minus1", BitVec.ofNat 256 1) ::
+  have h0 : semL C env ω [.letE "idx" (.lit 0)] (("x_pow_2i_minus1", BitVec.ofNat 256 1) ::
       ...
 \end{lean}
 
@@ -217,20 +215,20 @@ The third puts the section together. The witness of the final state is written d
   ...
   intro x V σ hV hx
   obtain ⟨hs, hr⟩ := hV
-  refine ⟨V, (σ.set (.mem "data" (dataIx p.dataBase p.quotMptr)) (wd (x ^ (2 ^ p.k - 1)))).set
-    (.mem "data" (dataIx p.dataBase p.quotMptr + 1)) (wd (1 - x ^ 2 ^ p.k)), ?_, ⟨hs, hr⟩, ?_, ?_⟩
+  refine ⟨V, (σ.set (.mem .data (dataIx p.dataBase p.quotMptr)) (wd (x ^ (2 ^ p.k - 1)))).set
+    (.mem .data (dataIx p.dataBase p.quotMptr + 1)) (wd (1 - x ^ 2 ^ p.k)), ?_, ⟨⟨hs, hr⟩, ?_⟩, ?_⟩
     ...
-    rw [hcode]
-    generalize hL : linLoop p.k = L
+    rw [linearizationPC_toACode]
+    generalize hL : linLoopA p.k = L
     have hLs := lin_loop C env ω p x V σ hr
     rw [hL, h1] at hLs
     simp only [semL, ACode.sem, AExpr.eval, hx, look_cons, String.reduceEq, ite_true, ite_false,
       Option.getD_some, hLs, hr, blockRes_next, h1, wd_sub]
-  ...
+    ...
   · simp [Store.set, linStage]
   · intro k hk
-    have h1 : k ≠ .mem "data" (dataIx p.dataBase p.quotMptr) := fun h => hk (.inl h)
-    have h2 : k ≠ .mem "data" (dataIx p.dataBase p.quotMptr + 1) := fun h => hk (.inr h)
+    have h1 : k ≠ .mem .data (dataIx p.dataBase p.quotMptr) := fun h => hk (.inl h)
+    have h2 : k ≠ .mem .data (dataIx p.dataBase p.quotMptr + 1) := fun h => hk (.inr h)
     simp [Store.set, h1, h2]
 \end{lean}
 

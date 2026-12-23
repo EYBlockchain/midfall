@@ -104,6 +104,6 @@ theorem si_erase (s A : Nat) : stmtsBeq (emitL (siI s A)) (siSig A).2.body = tru
 
 /-- Every annotated instance of `squeeze_to` erases to its table entry's body. -/
 theorem sq_erase (tm w ic : Nat) :
-    stmtsBeq (emitL (squeezeI tm w "ch" ic)) (sqSig tm).2.body = true := stmtsBeq_refl _
+    stmtsBeq (emitL (squeezeI tm w .ch ic)) (sqSig tm).2.body = true := stmtsBeq_refl _
 
 end Midfall.Proofs.Coverage

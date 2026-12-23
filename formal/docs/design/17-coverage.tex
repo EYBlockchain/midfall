@@ -120,17 +120,18 @@ The main block is cut into eleven sections. At a cut, one has to say what the ne
 \src{Midfall/Proofs/Coverage/Sections/Cuts.lean}
 \begin{lean}
 def cutS (L : Layout) (ns : List String) (sel clean : Bool) : SState :=
-  ⟨ns, [("r", BitVec.ofNat 256 frMod)], persD L sel, clean, if clean then [] else ["success"]⟩
+  { ns := ns, K := [("r", BitVec.ofNat 256 frMod)], D := persD L sel, clean := clean,
+    flags := if clean then [] else ["success"] }
 def persD (L : Layout) (sel : Bool) : DSet :=
-  let D := (noneD.write L "vk" 0 (L.region "vk").words).write L "data" 0 (L.region "data").words
-  if sel then D.write L "sel" 0 (L.region "sel").words else D
+  let D := (noneD.write L .vk 0 (L.region .vk).words).write L .data 0 (L.region .data).words
+  if sel then D.write L .sel 0 (L.region .sel).words else D
 \end{lean}
 
 \need{6.0}
 \begin{reading}{Midfall/Proofs/Coverage/Sections/Cuts.lean}
-\rd{⟨ns, [("r", BitVec.ofNat 256 frMod)],}{The names \code{ns} are in scope, and the variable \code{r} is known to be the order of the scalar field. Nothing else is known about variables.}
-\rd{(noneD.write L "vk" 0 (L.region "vk").words).write L "data" 0 (L.region "data").words}{Every word of the key and of the main data region is meaningful. Of all other memory nothing is promised.}
-\rd{if sel then D.write L "sel" 0 (L.region "sel").words else D}{Between the quotient and the opening, also the sums that the quotient leaves for later.}
+\rd{ns := ns, K := [("r", BitVec.ofNat 256 frMod)]}{The names \code{ns} are in scope, and the variable \code{r} is known to be the order of the scalar field. Nothing else is known about variables.}
+\rd{(noneD.write L .vk 0 (L.region .vk).words).write L .data 0 (L.region .data).words}{Every word of the key and of the main data region is meaningful. Of all other memory nothing is promised.}
+\rd{if sel then D.write L .sel 0 (L.region .sel).words else D}{Between the quotient and the opening, also the sums that the quotient leaves for later.}
 \rd{if clean then [] else ["success"]}{Either no call has failed untested, or \code{success} is 0 if one has.}
 \end{reading}
 
@@ -142,10 +143,10 @@ know what another one did there. To show that a write respects the cut, one comp
 \begin{lean}
 theorem persD_write {L : Layout} {m : MainMap} (h : IsMain L m) (hm : m.ok = true) {sel : Bool}
     {D : DSet} (hD : DLe L (persD L sel) D) (r : RegionName) (i w : Nat)
-    (hw : (r = "data" ∧ i + w ≤ (L.region "data").words) ∨
-      (r = "vk" ∧ i + w ≤ (L.region "vk").words) ∨
-      L.addr r i + 32 * w ≤ (L.region "vk").base ∨
-      ((L.region "sel").base + (if sel then 32 * (L.region "sel").words else 0) ≤ L.addr r i ∧
+    (hw : (r = .data ∧ i + w ≤ (L.region .data).words) ∨
+      (r = .vk ∧ i + w ≤ (L.region .vk).words) ∨
+      L.addr r i + 32 * w ≤ (L.region .vk).base ∨
+      ((L.region .sel).base + (if sel then 32 * (L.region .sel).words else 0) ≤ L.addr r i ∧
         L.addr r i + 32 * w ≤ 2 ^ 256)) :
     DLe L (persD L sel) (D.write L r i w) := by
   ...
@@ -243,7 +244,7 @@ Each pass of the compiler has such a lemma: the compiler compares addresses only
 
 \subsection{The supported class}
 
-\code{Supported} is a list of 23 conditions on the input alone. Each can be computed, and \code{supported\_iff} says that the class is exactly the inputs that pass 23 named tests. So for a given key one can run them and see which fails. Appendix~\ref{app:supported} lists them in Lean and in words. Most of them are
+\code{Supported} is a list of 24 conditions on the input alone. Each can be computed, and \code{supported\_iff} says that the class is exactly the inputs that pass 24 named tests. So for a given key one can run them and see which fails. Appendix~\ref{app:supported} lists them in Lean and in words. Most of them are
 refusals of the Rust generator too, or hold for every key that Rust makes. Of 25 recorded circuits, 23 are inside. The other two are \code{ethereum-signature}, for which the
 Rust verifier panics on honest proofs, and one whose accumulator has extra scalars for fixed bases, which version~1 does not support. Nightfall's key is inside.
 

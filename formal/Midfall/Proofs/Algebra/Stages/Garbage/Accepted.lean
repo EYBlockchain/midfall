@@ -138,7 +138,7 @@ theorem opening_takes (hp : Plan.of I z = .ok p) (hP : HonestPrecompiles Pc prod
       toACodeL [Q.code] ++ toACodeL [linearizationPC p.lin])
       V₂ σ₂ = .next V₅ σ₅)
     (h₅ : semL C env (.ordinary Pc) (openingC p (s + 2)) V₅ σ₅ = .next V₆ σ₆) (t : Truthy V₆) :
-    ∀ q ∈ p.protocol.points, HoldsPt g1 "data" (ptSlot p q) σ₂ := by
+    ∀ q ∈ p.protocol.points, HoldsPt g1 .data (ptSlot p q) σ₂ := by
   -- into the block of the opening, and to its last two sub-blocks
   rw [openingC_eq] at h₅
   obtain ⟨W, h, hW⟩ := block_next h₅
@@ -159,7 +159,7 @@ theorem opening_takes (hp : Plan.of I z = .ok p) (hP : HonestPrecompiles Pc prod
     unfold midC
     rw [semL_append_next _ h₂, ha]
   intro q hq
-  have hold : HoldsPt g1 "data" (ptSlot p q) σa := by
+  have hold : HoldsPt g1 .data (ptSlot p q) σa := by
     by_cases hqp : q = .pi
     · -- `pi` is taken after the last multiplication, which keeps its slot
       subst hqp

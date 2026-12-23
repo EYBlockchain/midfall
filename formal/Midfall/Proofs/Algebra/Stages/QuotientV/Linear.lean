@@ -16,7 +16,8 @@ V5 of docs/STAGES.md.
 * `groupStep`: one round of the Reference's loop over the groups of identities, word for word.
 
 ## Main statements
-* `prod_groups`, `sum_groups`: a product (sum) over groups with different keys is one over all keys.
+* `prod_groups`, and `sum_groups` (`Midfall/Proofs/Quotient/Direct/Recognize.lean`): a product
+  (sum) over groups with different keys is one over all keys.
 * `batched_columns`: the batch of a column is that of its bucket.
 * `group_terms`: what the loop over all groups adds to the three lists of the query.
 * `linCom_terms`: the query itself, for every prime field.

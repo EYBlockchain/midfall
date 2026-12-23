@@ -52,15 +52,15 @@ def lowD (L : Layout) (r : RegionName) (i w : Nat) : DSet := (persD L false).wri
 
 /-- A low scratch region ends before the payload starts. -/
 theorem lowZone (h : IsMain L m) (hm : m.ok = true) (hr : r ∈ lowNames) :
-    (L.region r).base + 32 * (L.region r).words ≤ (L.region "vk").base := by
+    (L.region r).base + 32 * (L.region r).words ≤ (L.region .vk).base := by
   obtain ⟨⟨_, _, _, _, _, _, _, _, _⟩, _, _, _, _, _, _, _, _, _⟩ := (MainMap.ok_iff m).mp hm
   simp only [h.low r hr, h.vk]
   omega
 
 /-- A word of `data` is meaningful in `lowD`. -/
 theorem lowD_data (h : IsMain L m) (hm : m.ok = true) (hr : r ∈ lowNames) {i w j : Nat}
-    (hw : i + w ≤ (L.region r).words) (hj : j < (L.region "data").words) :
-    (lowD L r i w).has L "data" j = true := by
+    (hw : i + w ≤ (L.region r).words) (hj : j < (L.region .data).words) :
+    (lowD L r i w).has L .data j = true := by
   have h1 := lowZone h hm hr
   have h2 := h.zone hm
   rw [lowD, DSet.has_write_iff]
@@ -68,8 +68,8 @@ theorem lowD_data (h : IsMain L m) (hm : m.ok = true) (hr : r ∈ lowNames) {i w
 
 /-- A word of the payload is meaningful in `lowD`. -/
 theorem lowD_vk (h : IsMain L m) (hm : m.ok = true) (hr : r ∈ lowNames) {i w j : Nat}
-    (hw : i + w ≤ (L.region r).words) (hj : j < (L.region "vk").words) :
-    (lowD L r i w).has L "vk" j = true := by
+    (hw : i + w ≤ (L.region r).words) (hj : j < (L.region .vk).words) :
+    (lowD L r i w).has L .vk j = true := by
   have h1 := lowZone h hm hr
   rw [lowD, DSet.has_write_iff]
   exact Or.inr ⟨persD_vk h hm false hj, by omega⟩
@@ -107,8 +107,8 @@ theorem lowD_write (h : IsMain L m) (hm : m.ok = true) (hr : r ∈ lowNames) {i 
 
 /-- **Writing words of `data`** keeps `lowD`. -/
 theorem lowD_write_data (h : IsMain L m) (hm : m.ok = true) (hr : r ∈ lowNames) {i w j k : Nat}
-    (hw : i + w ≤ (L.region r).words) (hk : j + k ≤ (L.region "data").words) :
-    DLe L (lowD L r i w) ((lowD L r i w).write L "data" j k) := by
+    (hw : i + w ≤ (L.region r).words) (hk : j + k ≤ (L.region .data).words) :
+    DLe L (lowD L r i w) ((lowD L r i w).write L .data j k) := by
   intro q l hl
   have hz := lowZone h hm hr
   have hz' := h.zone hm
@@ -117,7 +117,7 @@ theorem lowD_write_data (h : IsMain L m) (hm : m.ok = true) (hr : r ∈ lowNames
   rcases hl with ⟨rfl, h5, h6⟩ | ⟨hl, -⟩
   · rw [DSet.has_write_iff]
     exact Or.inr ⟨hl', by omega⟩
-  · exact persD_write h hm (persD_lowD h hm hr hw) "data" j k (Or.inl ⟨rfl, hk⟩) _ _ hl
+  · exact persD_write h hm (persD_lowD h hm hr hw) .data j k (Or.inl ⟨rfl, hk⟩) _ _ hl
 
 end
 
@@ -147,11 +147,12 @@ def epNames : List String := ["success", "lhs_mptr", "rhs_mptr", "ret"]
 
 /-- The arguments of `ec_pairing` known at the call. -/
 def epK (L : Layout) (il ir : Nat) : List (String × U256) :=
-  [("lhs_mptr", BitVec.ofNat 256 (L.addr "data" il)),
-   ("rhs_mptr", BitVec.ofNat 256 (L.addr "data" ir))]
+  [("lhs_mptr", BitVec.ofNat 256 (L.addr .data il)),
+   ("rhs_mptr", BitVec.ofNat 256 (L.addr .data ir))]
 
 /-- The bound at the exits of `ec_pairing`: no failure is untested. -/
-def epV (L : Layout) : SState := ⟨epNames, [], persD L false, true, []⟩
+def epV (L : Layout) : SState :=
+  { ns := epNames, K := [], D := persD L false, clean := true, flags := [] }
 
 variable {C : Ctx} {m : MainMap}
 
@@ -162,17 +163,19 @@ variable {C : Ctx} {m : MainMap}
 
     What it does not say: what the result means (the algebra's part). -/
 theorem ecPairing_ok (h : IsMain C.L m) (hm : m.ok = true) (P : PairingPlan) (il ir s : Nat)
-    (hf : P.framePtr = C.L.addr "pair" 20) (hx : lowIx P.lowMptr P.framePtr = 20)
-    (hv' : P.vkMptr = C.L.addr "vk" 0) (hw : 44 ≤ (C.L.region "pair").words)
-    (hk : 32 ≤ (C.L.region "vk").words)
-    (hl : il + 4 ≤ (C.L.region "data").words) (hr : ir + 4 ≤ (C.L.region "data").words) :
-    AccV C (some epNames) ⟨epNames, epK C.L il ir, persD C.L false, true, []⟩
+    (hf : P.framePtr = C.L.addr .pair 20) (hx : lowIx P.lowMptr P.framePtr = 20)
+    (hv' : P.vkMptr = C.L.addr .vk 0) (hw : 44 ≤ (C.L.region .pair).words)
+    (hk : 32 ≤ (C.L.region .vk).words)
+    (hl : il + 4 ≤ (C.L.region .data).words) (hr : ir + 4 ≤ (C.L.region .data).words) :
+    AccV C (some epNames)
+      { ns := epNames, K := epK C.L il ir, D := persD C.L false, clean := true, flags := [] }
       (ecPairingI P il ir s)
-      ⟨"scratch" :: epNames, [], persD C.L false, true, []⟩ (epV C.L) := by
+      { ns := "scratch" :: epNames, K := [], D := persD C.L false, clean := true, flags := [] }
+        (epV C.L) := by
   have hv : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
   have hz := h.zone hm
-  have hz' := lowZone h hm (r := "pair") (by decide)
-  have h0 : DLe C.L (lowD C.L "pair" 20 0) (persD C.L false) := by
+  have hz' := lowZone h hm (r := .pair) (by decide)
+  have h0 : DLe C.L (lowD C.L .pair 20 0) (persD C.L false) := by
     intro r i hh
     rw [lowD, DSet.has_write_iff] at hh
     rcases hh with ⟨_, hh⟩ | hh
@@ -187,9 +190,12 @@ theorem ecPairing_ok (h : IsMain C.L m) (hm : m.ok = true) (P : PairingPlan) (il
   · aok
   · exact AccV.cons (Acc1V.leave (xs := []) rfl ⟨rfl, KLe.of_forall (by simp [epV]), DLe.refl _ _,
       Or.inl rfl⟩) (AccV.nil (SLe.refl _ _))
-  slet (C.L.addr "pair" 20)
-  refine AccV.strengthen (S0 := ⟨"scratch" :: epNames, ("scratch", BitVec.ofNat 256
-    (C.L.addr "pair" 20)) :: epK C.L il ir, lowD C.L "pair" 20 0, true, []⟩) ?_
+  slet (C.L.addr .pair 20)
+  refine AccV.strengthen
+    (S0 :=
+      { ns := "scratch" :: epNames,
+        K := ("scratch", BitVec.ofNat 256 (C.L.addr .pair 20)) :: epK C.L il ir,
+        D := lowD C.L .pair 20 0, clean := true, flags := [] }) ?_
     ⟨rfl, KLe.refl _, h0, Or.inl rfl⟩
   unfold epNames epK
   scopy (lowD_write (w' := 4) h hm (by decide) (by omega) (by omega) (by omega) (by omega))
@@ -210,27 +216,32 @@ theorem ecPairing_call (h : IsMain C.L m) (hm : m.ok = true) (P : PairingPlan)
     {fs : Option (List String)} {ns F : List String} {K : List (String × U256)}
     (il ir s il' ir' s' : Nat) {a1 a2 a3 : AExpr}
     (he : C.F.lookup "ec_pairing" = some (ecPairingPF P il' ir' s').sig.2)
-    (hf : P.framePtr = C.L.addr "pair" 20) (hx : lowIx P.lowMptr P.framePtr = 20)
-    (hv' : P.vkMptr = C.L.addr "vk" 0) (hw : 44 ≤ (C.L.region "pair").words)
-    (hk : 32 ≤ (C.L.region "vk").words)
-    (hl : il + 4 ≤ (C.L.region "data").words) (hr : ir + 4 ≤ (C.L.region "data").words)
+    (hf : P.framePtr = C.L.addr .pair 20) (hx : lowIx P.lowMptr P.framePtr = 20)
+    (hv' : P.vkMptr = C.L.addr .vk 0) (hw : 44 ≤ (C.L.region .pair).words)
+    (hk : 32 ≤ (C.L.region .vk).words)
+    (hl : il + 4 ≤ (C.L.region .data).words) (hr : ir + 4 ≤ (C.L.region .data).words)
     (hs : "success" ∈ ns) (hK : look K "success" = none)
-    (h1 : a1.ok C.L ⟨ns, K, persD C.L false, true, F⟩ = true)
-    (h2 : a2.ok C.L ⟨ns, K, persD C.L false, true, F⟩ = true)
-    (h3 : a3.ok C.L ⟨ns, K, persD C.L false, true, F⟩ = true)
-    (e2 : a2.stat K = some (BitVec.ofNat 256 (C.L.addr "data" il)))
-    (e3 : a3.stat K = some (BitVec.ofNat 256 (C.L.addr "data" ir))) :
-    Acc1 C fs ⟨ns, K, persD C.L false, true, F⟩
+    (h1 : a1.ok C.L { ns := ns, K := K, D := persD C.L false, clean := true, flags := F } = true)
+    (h2 : a2.ok C.L { ns := ns, K := K, D := persD C.L false, clean := true, flags := F } = true)
+    (h3 : a3.ok C.L { ns := ns, K := K, D := persD C.L false, clean := true, flags := F } = true)
+    (e2 : a2.stat K = some (BitVec.ofNat 256 (C.L.addr .data il)))
+    (e3 : a3.stat K = some (BitVec.ofNat 256 (C.L.addr .data ir))) :
+    Acc1 C fs { ns := ns, K := K, D := persD C.L false, clean := true, flags := F }
       (.call false ["success"] "ec_pairing" [a1, a2, a3] (ecPairingI P il ir s))
-      ⟨ns, K, persD C.L false, true, []⟩ := by
+      { ns := ns, K := K, D := persD C.L false, clean := true, flags := [] } := by
   have hv : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
   have hsig : (ecPairingPF P il' ir' s').sig.2 = ⟨["success", "lhs_mptr", "rhs_mptr"], ["ret"],
       emitL (ecPairingI P il ir s)⟩ := rfl
   rw [hsig] at he
   have hbo := ecPairing_ok h hm P il ir s hf hx hv' hw hk hl hr
   generalize ecPairingI P il ir s = inst at he hbo ⊢
-  refine (Acc1.call (S0 := ⟨epNames, epK C.L il ir, persD C.L false, true, []⟩) (V := epV C.L)
-    (T' := ⟨epNames, [], persD C.L false, true, []⟩) he ?_ ?_ ?_ ?_
+  refine
+    (Acc1.call
+      (S0 :=
+      { ns := epNames, K := epK C.L il ir, D := persD C.L false, clean := true, flags := [] })
+      (V := epV C.L)
+    (T' := { ns := epNames, K := [], D := persD C.L false, clean := true, flags := [] }) he ?_ ?_ ?_
+      ?_
     (stmtsBeq_refl _) ?_ ?_ ?_ ?_ hbo ?_ ?_).weaken ?_
   · simp [h1, h2, h3]
   · rfl

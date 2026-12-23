@@ -49,14 +49,17 @@ theorem Acc1.popS {e : AExpr} {S : SState} (he : e.ok C.L S = true) : Acc1 C fs 
 /-- **`if c { b }` whose body keeps the bound**, whatever is known of `c`: `xs` are the body's own
     names, dropped at its end. -/
 theorem Acc1.ifKeep (xs : List String) {c : AExpr} {b : List ACode} {K1 : List (String × U256)}
-    {D1 : DSet} (hc : c.ok C.L ⟨ns, K, D, false, []⟩ = true)
-    (hb : Acc C fs ⟨ns, K, D, false, []⟩ b ⟨xs ++ ns, K1, D1, false, []⟩)
+    {D1 : DSet} (hc : c.ok C.L { ns := ns, K := K, D := D, clean := false, flags := [] } = true)
+    (hb : Acc C fs { ns := ns, K := K, D := D, clean := false, flags := [] } b
+        { ns := xs ++ ns, K := K1, D := D1, clean := false, flags := [] })
     (hK : KLe K (scopeK ns K1)) (hD : DLe C.L D D1) :
-    Acc1 C fs ⟨ns, K, D, false, []⟩ (.ifNZ c b) ⟨ns, K, D, false, []⟩ := by
+    Acc1 C fs { ns := ns, K := K, D := D, clean := false, flags := [] } (.ifNZ c b)
+      { ns := ns, K := K, D := D, clean := false, flags := [] } := by
   obtain ⟨T', he, hle⟩ := sle_exit (L := C.L) (xs := xs) (D := D1) (cl := false) (F := [])
     (F' := []) hK (by simp)
   exact Acc1.ifNZ hc (hb.strengthen (SLe.bodyS _ _ _)) he
-    ((show SLe C.L ⟨ns, K, D, false, []⟩ ⟨ns, K, D1, false, []⟩ from
+    ((show SLe C.L { ns := ns, K := K, D := D, clean := false, flags := [] }
+        { ns := ns, K := K, D := D1, clean := false, flags := [] } from
       ⟨rfl, KLe.refl _, hD, FLe.refl _⟩).trans hle) (SLe.skipS _ _ _)
 
 /-- **A call of a helper that makes no flag call** (`hnf`), `[let] rets := f(args)`. The flag side
@@ -73,17 +76,19 @@ theorem Acc1.callPure (xs : List String) (K0 : List (String × U256)) {K1 K' : L
     {args : List AExpr} {inst : List ACode} {sig : FnSig}
     (hl : C.F.lookup f = some sig) (he : SyntaxEq.stmtsBeq (emitL inst) sig.body = true)
     (hnf : noFlagL inst = true)
-    (ha : args.all (AExpr.ok C.L ⟨ns, K, D, cl, F⟩) = true) (hn : args.length = sig.params.length)
+    (ha : args.all (AExpr.ok C.L { ns := ns, K := K, D := D, clean := cl, flags := F }) = true)
+    (hn : args.length = sig.params.length)
     (hnd : (sig.params ++ sig.rets).Nodup)
     (hv : ∀ y, y ≠ "vk" → C.L.varFree y = true) (hvk : "vk" ∉ sig.params ++ sig.rets ++ rets)
     (hr : rets.length = sig.rets.length) (hrn : rets.Nodup)
     (hrs : ∀ x ∈ rets, x ∈ ns ↔ decl = false)
     (hK0 : KLe K0 (known (sig.params.zip (args.map (AExpr.stat K))) ++ sig.rets.map (·, 0)))
-    (hb : Acc C (some (sig.params ++ sig.rets)) ⟨sig.params ++ sig.rets, K0, D, false, []⟩ inst
-      ⟨xs ++ (sig.params ++ sig.rets), K1, D', false, []⟩)
+    (hb : Acc C (some (sig.params ++ sig.rets))
+        { ns := sig.params ++ sig.rets, K := K0, D := D, clean := false, flags := [] } inst
+      { ns := xs ++ (sig.params ++ sig.rets), K := K1, D := D', clean := false, flags := [] })
     (hK' : KLe K' K) (hKr : ∀ x ∈ rets, look K' x = none) (hF' : ∀ y ∈ F', y ∈ F ∧ y ∉ rets) :
-    Acc1 C fs ⟨ns, K, D, cl, F⟩ (.call decl rets f args inst)
-      ⟨if decl then rets ++ ns else ns, K', D', cl, F'⟩ := by
+    Acc1 C fs { ns := ns, K := K, D := D, clean := cl, flags := F } (.call decl rets f args inst)
+      { ns := if decl then rets ++ ns else ns, K := K', D := D', clean := cl, flags := F' } := by
   -- Strategy: `Acc1.call` with a bound at the exit that knows nothing; then `callPost`, field by
   -- field. The known values: no result is known, so they are the caller's without the results.
   have hnone : ∀ (l : List String),
@@ -114,9 +119,13 @@ theorem Acc1.callPure (xs : List String) (K0 : List (String × U256)) {K1 K' : L
               rw [hx _ List.mem_cons_self] at hz
               cases hz
             · exact h z v hz
-  refine (Acc1.call (S0 := ⟨sig.params ++ sig.rets, K0, D, false, []⟩)
-    (V := ⟨sig.params ++ sig.rets, [], D', false, []⟩)
-    (T' := ⟨sig.params ++ sig.rets, scopeK (sig.params ++ sig.rets) K1, D', false, []⟩)
+  refine
+    (Acc1.call
+      (S0 := { ns := sig.params ++ sig.rets, K := K0, D := D, clean := false, flags := [] })
+    (V := { ns := sig.params ++ sig.rets, K := [], D := D', clean := false, flags := [] })
+    (T' :=
+        { ns := sig.params ++ sig.rets, K := scopeK (sig.params ++ sig.rets) K1, D := D',
+          clean := false, flags := [] })
     hl ha hn hnd ?_ he hr hrn hrs ⟨rfl, hK0, DLe.refl _ _, FLe.of_bot rfl rfl⟩ (hb.toV _)
     (exitTo_cons rfl) ⟨rfl, fun _ _ h => (by cases h), DLe.refl _ _, FLe.refl _⟩).weaken ?_
   · exact List.all_eq_true.mpr fun y hy => hv y fun e => hvk (e ▸ hy)
@@ -144,16 +153,20 @@ theorem Acc1.callFn (f : PFn) (xs : List String) (K0 : List (String × U256))
     {K1 K' : List (String × U256)} {D' : DSet} {F' : List String} {decl : Bool}
     {rets : List String} {args : List AExpr} (hl : C.F.lookup f.name = some f.sig.2)
     (hnf : noFlagL (toACodeL f.body) = true)
-    (ha : args.all (AExpr.ok C.L ⟨ns, K, D, cl, F⟩) = true) (hn : args.length = f.params.length)
+    (ha : args.all (AExpr.ok C.L { ns := ns, K := K, D := D, clean := cl, flags := F }) = true)
+    (hn : args.length = f.params.length)
     (hnd : (f.params ++ f.rets).Nodup) (hv : ∀ y, y ≠ "vk" → C.L.varFree y = true)
     (hvk : "vk" ∉ f.params ++ f.rets ++ rets) (hr : rets.length = f.rets.length)
     (hrn : rets.Nodup) (hrs : ∀ x ∈ rets, x ∈ ns ↔ decl = false)
     (hK0 : KLe K0 (known (f.params.zip (args.map (AExpr.stat K))) ++ f.rets.map (·, 0)))
-    (hb : Acc C (some (f.params ++ f.rets)) ⟨f.params ++ f.rets, K0, D, false, []⟩
-      (toACodeL f.body) ⟨xs ++ (f.params ++ f.rets), K1, D', false, []⟩)
+    (hb : Acc C (some (f.params ++ f.rets))
+        { ns := f.params ++ f.rets, K := K0, D := D, clean := false, flags := [] }
+      (toACodeL f.body)
+        { ns := xs ++ (f.params ++ f.rets), K := K1, D := D', clean := false, flags := [] })
     (hK' : KLe K' K) (hKr : ∀ x ∈ rets, look K' x = none) (hF' : ∀ y ∈ F', y ∈ F ∧ y ∉ rets) :
-    Acc1 C fs ⟨ns, K, D, cl, F⟩ (.call decl rets f.name args (toACodeL f.body))
-      ⟨if decl then rets ++ ns else ns, K', D', cl, F'⟩ :=
+    Acc1 C fs { ns := ns, K := K, D := D, clean := cl, flags := F }
+      (.call decl rets f.name args (toACodeL f.body))
+      { ns := if decl then rets ++ ns else ns, K := K', D := D', clean := cl, flags := F' } :=
   Acc1.callPure (sig := f.sig.2) xs K0 hl (stmtsBeq_refl _) hnf ha hn hnd hv hvk hr hrn hrs hK0 hb
     hK' hKr hF'
 
@@ -167,25 +180,25 @@ theorem Acc1.ifCallFlag {n a : Nat} {x : String} {ei eo : AExpr} {ri ro : Region
       ioOk C.L S ⟨a, ei, ri, ii, wi, eo, ro, io, wo, il⟩ = true)
     (hD : DLe C.L D' (D.write C.L ro io wo)) (hD0 : DLe C.L D' D)
     (hKs : KLe K (scopeK ns K)) :
-    Acc1 C fs ⟨ns, K, D, cl, F⟩
+    Acc1 C fs { ns := ns, K := K, D := D, clean := cl, flags := F }
       (.ifNZ (.var x) [.callFlag n x ⟨a, ei, ri, ii, wi, eo, ro, io, wo, il⟩])
-      ⟨ns, K, D', false, [x]⟩ := by
+      { ns := ns, K := K, D := D', clean := false, flags := [x] } := by
   -- Strategy: the guard makes the body's state clean, so the call is accepted; the path that skips
   -- it is clean, or keeps `x` as a flag.
-  have hbody : bodyS ⟨ns, K, D, cl, F⟩ (.var x) = ⟨ns, K, D, true, F⟩ := by
+  have hbody : bodyS { ns := ns, K := K, D := D, clean := cl, flags := F } (.var x) =
+    { ns := ns, K := K, D := D, clean := true, flags := F } := by
     unfold bodyS
     rcases hF with rfl | h
     · split <;> rfl
     · simp [isFlagE, h]
   obtain ⟨T', he, hle⟩ := sle_exit (L := C.L) (xs := []) (D := D') (cl := false) (F := [x])
     (F' := [x]) hKs (by simpa using hx)
-  refine Acc1.ifNZ (Tb := ⟨ns, K, D', false, [x]⟩) (ok_var hx) ?_ he hle ?_
+  refine Acc1.ifNZ (Tb := { ns := ns, K := K, D := D', clean := false, flags := [x] }) (ok_var hx)
+    ?_ he hle ?_
   · rw [hbody]
-    refine Acc.cons (T1 := ⟨ns, K, D', false, [x]⟩) (Acc1.of_check
-      ⟨⟨some ⟨ns, kset K x none, D.write C.L ro io wo, false, [x]⟩, none⟩, ?_, rfl, rfl,
-        KLe.kset_fresh none hK, hD, FLe.refl _⟩) (Acc.nil (SLe.refl _ _))
-    have := hio ⟨ns, K, D, true, F⟩ rfl rfl rfl
-    simp [ACode.check, hx, hf, this, CallIO.after]
+    exact Acc.cons (T1 := { ns := ns, K := K, D := D', clean := false, flags := [x] })
+      (Acc1.callFlag_le rfl hx hf (hio _ rfl rfl rfl) ⟨rfl, KLe.kset_fresh none hK, hD, FLe.refl _⟩)
+      (Acc.nil (SLe.refl _ _))
   · refine SLe.trans ?_ (SLe.skipS _ _ _)
     refine ⟨rfl, KLe.refl _, hD0, ?_⟩
     rcases hF with rfl | h

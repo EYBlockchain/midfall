@@ -1,0 +1,85 @@
+{
+  "certificate_hash": "0x6ae3b7b2dd20148d3634767da030334d84e0b07e2e4d3eab3b0704f94e060d35",
+  "entries": [
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 112,
+      "expression_hash": "0x505958a1eadec9a0c9264ce122bc07148368e74ae003f9bf2722f963bd2a05f8",
+      "global_index": 0,
+      "selector_gap": null,
+      "source": {
+        "constraint_index": 0,
+        "constraint_name": "poly 0",
+        "family": "gate",
+        "gate_index": 0,
+        "gate_name": "generated gate 0",
+        "polynomial_index": 0
+      },
+      "target": "main"
+    },
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 136,
+      "expression_hash": "0x073e52682ac659fdfb10a9eed59e97234aa6347428fd29c2323d88558edcaf37",
+      "global_index": 1,
+      "selector_gap": 0,
+      "source": {
+        "constraint_index": 0,
+        "constraint_name": "poly 0",
+        "family": "gate",
+        "gate_index": 2,
+        "gate_name": "generated gate 2",
+        "polynomial_index": 0
+      },
+      "target": {
+        "fixed_column": 5,
+        "selector_index": 0
+      }
+    },
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 58,
+      "expression_hash": "0x8c7a989f566ff2c28196fc9c498d11d49882682913e1e8092d8df6f57f8163ae",
+      "global_index": 2,
+      "selector_gap": 1,
+      "source": {
+        "constraint_index": 1,
+        "constraint_name": "poly 1",
+        "family": "gate",
+        "gate_index": 2,
+        "gate_name": "generated gate 2",
+        "polynomial_index": 1
+      },
+      "target": {
+        "fixed_column": 5,
+        "selector_index": 0
+      }
+    },
+    {
+      "execution": "StructuredTail",
+      "expression_encoding_len": 362,
+      "expression_hash": "0x3aa451c691f1e973bf32a5eefc5854a974bae689cdf43f6c36a2840cce52cc8d",
+      "global_index": 3,
+      "selector_gap": null,
+      "source": {
+        "family": "trash",
+        "trash_index": 0,
+        "trash_name": "generated gate 1"
+      },
+      "target": "main"
+    }
+  ],
+  "gate_identities": 3,
+  "lookup_identities": 0,
+  "permutation_identities": 0,
+  "quotient_constants_hash": "0xa6fb31152732c7f9418fad6a7bac3ef9a01054cf684aa7b6bc03ec92972fd0f3",
+  "selector_tail_exponents": [
+    1
+  ],
+  "simple_selector_cols": [
+    5
+  ],
+  "trash_identities": 1,
+  "version": 1,
+  "vm_bytecode_hash": "0x19b34c7986886316c2241b44a75c70220eb3e983c5601154590328863a211d3e"
+}

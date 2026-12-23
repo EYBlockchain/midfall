@@ -1,0 +1,56 @@
+{
+  "certificate_hash": "0xabbd572cebb8c0a1b8f66767dc3dab12b58599647830b5a17e2f637d9c0b0749",
+  "entries": [
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 82,
+      "expression_hash": "0xc9873cde69393577b0974f2b271f4c0556a0631c50c844427858013e913300fa",
+      "global_index": 0,
+      "selector_gap": 0,
+      "source": {
+        "constraint_index": 0,
+        "constraint_name": "public balance",
+        "family": "gate",
+        "gate_index": 0,
+        "gate_name": "shape-fuzz arithmetic",
+        "polynomial_index": 0
+      },
+      "target": {
+        "fixed_column": 0,
+        "selector_index": 0
+      }
+    },
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 91,
+      "expression_hash": "0xd882080742695f3c12867e32770dc7b9dc3db46eb821001fc56e64048a1b0086",
+      "global_index": 1,
+      "selector_gap": 1,
+      "source": {
+        "constraint_index": 1,
+        "constraint_name": "next rotation",
+        "family": "gate",
+        "gate_index": 0,
+        "gate_name": "shape-fuzz arithmetic",
+        "polynomial_index": 1
+      },
+      "target": {
+        "fixed_column": 0,
+        "selector_index": 0
+      }
+    }
+  ],
+  "gate_identities": 2,
+  "lookup_identities": 0,
+  "permutation_identities": 0,
+  "quotient_constants_hash": "0xa6fb31152732c7f9418fad6a7bac3ef9a01054cf684aa7b6bc03ec92972fd0f3",
+  "selector_tail_exponents": [
+    0
+  ],
+  "simple_selector_cols": [
+    0
+  ],
+  "trash_identities": 0,
+  "version": 1,
+  "vm_bytecode_hash": "0x19b34c7986886316c2241b44a75c70220eb3e983c5601154590328863a211d3e"
+}

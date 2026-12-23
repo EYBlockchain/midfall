@@ -153,8 +153,16 @@ def biV (mp gm cb a e c ρ : U256) (g : Fr r) : Vars :=
   [("mptr", mp), ("gp", wd g), ("gp_mptr", gm), ("count_bytes", cb), ("success", 1),
     ("mptr_start", a), ("mptr_end", e), ("scratch_mptr", c), ("r", rW), ("ret", ρ)]
 
-/-- The statements of `batch_invert` before the forward loop. -/
-def biHead (b : BatchAt) : List ACode := (toACodeL (batchInvertPF b).body).take 9
+/-- The statements of `batch_invert` before the forward loop, decorations dropped: the early exits,
+    and the start of the forward pass. `batchInvertI_eq` checks them against the builder. -/
+def biHead (b : BatchAt) : List ACode :=
+  [.assign "ret" (av "success"), .ifNZ (.op1 .iszero (av "ret")) [.leave],
+    .ifNZ (.op2 .lt (av "mptr_end") (av "mptr_start")) [.assign "ret" (al 0), .leave],
+    .letE "count_bytes" (.op2 .sub (av "mptr_end") (av "mptr_start")),
+    .ifNZ (.op1 .iszero (av "count_bytes")) [.leave],
+    .ifNZ (.op2 .eq (av "count_bytes") (al 0x20)) (toACodeL (batchOnePC b)),
+    .letE "gp_mptr" (av "scratch_mptr"), .letE "gp" (.load (av "mptr_start") b.rd b.i),
+    .letE "mptr" (.op2 .add (av "mptr_start") (al 0x20))]
 
 /-- **The early exits are not taken**, and the forward pass starts with the first value.
 
@@ -192,14 +200,7 @@ theorem biHead_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) (b : BatchAt) (hn : 2
     simp only [Op2.eval, h3 0x20 (by decide) (by omega), decide_false]
     rfl
   have h6 : Op1.eval .iszero (1 : U256) = 0 := rfl
-  have hcode : biHead b = [.assign "ret" (av "success"), .ifNZ (.op1 .iszero (av "ret")) [.leave],
-      .ifNZ (.op2 .lt (av "mptr_end") (av "mptr_start")) [.assign "ret" (al 0), .leave],
-      .letE "count_bytes" (.op2 .sub (av "mptr_end") (av "mptr_start")),
-      .ifNZ (.op1 .iszero (av "count_bytes")) [.leave],
-      .ifNZ (.op2 .eq (av "count_bytes") (al 0x20)) (toACodeL (batchOnePC b)),
-      .letE "gp_mptr" (av "scratch_mptr"), .letE "gp" (.load (av "mptr_start") b.rd b.i),
-      .letE "mptr" (.op2 .add (av "mptr_start") (al 0x20))] := rfl
-  rw [hcode]
+  rw [biHead]
   generalize toACodeL (batchOnePC b) = one
   line [h1, h2, h4, h5, h6, hu, ne_eq, not_true_eq_false, eval_add]
   rfl

@@ -61,7 +61,7 @@ theorem okL_phases {p : TranscriptPlan} (h : m.challengeMptr = p.challengeMptr) 
   | [], _, _, _ => rfl
   | u :: us, k, tw, a => by
       simp only [phasesPC, okL_append, okL_cons, okL_phases h us, advLoopPC, g1LoopPC, g1ReadPC,
-        phaseHdr, userSqPC, sqCallPC, text_ok, h]
+        userSqPC, sqCallPC, text_ok, h]
 
 /-- The helper commitments of the lookups, by induction on their list. -/
 theorem okL_lookups : ∀ (ns : List Nat) (i tw h z : Nat),

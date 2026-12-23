@@ -14,7 +14,7 @@ The tactic `lksem` runs a few lines by computation.
 * `val_mul`, `val_add`, `val_sub`: the value of `mulmod(a, b, r)`, `addmod(a, b, r)` and
   `addmod(a, sub(r, b), r)` on canonical words; `val_var`, `val_one`, `val_zero`: of a variable and
   of two literals.
-* `semL_step`, `semL_let`, `semL_let0`, `semL_store`: one line, then the others.
+* `semL_step`, `semL_let`, `semL_store`: one line, then the others.
 * `forN_inv`: **a loop, by an invariant.**
 
 ## Proof strategy
@@ -102,11 +102,6 @@ theorem semL_let {x : String} {e : PExpr} {v : U256} (cs : List PCode)
     (h : e.toAExpr.eval env V σ = v) :
     semL C env ω (toACodeL (.letE x e :: cs)) V σ = semL C env ω (toACodeL cs) ((x, v) :: V) σ :=
   semL_step cs (by rw [← h]; rfl)
-
-/-- A declaration without a value, then more lines: the variable is 0. -/
-theorem semL_let0 {x : String} (cs : List PCode) :
-    semL C env ω (toACodeL (.let0 x :: cs)) V σ = semL C env ω (toACodeL cs) ((x, 0) :: V) σ :=
-  semL_step cs rfl
 
 /-- A store, then more lines. -/
 theorem semL_store {t e : PExpr} {q : RegionName} {i : Nat} {v : U256} (cs : List PCode)

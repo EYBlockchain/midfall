@@ -60,10 +60,10 @@ variable (cfg : QCfg) (len : Nat)
 /-- **The store after `fold_selector`** with bucket `x`, power `g`, consumed value `v`: the main
     accumulator times `y`; the bucket, times the power word `g` unless `g = 0`, plus `v`. -/
 def foldS (r y : U256) (x g : Nat) (v : U256) (σ : Store) : Store :=
-  let σ1 := σ.set (.mem "numer" 0) (Op3.mulmod.eval (σ (.mem "numer" 0)) y r)
-  let acc := if g = 0 then σ1 (.mem "sel" x)
-    else Op3.mulmod.eval (σ1 (.mem "sel" x)) (σ1 (.mem "spow" g)) r
-  σ1.set (.mem "sel" x) (Op3.addmod.eval acc v r)
+  let σ1 := σ.set (.mem .numer 0) (Op3.mulmod.eval (σ (.mem .numer 0)) y r)
+  let acc := if g = 0 then σ1 (.mem .sel x)
+    else Op3.mulmod.eval (σ1 (.mem .sel x)) (σ1 (.mem .spow g)) r
+  σ1.set (.mem .sel x) (Op3.addmod.eval acc v r)
 
 /-- **One instruction of the reference interpreter**, on the top value and the store, at abstract
     state `a`, modulus `r`, batching challenge `y`; `nat n off τ` is the store native body `n`
@@ -76,19 +76,19 @@ def foldS (r y : U256) (x g : Nat) (v : U256) (σ : Store) : Store :=
 def Qvm.step (nat : NK → Nat → Store → Store) (r y : U256) (a : QAbs) (i : QInstr) (top : U256)
     (σ : Store) : U256 × Store :=
   match i with
-  | .pushMem p => ((spillS a top σ) (.mem "data" (dIdx cfg len p)), spillS a top σ)
+  | .pushMem p => ((spillS a top σ) (.mem .data (dIdx cfg len p)), spillS a top σ)
   | .pushConstU8 c => (BitVec.ofNat 256 (cAt cfg c), spillS a top σ)
-  | .add => (Op3.addmod.eval (σ (.mem "stack" (a.depth - 1))) top r, σ)
-  | .mul => (Op3.mulmod.eval (σ (.mem "stack" (a.depth - 1))) top r, σ)
+  | .add => (Op3.addmod.eval (σ (.mem .stack (a.depth - 1))) top r, σ)
+  | .mul => (Op3.mulmod.eval (σ (.mem .stack (a.depth - 1))) top r, σ)
   | .neg => (Op3.addmod.eval 0 (Op2.sub.eval r top) r, σ)
   | .addConstU8 c => (Op3.addmod.eval top (BitVec.ofNat 256 (cAt cfg c)) r, σ)
   | .mulConstU8 c => (Op3.mulmod.eval top (BitVec.ofNat 256 (cAt cfg c)) r, σ)
-  | .addMemU16 p => (Op3.addmod.eval top (σ (.mem "data" (dIdx cfg len p))) r, σ)
-  | .mulMemU16 p => (Op3.mulmod.eval top (σ (.mem "data" (dIdx cfg len p))) r, σ)
-  | .addConstMem p c => (Op3.addmod.eval top (Op3.mulmod.eval (σ (.mem "data" (dIdx cfg len p)))
+  | .addMemU16 p => (Op3.addmod.eval top (σ (.mem .data (dIdx cfg len p))) r, σ)
+  | .mulMemU16 p => (Op3.mulmod.eval top (σ (.mem .data (dIdx cfg len p))) r, σ)
+  | .addConstMem p c => (Op3.addmod.eval top (Op3.mulmod.eval (σ (.mem .data (dIdx cfg len p)))
       (BitVec.ofNat 256 (cAt cfg c)) r) r, σ)
-  | .addProd p q => (Op3.addmod.eval top (Op3.mulmod.eval (σ (.mem "data" (dIdx cfg len p)))
-      (σ (.mem "data" (dIdx cfg len q))) r) r, σ)
+  | .addProd p q => (Op3.addmod.eval top (Op3.mulmod.eval (σ (.mem .data (dIdx cfg len p)))
+      (σ (.mem .data (dIdx cfg len q))) r) r, σ)
   | .runProdConst ts => (runAcc cfg len r σ ts top, σ)
   | .lin7 ts => (linBlock cfg len r (spillS a top σ) ts 0, spillS a top σ)
   | .modarith7 m => (ma7Val cfg len r (spillS a top σ) m, spillS a top σ)
@@ -349,8 +349,8 @@ end
 /-- The store after the key load and the accumulator's reset: the payload's words in the
     read-only region, the accumulator 0. -/
 def σStart (cfg : QCfg) (prog : List QInstr) (σ : Store) : Store :=
-  (Store.setCd σ "vk" 0 (cfg.nrom (encodeProg prog).length) 0 (cfg.romBytes prog)).set
-    (.mem "numer" 0) 0
+  (Store.setCd σ .vk 0 (cfg.nrom (encodeProg prog).length) 0 (cfg.romBytes prog)).set
+    (.mem .numer 0) 0
 
 /-- **The block means the reference interpreter's run**: when the code at the address the
     variable `vk` holds (`A`) has the expected length and hash, the interpreter block ends normally
@@ -365,14 +365,14 @@ theorem block_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) {cfg : QCfg}
     (hvk : look V0 "vk" = some A)
     (hkey : ExtOp.size.eval env A = BitVec.ofNat 256 ((cfg.romBytes prog).length + 1) ∧
       ExtOp.hash.eval env A = BitVec.ofNat 256 hash) (σ : Store)
-    (hnat : NatSem C env ω cfg (encodeProg prog).length nb nat (σ (.mem "data" cfg.yIdx)) V0) :
+    (hnat : NatSem C env ω cfg (encodeProg prog).length nb nat (σ (.mem .data cfg.yIdx)) V0) :
     semL C env ω (qBlock cfg prog hash nb) V0 σ =
       .next (Vq cfg (encodeProg prog).length (absAt prog prog.length)
           (Qvm.run cfg (encodeProg prog).length nat ((look V0 "r").getD 0)
-            (σ (.mem "data" cfg.yIdx)) prog 0 (σStart cfg prog σ) prog.length).1
-          (σ (.mem "data" cfg.yIdx)) V0)
+            (σ (.mem .data cfg.yIdx)) prog 0 (σStart cfg prog σ) prog.length).1
+          (σ (.mem .data cfg.yIdx)) V0)
         (Qvm.run cfg (encodeProg prog).length nat ((look V0 "r").getD 0)
-          (σ (.mem "data" cfg.yIdx)) prog 0 (σStart cfg prog σ) prog.length).2 := by
+          (σ (.mem .data cfg.yIdx)) prog 0 (σStart cfg prog σ) prog.length).2 := by
   -- Strategy: the key guard passes (`hkey`), the load and the registers build `Vq` at the start,
   -- `loop_sem`, then the epilogue's guards are statically false at the end (`wfFrom`'s end
   -- condition and `off_end`).
@@ -383,17 +383,17 @@ theorem block_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) {cfg : QCfg}
   have hend := ((wfFrom_iff cfg _ prog).mp hw).2
   simp only [Bool.not_eq_true'] at hend
   have ho := off_end (prog := prog)
-  have hl := loop_sem C env ω hwf nb nat 0 (σ (.mem "data" cfg.yIdx)) V0 hnat (σStart cfg prog σ)
-  have hy : σStart cfg prog σ (.mem "data" cfg.yIdx) = σ (.mem "data" cfg.yIdx) := by
+  have hl := loop_sem C env ω hwf nb nat 0 (σ (.mem .data cfg.yIdx)) V0 hnat (σStart cfg prog σ)
+  have hy : σStart cfg prog σ (.mem .data cfg.yIdx) = σ (.mem .data cfg.yIdx) := by
     simp [σStart, Store.set, Store.setCd]
-  have hpre : Vq cfg (encodeProg prog).length QAbs.init 0 (σ (.mem "data" cfg.yIdx)) V0 =
+  have hpre : Vq cfg (encodeProg prog).length QAbs.init 0 (σ (.mem .data cfg.yIdx)) V0 =
       [("q_has_top", 0#256), ("q_top", 0#256),
        ("q_sp", BitVec.ofNat 256 (cfg.stackAddr (encodeProg prog).length)),
        ("q_end", BitVec.ofNat 256 cfg.progAddr + BitVec.ofNat 256 (encodeProg prog).length),
        ("q_pc", BitVec.ofNat 256 cfg.progAddr),
        ("q_program_mptr", BitVec.ofNat 256 cfg.progAddr),
        ("q_const_mptr", BitVec.ofNat 256 cfg.constAddr),
-       ("y", σ (.mem "data" cfg.yIdx))] ++ V0 := by
+       ("y", σ (.mem .data cfg.yIdx))] ++ V0 := by
     simp [Vq, QAbs.init, Yul.bv_add]
   have hf : cfg.progAddr + (encodeProg prog).length < 2 ^ 32 := by
     simp only [QCfg.endAddr, QCfg.stackAddr, QCfg.numerAddr, QCfg.selAddr, QCfg.spowAddr,
@@ -403,10 +403,10 @@ theorem block_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) {cfg : QCfg}
   simp [qBlock_eq, toACodeL_append, vkKeyPC_toACode, qRegsPC_toACode, qVmRegsPC_toACode,
     semL, ACode.sem, AExpr.eval, hkey, hvk, hC, qRom_name, qRom_bytes, Op1.eval, Op2.eval,
     b2w, look_cons, av, al]
-  have hy2 : Store.setCd σ "vk" 0 (cfg.nrom (encodeProg prog).length) 0 (cfg.romBytes prog)
-      (.mem "data" cfg.yIdx) = σ (.mem "data" cfg.yIdx) := by simp [Store.setCd]
-  rw [hy2, show (Store.setCd σ "vk" 0 (cfg.nrom (encodeProg prog).length) 0
-      (cfg.romBytes prog)).set (.mem "numer" 0) 0#256 = σStart cfg prog σ from rfl, hl]
+  have hy2 : Store.setCd σ .vk 0 (cfg.nrom (encodeProg prog).length) 0 (cfg.romBytes prog)
+      (.mem .data cfg.yIdx) = σ (.mem .data cfg.yIdx) := by simp [Store.setCd]
+  rw [hy2, show (Store.setCd σ .vk 0 (cfg.nrom (encodeProg prog).length) 0
+      (cfg.romBytes prog)).set (.mem .numer 0) 0#256 = σStart cfg prog σ from rfl, hl]
   have hfin : absAt prog prog.length =
       ⟨(encodeProg prog).length, (absAt prog prog.length).depth, false⟩ := by
     cases e : absAt prog prog.length; simp_all

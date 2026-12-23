@@ -115,7 +115,8 @@ end Midfall.Gen.Direct
 namespace Midfall.Gen
 
 /-- **The quotient compiler that the input asks for takes its gates, lookups and trash arguments.**
-    It is the field `quotient` of the supported inputs. -/
+    The supported inputs satisfy it, by their fields `quotient` and `compiler`
+    (`QuotientInput.quotientSupported_of`). -/
 def QuotientSupported (I : Midfall.Spec.GenInput) : Prop :=
   match I.render.quotientLowering with
   | .vm => Quotient.Compilable I

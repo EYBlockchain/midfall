@@ -214,7 +214,7 @@ Ranked by expected effect on M2.
 
 ## 4. Open risks the comparison raises
 
-| # | Risk | Raised by | What would falsify it in the prototype (`formal/prototype-qvm`) |
+| # | Risk | Raised by | What would falsify it in the prototype (`formal/prototype-qvm`, at commit a268dc8e) |
 |---|---|---|---|
 | R1 | **Tail reads past the ROM region.** `byte(0, mload(q_pc))` reads 32 bytes. For the last 31 bytes of the program, part of the read lies past the bytes `extcodecopy` wrote. Those bytes are not "defined bytes of the region equal to `w`", so the check rejects, and `gen` fails on correct programs. Operand reads near the end have the same issue. | CompCert's definitive-initialiser rule; byte-level reading of §7.1 | Run the check on a well-formed program whose last instruction is within 31 bytes of the payload end, and whose region's last word was previously written by another region. If the check rejects, take idea 3. If it accepts, find out why (it should not). |
 | R2 | **Cost of the unrolled interpreter in the compiled check.** Each of `prog.length` iterations must erase to the full `switch` (all used arms, including the circuit-specific native arms). Comparing erasures is O(switch size) per iteration, on top of the measured statements × entries cost. | Serval §6 (5x slowdown from code shape); SPEC §5.5 measurements | Time `gen` on the Nightfall bytecode length with the full arm set. Falsified if it exceeds, say, 60 s compiled, or if DSet entries grow with `k` (the stack region should keep them constant). |

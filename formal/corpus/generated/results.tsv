@@ -1,0 +1,377 @@
+key	kept	rust	lean facts	lean class	lean text, pin layout	lean text, raised layout	lean direct text	lean port and contracts on the calls	time
+gen-000-k5-d6-ph2-g3-l0-t1-p0	kept	ok; valid proof: verifier reject: panic, contract accept	hold	outside [counts]	refused	refused	equal	ok: 32 calls, 0 differ, 0 accepted	62s
+gen-001-k8-d3-ph1-g4-l0-t1-p5	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 42 calls, 0 differ, 1 accepted	178s
+gen-002-k7-d4-ph2-g2-l0-t1-p0	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 23 calls, 0 differ, 1 accepted	91s
+gen-003-k6-d3-ph1-g1-l0-t0-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 22 calls, 0 differ, 1 accepted	83s
+gen-004-k5-d5-ph1-g2-l3-t1-p6	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 48 calls, 0 differ, 1 accepted	187s
+gen-005-k5-d5-ph2-g3-l1-t2-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 45 calls, 0 differ, 1 accepted	193s
+gen-006-k5-d5-ph3-g3-l3-t2-p1	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 47 calls, 0 differ, 1 accepted	160s
+gen-007-k8-d4-ph1-g2-l0-t0-p4	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 31 calls, 0 differ, 1 accepted	57s
+gen-008-k5-d5-ph1-g2-l1-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 32 calls, 0 differ, 1 accepted	79s
+gen-009-k7-d5-ph1-g2-l2-t2-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 35 calls, 0 differ, 1 accepted	95s
+gen-010-k5-d4-ph1-g3-l0-t2-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 24 calls, 0 differ, 1 accepted	96s
+gen-011-k5-d5-ph2-g2-l1-t0-p0	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 29 calls, 0 differ, 1 accepted	113s
+gen-012-k5-d9-ph2-g2-l2-t0-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 39 calls, 0 differ, 1 accepted	177s
+gen-013-k6-d5-ph2-g1-l2-t1-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 37 calls, 0 differ, 1 accepted	162s
+gen-014-k5-d5-ph2-g1-l1-t1-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 31 calls, 0 differ, 1 accepted	60s
+gen-015-k5-d5-ph1-g4-l1-t2-p1	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 38 calls, 0 differ, 1 accepted	83s
+gen-016-k7-d4-ph2-g3-l0-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 25 calls, 0 differ, 1 accepted	52s
+gen-017-k5-d5-ph2-g2-l2-t1-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 42 calls, 0 differ, 1 accepted	72s
+gen-018-k6-d5-ph2-g2-l1-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 28 calls, 0 differ, 1 accepted	48s
+gen-019-k8-d5-ph2-g2-l2-t0-p1	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 39 calls, 0 differ, 1 accepted	82s
+gen-020-k5-d5-ph1-g3-l3-t1-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 47 calls, 0 differ, 1 accepted	119s
+gen-021-k7-d9-ph1-g4-l1-t2-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 58 calls, 0 differ, 1 accepted	122s
+gen-022-k5-d5-ph1-g2-l1-t0-p0	kept	ok; valid proof: verifier accept, contract accept	hold	outside [quotient]	refused	refused	equal	ok: 36 calls, 0 differ, 1 accepted	48s
+gen-023-k5-d5-ph1-g1-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 32 calls, 0 differ, 1 accepted	67s
+gen-024-k6-d5-ph2-g1-l3-t0-p0	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 47 calls, 0 differ, 1 accepted	96s
+gen-025-k7-d3-ph1-g1-l0-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 19 calls, 0 differ, 1 accepted	29s
+gen-026-k5-d5-ph2-g3-l1-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 30 calls, 0 differ, 1 accepted	54s
+gen-027-k8-d3-ph2-g3-l0-t1-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 40 calls, 0 differ, 1 accepted	110s
+gen-028-k8-d4-ph1-g3-l0-t1-p0	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 27 calls, 0 differ, 1 accepted	85s
+gen-029-k6-d8-ph1-g4-l0-t3-p0	-	ok; valid proof: verifier accept, contract accept; mock prover: instance column 0	hold	inside	equal	accepted	equal	ok: 40 calls, 0 differ, 1 accepted	88s
+gen-030-k5-d5-ph1-g2-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 31 calls, 0 differ, 1 accepted	67s
+gen-031-k5-d5-ph1-g2-l1-t1-p6	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 45 calls, 0 differ, 1 accepted	190s
+gen-032-k7-d3-ph3-g3-l0-t1-p3	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 41 calls, 0 differ, 1 accepted	136s
+gen-033-k7-d3-ph1-g1-l0-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 22 calls, 0 differ, 1 accepted	92s
+gen-034-k7-d9-ph3-g3-l2-t1-p0	-	ok; valid proof: verifier accept, contract accept; mock prover: instance column 0	hold	inside	equal	accepted	equal	ok: 48 calls, 0 differ, 1 accepted	235s
+gen-035-k8-d3-ph1-g2-l0-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 24 calls, 0 differ, 1 accepted	161s
+gen-036-k6-d5-ph1-g3-l3-t1-p0	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 47 calls, 0 differ, 1 accepted	268s
+gen-037-k5-d3-ph1-g3-l0-t0-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 41 calls, 0 differ, 1 accepted	185s
+gen-038-k8-d7-ph1-g3-l0-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 29 calls, 0 differ, 1 accepted	76s
+gen-039-k5-d5-ph2-g1-l1-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 32 calls, 0 differ, 1 accepted	73s
+gen-040-k6-d5-ph1-g2-l2-t1-p2	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 39 calls, 0 differ, 1 accepted	76s
+gen-041-k6-d3-ph3-g1-l0-t0-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 22 calls, 0 differ, 1 accepted	39s
+gen-042-k8-d5-ph1-g2-l2-t0-p6	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 40 calls, 0 differ, 1 accepted	177s
+gen-043-k7-d5-ph2-g2-l1-t0-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 36 calls, 0 differ, 1 accepted	130s
+gen-044-k5-d5-ph1-g4-l2-t0-p0	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 42 calls, 0 differ, 1 accepted	156s
+gen-045-k5-d3-ph1-g1-l0-t0-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 32 calls, 0 differ, 1 accepted	162s
+gen-046-k6-d9-ph1-g3-l1-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 35 calls, 0 differ, 1 accepted	171s
+gen-047-k6-d3-ph1-g2-l0-t2-p6	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 43 calls, 0 differ, 1 accepted	109s
+gen-048-k5-d5-ph1-g3-l1-t2-p4	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 39 calls, 0 differ, 1 accepted	206s
+gen-049-k7-d3-ph2-g2-l0-t1-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 30 calls, 0 differ, 1 accepted	160s
+gen-050-k8-d5-ph2-g3-l2-t3-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 42 calls, 0 differ, 1 accepted	248s
+gen-051-k8-d5-ph1-g2-l2-t1-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 38 calls, 0 differ, 1 accepted	204s
+gen-052-k7-d5-ph1-g4-l2-t2-p0	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 39 calls, 0 differ, 1 accepted	212s
+gen-053-k8-d3-ph2-g2-l0-t0-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 33 calls, 0 differ, 1 accepted	152s
+gen-054-k6-d5-ph1-g2-l1-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 32 calls, 0 differ, 1 accepted	193s
+gen-055-k5-d5-ph1-g3-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 30 calls, 0 differ, 1 accepted	153s
+gen-056-k5-d9-ph1-g2-l1-t1-p6	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 38 calls, 0 differ, 1 accepted	166s
+gen-057-k6-d5-ph2-g4-l0-t1-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 36 calls, 0 differ, 1 accepted	114s
+gen-058-k6-d5-ph3-g1-l2-t1-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 31 calls, 0 differ, 1 accepted	108s
+gen-059-k7-d5-ph2-g2-l1-t1-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 38 calls, 0 differ, 1 accepted	431s
+gen-060-k5-d3-ph2-g1-l2-t0-p0	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 29 calls, 0 differ, 1 accepted	399s
+gen-061-k5-d5-ph1-g2-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 36 calls, 0 differ, 1 accepted	495s
+gen-062-k7-d5-ph2-g2-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 31 calls, 0 differ, 1 accepted	284s
+gen-063-k7-d5-ph1-g2-l0-t0-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 37 calls, 0 differ, 1 accepted	326s
+gen-064-k8-d5-ph3-g3-l2-t1-p4	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 49 calls, 0 differ, 1 accepted	374s
+gen-065-k6-d5-ph1-g3-l2-t1-p0	kept	ok; valid proof: verifier accept, contract accept; solc fails on the interpreter's verifier	hold	inside	equal	accepted	equal	ok: 39 calls, 0 differ, 1 accepted	227s
+gen-066-k7-d5-ph1-g2-l1-t0-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 48 calls, 0 differ, 1 accepted	247s
+gen-067-k8-d9-ph2-g2-l2-t0-p5	kept	ok; valid proof: verifier reject: panic, contract accept	hold	outside [counts]	refused	refused	equal	ok: 45 calls, 0 differ, 0 accepted	21s
+gen-068-k6-d5-ph1-g2-l1-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 25 calls, 0 differ, 1 accepted	141s
+gen-069-k6-d3-ph1-g1-l1-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 25 calls, 0 differ, 1 accepted	170s
+gen-070-k8-d5-ph1-g2-l3-t1-p0	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 41 calls, 0 differ, 1 accepted	359s
+gen-071-k5-d5-ph1-g2-l1-t2-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 28 calls, 0 differ, 1 accepted	209s
+gen-072-k6-d5-ph1-g2-l2-t0-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 42 calls, 0 differ, 1 accepted	331s
+gen-073-k5-d9-ph1-g2-l2-t0-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 43 calls, 0 differ, 1 accepted	382s
+gen-074-k7-d3-ph2-g2-l0-t0-p5	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 35 calls, 0 differ, 1 accepted	284s
+gen-075-k6-d4-ph2-g1-l0-t1-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 33 calls, 0 differ, 1 accepted	300s
+gen-076-k7-d3-ph2-g2-l1-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 30 calls, 0 differ, 1 accepted	377s
+gen-077-k5-d5-ph1-g4-l0-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 33 calls, 0 differ, 1 accepted	391s
+gen-078-k5-d4-ph2-g2-l0-t0-p7	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 36 calls, 0 differ, 1 accepted	360s
+gen-079-k7-d9-ph1-g1-l3-t0-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 44 calls, 0 differ, 1 accepted	224s
+gen-080-k7-d5-ph2-g1-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 32 calls, 0 differ, 1 accepted	149s
+gen-081-k6-d5-ph2-g3-l0-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 27 calls, 0 differ, 1 accepted	130s
+gen-082-k8-d6-ph1-g3-l0-t1-p0	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 29 calls, 0 differ, 1 accepted	127s
+gen-083-k8-d3-ph1-g1-l0-t0-p6	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 44 calls, 0 differ, 1 accepted	249s
+gen-084-k5-d3-ph2-g2-l0-t1-p6	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 37 calls, 0 differ, 1 accepted	216s
+gen-085-k7-d3-ph2-g4-l0-t0-p0	kept	ok; valid proof: verifier accept, contract accept	hold	outside [quotient]	refused	refused	equal	ok: 29 calls, 0 differ, 1 accepted	127s
+gen-086-k8-d9-ph1-g2-l1-t1-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 33 calls, 0 differ, 1 accepted	168s
+gen-087-k8-d5-ph2-g1-l1-t0-p4	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 31 calls, 0 differ, 1 accepted	154s
+gen-088-k8-d5-ph2-g1-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 27 calls, 0 differ, 1 accepted	126s
+gen-089-k5-d5-ph1-g2-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 32 calls, 0 differ, 1 accepted	210s
+gen-090-k5-d3-ph1-g3-l1-t2-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 43 calls, 0 differ, 1 accepted	380s
+gen-091-k7-d5-ph2-g3-l1-t2-p0	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 36 calls, 0 differ, 1 accepted	304s
+gen-092-k5-d3-ph1-g1-l0-t1-p0	kept	ok; valid proof: verifier accept, contract accept	hold	outside [pointSetsFixed]	refused	refused	equal	ok: 20 calls, 0 differ, 1 accepted	120s
+gen-093-k5-d4-ph1-g4-l0-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 28 calls, 0 differ, 1 accepted	267s
+gen-094-k5-d3-ph1-g2-l0-t1-p5	kept	ok; valid proof: verifier reject: panic, contract accept	hold	outside [counts]	refused	refused	equal	ok: 39 calls, 0 differ, 0 accepted	99s
+gen-095-k5-d7-ph2-g4-l0-t1-p6	-	ok; valid proof: verifier accept, contract accept; mock prover: instance column 0	hold	inside	equal	accepted	equal	ok: 45 calls, 0 differ, 1 accepted	438s
+gen-096-k6-d5-ph1-g2-l1-t0-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 30 calls, 0 differ, 1 accepted	236s
+gen-097-k7-d5-ph3-g2-l1-t0-p0	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 30 calls, 0 differ, 1 accepted	284s
+gen-098-k8-d5-ph2-g4-l1-t0-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 43 calls, 0 differ, 1 accepted	354s
+gen-099-k7-d5-ph2-g1-l1-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 25 calls, 0 differ, 1 accepted	175s
+gen-100-k5-d3-ph2-g2-l0-t1-p0	-	ok; valid proof: verifier accept, contract accept; mock prover: instance column 0	hold	inside	equal	accepted	equal	ok: 21 calls, 0 differ, 1 accepted	131s
+gen-101-k5-d5-ph1-g1-l1-t0-p1	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 28 calls, 0 differ, 1 accepted	83s
+gen-102-k7-d3-ph1-g2-l0-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 22 calls, 0 differ, 1 accepted	62s
+gen-103-k5-d4-ph1-g1-l0-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 25 calls, 0 differ, 1 accepted	69s
+gen-104-k5-d5-ph2-g1-l1-t0-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 25 calls, 0 differ, 1 accepted	94s
+gen-105-k5-d5-ph2-g1-l2-t0-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 56 calls, 0 differ, 1 accepted	207s
+gen-106-k7-d3-ph1-g2-l0-t0-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 29 calls, 0 differ, 1 accepted	94s
+gen-107-k7-d5-ph2-g4-l1-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 52 calls, 0 differ, 1 accepted	223s
+gen-108-k5-d3-ph2-g3-l0-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 33 calls, 0 differ, 1 accepted	112s
+gen-109-k7-d5-ph1-g2-l2-t2-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 40 calls, 0 differ, 1 accepted	248s
+gen-110-k5-d5-ph2-g4-l1-t1-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 37 calls, 0 differ, 1 accepted	225s
+gen-111-k8-d9-ph2-g2-l3-t0-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 53 calls, 0 differ, 1 accepted	323s
+gen-112-k5-d5-ph3-g1-l2-t1-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 41 calls, 0 differ, 1 accepted	221s
+gen-113-k6-d9-ph1-g1-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 29 calls, 0 differ, 1 accepted	149s
+gen-114-k8-d5-ph3-g2-l2-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 38 calls, 0 differ, 1 accepted	229s
+gen-115-k6-d5-ph2-g2-l0-t0-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 37 calls, 0 differ, 1 accepted	208s
+gen-116-k5-d3-ph1-g3-l0-t0-p0	kept	ok; valid proof: verifier accept, contract accept	hold	outside [quotient]	refused	refused	equal	ok: 26 calls, 0 differ, 1 accepted	89s
+gen-117-k5-d5-ph1-g2-l2-t1-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 32 calls, 0 differ, 1 accepted	214s
+gen-118-k6-d5-ph2-g2-l2-t0-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 39 calls, 0 differ, 1 accepted	232s
+gen-119-k7-d5-ph2-g1-l2-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 31 calls, 0 differ, 1 accepted	174s
+gen-120-k7-d3-ph3-g3-l0-t2-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-121-k5-d5-ph1-g2-l0-t0-p0	-	ok; valid proof: verifier reject: panic, contract accept	hold	outside [counts]	refused	refused	equal	ok: 26 calls, 0 differ, 0 accepted	122s
+gen-122-k6-d5-ph2-g2-l2-t0-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-123-k5-d9-ph2-g1-l1-t1-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-124-k5-d4-ph2-g2-l0-t1-p6	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-125-k5-d5-ph2-g3-l2-t1-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-126-k5-d6-ph1-g2-l0-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-127-k5-d3-ph1-g4-l0-t3-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-128-k5-d5-ph2-g1-l2-t1-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-129-k6-d5-ph3-g2-l3-t2-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-130-k5-d3-ph1-g1-l0-t0-p6	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-131-k5-d9-ph2-g1-l0-t0-p4	-	ok; valid proof: verifier accept, contract accept; mock prover: instance column 0	hold	inside	equal	accepted	equal	not run	
+gen-132-k7-d3-ph2-g4-l0-t2-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-133-k6-d3-ph2-g3-l0-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-134-k5-d5-ph2-g1-l1-t0-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-135-k5-d5-ph2-g1-l0-t0-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-136-k8-d5-ph1-g3-l3-t1-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-137-k5-d5-ph1-g2-l0-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-138-k5-d3-ph2-g2-l0-t2-p1	-	ok; valid proof: verifier accept, contract accept; mock prover: instance column 0	hold	inside	equal	accepted	equal	not run	
+gen-139-k6-d5-ph1-g4-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	outside [quotient]	refused	refused	equal	ok: 34 calls, 0 differ, 1 accepted	156s
+gen-140-k6-d5-ph2-g1-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-141-k5-d5-ph2-g1-l1-t0-p2	-	ok; valid proof: verifier reject: panic, contract accept	hold	outside [counts]	refused	refused	equal	ok: 38 calls, 0 differ, 0 accepted	34s
+gen-142-k6-d4-ph2-g4-l0-t2-p4	-	ok; valid proof: verifier accept, contract accept; mock prover: instance column 0	hold	inside	equal	accepted	equal	not run	
+gen-143-k5-d3-ph1-g1-l0-t0-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-144-k6-d5-ph2-g1-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-145-k8-d3-ph2-g1-l0-t0-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-146-k5-d4-ph1-g3-l0-t0-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-147-k6-d3-ph2-g1-l0-t0-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-148-k7-d5-ph1-g4-l2-t1-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-149-k7-d5-ph1-g1-l2-t0-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-150-k8-d3-ph2-g3-l0-t0-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-151-k7-d5-ph2-g2-l1-t1-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-152-k8-d3-ph2-g2-l0-t0-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-153-k8-d5-ph2-g2-l1-t1-p6	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-154-k7-d6-ph2-g2-l0-t1-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-155-k5-d3-ph1-g2-l0-t0-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-156-k6-d9-ph2-g4-l1-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	outside [quotient]	refused	refused	equal	ok: 36 calls, 0 differ, 1 accepted	114s
+gen-157-k5-d9-ph1-g4-l1-t1-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-158-k5-d3-ph1-g2-l1-t0-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-159-k6-d3-ph1-g2-l0-t0-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-160-k8-d9-ph2-g1-l1-t0-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-161-k6-d5-ph1-g1-l1-t0-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-162-k8-d3-ph1-g3-l0-t0-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-163-k7-d3-ph1-g2-l0-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	outside [pointSetsFixed]	refused	refused	equal	ok: 20 calls, 0 differ, 1 accepted	33s
+gen-164-k5-d5-ph1-g2-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-165-k8-d3-ph1-g1-l0-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	outside [pointSetsFixed]	refused	refused	equal	ok: 17 calls, 0 differ, 1 accepted	46s
+gen-166-k5-d5-ph1-g2-l3-t1-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-167-k5-d5-ph1-g3-l1-t1-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-168-k5-d9-ph2-g3-l1-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-169-k7-d5-ph1-g2-l1-t0-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-170-k8-d3-ph1-g2-l0-t0-p2	-	ok; valid proof: verifier reject: panic, contract accept	hold	outside [counts]	refused	refused	equal	ok: 28 calls, 0 differ, 0 accepted	56s
+gen-171-k5-d3-ph1-g3-l0-t1-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-172-k7-d9-ph2-g1-l2-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-173-k6-d3-ph2-g2-l0-t2-p6	-	ok; valid proof: verifier accept, contract accept; mock prover: instance column 0	hold	inside	equal	accepted	equal	not run	
+gen-174-k5-d5-ph1-g1-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-175-k8-d8-ph3-g2-l0-t1-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-176-k5-d5-ph3-g1-l2-t0-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-177-k5-d5-ph1-g1-l1-t0-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-178-k5-d5-ph1-g1-l3-t0-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-179-k5-d5-ph2-g3-l1-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-180-k8-d3-ph1-g1-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-181-k7-d5-ph1-g2-l1-t0-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-182-k5-d5-ph3-g1-l1-t0-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-183-k7-d3-ph1-g1-l0-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	outside [pointSetsFixed]	refused	refused	equal	ok: 17 calls, 0 differ, 1 accepted	51s
+gen-184-k6-d5-ph2-g2-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-185-k7-d3-ph2-g3-l0-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-186-k8-d3-ph1-g2-l0-t0-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-187-k5-d9-ph2-g2-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-188-k5-d5-ph2-g1-l1-t0-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-189-k5-d3-ph1-g1-l0-t0-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-190-k8-d5-ph2-g1-l3-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-191-k5-d5-ph2-g2-l1-t2-p2	-	ok; valid proof: verifier accept, contract accept; mock prover: instance column 0	hold	inside	equal	accepted	equal	not run	
+gen-192-k8-d4-ph1-g3-l0-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-193-k8-d3-ph2-g1-l0-t0-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-194-k5-d3-ph2-g3-l2-t0-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-195-k5-d3-ph1-g2-l0-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-196-k5-d9-ph1-g2-l2-t0-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-197-k5-d5-ph1-g1-l2-t1-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-198-k7-d9-ph3-g2-l1-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-199-k5-d3-ph2-g2-l0-t2-p6	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-200-k8-d5-ph2-g4-l1-t2-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-201-k6-d5-ph2-g3-l1-t0-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-202-k7-d5-ph2-g2-l1-t1-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 38 calls, 0 differ, 1 accepted	201s
+gen-203-k7-d5-ph2-g1-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-204-k5-d5-ph1-g3-l0-t0-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-205-k5-d3-ph1-g1-l0-t1-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-206-k8-d3-ph1-g2-l0-t1-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-207-k6-d5-ph1-g4-l2-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-208-k5-d5-ph1-g2-l1-t0-p6	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-209-k7-d5-ph2-g2-l2-t0-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-210-k6-d9-ph1-g2-l2-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-211-k6-d4-ph1-g3-l0-t0-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-212-k5-d3-ph1-g1-l0-t0-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-213-k7-d3-ph2-g2-l0-t0-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-214-k7-d5-ph3-g2-l2-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-215-k5-d5-ph1-g3-l1-t0-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-216-k8-d5-ph1-g2-l3-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-217-k5-d3-ph3-g2-l0-t1-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-218-k8-d5-ph1-g3-l0-t1-p2	-	ok; valid proof: verifier accept, contract accept; mock prover: instance column 0	hold	inside	equal	accepted	equal	not run	
+gen-219-k8-d5-ph1-g2-l1-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-220-k5-d5-ph1-g1-l0-t0-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-221-k7-d5-ph2-g2-l3-t1-p6	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-222-k5-d5-ph1-g3-l1-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-223-k6-d4-ph2-g2-l0-t0-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-224-k7-d5-ph2-g1-l1-t0-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-225-k5-d3-ph3-g2-l0-t0-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-226-k7-d5-ph1-g3-l1-t2-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-227-k8-d5-ph2-g2-l1-t0-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-228-k6-d5-ph3-g1-l1-t1-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-229-k5-d3-ph1-g2-l0-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-230-k5-d3-ph1-g1-l0-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-231-k5-d3-ph1-g3-l0-t1-p6	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 44 calls, 0 differ, 1 accepted	409s
+gen-232-k5-d5-ph1-g2-l1-t1-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-233-k5-d5-ph1-g1-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-234-k6-d5-ph3-g4-l1-t1-p7	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-235-k8-d3-ph1-g3-l0-t2-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-236-k6-d5-ph1-g2-l2-t0-p6	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-237-k6-d6-ph2-g2-l0-t1-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-238-k5-d5-ph1-g3-l1-t1-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-239-k8-d5-ph1-g1-l1-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-240-k5-d3-ph1-g2-l1-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-241-k6-d5-ph1-g2-l1-t1-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-242-k7-d9-ph1-g3-l1-t2-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-243-k5-d5-ph1-g2-l1-t1-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-244-k8-d3-ph2-g2-l0-t0-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-245-k8-d5-ph1-g1-l1-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-246-k7-d9-ph1-g1-l2-t0-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-247-k5-d5-ph3-g3-l1-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-248-k8-d5-ph2-g1-l3-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-249-k5-d3-ph2-g2-l0-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	outside [pointSetsFixed]	refused	refused	equal	ok: 36 calls, 0 differ, 1 accepted	97s
+gen-250-k5-d5-ph2-g3-l1-t1-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-251-k8-d5-ph1-g1-l2-t0-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-252-k5-d5-ph1-g1-l0-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-253-k6-d5-ph3-g4-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-254-k7-d9-ph2-g2-l1-t0-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-255-k6-d4-ph2-g1-l0-t0-p2	-	ok; valid proof: verifier reject: panic, contract accept	hold	outside [counts]	refused	refused	equal	ok: 27 calls, 0 differ, 0 accepted	57s
+gen-256-k5-d5-ph1-g3-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	outside [quotient]	refused	refused	equal	ok: 34 calls, 0 differ, 1 accepted	202s
+gen-257-k7-d5-ph2-g3-l3-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-258-k7-d5-ph1-g2-l1-t2-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-259-k7-d3-ph2-g2-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-260-k7-d5-ph1-g3-l2-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-261-k4-d3-ph3-g1-l0-t1-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-262-k7-d3-ph3-g1-l1-t1-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-263-k7-d3-ph1-g2-l0-t0-p6	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-264-k5-d9-ph2-g2-l2-t0-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-265-k5-d3-ph1-g2-l0-t2-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-266-k5-d4-ph1-g2-l0-t1-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-267-k8-d5-ph1-g4-l2-t2-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-268-k7-d5-ph3-g3-l3-t0-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-269-k7-d5-ph2-g1-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-270-k5-d6-ph2-g1-l0-t0-p0	-	ok; valid proof: verifier reject: panic, contract accept	hold	outside [counts]	refused	refused	equal	ok: 26 calls, 0 differ, 0 accepted	85s
+gen-271-k6-d5-ph1-g1-l1-t0-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-272-k8-d3-ph3-g1-l0-t0-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-273-k6-d7-ph1-g4-l0-t2-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-274-k5-d5-ph2-g1-l1-t0-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-275-k8-d4-ph2-g2-l0-t1-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-276-k5-d4-ph3-g2-l0-t0-p7	kept	PANIC; the generator cannot repack the proof: LengthMismatch { expected: 2688, actual: 2736, pref	FAIL [extended_k, quotient_poly_degree]	inside	equal	accepted	equal	no calls	
+gen-277-k5-d5-ph1-g1-l2-t1-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-278-k5-d5-ph2-g1-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-279-k5-d5-ph2-g1-l3-t1-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-280-k7-d3-ph3-g2-l0-t0-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-281-k8-d5-ph2-g1-l2-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-282-k6-d5-ph2-g2-l0-t0-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-283-k8-d3-ph2-g4-l0-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	outside [quotient]	refused	refused	equal	ok: 30 calls, 0 differ, 1 accepted	134s
+gen-284-k5-d5-ph3-g3-l0-t0-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-285-k8-d6-ph1-g2-l0-t0-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-286-k6-d5-ph2-g4-l2-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-287-k6-d5-ph1-g3-l1-t2-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-288-k7-d5-ph2-g2-l0-t1-p6	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-289-k6-d3-ph1-g2-l0-t1-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-290-k5-d5-ph2-g3-l3-t2-p6	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 61 calls, 0 differ, 1 accepted	220s
+gen-291-k6-d5-ph2-g1-l3-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-292-k6-d3-ph1-g1-l0-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	outside [pointSetsFixed]	refused	refused	equal	ok: 20 calls, 0 differ, 1 accepted	38s
+gen-293-k6-d5-ph2-g2-l0-t2-p6	-	ok; valid proof: verifier reject: panic, contract accept	hold	outside [counts]	refused	refused	equal	ok: 35 calls, 0 differ, 0 accepted	36s
+gen-294-k8-d5-ph3-g3-l1-t0-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-295-k7-d5-ph2-g1-l1-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-296-k8-d3-ph2-g1-l0-t0-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-297-k5-d5-ph1-g2-l1-t1-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-298-k6-d5-ph3-g1-l1-t0-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-299-k8-d5-ph1-g3-l2-t0-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-300-k8-d5-ph1-g1-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-301-k8-d5-ph2-g1-l1-t0-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 30 calls, 0 differ, 1 accepted	192s
+gen-302-k7-d3-ph2-g1-l1-t0-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-303-k7-d3-ph1-g1-l0-t0-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-304-k7-d5-ph1-g4-l0-t0-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-305-k6-d3-ph2-g2-l0-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-306-k6-d5-ph1-g3-l2-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-307-k5-d3-ph2-g4-l0-t1-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-308-k5-d5-ph1-g1-l2-t0-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-309-k5-d3-ph2-g1-l0-t0-p3	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-310-k7-d5-ph2-g1-l1-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-311-k7-d4-ph1-g3-l0-t0-p5	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-312-k5-d5-ph2-g3-l2-t1-p4	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-313-k5-d3-ph1-g3-l0-t0-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-314-k5-d5-ph1-g2-l1-t1-p1	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-315-k6-d3-ph1-g1-l0-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-316-k8-d5-ph2-g2-l1-t1-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-317-k5-d5-ph1-g2-l1-t0-p2	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-318-k5-d5-ph2-g3-l1-t2-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+gen-319-k7-d3-ph1-g2-l0-t2-p0	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	not run	
+probe-base	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 13 calls, 0 differ, 1 accepted	64s
+probe-unused-complex-selector	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 13 calls, 0 differ, 1 accepted	61s
+probe-unused-fixed	kept	ok; valid proof: verifier reject: prepare, contract accept	hold	outside [counts]	refused	refused	equal	ok: 13 calls, 0 differ, 0 accepted	27s
+probe-zero-product	kept	PANIC; the generator cannot repack the proof: LengthMismatch { expected: 384, actual: 432, prefix	FAIL [extended_k, quotient_poly_degree]	inside	equal	accepted	equal	no calls	
+reduced-065	kept	outputs only, no proof	hold	inside	equal	accepted	equal	no calls	
+reduced-065-proved	kept	ok; valid proof: verifier accept, contract accept; solc fails on the interpreter's verifier	hold	inside	equal	accepted	equal	ok: 29 calls, 0 differ, 1 accepted	147s
+variant-1-flip-additive-selector	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 18 calls, 0 differ, 1 accepted	86s
+variant-1-flip-fixed-scale	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 16 calls, 0 differ, 1 accepted	113s
+variant-1-flip-lookup	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 23 calls, 0 differ, 1 accepted	161s
+variant-1-flip-next-rotation	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 18 calls, 0 differ, 1 accepted	133s
+variant-1-flip-permutation	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 25 calls, 0 differ, 1 accepted	105s
+variant-1-flip-second-phase	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 18 calls, 0 differ, 1 accepted	37s
+variant-1-k6	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 17 calls, 0 differ, 1 accepted	30s
+variant-2-flip-additive-selector	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 26 calls, 0 differ, 1 accepted	50s
+variant-2-flip-fixed-scale	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 25 calls, 0 differ, 1 accepted	47s
+variant-2-flip-lookup	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 26 calls, 0 differ, 1 accepted	50s
+variant-2-flip-next-rotation	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 24 calls, 0 differ, 1 accepted	34s
+variant-2-flip-permutation	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 17 calls, 0 differ, 1 accepted	24s
+variant-2-flip-second-phase	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 26 calls, 0 differ, 1 accepted	43s
+variant-2-k6	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 25 calls, 0 differ, 1 accepted	43s
+variant-2-tag102	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 25 calls, 0 differ, 1 accepted	42s
+variant-3-flip-additive-selector	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 25 calls, 0 differ, 1 accepted	41s
+variant-3-flip-fixed-scale	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 23 calls, 0 differ, 1 accepted	38s
+variant-3-flip-next-rotation	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 24 calls, 0 differ, 1 accepted	41s
+variant-3-flip-permutation	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 27 calls, 0 differ, 1 accepted	45s
+variant-3-k6	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 24 calls, 0 differ, 1 accepted	41s
+variant-3-tag103	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 24 calls, 0 differ, 1 accepted	41s
+variant-4-flip-additive-selector	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 23 calls, 0 differ, 1 accepted	38s
+variant-4-flip-fixed-scale	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 24 calls, 0 differ, 1 accepted	44s
+variant-4-flip-lookup	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 19 calls, 0 differ, 1 accepted	34s
+variant-4-flip-next-rotation	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 24 calls, 0 differ, 2 accepted	40s
+variant-4-flip-permutation	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 27 calls, 0 differ, 1 accepted	43s
+variant-4-flip-second-phase	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 25 calls, 0 differ, 1 accepted	38s
+variant-4-k6	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 24 calls, 0 differ, 1 accepted	42s
+variant-4-tag104	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 24 calls, 0 differ, 1 accepted	78s
+variant-5-flip-additive-selector	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 27 calls, 0 differ, 1 accepted	103s
+variant-5-flip-fixed-scale	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 26 calls, 0 differ, 1 accepted	130s
+variant-5-flip-lookup	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 27 calls, 0 differ, 1 accepted	106s
+variant-5-flip-next-rotation	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 27 calls, 0 differ, 1 accepted	83s
+variant-5-flip-permutation	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 18 calls, 0 differ, 1 accepted	36s
+variant-5-k6	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 26 calls, 0 differ, 1 accepted	71s
+variant-5-tag105	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 26 calls, 0 differ, 1 accepted	74s
+variant-6-flip-additive-selector	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 25 calls, 0 differ, 1 accepted	74s
+variant-6-flip-fixed-scale	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 27 calls, 0 differ, 1 accepted	46s
+variant-6-flip-lookup	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 27 calls, 0 differ, 1 accepted	48s
+variant-6-flip-next-rotation	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 27 calls, 0 differ, 1 accepted	43s
+variant-6-flip-permutation	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 19 calls, 0 differ, 1 accepted	27s
+variant-6-flip-second-phase	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 26 calls, 0 differ, 1 accepted	41s
+variant-6-k6	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 27 calls, 0 differ, 1 accepted	41s
+variant-6-tag106	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 27 calls, 0 differ, 1 accepted	44s
+variant-7-flip-additive-selector	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 28 calls, 0 differ, 1 accepted	44s
+variant-7-flip-fixed-scale	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 27 calls, 0 differ, 1 accepted	42s
+variant-7-flip-permutation	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 24 calls, 0 differ, 1 accepted	38s
+variant-7-flip-second-phase	kept	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 26 calls, 0 differ, 1 accepted	43s
+variant-7-k6	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 27 calls, 0 differ, 1 accepted	41s
+variant-7-tag107	-	ok; valid proof: verifier accept, contract accept	hold	inside	equal	accepted	equal	ok: 27 calls, 0 differ, 1 accepted	40s

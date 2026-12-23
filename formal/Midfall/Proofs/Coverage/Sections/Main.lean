@@ -57,12 +57,14 @@ open Midfall.Proofs.Lowering (sitesL_append need_ok)
 /-- **The state the assembler starts the main block in** (`assembleParts`): the two variables of
     `verifyProof`, every slot meaningful except solc's window, the key's and the tables'. -/
 def entryS (L : Layout) (mode : LayoutMode) : SState :=
-  ⟨["vk", "shell_selector"], [], L.entryD 0x80 (lowBase mode), true, []⟩
+  { ns := ["vk", "shell_selector"], K := [], D := L.entryD 0x80 (lowBase mode), clean := true,
+    flags := [] }
 
 /-- **The lower bound before the key section**: `r` is known, and the slots are those of the
     start (the key section tests the free-memory pointer, which is not in `persD`). -/
 def preKeyS (L : Layout) (mode : LayoutMode) : SState :=
-  ⟨baseNames, [("r", BitVec.ofNat 256 frMod)], L.entryD 0x80 (lowBase mode), true, []⟩
+  { ns := baseNames, K := [("r", BitVec.ofNat 256 frMod)], D := L.entryD 0x80 (lowBase mode),
+    clean := true, flags := [] }
 
 /-! ### The sections -/
 
@@ -223,7 +225,8 @@ theorem table_window (m : MainMap) (mode : LayoutMode) (hm : m.ok = true)
 /-- **The first block is accepted** whatever the layout, the helpers and the position it reads:
     it reads the calldata only. -/
 theorem head_ok (C : Ctx) (D : DSet) (n : Nat) :
-    ∃ R, checkL C none ⟨["shell_selector"], [], D, true, []⟩ 0 (toACodeL (abiGuardPC n)) = .ok R :=
+    ∃ R, checkL C none { ns := ["shell_selector"], K := [], D := D, clean := true, flags := [] } 0
+      (toACodeL (abiGuardPC n)) = .ok R :=
   by
   rw [abiGuardPC_toACode]
   simp [checkL, ACode.check, AExpr.ok, AExpr.stat, atE, bindE, exitBlock, joinO]
@@ -290,14 +293,14 @@ theorem assembleParts_ok {mode : LayoutMode} {p : Parts} {n : Nat}
     (hhead : p.headCode = toACodeL (abiGuardPC n))
     (hguard : mode = .raised → startsWithLayoutGuard (lowBase .raised) (partsCode p.main) = true)
     (hsites : (sitesL (partsCode p.main) 0).isSome = true)
-    (hmain : ∃ R, checkL ⟨Layout.ofRegions p.table (some ⟨"vk", "vk", p.payload⟩) hsmall p.tabs,
+    (hmain : ∃ R, checkL ⟨Layout.ofRegions p.table (some ⟨.vk, "vk", p.payload⟩) hsmall p.tabs,
         partsFns p.main⟩ none
-      (entryS (Layout.ofRegions p.table (some ⟨"vk", "vk", p.payload⟩) hsmall p.tabs) mode) 0
+      (entryS (Layout.ofRegions p.table (some ⟨.vk, "vk", p.payload⟩) hsmall p.tabs) mode) 0
       (partsCode p.main) = .ok R) :
     ∃ A, assembleParts mode p = .ok A := by
   obtain ⟨R, hR⟩ := hmain
-  obtain ⟨R0, hR0⟩ := head_ok ⟨Layout.ofRegions p.table (some ⟨"vk", "vk", p.payload⟩) hsmall
-    p.tabs, partsFns p.main⟩ ((Layout.ofRegions p.table (some ⟨"vk", "vk", p.payload⟩) hsmall
+  obtain ⟨R0, hR0⟩ := head_ok ⟨Layout.ofRegions p.table (some ⟨.vk, "vk", p.payload⟩) hsmall
+    p.tabs, partsFns p.main⟩ ((Layout.ofRegions p.table (some ⟨.vk, "vk", p.payload⟩) hsmall
     p.tabs).entryD 0 0) n
   have hg : (mode != .raised || startsWithLayoutGuard (lowBase .raised) (partsCode p.main)) =
       true := by
@@ -327,7 +330,7 @@ theorem assemble_ok {I : GenInput} {M : MainPlan} {S : ShellPlan} {K : KeyPlan}
     (hsets : M.opening.sets.length ≤ 8)
     (hsites : (sitesL (partsCode M.parts) 0).isSome = true)
     (hmain : ∀ L : Layout, IsMain L S.layout.mainMap → L.tabs = M.tabs →
-      L.rom = some ⟨"vk", "vk", (K.runtime.drop 1).toArray⟩ →
+      L.rom = some ⟨.vk, "vk", (K.runtime.drop 1).toArray⟩ →
       ∃ R, checkL ⟨L, partsFns M.parts⟩ none (entryS L M.mode) 0 (partsCode M.parts) = .ok R) :
     ∃ A, assemble I M S K = .ok A := by
   have hmode : M.mode = S.layout.mode ∧ S.layout.mode = I.render.layout := by

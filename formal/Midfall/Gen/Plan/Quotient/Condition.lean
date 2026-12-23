@@ -5,10 +5,13 @@ import Midfall.Gen.Plan.Quotient.Parts
 # Midfall.Gen.Plan.Quotient.Condition: for which keys the planner compiles the quotient
 
 ## Purpose
-The condition on the quotient in `Midfall.Spec.Supported`, the class of inputs on which the
-generator must succeed. `compilable`, the condition of the compiler alone, does not suffice: the
-planner also estimates every gate, generates lines, compiles a second time at higher addresses, and
-reads the polynomials of the lookups and trash arguments. Layer 3 (`Gen`) of SPEC §5.3; no other
+The planner's condition on the quotient: the hypothesis of the proof that it compiles the quotient
+(`QuotientPlan.build_of_plan`). `compilable`, the condition of the compiler alone, does not
+suffice: the planner also estimates every gate, generates lines, compiles a second time at higher
+addresses, and reads the polynomials of the lookups and trash arguments. The class
+`Midfall.Spec.Supported` does not state this condition: it states a readable part
+(`Midfall.Spec.QuotientReadable`) and the compiler's own tests (`Midfall/Gen/Plan/Compiler.lean`),
+which give it (`QuotientInput.quotientSupported_of`). Layer 3 (`Gen`) of SPEC §5.3; no other
 definition of the generator uses this file.
 
 ## Main definitions
@@ -132,8 +135,8 @@ end
 /-! ### The condition on an input -/
 
 /-- **The condition on the quotient of an input**: `QuotientOk` for the addresses that the plan of
-    the key has before it knows the size of the program. It is the field `quotient` of the
-    supported inputs. -/
+    the key has before it knows the size of the program. The supported inputs satisfy it, by their
+    fields `quotient` and `compiler` (`QuotientInput.quotientSupported_of`). -/
 def Compilable (I : GenInput) : Prop :=
   ∀ p, Plan.of I ⟨0, 0, 0, 0, 0⟩ = .ok p → QuotientOk I.vk.cs I.vk.csDegree p.qWords
 

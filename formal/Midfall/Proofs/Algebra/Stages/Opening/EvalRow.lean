@@ -185,7 +185,7 @@ variable {p : Plan} {rd : Reads (Fr r) G} {q : Quot (Fr r)} {S : PointSet}
 /-- The slot of an evaluation of the set holds its value. -/
 theorem evT_at (hS : S ∈ p.sets) (hE : EvalsAt p rd q σ) {i k : ℕ} (hi : i < S.coms.length)
     (hk : k < S.rots.length) :
-    σ (.mem "data" (dataIx p.opening.challengeMptr (p.opening.evalAt (evalRef p.addresses
+    σ (.mem .data (dataIx p.opening.challengeMptr (p.opening.evalAt (evalRef p.addresses
       p.protocol (S.coms.getD i none) (S.rots.getD k 0))))) = wd (evT p rd q S i k) :=
   hE S hS _ (by rw [getD_lt _ _ hi]; exact List.getElem_mem hi) _
     (by rw [getD_lt _ _ hk]; exact List.getElem_mem hk)
@@ -245,9 +245,9 @@ theorem persist_sem {s : ℕ} {A : Vars} (h : ∀ k < S.rots.length,
       Holds A (OpeningSchedule.qName k) (partT p rd q S S.coms.length k)) :
     ∃ τ, semL C env ω (toACodeL (p.opening.persistPC s (schedSet p S))) (A ++ V) σ =
         .next (A ++ V) τ ∧ RepSetEval p s (setEvalT p rd q S) τ ∧
-      ∀ j, ¬ regionW "data" (p.opening.ix .qEvalSet + p.opening.evalOff s) S.rots.length j →
+      ∀ j, ¬ regionW .data (p.opening.ix .qEvalSet + p.opening.evalOff s) S.rots.length j →
         τ j = σ j := by
-  obtain ⟨τ, h₁, h₂, h₃⟩ := stores_sem (C := C) (env := env) (ω := ω) "data"
+  obtain ⟨τ, h₁, h₂, h₃⟩ := stores_sem (C := C) (env := env) (ω := ω) .data
     (p.opening.ix .qEvalSet + p.opening.evalOff s) S.rots.length
     (fun k => pv (OpeningSchedule.qName k)) (fun k => wd (partT p rd q S S.coms.length k)) (A ++ V)
     (fun k => p.opening.winSt .qEvalSet (p.opening.evalOff s + k) (pv (OpeningSchedule.qName k)))

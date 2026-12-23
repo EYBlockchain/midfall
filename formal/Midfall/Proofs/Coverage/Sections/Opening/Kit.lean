@@ -47,11 +47,11 @@ open Midfall Midfall.Ir Midfall.Gen Midfall.Spec
 
 /-- A clean bound: no failed call is untested. -/
 abbrev cst (ns : List String) (K : List (String × U256)) (D : DSet) : SState :=
-  ⟨ns, K, D, true, []⟩
+  { ns := ns, K := K, D := D, clean := true, flags := [] }
 
 /-- A bound in which `success` is 0 if a call has failed. -/
 abbrev fst' (ns : List String) (K : List (String × U256)) (D : DSet) : SState :=
-  ⟨ns, K, D, false, ["success"]⟩
+  { ns := ns, K := K, D := D, clean := false, flags := ["success"] }
 
 /-- Of the values, only that of `r`. -/
 abbrev rK : List (String × U256) := [("r", BitVec.ofNat 256 frMod)]
@@ -84,14 +84,14 @@ theorem letC {ns : List String} {K K' : List (String × U256)} {D : DSet} {x : S
     (he : e.ok C.L (cst ns K D) = true) (hx : x ∉ ns) (hf : C.L.varFree x = true)
     (hK : KLe K' (kset K x (e.stat K))) :
     Acc1 C fs (cst ns K D) (.letE x e) (cst (x :: ns) K' D) :=
-  Acc1.of_check ⟨_, check_letE_ok he hx hf, rfl, ⟨rfl, hK, DLe.refl _ _, Or.inl rfl⟩⟩
+  Acc1.letE_le he hx hf ⟨rfl, hK, DLe.refl _ _, Or.inl rfl⟩
 
 /-- `x := e` from a clean bound. -/
 theorem asgC {ns : List String} {K K' : List (String × U256)} {D : DSet} {x : String} {e : AExpr}
     (he : e.ok C.L (cst ns K D) = true) (hx : x ∈ ns) (hf : C.L.varFree x = true)
     (hK : KLe K' (kset K x (e.stat K))) :
     Acc1 C fs (cst ns K D) (.assign x e) (cst ns K' D) :=
-  Acc1.of_check ⟨_, check_assign_ok he hx hf, rfl, ⟨rfl, hK, DLe.refl _ _, Or.inl rfl⟩⟩
+  Acc1.assign_le he hx hf ⟨rfl, hK, DLe.refl _ _, Or.inl rfl⟩
 
 /-- `let x := e` when only `r` is known, before and after. -/
 theorem letR (h : IsMain C.L m) {ns : List String} {D : DSet} {x : String} {e : AExpr}
@@ -110,8 +110,7 @@ theorem storeE {T : SState} {r : RegionName} {i : Nat} {a e : AExpr} (hao : a.ok
     (ha : a.stat T.K = some (BitVec.ofNat 256 (C.L.addr r i))) (hs : i < (C.L.region r).words)
     (hro : C.L.isRom r = false) (he : e.ok C.L T = true) :
     Acc1 C fs T (.store a r i e) (stPost C.L r i T) :=
-  Acc1.of_check ⟨⟨some { T with D := T.D.write C.L r i 1 }, none⟩,
-    by simp [ACode.check, slotOk, hao, hs, ha, hro, he], rfl, SLe.refl _ _⟩
+  Acc1.store_le hao he (by simp [slotOk, hs]) hro ha (SLe.refl _ _)
 
 /-- **`mcopy`** of `w` meaningful words into an ordinary region. -/
 theorem copyE {T : SState} {r r' : RegionName} {i i' w : Nat} {dst src : AExpr}
@@ -129,27 +128,30 @@ theorem copyE {T : SState} {r r' : RegionName} {i i' w : Nat} {dst src : AExpr}
 /-- `mstore` into the region `data`, when the slots are those of `persD`: they stay so. -/
 theorem storeData (h : IsMain C.L m) (hm : m.ok = true) {ns : List String}
     {K : List (String × U256)} {sel cl : Bool} {F : List String} {i : Nat} {a e : AExpr}
-    (hao : a.ok C.L ⟨ns, K, persD C.L sel, cl, F⟩ = true)
-    (ha : a.stat K = some (BitVec.ofNat 256 (C.L.addr "data" i)))
-    (hs : i < (C.L.region "data").words) (he : e.ok C.L ⟨ns, K, persD C.L sel, cl, F⟩ = true) :
-    Acc1 C fs ⟨ns, K, persD C.L sel, cl, F⟩ (.store a "data" i e)
-      ⟨ns, K, persD C.L sel, cl, F⟩ :=
+    (hao : a.ok C.L { ns := ns, K := K, D := persD C.L sel, clean := cl, flags := F } = true)
+    (ha : a.stat K = some (BitVec.ofNat 256 (C.L.addr .data i)))
+    (hs : i < (C.L.region .data).words)
+    (he : e.ok C.L { ns := ns, K := K, D := persD C.L sel, clean := cl, flags := F } = true) :
+    Acc1 C fs { ns := ns, K := K, D := persD C.L sel, clean := cl, flags := F }
+      (.store a .data i e)
+      { ns := ns, K := K, D := persD C.L sel, clean := cl, flags := F } :=
   Acc1.weaken (storeE hao ha hs (h.isRom (by decide)) he)
     ⟨rfl, KLe.refl _, persD_write h hm (DLe.refl _ _) _ _ _ (Or.inl ⟨rfl, hs⟩),
-      FLe.congr (FLe.refl ⟨ns, K, persD C.L sel, cl, F⟩) rfl rfl rfl rfl⟩
+      FLe.congr (FLe.refl { ns := ns, K := K, D := persD C.L sel, clean := cl, flags := F }) rfl rfl
+        rfl rfl⟩
 
 /-- A load of a word of `data` at its address is accepted, in every bound above `persD`. -/
 theorem ok_data (h : IsMain C.L m) (hm : m.ok = true) {S : SState} {sel : Bool}
     (hD : DLe C.L (persD C.L sel) S.D) {a : AExpr} {i : Nat} (hao : a.ok C.L S = true)
-    (ha : a.stat S.K = some (BitVec.ofNat 256 (C.L.addr "data" i)))
-    (hi : i < (C.L.region "data").words) : (AExpr.load a "data" i).ok C.L S = true := by
+    (ha : a.stat S.K = some (BitVec.ofNat 256 (C.L.addr .data i)))
+    (hi : i < (C.L.region .data).words) : (AExpr.load a .data i).ok C.L S = true := by
   simp [AExpr.ok, hao, ha, slotOk, hi, hD _ _ (persD_data h hm sel hi)]
 
 /-- A load of a word of the payload at its address is accepted, in every bound above `persD`. -/
 theorem ok_vk (h : IsMain C.L m) (hm : m.ok = true) {S : SState} {sel : Bool}
     (hD : DLe C.L (persD C.L sel) S.D) {a : AExpr} {i : Nat} (hao : a.ok C.L S = true)
-    (ha : a.stat S.K = some (BitVec.ofNat 256 (C.L.addr "vk" i)))
-    (hi : i < (C.L.region "vk").words) : (AExpr.load a "vk" i).ok C.L S = true := by
+    (ha : a.stat S.K = some (BitVec.ofNat 256 (C.L.addr .vk i)))
+    (hi : i < (C.L.region .vk).words) : (AExpr.load a .vk i).ok C.L S = true := by
   simp [AExpr.ok, hao, ha, slotOk, hi, hD _ _ (persD_vk h hm sel hi)]
 
 /-- **Words written one group after another**: writing the first `a` words of a region and then the
@@ -372,27 +374,39 @@ theorem io_ok {L : Layout} {T : SState} {io : PCallIO} (hl : io.inL = none)
     meaningful whether the call is made or skipped. -/
 theorem flagR (h : IsMain C.L m) {ns : List String} {D D' : DSet} {cl : Bool} {F : List String}
     {s : Nat} {io : PCallIO} (hc : cl = true ∨ "success" ∈ F) (hs : "success" ∈ ns)
-    (hr : "r" ∈ ns) (hio : ioOk C.L ⟨ns, rK, D, cl, F⟩ io.toCallIO = true) (hD : DLe C.L D' D)
+    (hr : "r" ∈ ns)
+    (hio : ioOk C.L { ns := ns, K := rK, D := D, clean := cl, flags := F } io.toCallIO = true)
+    (hD : DLe C.L D' D)
     (hD' : DLe C.L D' (D.write C.L io.outR io.outI io.outW)) :
-    Acc1 C fs ⟨ns, rK, D, cl, F⟩ (flagCallIfPC "success" s io).toACode (fst' ns rK D') := by
+    Acc1 C fs { ns := ns, K := rK, D := D, clean := cl, flags := F }
+      (flagCallIfPC "success" s io).toACode (fst' ns rK D') := by
   -- the body starts clean
-  have hb : bodyS ⟨ns, rK, D, cl, F⟩ (.var "success") = ⟨ns, rK, D, true, F⟩ := by
+  have hb : bodyS { ns := ns, K := rK, D := D, clean := cl, flags := F } (.var "success") =
+    { ns := ns, K := rK, D := D, clean := true, flags := F } := by
     unfold bodyS
     rcases hc with rfl | hc
     · split <;> rfl
     · simp [isFlagE, hc]
-  have hle : SLe C.L ⟨ns, rK, D, cl, F⟩ ⟨ns, rK, D, true, F⟩ :=
+  have hle : SLe C.L { ns := ns, K := rK, D := D, clean := cl, flags := F }
+    { ns := ns, K := rK, D := D, clean := true, flags := F } :=
     ⟨rfl, KLe.refl _, DLe.refl _ _, Or.inl rfl⟩
-  have hio' : ioOk C.L ⟨ns, rK, D, true, F⟩ io.toCallIO = true := ioOk_mono hle _ hio
-  have hbody : checkL C fs ⟨ns, rK, D, true, F⟩ 0 [ACode.callFlag s "success" io.toCallIO] =
-      .ok ⟨some ⟨ns, kset rK "success" none, io.toCallIO.after C.L D, false, ["success"]⟩,
+  have hio' : ioOk C.L { ns := ns, K := rK, D := D, clean := true, flags := F } io.toCallIO =
+    true := ioOk_mono hle _ hio
+  have hbody : checkL C fs { ns := ns, K := rK, D := D, clean := true, flags := F } 0
+    [ACode.callFlag s "success" io.toCallIO] =
+      .ok
+        ⟨some
+          { ns := ns, K := kset rK "success" none, D := io.toCallIO.after C.L D, clean := false,
+            flags := ["success"] },
         none⟩ := by
     simp [checkL, ACode.check, hs, h.varFree (y := "success") (by decide), hio', atE, bindE,
       joinO]
-  refine Acc1.of_check ⟨⟨some ⟨ns, kjoin rK (scopeK ns (kset rK "success" none)),
-    D.join (io.toCallIO.after C.L D), false, fjoin ⟨ns, rK, D, cl, F⟩
-      ⟨ns, scopeK ns (kset rK "success" none), io.toCallIO.after C.L D, false,
-        scopeF ns ["success"]⟩⟩, none⟩, ?_, rfl, rfl, ?_, ?_, ?_⟩
+  refine Acc1.of_check ⟨⟨some
+    { ns := ns, K := kjoin rK (scopeK ns (kset rK "success" none)),
+      D := D.join (io.toCallIO.after C.L D), clean := false,
+      flags := fjoin { ns := ns, K := rK, D := D, clean := cl, flags := F }
+        { ns := ns, K := scopeK ns (kset rK "success" none), D := io.toCallIO.after C.L D,
+          clean := false, flags := scopeF ns ["success"] } }, none⟩, ?_, rfl, rfl, ?_, ?_, ?_⟩
   · simp only [flagCallIfPC, PCode.toACode, toACodeL, PExpr.toAExpr, ACode.check]
     rw [ite_eq_right (by simp [AExpr.ok, hs]),
       show (AExpr.var "success").stat rK = none by simp [AExpr.stat, look_cons], hb]

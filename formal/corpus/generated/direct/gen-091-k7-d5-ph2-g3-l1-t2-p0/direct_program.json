@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "m": 6,
+  "gates": {"base":0,"count":1},
+  "permutation": {"base":1,"count":0},
+  "lookup": {"base":1,"count":3},
+  "trash": {"base":4,"count":2},
+  "simple_selector_cols": [],
+  "vectors": [],
+  "runs": [],
+  "tables": [],
+  "pool": [
+    {"name":"QC_0","value":"0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000000","label":"(-1)"}
+  ],
+  "small_constants": [],
+  "constant_table": {"words":1,"run_offsets":[],"pool_offset":0},
+  "helper_shapes": {"linear":[],"by_degree":[],"products":[]},
+  "layout": {
+    "state_mptr": 17984,
+    "state_words": 8,
+    "main_acc": 17984,
+    "r_mptr": 18016,
+    "y_pow_mptr": 18048,
+    "buckets": [],
+    "stack_mptr": 18240,
+    "stack_words": 6,
+    "views": [],
+    "shifted_views": [],
+    "tables": [],
+    "family_scratch_mptr": 18240,
+    "family_scratch_words": 6,
+    "total_words": 14,
+    "const_table_mptr": 6752,
+    "runs": [],
+    "pool": [6752],
+    "slots": [[["advice",1,1],15136],[["advice",3,0],15168],[["advice",4,0],15104],[["fixed",0,0],15264],[["fixed",3,0],15296],[["instance",1,0],8832]],
+    "schedule": [["identity",0]]
+  },
+  "identities": [
+    {"j":0,"gate_index":2,"gate_name":"generated gate 2","polynomial_index":0,"constraint_name":"poly 0","target":"main","y_exponent":5,"expr":["mul",["fixed",3,0],["add",["add",["mul",["mul",["mul",["advice",1,1],["advice",1,1]],["advice",1,1]],["advice",1,1]],["mul",["mul",["mul",["mul",["instance",1,0],["advice",3,0]],["instance",1,0]],["fixed",0,0]],["const","0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000000"]]],["neg",["advice",4,0]]]]}
+  ]
+}

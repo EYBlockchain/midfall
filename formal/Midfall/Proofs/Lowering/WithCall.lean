@@ -175,15 +175,6 @@ theorem EOk.call {c : ExternalCalls} {g : ExternalGas} {funs : FunEnv (DG c g)}
 
 /-! ### The statement -/
 
-/-- In a block that ends normally with more variables, the variables of the start are what is
-    restored: they have the names of the start. -/
-theorem restoreV_names {V Vend : Vars} {new : List String}
-    (h : Vend.map Prod.fst = new ++ V.map Prod.fst) :
-    (restoreV V Vend).map Prod.fst = V.map Prod.fst := by
-  have hl : Vend.length = new.length + V.length := by
-    simpa using congrArg List.length h
-  rw [restoreV, List.map_drop, h, hl, Nat.add_sub_cancel, List.drop_left]
-
 open YulSemantics.SyntaxEq in
 /-- **A helper call inside an expression.** Soundness of `[let] x := e[h := f(args)]`, at every
     world. The helper's body is checked by `pureOk`, not by the general check, so no hypothesis on

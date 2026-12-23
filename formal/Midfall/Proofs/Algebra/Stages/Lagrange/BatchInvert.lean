@@ -202,7 +202,7 @@ def biZero (b : BatchAt) : List ACode :=
 
 /-- The body of `batch_invert`, cut into the pieces above. -/
 theorem batchInvertI_eq (b : BatchAt) : batchInvertI b = biHead b ++ biFwd b :: (biZero b ++
-    (toACodeL (modexpFramePC [.blank, c' "Invert the total product once."] "gp_mptr" "gp" b.rs
+    (toACodeL (modexpFramePC Comments.BatchInvert.invertTotal "gp_mptr" "gp" b.rs
       (b.j + b.fwd) (b.s + 1)) ++ biBack b)) := rfl
 
 /-- **The body of `batch_invert`**: with a value 0 it leaves with the result 0; otherwise it ends
@@ -271,7 +271,7 @@ theorem biBody_sem {Pc : Precompiles} {product : Midfall.Yul.PairingProduct}
   · have h0 := (pr_ne_zero u _).mp hz
     obtain ⟨τ', h4, hi, hf4⟩ := modexpFrame_sem hP C env (biV mp gm (BitVec.ofNat 256 (32 * b.n))
       (BitVec.ofNat 256 a) (BitVec.ofNat 256 (a + 32 * b.n)) c 1 (pr u b.n)) τ
-      [.blank, c' "Invert the total product once."] "gp_mptr" "gp" b.rs (b.j + b.fwd) (b.s + 1) hz
+      Comments.BatchInvert.invertTotal "gp_mptr" "gp" b.rs (b.j + b.fwd) (b.s + 1) hz
       rfl rfl
     obtain ⟨D, mp', gm', σ', h5, hinv, hf5⟩ := biBack_sem C env (.ordinary Pc) b hn hd τ' u h0
       (fun e he => (hf4 _ fun ⟨_, _, h⟩ => hd (Slot.mem.inj h).1).trans ((hτd _).trans (hu e he)))

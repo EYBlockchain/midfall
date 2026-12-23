@@ -90,8 +90,8 @@ variable {C : Ctx} {m : MainMap} {fs : Option (List String)}
 
 /-- The address of a word of `data` is that of the index the annotations use. -/
 theorem in_data (h : IsMain C.L m) {a n : Nat} (ha : InData m a n) :
-    a = C.L.addr "data" (dataIx m.dataBase a) ∧
-      dataIx m.dataBase a + n ≤ (C.L.region "data").words := by
+    a = C.L.addr .data (dataIx m.dataBase a) ∧
+      dataIx m.dataBase a + n ≤ (C.L.region .data).words := by
   obtain ⟨h1, h2, h3⟩ := ha
   simp only [Layout.addr, h.dat, dataIx]
   constructor <;> omega
@@ -117,13 +117,13 @@ theorem TrScope.opt {ns : List String} (hs : TrScope ns) {n : Nat} {xs : List St
 
 /-- **A squeeze** into the word `data[ic]`. -/
 theorem sq_ok (h : IsMain C.L m) (hm : m.ok = true)
-    (hF : C.F.lookup "squeeze_to" = some (squeezePF m.low 0 "data" 0).sig.2)
+    (hF : C.F.lookup "squeeze_to" = some (squeezePF m.low 0 .data 0).sig.2)
     {ns : List String} (hs : TrScope ns) {E : List (String × U256)} {w p ic tm : Nat} {a : AExpr}
     (htm : tm = m.low) (ha : ∀ S : SState, a.ok C.L S = true)
-    (hst : ∀ K, a.stat K = some (BitVec.ofNat 256 (C.L.addr "data" ic)))
-    (hw : w ≤ (C.L.region "tr").words) (hic : ic < (C.L.region "data").words) :
+    (hst : ∀ K, a.stat K = some (BitVec.ofNat 256 (C.L.addr .data ic)))
+    (hw : w ≤ (C.L.region .tr).words) (hic : ic < (C.L.region .data).words) :
     Acc1 C fs (trS C.L ns w p E)
-      (.call false ["buf_len"] "squeeze_to" [av "buf_len", a] (squeezeI tm w "data" ic))
+      (.call false ["buf_len"] "squeeze_to" [av "buf_len", a] (squeezeI tm w .data ic))
       (trS C.L ns 1 p E) := by
   subst htm
   exact sq_low h hm hF hs.bl (by simp [look_cons]) (ha _) (hst _) hw hic (by kle)
@@ -133,17 +133,17 @@ theorem walk_ok (h : IsMain C.L m) (hm : m.ok = true)
     (hF : C.F.lookup "common_uncompressed_g1" = some (g1PF 0).sig.2)
     {ns : List String} (hs : TrScope ns) {wk : String} (hwk : wk ∈ allNames) (hfr : wk ∉ ns)
     (hv : wk ≠ "vk") (n : Nat) {w p A : Nat} (hA : InData m A (4 * n))
-    (hw : w + 4 * n ≤ (C.L.region "tr").words) (hp : p + 128 * n < 2 ^ 256) :
+    (hw : w + 4 * n ≤ (C.L.region .tr).words) (hp : p + 128 * n < 2 ^ 256) :
     Acc C fs (trS C.L ns w p rK)
-      [.letE wk (al A), g1LoopP wk "data" n w (dataIx m.dataBase A)]
+      [.letE wk (al A), g1LoopP wk .data n w (dataIx m.dataBase A)]
       (trS C.L (wk :: ns) (w + 4 * n) (p + 128 * n) rK) := by
   obtain ⟨ha1, ha2⟩ := in_data h hA
   have n1 : wk ≠ "buf_len" := fun hh => hfr (hh ▸ hs.bl)
   have n2 : wk ≠ "proof_cptr" := fun hh => hfr (hh ▸ hs.pc)
   have n3 : wk ≠ "r" := fun hh => hfr (hh ▸ hs.r)
-  refine Acc.cons (Acc1.letE_low (K' := ("buf_len", BitVec.ofNat 256 (C.L.addr "tr" w)) ::
+  refine Acc.cons (Acc1.letE_low (K' := ("buf_len", BitVec.ofNat 256 (C.L.addr .tr w)) ::
     ("proof_cptr", BitVec.ofNat 256 p) ::
-    (wk, BitVec.ofNat 256 (C.L.addr "data" (dataIx m.dataBase A))) :: rK) rfl hfr
+    (wk, BitVec.ofNat 256 (C.L.addr .data (dataIx m.dataBase A))) :: rK) rfl hfr
     (h.varFree hv) (by rw [← ha1]; simp only [rK]; kle)) (Acc.cons (T1 := trS C.L (wk :: ns)
       (w + 4 * n) (p + 128 * n) rK) (Acc1.weaken (g1_loop h hm hF
       (hs.cons hwk) n List.mem_cons_self ⟨n1, n2, hv⟩ (by simp [hs.r]) hw ha2 hp)
@@ -156,12 +156,12 @@ theorem walk_opt (h : IsMain C.L m) (hm : m.ok = true)
     (hF : C.F.lookup "common_uncompressed_g1" = some (g1PF 0).sig.2)
     {ns : List String} (hs : TrScope ns) {wk : String} (hwk : wk ∈ allNames) (hfr : wk ∉ ns)
     (hv : wk ≠ "vk") (n : Nat) {w p A : Nat} (hA : InData m A (4 * n))
-    (hw : w + 4 * n ≤ (C.L.region "tr").words) (hp : p + 128 * n < 2 ^ 256)
+    (hw : w + 4 * n ≤ (C.L.region .tr).words) (hp : p + 128 * n < 2 ^ 256)
     (t1 t2 : List Trivia) (cn : String) {w' p' i : Nat} (hw' : w' = w + 4 * n)
     (hp' : p' = p + 128 * n) (hi : i = dataIx m.dataBase A) :
     Acc C fs (trS C.L ns w p rK)
       (toACodeL (if n = 0 then [] else
-        [.pre t1 (.letE wk (pn cn A)), g1LoopPC t2 wk "data" [] n w i]))
+        [.pre t1 (.letE wk (pn cn A)), g1LoopPC t2 wk .data [] n w i]))
       (trS C.L ((if n = 0 then [] else [wk]) ++ ns) w' p' rK) := by
   subst hw' hp' hi
   by_cases hn : n = 0
@@ -177,13 +177,13 @@ theorem walk_opt (h : IsMain C.L m) (hm : m.ok = true)
 theorem phases_ok (h : IsMain C.L m) (hm : m.ok = true) (T : TranscriptPlan)
     (htm : T.transcriptMptr = m.low) (hch : T.challengeMptr = m.dataBase)
     (hg : C.F.lookup "common_uncompressed_g1" = some (g1PF 0).sig.2)
-    (hq : C.F.lookup "squeeze_to" = some (squeezePF m.low 0 "data" 0).sig.2)
+    (hq : C.F.lookup "squeeze_to" = some (squeezePF m.low 0 .data 0).sig.2)
     {ns : List String} (hs : TrScope ns) (hwk : "advice_walk" ∈ ns) :
     ∀ (us : List UserPhase) (k w a p : Nat),
-      (∀ u ∈ us, u.challengeOffset + u.numChallenges ≤ (C.L.region "data").words) →
-      firstRun w us ≤ (C.L.region "tr").words → 1 + 4 * advSum us ≤ (C.L.region "tr").words →
-      a + 4 * advSum us ≤ (C.L.region "data").words → p + 128 * advSum us < 2 ^ 256 →
-      Acc C fs (trS C.L ns w p (("advice_walk", BitVec.ofNat 256 (C.L.addr "data" a)) :: rK))
+      (∀ u ∈ us, u.challengeOffset + u.numChallenges ≤ (C.L.region .data).words) →
+      firstRun w us ≤ (C.L.region .tr).words → 1 + 4 * advSum us ≤ (C.L.region .tr).words →
+      a + 4 * advSum us ≤ (C.L.region .data).words → p + 128 * advSum us < 2 ^ 256 →
+      Acc C fs (trS C.L ns w p (("advice_walk", BitVec.ofNat 256 (C.L.addr .data a)) :: rK))
         (toACodeL (phasesPC T k w a us)) (trS C.L ns (phasesEnd w us) (p + 128 * advSum us) rK)
   | [], k, w, a, p, _, _, _, _, _ => Acc.nil ⟨rfl, by
       simp only [rK, phasesEnd, advSum, List.map_nil, List.sum_nil, Nat.mul_zero, Nat.add_zero]
@@ -191,23 +191,23 @@ theorem phases_ok (h : IsMain C.L m) (hm : m.ok = true) (T : TranscriptPlan)
   | u :: us, k, w, a, p, hu, hf, h1, ha, hp => by
       have hsum : advSum (u :: us) = u.adviceCount + advSum us := by simp [advSum]
       rw [hsum] at h1 ha hp ⊢
-      have hw : w + 4 * u.adviceCount ≤ (C.L.region "tr").words := by
+      have hw : w + 4 * u.adviceCount ≤ (C.L.region .tr).words := by
         have := le_firstRun us (w + 4 * u.adviceCount)
         simp only [firstRun] at hf; split at hf <;> omega
       have huo := hu u List.mem_cons_self
-      have hr : (C.L.region "data").base = T.challengeMptr := by rw [h.dat, hch]
-      have h1w : 1 ≤ (C.L.region "tr").words := by omega
+      have hr : (C.L.region .data).base = T.challengeMptr := by rw [h.dat, hch]
+      have h1w : 1 ≤ (C.L.region .tr).words := by omega
       rw [phasesPC, List.cons_append]
       refine Acc.cons (g1_loop h hm hg hs u.adviceCount hwk (by decide) (by simp [hs.r]) hw
         (by omega) (by omega)) ?_
       rw [toACodeL_append, toACodeL_map]
       refine Acc.append (T1 := trS C.L ns
         (if u.numChallenges = 0 then w + 4 * u.adviceCount else 1) (p + 128 * u.adviceCount)
-        (("advice_walk", BitVec.ofNat 256 (C.L.addr "data" (a + 4 * u.adviceCount))) :: rK))
+        (("advice_walk", BitVec.ofNat 256 (C.L.addr .data (a + 4 * u.adviceCount))) :: rK))
         ?_ ?_
       · exact Acc.rangeMap _ (fun j => trS C.L ns (if j = 0 then w + 4 * u.adviceCount else 1)
           (p + 128 * u.adviceCount)
-          (("advice_walk", BitVec.ofNat 256 (C.L.addr "data" (a + 4 * u.adviceCount))) :: rK))
+          (("advice_walk", BitVec.ofNat 256 (C.L.addr .data (a + 4 * u.adviceCount))) :: rK))
           u.numChallenges fun j hj => by
             refine sq_ok h hm hq hs htm (fun _ => rfl) (fun K => ?_) (by split <;> omega)
               (by omega)
@@ -232,12 +232,12 @@ theorem lookups_ok (h : IsMain C.L m) (hm : m.ok = true)
     {ns : List String} (hs : TrScope ns) (h1 : "lookup_helper_walk" ∈ ns)
     (h2 : "lookup_z_walk" ∈ ns) :
     ∀ (us : List Nat) (k w a z p : Nat),
-      w + 4 * (us.sum + us.length) ≤ (C.L.region "tr").words →
-      a + 4 * us.sum ≤ (C.L.region "data").words →
-      z + 4 * us.length ≤ (C.L.region "data").words →
+      w + 4 * (us.sum + us.length) ≤ (C.L.region .tr).words →
+      a + 4 * us.sum ≤ (C.L.region .data).words →
+      z + 4 * us.length ≤ (C.L.region .data).words →
       p + 128 * (us.sum + us.length) < 2 ^ 256 →
-      Acc C fs (trS C.L ns w p (("lookup_helper_walk", BitVec.ofNat 256 (C.L.addr "data" a)) ::
-          ("lookup_z_walk", BitVec.ofNat 256 (C.L.addr "data" z)) :: rK))
+      Acc C fs (trS C.L ns w p (("lookup_helper_walk", BitVec.ofNat 256 (C.L.addr .data a)) ::
+          ("lookup_z_walk", BitVec.ofNat 256 (C.L.addr .data z)) :: rK))
         (toACodeL (lookupsPC k w a z us))
         (trS C.L ns (w + 4 * (us.sum + us.length)) (p + 128 * (us.sum + us.length)) rK)
   | [], k, w, a, z, p, _, _, _, _ =>
@@ -251,10 +251,10 @@ theorem lookups_ok (h : IsMain C.L m) (hm : m.ok = true)
         (by omega) (by omega)) ?_
       rw [toACodeL_append]
       refine Acc.append (T1 := trS C.L ns (w + 4 * n + 4) (p + 128 * n + 128)
-        (("lookup_helper_walk", BitVec.ofNat 256 (C.L.addr "data" (a + 4 * n))) ::
-          ("lookup_z_walk", BitVec.ofNat 256 (C.L.addr "data" (z + 4))) :: rK)) ?_ ?_
+        (("lookup_helper_walk", BitVec.ofNat 256 (C.L.addr .data (a + 4 * n))) ::
+          ("lookup_z_walk", BitVec.ofNat 256 (C.L.addr .data (z + 4))) :: rK)) ?_ ?_
       · refine Acc.weaken (Acc.strengthen (g1_read (E := ("lookup_helper_walk",
-          BitVec.ofNat 256 (C.L.addr "data" (a + 4 * n))) :: rK) h hm hg hs.bl hs.pc h2
+          BitVec.ofNat 256 (C.L.addr .data (a + 4 * n))) :: rK) h hm hg hs.bl hs.pc h2
           (by decide) (w := w + 4 * n) (p := p + 128 * n) (a := z) (by omega) (by omega))
           ⟨rfl, ?_, DLe.refl _ _, FLe.refl _⟩) ⟨rfl, ?_, DLe.refl _ _, FLe.refl _⟩ <;>
           (simp only [rK]; kle)

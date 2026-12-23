@@ -149,8 +149,8 @@ theorem lookup_adds (S : QCommon p vk pp ls ts) {V0 : Vars} (hr : look V0 "r" = 
   have b := ((b1.mono w1 (fun _ h => h) (fun _ h => h) fun _ h => h).then
     (b2.then (Folds.at (b3.mono w1 (fun _ h => h) (fun _ h => h) fun _ h => h)
       (.of_eq (by rw [hp]))) hst) hst) x V σ hV hi ha
-  obtain ⟨V', σ', e, h1, -, h2, h3⟩ := b
-  refine ⟨V', σ', ?_, h1, trivial, ?_, h3⟩
+  obtain ⟨V', σ', e, ⟨h1, -, h2⟩, h3⟩ := b
+  refine ⟨V', σ', ?_, ⟨h1, trivial, ?_⟩, h3⟩
   · have e1 : toACodeL [lookupPC natP M l] = [.block (toACodeL [lkBoundaryPC natP l] ++
         (toACodeL ((l.chunks.zip l.hs).zipIdx.map fun c =>
           lkChunkPC natP M c.1.1 c.1.2 (l.first + 1 + c.2)) ++ toACodeL [lkAccPC natP l]))] := by

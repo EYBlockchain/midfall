@@ -14,6 +14,7 @@ import Midfall.Proofs.Coverage.Sections.HelperTable
 import Midfall.Proofs.Coverage.Sections.Quotient
 import Midfall.Proofs.Coverage.Sections.Quotient.Plan
 import Midfall.Proofs.Coverage.Sections.QuotientPlan
+import Midfall.Proofs.Coverage.Sections.QuotientInput
 import Midfall.Proofs.Coverage.Text.Main
 
 /-!
@@ -38,10 +39,12 @@ refused by no step of the generator. Layer: coverage, top.
 ## Proof strategy
 The generator is `Plan.build`, then `assemble`. **First half** (`build_ok`): each condition of
 `Supported` gives "no refusal" of one step of the planner (`Sections/PlanOk.lean`), up to the
-quotient, which is `QuotientPlan.build_of_plan`. **Second half** (`built_ok`): `assemble` checks the
-code of the main block with an abstract interpreter. For each section there is a theorem `…_ok`, "a
-section whose record has such facts takes the abstract state from one fixed cut to the next", and a
-theorem `…Facts.of_plan`, "the records of a plan have these facts". For the quotient there are two
+quotient, which is `QuotientPlan.build_of_plan`; its hypothesis, the planner's condition on the
+quotient, follows from the fields `quotient` and `compiler` (`QuotientInput.quotientSupported_of`).
+**Second half** (`built_ok`): `assemble` checks the code of the main block with an abstract
+interpreter. For each section there is a theorem `…_ok`, "a section whose record has such facts
+takes the abstract state from one fixed cut to the next", and a theorem `…Facts.of_plan`, "the
+records of a plan have these facts". For the quotient there are two
 of each, one for each option, and `QuotientOf.accepted` says what the rest needs of either.
 `sectionsOk_plan` puts them together.
 
@@ -76,7 +79,7 @@ theorem _root_.Midfall.Proofs.QuotientOf.accepted {H : Halo2.Hash} {I : GenInput
     {z : QuotientSizes} {p : Plan} {c : QuotientCode} {Q : QuotientSection}
     (h : QuotientOf H p c Q) (hp : Plan.of I z = .ok p) (htop : p.layout.traceMptr < 2 ^ 32)
     {C : Ctx} (hL : IsMain C.L p.layout.mainMap) {K : KeyPlan} (hK : p.keyPlan c = .ok K)
-    (hrom : C.L.rom = some ⟨"vk", "vk", (K.runtime.drop 1).toArray⟩) (hF : InTable C.F Q.fns) :
+    (hrom : C.L.rom = some ⟨.vk, "vk", (K.runtime.drop 1).toArray⟩) (hF : InTable C.F Q.fns) :
     Acc C none (cutS C.L (tNames p.transcript) false true) [Q.code.toACode]
       (cutS C.L (tNames p.transcript) true true) := by
   have hm := h.map_ok
@@ -102,7 +105,7 @@ theorem sectionsOk_plan {I : GenInput} {q : QuotientSizes} (hp : Plan.of I q = .
     (hs : Sized p) {H : Halo2.Hash} (hQ : QuotientOf H p c Q) (L : Layout)
     (hL : IsMain L p.layout.mainMap) (ht : L.tabs = (p.main codehash c.certHash Q).tabs)
     {K : KeyPlan} (hK : p.keyPlan c = .ok K)
-    (hrom : L.rom = some ⟨"vk", "vk", (K.runtime.drop 1).toArray⟩)
+    (hrom : L.rom = some ⟨.vk, "vk", (K.runtime.drop 1).toArray⟩)
     (hk : p.protocol.k = p.input.vk.domain.k)
     (hnt : p.accTail = 0)
     (hqF : InTable (partsFns (p.main codehash c.certHash Q).parts) Q.fns)
@@ -171,7 +174,8 @@ theorem plan_of_supported {I : GenInput} (hS : Supported I) (q : QuotientSizes) 
     hS.pointSetsFixed
   have h3 := protocol_ok
     (checkInput_ok hS.inV1 hS.advice.ne' hS.instanceColumns
-      (by simpa [← Array.any_toList] using hS.instanceQueriesCur) hS.accumulator hS.keyShape hd
+      (by simpa [← Array.any_toList] using hS.instanceQueriesCur) hS.accumulator
+      (QuotientInput.keyFits_iff.1 hS.keyShape) hd
       (by simpa [← Array.any_toList] using hS.challengePhase) hS.permutation hS.lagrange)
     (checkCounts_ok hS.degree (List.all_eq_true.2 hS.lookups) hS.blinding hS.counts) hS.rotations
   exact ⟨_, plan_ok q h3 h1, accTail_zero hS.accNoTail, h2⟩
@@ -182,7 +186,9 @@ theorem build_ok (H : Halo2.Hash) {I : GenInput} (hS : Supported I) :
     ∃ R, Plan.build H I = .ok R := by
   obtain ⟨p, hp, -, -⟩ := plan_of_supported hS ⟨0, 0, 0, 0, 0⟩
   obtain ⟨b, -, hb⟩ := hS.lagrange
-  exact QuotientPlan.build_of_plan H hp hS.accNoTail (by omega) hS.quotient
+  simp only [lagrangeTableRoom] at hb
+  exact QuotientPlan.build_of_plan H hp hS.accNoTail (by omega)
+    (QuotientInput.quotientSupported_of hS)
 
 /-! ### The second half: the planner's records have what the last stage tests -/
 
@@ -202,14 +208,15 @@ structure Built (I : GenInput) (R : Contracts) : Prop where
   sites : SitesOk R.main
   /-- The sections are accepted (`sectionsOk_plan`). -/
   sections : ∀ L : Layout, IsMain L R.shell.layout.mainMap → L.tabs = R.main.tabs →
-    L.rom = some ⟨"vk", "vk", (R.key.runtime.drop 1).toArray⟩ →
+    L.rom = some ⟨.vk, "vk", (R.key.runtime.drop 1).toArray⟩ →
     SectionsOk ⟨L, partsFns R.main.parts⟩ R.main
 
 /-- **The planner's records have what the last stage tests**, for a supported input. -/
 theorem built_ok (H : Halo2.Hash) (I : GenInput) (R : Contracts)
     (hS : Supported I) (hR : Plan.build H I = .ok R) : Built I R := by
   obtain ⟨p₀, c, Q, h⟩ := build_inv hR
-  have hs := h.sized hS.quotient hS.gateReads hS.size hS.opening.sets hS.firstRun
+  have hs := h.sized (QuotientInput.quotientSupported_of hS) hS.gateReads hS.size
+    hS.opening.sets (QuotientInput.firstRun_of hS.firstRun)
   have hlay : R.shell.layout = R.plan.layout := by rw [h.shell]; rfl
   refine ⟨h.records hs.calldata (Text.textOk_build hR) _, h.map_ok, hlay ▸ hs.top, ?_,
     sitesOk_build hR, fun L hL ht hr => ?_⟩
@@ -264,30 +271,35 @@ def supportedChecks (I : GenInput) : List (String × Bool) :=
    ("opening", decide (OpeningFits (openingQueries I))),
    ("adviceOpened", decide (AdviceOpened cs)),
    ("pointSetsFixed", decide (PointSetsFixed I.vk F)),
-   ("lagrange", cs.blindingFactors.toOption.any fun b => decide (max I.ni 1 + b + 2 ≤ 175)),
-   ("firstRun", decide (I.ni ≤ 67 ∨ cs.phases.length ≤ 1 ∨ phaseChallenges cs ⟨0⟩ ≠ [])),
+   ("lagrange", cs.blindingFactors.toOption.any fun b =>
+      decide (max I.ni 1 + b + 2 ≤ lagrangeTableRoom)),
+   ("firstRun", decide (I.ni ≤ firstRunInputs ∨ cs.phases.length ≤ 1 ∨
+      ∃ i < cs.numChallenges, cs.challengePhase[i]?.map (·.val) = some 0)),
    ("gateReads", decide (GatesRead cs)),
-   ("size", decide (keySize I.vk ≤ 2 ^ 15)),
-   ("quotient", quotientSupportedCheck I)]
+   ("size", decide (keySize I.vk ≤ maxKeySize)),
+   ("quotient", decide (QuotientReadable I)),
+   ("compiler", compilerAcceptsCheck I)]
 
 /-- **The tests are the class**: an input is supported exactly when every named test passes. -/
 theorem supported_iff (I : GenInput) :
     Supported I ↔ ∀ c ∈ supportedChecks I, c.2 = true := by
   simp only [supportedChecks, List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true,
     and_true, decide_eq_true_eq, List.all_eq_true, Option.all_eq_true, Option.any_eq_true,
-    quotientSupportedCheck_iff]
+    compilerAcceptsCheck_iff]
   constructor
   · intro h
     exact ⟨h.inV1, h.advice, h.instanceColumns, h.instanceQueriesCur, h.accumulator, h.accNoTail,
-      h.keyShape, domainOk_of h.domain, h.challengePhase, h.permutation, h.degree, h.lookups,
-      h.blinding, h.counts, h.rotations, h.opening, h.adviceOpened, h.pointSetsFixed, h.lagrange,
-      h.firstRun, h.gateReads, h.size, h.quotient⟩
+      QuotientInput.keyFits_iff.1 h.keyShape, domainOk_of h.domain, h.challengePhase,
+      h.permutation, h.degree, h.lookups, h.blinding, h.counts, h.rotations, h.opening,
+      h.adviceOpened, h.pointSetsFixed, h.lagrange, h.firstRun, h.gateReads, h.size, h.quotient,
+      h.compiler⟩
   · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19,
-      h20, h21, h22, h23⟩
+      h20, h21, h22, h23, h24⟩
     have h8' : I.vk.domain.barycentricWeight * ((2 ^ I.vk.domain.k : ℕ) : Fr r) = 1 := by
       simp only [domainOk, Bool.and_eq_true, decide_eq_true_eq] at h8
       exact h8.2
-    exact ⟨h1, h2, h3, h4, h5, h6, h7, ⟨(domainOk_facts h8).1, (domainOk_facts h8).2.1, h8'⟩, h9,
-      h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22, h23⟩
+    exact ⟨h1, h2, h3, h4, h5, h6, QuotientInput.keyFits_iff.2 h7,
+      ⟨(domainOk_facts h8).1, (domainOk_facts h8).2.1, h8'⟩, h9, h10, h11, h12, h13, h14, h15, h16,
+      h17, h18, h19, h20, h21, h22, h23, h24⟩
 
 end Midfall.Proofs.Coverage

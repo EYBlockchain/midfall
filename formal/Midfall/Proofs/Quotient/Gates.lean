@@ -1,4 +1,4 @@
-import Midfall.Gen.Plan.Quotient.Program
+import Midfall.Gen.Plan.Quotient.Parts
 import Midfall.Proofs.Quotient.Lower
 import Midfall.Reference.Exec.Verifier
 
@@ -20,7 +20,8 @@ Layer: algebra (SPEC §3), for the compiler (§7.4).
 ## Main statements
 * `gateIds_ref`: the Reference's gate terms are the keys and the values of the compiler's gate
   identities.
-* `lower_mem`, `gateIds_sel`: the operands are addresses of the layout; the buckets exist.
+* `lowerN_addrs`, `lower_mem`, `gateIds_sel`: the addresses that a lowered expression reads are
+  addresses of the layout, for the emitter and for the bytecode compiler; the buckets exist.
 
 ## Proof strategy
 Both sides walk the same lists. `Forall₂` says that a walk in `Except` succeeded at every element;
@@ -96,42 +97,71 @@ structure Places (L : QLayout) (Q : Nat → Prop) : Prop where
   /-- Challenges. -/
   challenge : ∀ i a, L.challenge i = some a → Q a
 
-/-- The operands of a lowered expression are addresses of the layout. -/
-theorem lower_mem {cs : ConstraintSystem (Fr p)} {L : QLayout} {Q : Nat → Prop} (hL : Places L Q)
-    [One (Fr p)] {e : Expression (Fr p)} : ∀ {t : QExpr (Fr p)}, lower cs L e = .ok t →
-    t.AllMem fun | .lit q => Q q | .token _ => True := by
-  have hm : ∀ {e : QError} {a : Option Nat} {t : QExpr (Fr p)}, (∀ q, a = some q → Q q) →
-      memAt e a = .ok t → t.AllMem fun | .lit q => Q q | .token _ => True := by
-    intro e a t ha h
-    obtain ⟨q, hq, rfl⟩ := memAt_spec h
-    exact ha q hq
+/-- **The addresses a lowered expression reads are addresses of the layout**: every address that
+    it reads by number (`NExpr.addrs`) is one that the layout gives for an evaluation or a
+    challenge, so it has every property `Q` that those have. -/
+theorem lowerN_addrs {cs : ConstraintSystem (Fr p)} {L : QLayout} {Q : Nat → Prop}
+    (hL : Places L Q) : ∀ {e : Expression (Fr p)} {n : NExpr}, lowerN cs L e = .ok n →
+      ∀ a ∈ n.addrs, Q a := by
+  -- Strategy: induction on the expression; the word of a query is at an address of one of the
+  -- layout's tables, or is the named word `INSTANCE_EVAL_MPTR`, which has no address here.
+  have hw : ∀ {k c rot a}, evalWord cs L k c rot = .ok (some (.at a)) → Q a := by
+    intro k c rot a h
+    cases k <;> simp only [evalWord] at h
+    · split at h <;> cases h
+      exact hL.advice _ _ _ ‹_›
+    · split at h
+      · cases h
+      · split at h <;> cases h
+        exact hL.fixed _ _ _ ‹_›
+    · split at h
+      · split at h <;> cases h
+        exact hL.committed _ _ _ ‹_›
+      · cases h
+    · split at h <;> cases h
+      exact hL.challenge _ _ ‹_›
+  have hq : ∀ {b k c rot} {n : NExpr}, queryN cs L b k c rot = .ok n → ∀ a ∈ n.addrs, Q a := by
+    intro b k c rot n h a ha
+    obtain ⟨-, ⟨-, rfl⟩ | ⟨w, he, rfl⟩⟩ := queryN_spec h
+    · cases ha
+    · cases w with
+      | «at» w => cases List.mem_singleton.1 ha; exact hw he
+      | sym s w => cases ha
+  intro e
   induction e with
-  | constant c => intro t h; cases h; trivial
-  | selector s => intro t h; cases h
-  | fixed q =>
-    intro t h
-    simp only [lower] at h
-    split at h <;> [split at h; cases h]
-    · cases h; trivial
-    · exact hm (hL.fixed _ _) h
-  | advice q =>
-    intro t h
-    simp only [lower] at h
-    split at h <;> [exact hm (hL.advice _ _) h; cases h]
-  | «instance» q =>
-    intro t h
-    simp only [lower] at h
-    split at h <;> [split at h; cases h]
-    · exact hm (hL.committed _ _) h
-    · cases h; trivial
-  | challenge c => intro t h; exact hm (hL.challenge _) h
-  | negated a iha =>
-    intro t h; obtain ⟨x, hx, h⟩ := bind_ok h; cases h; exact iha (t := x) hx
+  | constant c => intro n h; cases h; exact fun _ h => absurd h List.not_mem_nil
+  | selector s => intro n h; cases h
+  | fixed q | advice q | «instance» q | challenge q => intro n h; exact hq h
+  | negated a ih | scaled a c ih =>
+    intro n h
+    obtain ⟨y, h1, h⟩ := bind_ok h
+    cases h; exact (ih h1 : ∀ a ∈ y.addrs, Q a)
   | sum a b iha ihb | product a b iha ihb =>
-    intro t h; obtain ⟨x, hx, h⟩ := bind_ok h; obtain ⟨z, hz, h⟩ := bind_ok h
-    cases h; exact ⟨iha hx, ihb hz⟩
-  | scaled a c iha =>
-    intro t h; obtain ⟨x, hx, h⟩ := bind_ok h; cases h; exact ⟨iha hx, trivial⟩
+    intro n h
+    obtain ⟨y, h1, h⟩ := bind_ok h
+    obtain ⟨z, h2, h⟩ := bind_ok h
+    cases h
+    intro v hv
+    exact (List.mem_append.1 hv).elim (iha h1 v) (ihb h2 v)
+
+/-- With its columns forgotten, an expression reads the addresses it reads. -/
+theorem toQ_mem {Q : Nat → Prop} : ∀ {n : NExpr}, (∀ a ∈ n.addrs, Q a) →
+    (n.toQ p).AllMem fun | .lit q => Q q | .token _ => True
+  | .const _, _ | .selector _, _ | .col _ _ _ (.sym _ _), _ => trivial
+  | .col _ _ _ (.at a), h => h a (List.mem_singleton_self a)
+  | .neg a, h => toQ_mem (n := a) h
+  | .scaled a _, h => ⟨toQ_mem (n := a) h, trivial⟩
+  | .sum _ _, h | .prod _ _, h =>
+    ⟨toQ_mem fun x hx => h x (List.mem_append_left _ hx),
+      toQ_mem fun x hx => h x (List.mem_append_right _ hx)⟩
+
+/-- **The operands of a lowered expression are addresses of the layout**: `lowerN_addrs`, read
+    through `lower`. -/
+theorem lower_mem {cs : ConstraintSystem (Fr p)} {L : QLayout} {Q : Nat → Prop} (hL : Places L Q)
+    {e : Expression (Fr p)} {t : QExpr (Fr p)} (h : lower cs L e = .ok t) :
+    t.AllMem fun | .lit q => Q q | .token _ => True := by
+  obtain ⟨n, hn, rfl⟩ := lower_eq_ok.1 h
+  exact toQ_mem (lowerN_addrs hL hn)
 
 /-- **The column of a target's selector**: the key under which the Reference verifier groups; none
     for the main accumulator. -/

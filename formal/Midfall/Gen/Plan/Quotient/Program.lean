@@ -1,6 +1,7 @@
 import Midfall.Gen.Plan.Quotient.Compact
 import Midfall.Gen.Plan.Quotient.Fold
 import Midfall.Gen.Plan.Quotient.Fuse
+import Midfall.Gen.Plan.Quotient.Gate
 
 /-!
 # Midfall.Gen.Plan.Quotient.Program: the interpreter's program and its constant table

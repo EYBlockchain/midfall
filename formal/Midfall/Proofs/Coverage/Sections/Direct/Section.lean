@@ -81,16 +81,16 @@ theorem section_ok {fams : List PFn} (h : Fits C.L D) (hD : Sound D) (hH : Helpe
   have ad := h.addrs
   -- (1)
   have l1 : Acc1 C none (lb ns [] (persD C.L false))
-      (.letE "y" (.load (.lit D.A.y) "data" (dataIx D.A.dataBase D.A.y)))
+      (.letE "y" (.load (.lit D.A.y) .data (dataIx D.A.dataBase D.A.y)))
       (lb ("y" :: ns) [] (persD C.L false)) := by
     obtain ⟨y1, y2, y3⟩ := h.y
-    have hw : dataIx D.A.dataBase D.A.y < (C.L.region "data").words := by rw [o.1, dataIx]; omega
+    have hw : dataIx D.A.dataBase D.A.y < (C.L.region .data).words := by rw [o.1, dataIx]; omega
     exact Acc1.letE_low (ok_load rfl (by
       rw [ad.1, dataIx, AExpr.stat]; congr 2; omega) hw (persD_data h.main h.ok false hw)) n1
       (h.free (by decide)) fun _ _ h => by cases h
   have l2 : Acc1 C none (lb ("y" :: ns) [] (persD C.L false))
-      (.store (.lit (D.msmAddr 1)) "msm" 1 (.var "r"))
-      (lb ("y" :: ns) [] ((persD C.L false).write C.L "msm" 1 1)) :=
+      (.store (.lit (D.msmAddr 1)) .msm 1 (.var "r"))
+      (lb ("y" :: ns) [] ((persD C.L false).write C.L .msm 1 1)) :=
     Acc1.storeS rfl (ok_var (by simp [hr])) (by rw [ad.2.2.2.2.2]; rfl)
       (by rw [o.2.2.2.2.2.1]; omega) (h.isRom (by decide)) (DLe.refl _ _)
   -- (2)

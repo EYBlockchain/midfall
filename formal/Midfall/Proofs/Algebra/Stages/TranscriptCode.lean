@@ -73,7 +73,7 @@ def squeezeCode (cn : String) (k w : ℕ) : List ACode := toACodeL [namedSqPC tp
 
 /-- A section of `n` points: the walk `wk` from the address `base`, and the loop. -/
 def pointsCode (wk cn : String) (base n w : ℕ) : List ACode :=
-  toACodeL [.letE wk (pn cn base), g1LoopPC [] wk "data" [] n w (tp.dIx base)]
+  toACodeL [.letE wk (pn cn base), g1LoopPC [] wk .data [] n w (tp.dIx base)]
 
 /-- The lookups' helpers and running sums, with their two walks. -/
 def lookupsCode : List ACode :=
@@ -85,20 +85,20 @@ def lookupsCode : List ACode :=
 /-- The evaluations. -/
 def evalsCode : List ACode :=
   toACodeL [.block [.letE "eval_buf" (pn "REVERSED_EVALS_MPTR" tp.reversedEvalsMptr),
-    frLoopPC [] true tp.numEvals 1 (tp.dIx tp.reversedEvalsMptr) "data"]]
+    frLoopPC [] true tp.numEvals 1 (tp.dIx tp.reversedEvalsMptr) .data]]
 
 /-- One point, copied to the address `a`. -/
 def pointCode (cn : String) (a w : ℕ) : List ACode :=
-  toACodeL (g1ReadPC [] [] (pn cn a) none "data" w (tp.dIx a))
+  toACodeL (g1ReadPC [] [] (pn cn a) none .data w (tp.dIx a))
 
 /-- The squeeze of `x3` and, with truncated challenges, its mask. -/
 def x3Code : List ACode :=
   squeezeCode tp "X3_MPTR" 8 5 ++
-    if tp.truncatedChallenges then toACodeL [x3MaskPC (tp.chAt 8) (tp.chIdx 8) "data"] else []
+    if tp.truncatedChallenges then toACodeL [x3MaskPC (tp.chAt 8) (tp.chIdx 8) .data] else []
 
 /-- The position of the evaluations at `x3`, and their loop. -/
 def qEvalsCode : List ACode :=
-  toACodeL [.store (pn "Q_EVAL_CPTR_MPTR" tp.qEvalCptrMptr) "data" (tp.dIx tp.qEvalCptrMptr)
+  toACodeL [.store (pn "Q_EVAL_CPTR_MPTR" tp.qEvalCptrMptr) .data (tp.dIx tp.qEvalCptrMptr)
       (pv "proof_cptr"),
     frLoopPC [] false tp.numPointSets 1 0]
 
@@ -173,10 +173,10 @@ theorem transcriptHelpers_main (L : Layout) (P : MainPlan) :
 /-! ### Slots -/
 
 /-- The first `t` words of the transcript buffer. -/
-def TrW (t : ℕ) (k : Slot) : Prop := ∃ j < t, k = .mem "tr" j
+def TrW (t : ℕ) (k : Slot) : Prop := ∃ j < t, k = .mem .tr j
 
 /-- The `n` words of `data` from word `i` on. -/
-def DataW (i n : ℕ) (k : Slot) : Prop := ∃ j < n, k = .mem "data" (i + j)
+def DataW (i n : ℕ) (k : Slot) : Prop := ∃ j < n, k = .mem .data (i + j)
 
 /-- **What the walk up to `y` writes**: the buffer; the user phases' challenges and the first five
     named ones; the commitments before the limbs, which are in one piece. -/
@@ -209,20 +209,20 @@ variable {G : Type}
 
 /-- The points `l`, four words each, from word `i` of `data` on. -/
 def PtsAt [One G] (g1 : G1Codec G) (i : ℕ) (l : List G) (σ : Store) : Prop :=
-  ∀ k < l.length, RepPt g1 "data" (i + 4 * k) (l.getD k 1) σ
+  ∀ k < l.length, RepPt g1 .data (i + 4 * k) (l.getD k 1) σ
 
 /-- The field elements `l`, one word each, from word `i` of `data` on. -/
 def WordsAt (i : ℕ) (l : List (Fr r)) (σ : Store) : Prop :=
-  ∀ k < l.length, σ (.mem "data" (i + k)) = wd (l.getD k 0)
+  ∀ k < l.length, σ (.mem .data (i + k)) = wd (l.getD k 0)
 
 /-- **The points of the lookups**, where `l` is the list in reading order: for each lookup its
     helpers and then its running sum. In memory the helpers of all lookups are together, from word
     `h` on, and the running sums from word `z` on. `ns` are the numbers of helpers. -/
 def LookupsAt [One G] (g1 : G1Codec G) (h z : ℕ) (ns : List ℕ) (l : List G) (σ : Store) : Prop :=
   ∀ i < ns.length,
-    (∀ j < ns.getD i 0, RepPt g1 "data" (h + 4 * ((ns.take i).sum + j))
+    (∀ j < ns.getD i 0, RepPt g1 .data (h + 4 * ((ns.take i).sum + j))
       (l.getD ((ns.take i).sum + i + j) 1) σ) ∧
-    RepPt g1 "data" (z + 4 * i) (l.getD ((ns.take (i + 1)).sum + i) 1) σ
+    RepPt g1 .data (z + 4 * i) (l.getD ((ns.take (i + 1)).sum + i) 1) σ
 
 /-- **What the walk up to `y` leaves** (`traceT`): the points by section, each section at its base,
     the challenges of the user phases, and five named challenges. -/
@@ -245,12 +245,12 @@ def BodyAt [One G] (g1 : G1Codec G) (tp : TranscriptPlan) (a : FirstReads (Fr r)
   ∃ t limbs, TraceAt g1 tp t σ ∧
     a = { t with pts := t.pts ++ limbs, x := a.x, evals := a.evals } ∧
     limbs.length = tp.numQuotients ∧ a.evals.length = tp.numEvals ∧
-    PtsAt g1 (tp.dIx tp.quotientBase) limbs σ ∧ σ (.mem "data" (tp.chIdx 5)) = wd a.x ∧
+    PtsAt g1 (tp.dIx tp.quotientBase) limbs σ ∧ σ (.mem .data (tp.chIdx 5)) = wd a.x ∧
     WordsAt (tp.dIx tp.reversedEvalsMptr) a.evals σ
 
 /-- The evaluations at `x3` are in the calldata from byte `o` on, and memory has `o`. -/
 def QEvalsAt (env : ExecEnv) (tp : TranscriptPlan) (o : ℕ) (l : List (Fr r)) (σ : Store) : Prop :=
-  σ (.mem "data" (tp.dIx tp.qEvalCptrMptr)) = BitVec.ofNat 256 o ∧
+  σ (.mem .data (tp.dIx tp.qEvalCptrMptr)) = BitVec.ofNat 256 o ∧
     ∀ i < l.length, wordFrom env.calldata (o + 32 * i) = wd (l.getD i 0)
 
 /-- **What the opening argument's reads leave** (`openT`). The evaluations at `x3` are followed by
@@ -258,7 +258,7 @@ def QEvalsAt (env : ExecEnv) (tp : TranscriptPlan) (o : ℕ) (l : List (Fr r)) (
 def OpenAt (g1 : G1Codec G) (env : ExecEnv) (tp : TranscriptPlan) (b : OpenReads (Fr r) G)
     (σ : Store) : Prop :=
   WordsAt (tp.chIdx 6) [b.x1, b.x2, b.x3, b.x4] σ ∧
-    RepPt g1 "data" (tp.dIx tp.fComMptr) b.fCom σ ∧ RepPt g1 "data" (tp.dIx tp.piMptr) b.pi σ ∧
+    RepPt g1 .data (tp.dIx tp.fComMptr) b.fCom σ ∧ RepPt g1 .data (tp.dIx tp.piMptr) b.pi σ ∧
     b.qEvals.length = tp.numPointSets ∧
     QEvalsAt env tp (tp.numInstanceCptr - 128 - 32 * tp.numPointSets) b.qEvals σ
 

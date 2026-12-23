@@ -61,7 +61,7 @@ theorem fit_main {L : Layout} {m : MainMap} {b : QuotientBlock} (h : IsMain L m)
   have hw := hQ.wf
   simp only [Qvm.wf, Bool.and_eq_true, QCfg.ok, decide_eq_true_eq] at hw
   have e : b.cfg.dataAddr (qlen b.prog) = b.cfg.base + 32 * b.cfg.nrom (qlen b.prog) := rfl
-  have ht : ∀ r, r ∉ ["ptr0", "ptr1", "ptr2", "ptr3", "ptr4", "ptr5", "ptr6", "ptr7"] →
+  have ht : ∀ r : RegionName, r ∉ [.ptr 0, .ptr 1, .ptr 2, .ptr 3, .ptr 4, .ptr 5, .ptr 6, .ptr 7] →
       L.isTab r = false := by
     intro r hr
     simp only [Layout.isTab, List.any_eq_false, decide_eq_true_eq]
@@ -96,8 +96,8 @@ theorem start_main {L : Layout} {m : MainMap} {b : QuotientBlock} (h : IsMain L 
 /-- An address that is none of memory counts as meaningful before the block. -/
 theorem persD_far {L : Layout} {r : RegionName} {i : Nat} (ha : 2 ^ 256 ≤ L.addr r i) :
     (persD L false).has L r i = true := by
-  have b1 := L.bounded "data"
-  have b2 := L.bounded "vk"
+  have b1 := L.bounded .data
+  have b2 := L.bounded .vk
   have h0 : noneD.has L r i = true := by rw [has_noneD, decide_eq_false (by omega)]; rfl
   simp only [persD, Bool.false_eq_true, ite_false, DSet.has_write_iff]
   simp only [Layout.addr] at ha
@@ -120,7 +120,7 @@ theorem dh_far {L : Layout} {cfg : QCfg} {prog : List QInstr} {ns : List String}
 
 /-- The slots at the block's end. -/
 abbrev Dend (L : Layout) (b : QuotientBlock) (ns : List String) : DSet :=
-  (Dh L b.cfg b.prog (S0q L b.cfg ns (persD L false)) 0).write L "data"
+  (Dh L b.cfg b.prog (S0q L b.cfg ns (persD L false)) 0).write L .data
     (dataIx (b.cfg.dataAddr (qlen b.prog)) b.parts.quotEval) 1
 
 /-- **The block's lines are accepted**, from the cut's names and slots; at the end the names around
@@ -130,7 +130,8 @@ theorem block_parts {L : Layout} {F : Fns} {m : MainMap} {b : QuotientBlock} {ns
     (hQ : QuotFacts L m b) (hF : ∀ f ∈ b.helpers, F.lookup f.name = some (PFn.sig f).2) :
     ∃ xs K, Acc (qC L F) none (lb ns [] (persD L false))
       (toACodeL (qProloguePC b.cfg (qlen b.prog) (b.parts.inline.map .flush) ++
-        [.pre qLoopTrivia (qLoopPC b.cfg b.prog fun k => (b.parts.native k).map .flush)] ++
+        [.pre Comments.Quotient.loop
+          (qLoopPC b.cfg b.prog fun k => (b.parts.native k).map .flush)] ++
         qEpiloguePC ++ qSuffixPC b.cfg (qlen b.prog) (b.parts.trash.map .flush)
           b.parts.tails b.parts.quotEval))
       (lb (xs ++ ns) K (Dend L b ns)) := by
@@ -182,7 +183,8 @@ theorem block_parts {L : Layout} {F : Fns} {m : MainMap} {b : QuotientBlock} {ns
 /-- **A quiet statement keeps the value of `r` and a clean flag state** (`quiet_toACode`). -/
 theorem Acc1.keep_r {C : Ctx} {ns : List String} {D D' : DSet} {v : U256} {x : PCode}
     (hq : Quiet x) (hr : "r" ∈ ns) (h : Acc1 C none (lb ns [] D) x.toACode (lb ns [] D')) :
-    Acc1 C none ⟨ns, [("r", v)], D, true, []⟩ x.toACode ⟨ns, [("r", v)], D', true, []⟩ :=
+    Acc1 C none { ns := ns, K := [("r", v)], D := D, clean := true, flags := [] } x.toACode
+      { ns := ns, K := [("r", v)], D := D', clean := true, flags := [] } :=
   Acc1.keep_r_of (quiet_toACode hq).1 (quiet_toACode hq).2 hr h
 
 /-! ### The section -/

@@ -49,23 +49,23 @@ open Midfall.Proofs.Yul.Bytes Midfall.Proofs.Algebra Midfall.Proofs.Algebra.Stag
 /-- The store after a pair is written: the point's words `data[i …]` and the scalar's word `v`, at
     `inv[a …]`. -/
 def pairPut (σ : Store) (a i : ℕ) (v : U256) : Store :=
-  (Store.setM σ "inv" a "data" i 4).set (.mem "inv" (a + 4)) v
+  (Store.setM σ .inv a .data i 4).set (.mem .inv (a + 4)) v
 
 /-- The point of the pair is the point of the slot. -/
 theorem pairPut_point (σ : Store) (a i : ℕ) (v : U256) {j : ℕ} (hj : j < 4) :
-    pairPut σ a i v (.mem "inv" (a + j)) = σ (.mem "data" (i + j)) := by
+    pairPut σ a i v (.mem .inv (a + j)) = σ (.mem .data (i + j)) := by
   have h1 : j ≠ 4 := by omega
   have h2 : a ≤ a + j ∧ a + j < a + 4 := by omega
   simp [pairPut, Store.set, Store.setM, h1, h2]
 
 /-- The scalar of the pair. -/
 theorem pairPut_scalar (σ : Store) (a i : ℕ) (v : U256) :
-    pairPut σ a i v (.mem "inv" (a + 4)) = v := by
+    pairPut σ a i v (.mem .inv (a + 4)) = v := by
   simp [pairPut, Store.set]
 
 /-- The slots outside the pair are unchanged. -/
 theorem pairPut_other (σ : Store) (a i : ℕ) (v : U256) (k : Slot)
-    (hk : ∀ j < 5, k ≠ .mem "inv" (a + j)) : pairPut σ a i v k = σ k := by
+    (hk : ∀ j < 5, k ≠ .mem .inv (a + j)) : pairPut σ a i v k = σ k := by
   have h4 := hk 4 (by omega)
   rw [pairPut, Store.set, ite_eq_right h4]
   cases k with

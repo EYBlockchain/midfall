@@ -56,22 +56,22 @@ open Midfall.Proofs.Algebra
 /-! ### Slots -/
 
 /-- The first `n` words of the stack region. -/
-def stackPW (n : Nat) (k : Slot) : Prop := ∃ i < n, k = .mem "stack" i
+def stackPW (n : Nat) (k : Slot) : Prop := ∃ i < n, k = .mem .stack i
 
 /-- The main accumulator. -/
-def numerW (k : Slot) : Prop := k = .mem "numer" 0
+def numerW (k : Slot) : Prop := k = .mem .numer 0
 
 /-- **The slots that a family may change**: the main accumulator and the stack region, which is the
     scratch memory of the families' tables. No bucket (`sel`), no power of `y` (`spow`), no word of
     `data` or `msm`. -/
-def famW (k : Slot) : Prop := numerW k ∨ ∃ i, k = .mem "stack" i
+def famW (k : Slot) : Prop := numerW k ∨ ∃ i, k = .mem .stack i
 
 /-- The first words of the stack region are slots of a family. -/
 theorem famW_stack {n : Nat} {k : Slot} (h : stackPW n k) : famW k :=
   .inr (h.imp fun _ h => h.2)
 
 /-- No family writes the region `data`. -/
-theorem famW_data (i : Nat) : ¬ famW (.mem "data" i) := by simp [famW, numerW]
+theorem famW_data (i : Nat) : ¬ famW (.mem .data i) := by simp [famW, numerW]
 
 /-! ### The sum -/
 
@@ -83,9 +83,9 @@ theorem famW_data (i : Nat) : ¬ famW (.mem "data" i) := by simp [famW, numerW]
     quotient reads. -/
 def SumAt (F : Folding) (y : Fr r) (n : Nat) (x : Fr r) (σ : Store) : Prop :=
   match F with
-  | .horner => σ (.mem "numer" 0) = wd x
-  | .weighted m => σ (.mem "numer" 0) = wd (x * y ^ (m - n)) ∧
-      (∀ k < m, σ (.mem "spow" k) = wd (y ^ k)) ∧ σ (.mem "msm" 1) = rW
+  | .horner => σ (.mem .numer 0) = wd x
+  | .weighted m => σ (.mem .numer 0) = wd (x * y ^ (m - n)) ∧
+      (∀ k < m, σ (.mem .spow k) = wd (y ^ k)) ∧ σ (.mem .msm 1) = rW
 
 /-- **There is room for `n` identities**: with `weighted m`, `n` is at most `m`. -/
 def Fits (F : Folding) (n : Nat) : Prop :=
@@ -118,7 +118,7 @@ theorem FoldScope.of_look {F : Folding} {y : Fr r} {V V' : Vars} (h : FoldScope 
 def HelpOk (F : Folding) (σ : Store) : Prop :=
   match F with
   | .horner => True
-  | .weighted _ => σ (.mem "msm" 1) = rW
+  | .weighted _ => σ (.mem .msm 1) = rW
 
 /-- A store with a sum has what the helper reads. -/
 theorem SumAt.helpOk {F : Folding} {y : Fr r} {n : Nat} {x : Fr r} {σ : Store}
@@ -129,14 +129,14 @@ theorem SumAt.helpOk {F : Folding} {y : Fr r} {n : Nat} {x : Fr r} {σ : Store}
 
 /-- Writes to the scratch memory keep what the helper reads. -/
 theorem HelpOk.scratch {F : Folding} {σ σ' : Store} (h : HelpOk F σ)
-    (hf : ∀ k, (∀ i, k ≠ .mem "stack" i) → σ' k = σ k) : HelpOk F σ' := by
+    (hf : ∀ k, (∀ i, k ≠ .mem .stack i) → σ' k = σ k) : HelpOk F σ' := by
   cases F with
   | horner => trivial
   | weighted m => exact (hf _ (by simp)).trans h
 
 /-- **The sum survives every write to the scratch memory.** -/
 theorem SumAt.scratch {F : Folding} {y : Fr r} {n : Nat} {x : Fr r} {σ σ' : Store}
-    (h : SumAt F y n x σ) (hf : ∀ k, (∀ i, k ≠ .mem "stack" i) → σ' k = σ k) :
+    (h : SumAt F y n x σ) (hf : ∀ k, (∀ i, k ≠ .mem .stack i) → σ' k = σ k) :
     SumAt F y n x σ' := by
   cases F with
   | horner => exact (hf _ (by simp)).trans h
@@ -182,14 +182,14 @@ variable (C : Ctx) (env : ExecEnv) (ω : Oracle)
     `e` that does not change when the accumulator does (`he`). Used by `familyFold_adds` and by
     `mainFold_adds` (`QuotientRel.lean`). -/
 theorem mainFold_sem (M : MainMap) {e : PExpr} {y v x : Fr r} {V : Vars} {σ : Store}
-    (hr : look V "r" = some rW) (hy : look V "y" = some (wd y)) (hx : σ (.mem "numer" 0) = wd x)
-    (he : ∀ w, e.toAExpr.eval env V (σ.set (.mem "numer" 0) w) = wd v) :
+    (hr : look V "r" = some rW) (hy : look V "y" = some (wd y)) (hx : σ (.mem .numer 0) = wd x)
+    (he : ∀ w, e.toAExpr.eval env V (σ.set (.mem .numer 0) w) = wd v) :
     semL C env ω (toACodeL (mainFoldPC M e)) V σ =
-      .next V ((σ.set (.mem "numer" 0) (wd (x * y))).set (.mem "numer" 0) (wd (x * y + v))) := by
+      .next V ((σ.set (.mem .numer 0) (wd (x * y))).set (.mem .numer 0) (wd (x * y + v))) := by
   simp [mainFoldPC, advancePC, toACodeL, PCode.toACode, semL, ACode.sem, PExpr.toAExpr,
     AExpr.eval, pmulmod, pm, pv, hr, hy, hx, he, wd_mul]
   congr 1
-  rw [show (σ.set (.mem "numer" 0) (wd (x * y))) (.mem "numer" 0) = wd (x * y) by
+  rw [show (σ.set (.mem .numer 0) (wd (x * y))) (.mem .numer 0) = wd (x * y) by
     simp [Store.set], wd_add]
 
 /-- **The lines of the fold add one identity**, in both ways to fold.
@@ -205,7 +205,7 @@ theorem familyFold_adds (M : MainMap) {F : Folding} {s : FoldSite} {v : String} 
     (hv : look V v = some (wd e)) (hs : NumAt F s.ix n) (hn : Fits F (n + 1))
     (hx : SumAt F y n x σ) :
     ∃ σ', semL C env ω (toACodeL (familyFoldPC M F s v)) V σ = .next V σ' ∧
-      SumAt F y (n + 1) (x * y + e) σ' ∧ ∀ k, k ≠ .mem "numer" 0 → σ' k = σ k := by
+      SumAt F y (n + 1) (x * y + e) σ' ∧ ∀ k, k ≠ .mem .numer 0 → σ' k = σ k := by
   -- Strategy: `horner` is `mainFold_sem`. For `weighted m` the word read from the table is
   -- `y^(m-1-n)`, and `y^(m-n)` is this power times `y`.
   cases F with
@@ -218,11 +218,11 @@ theorem familyFold_adds (M : MainMap) {F : Folding} {s : FoldSite} {v : String} 
     obtain ⟨h1, h2, h3⟩ := hx
     replace hn : n + 1 ≤ m := hn
     replace hs : s.ix = n := hs
-    have h4 : σ (.mem "spow" (m - 1 - s.ix)) = wd (y ^ (m - 1 - n)) := by
+    have h4 : σ (.mem .spow (m - 1 - s.ix)) = wd (y ^ (m - 1 - n)) := by
       rw [hs]; exact h2 _ (by omega)
     have h5 : x * y ^ (m - n) + y ^ (m - 1 - n) * e = (x * y + e) * y ^ (m - (n + 1)) := by
       rw [show m - n = m - 1 - n + 1 by omega, show m - (n + 1) = m - 1 - n by omega]; ring
-    refine ⟨σ.set (.mem "numer" 0) (wd ((x * y + e) * y ^ (m - (n + 1)))), ?_, ⟨?_, fun k hk => ?_,
+    refine ⟨σ.set (.mem .numer 0) (wd ((x * y + e) * y ^ (m - (n + 1)))), ?_, ⟨?_, fun k hk => ?_,
       ?_⟩, fun k hk => ?_⟩
     · simp [familyFoldPC, weightPX, toACodeL, PCode.toACode, semL, ACode.sem, PExpr.toAExpr,
         AExpr.eval, pmulmod, pv, hr, hv, h1, h4, wd_mul, wd_add, h5]
@@ -257,13 +257,12 @@ theorem Folds.at {F : Folding} {y : Fr r} {W : Slot → Prop} {In Out : Store �
 
 /-- **A part that adds no identity**: it writes the scratch memory only. -/
 theorem Folds.of_run {F : Folding} {y : Fr r} {W : Slot → Prop} {In Out : Store → Prop} {n : Nat}
-    {I O : Vars → Prop} {m : Meaning} (hW : ∀ k, W k → ∃ i, k = .mem "stack" i)
-    (h : ∀ V σ, I V → In σ → HelpOk F σ →
-      ∃ V' σ', m V σ = .next V' σ' ∧ O V' ∧ Out σ' ∧ ∀ k, ¬ W k → σ' k = σ k) :
+    {I O : Vars → Prop} {m : Meaning} (hW : ∀ k, W k → ∃ i, k = .mem .stack i)
+    (h : ∀ V σ, I V → In σ → HelpOk F σ → RunsTo m W (fun V' σ' => O V' ∧ Out σ') V σ) :
     Folds F y W In Out n [] I O m := by
   intro x V σ hV hi ha
-  obtain ⟨V', σ', e, h1, h2, h3⟩ := h V σ hV hi ha.helpOk
-  exact ⟨V', σ', e, h1, h2, ha.scratch fun k hk => h3 k fun h => (hW k h).elim hk, h3⟩
+  obtain ⟨V', σ', e, ⟨h1, h2⟩, h3⟩ := h V σ hV hi ha.helpOk
+  exact ⟨V', σ', e, ⟨h1, h2, ha.scratch fun k hk => h3 k fun h => (hW k h).elim hk⟩, h3⟩
 
 /-- **A block that computes a value and folds it.** If the lines `pre` end with the value `e` in the
     variable `v`, leave `r` and `y` as they were, and change only the slots `W` of the scratch
@@ -275,7 +274,7 @@ theorem Folds.of_run {F : Folding} {y : Fr r} {W : Slot → Prop} {In Out : Stor
     Used by `lkChunk_adds`, `lkEnds_adds` and `trashTerm_adds`. -/
 theorem foldBlock_adds {F : Folding} {W : Slot → Prop} {In : Store → Prop} {y e : Fr r} {V1 : Vars}
     {s : FoldSite} (C : Ctx) (env : ExecEnv) (ω : Oracle) (M : MainMap) (pre : List PCode)
-    (v : String) (hW : ∀ k, W k → ∃ i, k = .mem "stack" i) (hr : look V1 "r" = some rW)
+    (v : String) (hW : ∀ k, W k → ∃ i, k = .mem .stack i) (hr : look V1 "r" = some rW)
     (hy : FoldScope F y V1) (hn : Fits F (s.ix + 1))
     (h : ∀ σ, In σ → HelpOk F σ → ∃ A σ',
       semL C env ω (toACodeL pre) V1 σ = .next (A ++ V1) σ' ∧
@@ -287,7 +286,7 @@ theorem foldBlock_adds {F : Folding} {W : Slot → Prop} {In : Store → Prop} {
   obtain ⟨A, σ₁, e1, h1, h2, hv, f1⟩ := h σ hi ha.helpOk
   obtain ⟨σ₂, e2, a2, f2⟩ := familyFold_adds C env ω M (h1.trans hr) (hy.of_look h2) hv (.refl ..)
     hn (ha.scratch fun k hk => f1 k fun h => (hW k h).elim hk)
-  refine ⟨_, σ₂, ?_, rfl, trivial, a2, fun k hk => ?_⟩
+  refine ⟨_, σ₂, ?_, ⟨rfl, trivial, a2⟩, fun k hk => ?_⟩
   · simp only [toACodeL, PCode.toACode]
     rw [semL_single, ACode.sem, toACodeL_append, semL_append_next _ e1]
     refine (congrArg (blockRes _) e2).trans ?_

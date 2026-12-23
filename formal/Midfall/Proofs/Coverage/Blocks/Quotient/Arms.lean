@@ -42,7 +42,8 @@ open Midfall.Ir Midfall.Ir.Qvm Midfall.Proofs.Yul Midfall.Proofs.Quotient
     known there with the same value and its slots are meaningful there. -/
 theorem qle {L : Layout} {ns : List String} {K K' : List (String × U256)} {D D' : DSet}
     {c : Bool} {fl : List String} (hK : ∀ p ∈ K, look K' p.1 = some p.2) (hD : DLe L D D') :
-    OLe L (some ⟨ns, K, D, false, []⟩) (some ⟨ns, K', D', c, fl⟩) :=
+    OLe L (some { ns := ns, K := K, D := D, clean := false, flags := [] })
+      (some { ns := ns, K := K', D := D', clean := c, flags := fl }) :=
   ⟨rfl, fun x v hx => by have := hK _ (look_mem hx); exact this, hD, FLe.of_bot rfl rfl⟩
 
 section
@@ -62,9 +63,9 @@ abbrev IterOk : Prop :=
 
 /-- **The state at the head of an arm**: the opcode `op` known, the pc one past it. -/
 def Sq (S0 : SState) (a : QAbs) (op : Nat) : SState :=
-  ⟨"q_op" :: regs ++ S0.ns,
-    ("q_op", BitVec.ofNat 256 op) :: Kq cfg prog ⟨a.off + 1, a.depth, a.top⟩,
-    Dh L cfg prog S0 a.depth, false, []⟩
+  { ns := "q_op" :: regs ++ S0.ns,
+    K := ("q_op", BitVec.ofNat 256 op) :: Kq cfg prog ⟨a.off + 1, a.depth, a.top⟩,
+    D := Dh L cfg prog S0 a.depth, clean := false, flags := [] }
 
 /-- **The fetch is accepted**: from the bound, `let q_op := byte(0, mload(q_pc))` and
     `q_pc := add(q_pc, 1)` lead to the head of the arm. -/
@@ -105,13 +106,16 @@ theorem iter_frame (A : At L cfg prog ops a i) (hP : QPre L cfg S0) (T : SState)
   have hsw : Acc1 (qC L F) none (Sq (L := L) (cfg := cfg) (prog := prog) S0 a i.op)
       (.switch (av "q_op") ops.length (ops.getD · 0)
         (fun j => toACodeL (qArmPC cfg (qlen prog) (qRom cfg prog) nb a i (ops.getD j 0))))
-      ⟨ns1, scopeK ns1 T.K, T.D, T.clean, scopeF ns1 T.flags⟩ := by
+      { ns := ns1, K := scopeK ns1 T.K, D := T.D, clean := T.clean, flags := scopeF ns1 T.flags } :=
+        by
     refine Acc1.switch_sel (T := T) (v := BitVec.ofNat 256 i.op) (by simp [AExpr.ok, Sq])
       (by simp [AExpr.stat, Sq, look_cons]) ?_ (exitTo_cons (xs := xs) (by simpa [Sq] using hns))
     rw [selSw_op A.opsLt A.op]; exact harm
   have hacc := Acc.append (fetch_acc A hP) (Acc.cons hsw (Acc.nil (SLe.refl _ _)))
   have hex := exitTo_cons (ns := (QBound L cfg prog S0 a).ns) (xs := ["q_op"])
-    (S := ⟨ns1, scopeK ns1 T.K, T.D, T.clean, scopeF ns1 T.flags⟩) (by simp [QBound, ns1])
+    (S :=
+        { ns := ns1, K := scopeK ns1 T.K, D := T.D, clean := T.clean, flags := scopeF ns1 T.flags })
+      (by simp [QBound, ns1])
   refine Acc1.weaken (Acc1.block hacc hex) ⟨rfl, ?_, hD, FLe.of_bot rfl rfl⟩
   intro x v hx
   have hm := look_mem hx
@@ -127,8 +131,10 @@ theorem iter_frame (A : At L cfg prog ops a i) (hP : QPre L cfg S0) (T : SState)
 theorem iter_arm (A : At L cfg prog ops a i) (hP : QPre L cfg S0) (xs : List String)
     (harm : ∃ R, checkL (qC L F) none (Sq (L := L) (cfg := cfg) (prog := prog) S0 a i.op) 0
         (toACodeL (qArmPC cfg (qlen prog) (qRom cfg prog) nb a i i.op)) = .ok R ∧ R.lv = none ∧
-      OLe L (some ⟨xs ++ "q_op" :: regs ++ S0.ns, Kq cfg prog (stepAbs a i),
-        Dh L cfg prog S0 (stepAbs a i).depth, false, []⟩) R.nx) :
+      OLe L
+        (some
+          { ns := xs ++ "q_op" :: regs ++ S0.ns, K := Kq cfg prog (stepAbs a i),
+            D := Dh L cfg prog S0 (stepAbs a i).depth, clean := false, flags := [] }) R.nx) :
     IterOk L cfg prog nb F ops S0 a i := by
   refine iter_frame A hP _ xs (Acc.of_check harm) rfl (fun p hp => ?_) (DLe.refl _ _)
   simp only [Kq, List.mem_cons, List.not_mem_nil, or_false] at hp

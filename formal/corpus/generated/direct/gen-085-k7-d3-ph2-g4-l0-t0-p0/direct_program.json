@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "m": 7,
+  "gates": {"base":0,"count":7},
+  "permutation": {"base":7,"count":0},
+  "lookup": {"base":7,"count":0},
+  "trash": {"base":7,"count":0},
+  "simple_selector_cols": [2],
+  "vectors": [],
+  "runs": [],
+  "tables": [],
+  "pool": [
+    {"name":"QC_0","value":"0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000000","label":"(-1)"},
+    {"name":"QC_1","value":"0x47595039dbecf27ec9cc79e211947dae7bd1e20bd5f41e357e14478db22c9dee","label":"0x47595039dbecf27ec9cc79e211947dae7bd1e20bd5f41e357e14478db22c9dee"},
+    {"name":"QC_2","value":"0x73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffeffffffe4","label":"(-29)"}
+  ],
+  "small_constants": ["0x4","0x7","0x2","0x9","0x1","0xd"],
+  "constant_table": {"words":3,"run_offsets":[],"pool_offset":0},
+  "helper_shapes": {"linear":[],"by_degree":[],"products":[]},
+  "layout": {
+    "state_mptr": 15744,
+    "state_words": 9,
+    "main_acc": 15744,
+    "r_mptr": 15776,
+    "y_pow_mptr": 15808,
+    "buckets": [15712],
+    "stack_mptr": 16032,
+    "stack_words": 0,
+    "views": [],
+    "shifted_views": [],
+    "tables": [],
+    "family_scratch_mptr": 16032,
+    "family_scratch_words": 0,
+    "total_words": 9,
+    "const_table_mptr": 5792,
+    "runs": [],
+    "pool": [5792,5824,5856],
+    "slots": [[["advice",0,-1],14016],[["advice",0,2],13696],[["advice",1,0],13920],[["advice",1,2],13824],[["advice",2,-2],13792],[["advice",2,-1],13600],[["advice",2,0],13888],[["advice",2,1],13632],[["advice",3,0],13664],[["advice",4,0],13760],[["advice",5,1],13568],[["advice",6,0],13728],[["advice",7,1],13856],[["advice",8,1],13952],[["advice",9,0],13984],[["fixed",0,0],14080],[["fixed",1,1],14048],[["fixed",3,0],14112],[["fixed",4,0],14144],[["instance",1,0],7520]],
+    "schedule": [["identity",0],["identity",1],["identity",2],["identity",3],["identity",4],["identity",5],["identity",6]]
+  },
+  "identities": [
+    {"j":0,"gate_index":0,"gate_name":"generated gate 0","polynomial_index":0,"constraint_name":"poly 0","target":{"bucket":0,"fixed_column":2},"y_exponent":6,"expr":["mul",["selector",2],["add",["add",["add",["add",["add",["advice",2,-1],["mul",["const","0x4"],["const","0x7"]]],["mul",["const","0x2"],["const","0x4"]]],["advice",2,1]],["const","0x9"]],["neg",["advice",5,1]]]]},
+    {"j":1,"gate_index":0,"gate_name":"generated gate 0","polynomial_index":1,"constraint_name":"poly 1","target":{"bucket":0,"fixed_column":2},"y_exponent":5,"expr":["mul",["selector",2],["add",["add",["mul",["instance",1,0],["const","0x1"]],["neg",["advice",0,2]]],["neg",["advice",3,0]]]]},
+    {"j":2,"gate_index":1,"gate_name":"generated gate 1","polynomial_index":0,"constraint_name":"poly 0","target":"main","y_exponent":4,"expr":["mul",["fixed",3,0],["add",["advice",2,-1],["neg",["advice",6,0]]]]},
+    {"j":3,"gate_index":2,"gate_name":"generated gate 2","polynomial_index":0,"constraint_name":"poly 0","target":"main","y_exponent":3,"expr":["mul",["fixed",1,1],["add",["add",["advice",2,-2],["advice",1,2]],["neg",["advice",4,0]]]]},
+    {"j":4,"gate_index":3,"gate_name":"generated gate 3","polynomial_index":0,"constraint_name":"poly 0","target":"main","y_exponent":2,"expr":["mul",["fixed",4,0],["add",["add",["mul",["const","0xd"],["mul",["const","0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000000"],["advice",2,0]]],["advice",1,0]],["neg",["advice",7,1]]]]},
+    {"j":5,"gate_index":3,"gate_name":"generated gate 3","polynomial_index":1,"constraint_name":"poly 1","target":"main","y_exponent":1,"expr":["mul",["fixed",4,0],["add",["mul",["fixed",0,0],["mul",["const","0x47595039dbecf27ec9cc79e211947dae7bd1e20bd5f41e357e14478db22c9dee"],["fixed",0,0]]],["neg",["advice",8,1]]]]},
+    {"j":6,"gate_index":3,"gate_name":"generated gate 3","polynomial_index":2,"constraint_name":"poly 2","target":"main","y_exponent":0,"expr":["mul",["fixed",4,0],["add",["neg",["mul",["mul",["const","0x73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffeffffffe4"],["advice",0,-1]],["add",["instance",1,0],["advice",2,-1]]]],["neg",["advice",9,0]]]]}
+  ]
+}

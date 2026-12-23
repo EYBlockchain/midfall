@@ -103,66 +103,20 @@ theorem wordCounts_plan {I : GenInput} {q : QuotientSizes} {p : Plan} (h : Check
 /-- **The evaluations and challenges are above the first page of memory.** -/
 theorem low_plan {p : Plan} {e : Expression (Fr r)} {x : NExpr} {cs : ConstraintSystem (Fr r)}
     (h : lowerN cs p.qWords.toQLayout e = .ok x) : ∀ a ∈ x.addrs, 0x100 ≤ a := by
+  -- Strategy: every address of the layout is above the first page (`lowerN_addrs`).
   have hc : 0x100 ≤ p.addresses.challengeMptr := by
     have : p.addresses.payloadWords = 32 + p.quotient.consts + p.quotient.programWords +
       4 * p.protocol.fixedColumns + 4 * p.protocol.permColumns := rfl
     rw [LayoutPlan.challengeMptr, this]; omega
-  have hw : ∀ k c rot w, evalWord cs p.qWords.toQLayout k c rot = .ok (some (.at w)) →
-      0x100 ≤ w := by
-    have he : ∀ c rot w, p.evalPtr? c rot = some w → 0x100 ≤ w := by
-      intro c rot w h
+  have he : ∀ c rot w, p.evalPtr? c rot = some w → 0x100 ≤ w := by
+    intro c rot w h
+    obtain ⟨i, -, rfl⟩ := Option.map_eq_some_iff.1 h
+    simp only [Plan.evalPtr, LayoutPlan.evalsMptr, LayoutPlan.window, LayoutPlan.thetaMptr]
+    omega
+  have hL : Places p.qWords.toQLayout (0x100 ≤ ·) := ⟨fun _ _ _ h => he _ _ _ h,
+    fun _ _ _ h => he _ _ _ h, fun _ _ _ h => he _ _ _ h, fun j a h => by
       obtain ⟨i, -, rfl⟩ := Option.map_eq_some_iff.1 h
-      simp only [Plan.evalPtr, LayoutPlan.evalsMptr, LayoutPlan.window, LayoutPlan.thetaMptr]
-      omega
-    have ho : ∀ (o : Option Nat) (e : QError) w, (match o with
-        | some a => .ok (some (.at a)) | none => .error e : Except QError (Option EvalWord)) =
-        .ok (some (.at w)) → o = some w := by
-      intro o e w h; cases o <;> cases h; rfl
-    intro k c rot w h
-    cases k with
-    | advice => exact he _ _ _ (ho _ _ _ h)
-    | fixed =>
-      simp only [evalWord] at h
-      split at h
-      · cases h
-      · exact he _ _ _ (ho _ _ _ h)
-    | «instance» =>
-      simp only [evalWord] at h
-      split at h
-      · exact he _ _ _ (ho _ _ _ h)
-      · cases h
-    | challenge =>
-      obtain ⟨i, -, rfl⟩ := Option.map_eq_some_iff.1 (ho _ _ _ h)
-      omega
-  have hq : ∀ b k c rot y, queryN cs p.qWords.toQLayout b k c rot = .ok y →
-      ∀ a ∈ y.addrs, 0x100 ≤ a := by
-    intro b k c rot y h a ha
-    unfold queryN at h
-    split at h
-    · cases hv : evalWord cs p.qWords.toQLayout k c rot with
-      | error e => rw [hv] at h; cases h
-      | ok w =>
-        rw [hv] at h
-        cases w with
-        | none => cases h; cases ha
-        | some w =>
-          cases h
-          cases w with
-          | «at» w => cases List.mem_singleton.1 ha; exact hw _ _ _ _ hv
-          | sym s w => cases ha
-    · cases h
-  induction e generalizing x with
-  | constant c => cases h; exact fun _ h => absurd h List.not_mem_nil
-  | selector s => cases h
-  | fixed q | advice q | «instance» q | challenge c => exact hq _ _ _ _ _ h
-  | negated a ih | scaled a c ih =>
-    obtain ⟨y, h1, h⟩ := bind_ok h
-    cases h; exact (ih h1 : ∀ a ∈ y.addrs, 0x100 ≤ a)
-  | sum a b iha ihb | product a b iha ihb =>
-    obtain ⟨y, h1, h⟩ := bind_ok h
-    obtain ⟨z, h2, h⟩ := bind_ok h
-    cases h
-    intro v hv
-    exact (List.mem_append.1 hv).elim (iha h1 v) (ihb h2 v)
+      omega⟩
+  exact lowerN_addrs hL h
 
 end Midfall.Proofs.Coverage.QuotientPlan

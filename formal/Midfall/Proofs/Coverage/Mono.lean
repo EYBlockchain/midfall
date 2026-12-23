@@ -146,8 +146,6 @@ theorem OLe.trans {L : Layout} : ∀ {a b c : Option SState}, OLe L a b → OLe 
   | none, some _, some _, h, _ => h.elim
   | some _, none, some _, _, h => h.elim
   | some _, some _, some _, h1, h2 => SLe.trans h1 h2
-/-- Reflexivity. -/
-theorem RLe.refl (L : Layout) (R : CRes) : RLe L R R := ⟨OLe.refl L _, OLe.refl L _⟩
 
 /-! ### Expressions -/
 
@@ -1548,8 +1546,8 @@ theorem mono_withCall (C : Ctx) (decl : Bool) (x hv : String) (e : AExpr) (f : S
   rename_i hx
   rw [ite_eq_right hx]
   have hK : KLe (kset S.K x none) (kset S'.K x none) := kset_mono hS.K x fun _ h => h
-  have hF : FLe ⟨S.ns, S.K, S.D, S.clean, setFlag S x false⟩
-      ⟨S'.ns, S'.K, S'.D, S'.clean, setFlag S' x false⟩ :=
+  have hF : FLe { ns := S.ns, K := S.K, D := S.D, clean := S.clean, flags := setFlag S x false }
+      { ns := S'.ns, K := S'.K, D := S'.D, clean := S'.clean, flags := setFlag S' x false } :=
     FLe.filter (fun y => decide (y ≠ x)) hS.fl ⟨rfl, by simp [setFlag]⟩ ⟨rfl, by simp [setFlag]⟩
   rw [hS.ns]
   cases decl <;> simp only [Bool.false_eq_true, ↓reduceIte] at h ⊢ <;> split at h

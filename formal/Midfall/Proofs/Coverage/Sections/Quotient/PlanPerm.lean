@@ -12,7 +12,8 @@ None.
 
 ## Main statements
 * `coms_pos`, `coms_ge`: the proof has a commitment, and at least `degree - 1` of them.
-* `top_ge`: the end of memory is above the commitments.
+* `tmp_top`, `coms_top`: the end of memory is above the quotient's scratch and the commitments.
+* `stack_top`: the interpreter's stack has at least six words.
 * `last_mem`: **the proof has the last-row evaluation of a permutation product exactly when it is
   not the last product.**
 * `permWf_plan`: **the planned record satisfies `PermWf`.**

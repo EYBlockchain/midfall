@@ -172,15 +172,15 @@ def PermV (V0 V : Vars) : Prop :=
     evaluations, the products at `x`, at `ωx`, and at `ω^last x` for all products but the last. -/
 structure PermTabs (A : PermArg (Fr r)) (σ : Store) : Prop where
   /-- The columns. -/
-  vals : ∀ j < pp.n, σ (.mem "stack" j) = wd (A.vals.getD j 0)
+  vals : ∀ j < pp.n, σ (.mem .stack j) = wd (A.vals.getD j 0)
   /-- The permutation evaluations. -/
-  sigmas : ∀ j < pp.n, σ (.mem "stack" (pp.n + j)) = wd (A.sigmas.getD j 0)
+  sigmas : ∀ j < pp.n, σ (.mem .stack (pp.n + j)) = wd (A.sigmas.getD j 0)
   /-- The products at `x`. -/
-  cur : ∀ s < pp.m, σ (.mem "stack" (pp.kCur + s)) = wd (A.zs.getD s (0, 0, none)).1
+  cur : ∀ s < pp.m, σ (.mem .stack (pp.kCur + s)) = wd (A.zs.getD s (0, 0, none)).1
   /-- The products at `ωx`. -/
-  next : ∀ s < pp.m, σ (.mem "stack" (pp.kNext + s)) = wd (A.zs.getD s (0, 0, none)).2.1
+  next : ∀ s < pp.m, σ (.mem .stack (pp.kNext + s)) = wd (A.zs.getD s (0, 0, none)).2.1
   /-- The products at `ω^last x`. -/
-  last : ∀ s < pp.m - 1, σ (.mem "stack" (pp.kLast + s)) =
+  last : ∀ s < pp.m - 1, σ (.mem .stack (pp.kLast + s)) =
     wd ((A.zs.getD s (0, 0, none)).2.2.getD 0)
 
 /-- **The sizes of the plan are those of the argument.** `last`: every product but the last
@@ -248,7 +248,7 @@ theorem lkHead_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) {p : Plan} {G : Type}
 /-- **The word `w` of an evaluation is in the store**: the word of the region `data` at its
     address. -/
 def wordOf (p : Plan) (σ : Store) (w : EvalWord) : U256 :=
-  σ (.mem "data" (datIx p w.addr))
+  σ (.mem .data (datIx p w.addr))
 
 /-- **A lookup's plan is that of the lookup `la` of the key**, and its words hold the evaluations
     `ev`.
@@ -280,7 +280,7 @@ structure LkRel (p : Plan) (cs : ConstraintSystem (Fr r)) (l : LookupPlan)
 /-- **The table of factors**: the denominators `fs` of a chunk from the first word of the stack
     region on. -/
 def FactorTab (fs : List (Fr r)) (σ : Store) : Prop :=
-  ∀ i < fs.length, σ (.mem "stack" i) = wd (fs.getD i 0)
+  ∀ i < fs.length, σ (.mem .stack i) = wd (fs.getD i 0)
 
 /-! ### Known values -/
 

@@ -109,7 +109,7 @@ theorem x4_ok (hS : Sched C m S) {ns : List String} (hr : "r" ∈ ns) (hx : "x4"
     (hq : "Q_EVAL_CPTR" ∈ ns) (hf : FreshB "x4_pow_" ns) (hfull : "x4_pow_full" ∉ ns)
     (hv : "v" ∉ ns) {n : Nat} (hn : 1 ≤ n) (t : Bool) :
     Acc C fs (cst ns rK (persD C.L true))
-      (toACodeL (x4BlockPC n t (S.at' .fEval) "data" (S.ix .fEval)))
+      (toACodeL (x4BlockPC n t (S.at' .fEval) .data (S.ix .fEval)))
       (cst ("v" :: pwNs t ns n) rK (persD C.L true)) := by
   have h := hS.main
   let D := persD C.L true
@@ -173,7 +173,7 @@ theorem entries_ok (hS : Sched C m S) {e : Nat × Nat × ComRef} (he : e ∈ S.e
 
 /-- The commitment to `f` and the named points are points of `data`. -/
 theorem named_point (hS : Sched C m S) (w : OpeningWord) (hw : w.entry.2 + 4 ≤ 220) :
-    IsPoint m (S.at' w) ∧ S.slot (S.at' w) = ("data", S.ix w) := by
+    IsPoint m (S.at' w) ∧ S.slot (S.at' w) = (.data, S.ix w) := by
   obtain ⟨h1, h2, h3⟩ := hS.room.theta
   have h : InData m (S.at' w) 4 := by simp only [InData, OpeningSchedule.at']; omega
   refine ⟨Or.inr h, ?_⟩
@@ -188,28 +188,28 @@ theorem msmCall_ok (hS : Sched C m S) {sc : List String} (hr : "r" ∈ sc) (hs :
     Acc C fs (cst sc rK (msmD C.L S.msmTerms)) (toACodeL
       [flagCallIfPC "success" site
         { addr := 0x0c, inE := pm S.msmFrame.addr, inR := S.msmFrame.reg, inI := S.msmFrame.ix,
-          inW := 5 * S.msmTerms, outE := S.adr .finalCom, outR := "data", outI := S.ix .finalCom,
+          inW := 5 * S.msmTerms, outE := S.adr .finalCom, outR := .data, outI := S.ix .finalCom,
           outW := 4, inF := .hexMin, outF := .hexMin },
-       .store (S.adr .v) "data" (S.ix .v) (pv "v")])
+       .store (S.adr .v) .data (S.ix .v) (pv "v")])
       (fst' sc rK (persD C.L true)) := by
   have h := hS.main
   have hp := msmD_pers hS (k := S.msmTerms) (Nat.le_refl _)
   have hpos : 0 < S.msmTerms := Nat.succ_pos _
-  have hdr : C.L.isRom "data" = false := h.isRom (by decide)
+  have hdr : C.L.isRom .data = false := h.isRom (by decide)
   have hfc := hS.namedRange .finalCom (k := 0) (n := 4) (by decide)
   have h0 := msm_at hS (i := 0) (by omega)
   have hl := msm_at hS (i := 5 * S.msmTerms - 1) (by omega)
   refine accCons (flagR h (Or.inl rfl) hs hr ?_ hp ?_) (accOne (hS.adrSt .v (by decide)
     (var_ok hv)))
   · have ha : (pm S.msmFrame.addr).toAExpr.stat rK =
-        some (BitVec.ofNat 256 (C.L.addr "msm" 0)) := by
+        some (BitVec.ofNat 256 (C.L.addr .msm 0)) := by
       rw [← h0.1]; rfl
-    have hin : ∀ j < 5 * S.msmTerms, (msmD C.L S.msmTerms).has C.L "msm" (0 + j) = true :=
+    have hin : ∀ j < 5 * S.msmTerms, (msmD C.L S.msmTerms).has C.L .msm (0 + j) = true :=
       fun j hj => by rw [DSet.has_write_iff]; exact Or.inl ⟨rfl, by omega, by omega⟩
-    have hout : ∀ j < 4, (msmD C.L S.msmTerms).has C.L "data" (S.ix .finalCom + j) = true :=
+    have hout : ∀ j < 4, (msmD C.L S.msmTerms).has C.L .data (S.ix .finalCom + j) = true :=
       fun j hj => hp _ _ (persD_data h hS.ok true (by omega))
     exact io_ok rfl rfl rfl ha (hS.adr_ok .finalCom (by decide) _)
-      (by change 0 + 5 * S.msmTerms ≤ (C.L.region "msm").words; omega) hfc hin hout hdr
+      (by change 0 + 5 * S.msmTerms ≤ (C.L.region .msm).words; omega) hfc hin hout hdr
   · exact persD_write h hS.ok hp _ _ _ (Or.inl ⟨rfl, hfc⟩)
 
 /-- **The sub-block of the last multi-scalar multiplication**: from the cut, to a state where

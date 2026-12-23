@@ -9,7 +9,6 @@ Layer: algebra (SPEC §10), part 1, group W1 of docs/STAGES.md.
 
 ## Main definitions
 * `ptV`: the parameters of the helper. `SideCd`: the words of a side in the calldata.
-* `zeroA`: the lines that store the identity.
 * `ptLen`: 4 words for a point, 5 with its flag. `ptWords`: the four words that the decoder leaves.
 
 ## Main statements
@@ -76,22 +75,13 @@ theorem pointPair_sem {C : Ctx} {env : ExecEnv} {ω : Oracle} {σ : Store}
     (hw 0 (by omega)).2 (hw 1 (by omega)).2 (hw 2 (by omega)).2 (hw 3 (by omega)).2
   rw [← pointWords_coords (.inl rfl)] at h1 h2
   refine ⟨D ++ [("coord_words", BitVec.ofNat 256 2), ("limbs_per_word", 4)], ws, ?_, h2⟩
-  have hcode : toACodeL (accPointPF .pointPair 7 i).body =
-      [.letE "limbs_per_word" (al 4), .letE "coord_words" (.op2 .div (.op2 .add (av "n")
-        (.op2 .sub (av "limbs_per_word") (al 1))) (av "limbs_per_word"))] ++
-        coreA .pointPair i (.op2 .and (av "x_ok") (av "y_ok")) := rfl
-  rw [hcode, semL_append_next (V' := ("coord_words", BitVec.ofNat 256 2) :: ("limbs_per_word", 4) ::
-    (ptV dst s ++ [("ok", 0)])) (σ' := σ) _ ?_, h1, List.append_assoc]
+  rw [accPointPF_pointPair_toACode, semL_append_next
+    (V' := ("coord_words", BitVec.ofNat 256 2) :: ("limbs_per_word", 4) ::
+      (ptV dst s ++ [("ok", 0)])) (σ' := σ) _ ?_, h1, List.append_assoc]
   · rfl
-  · simp only [ptV, List.cons_append, List.nil_append]
+  · simp only [accWordsA, ptV, List.cons_append, List.nil_append]
     line [coordWords_eval]
     rfl
-
-/-- The lines of `load_acc_point` that store the identity. -/
-def zeroA (i : ℕ) : List ACode :=
-  [.store (av "dst") "data" i (al 0), .store (.op2 .add (av "dst") (al 0x20)) "data" (i + 1) (al 0),
-    .store (.op2 .add (av "dst") (al 0x40)) "data" (i + 2) (al 0),
-    .store (.op2 .add (av "dst") (al 0x60)) "data" (i + 3) (al 0)]
 
 /-- **The body of `load_acc_point` with a flag** (point and scalar).
 
@@ -113,36 +103,22 @@ theorem pointFlag_sem {C : Ctx} {env : ExecEnv} {ω : Oracle} {σ : Store}
   let W : U256 → U256 → Vars := fun ok id => ("flag", BitVec.ofNat 256 (w 4)) ::
     ("coord_words", BitVec.ofNat 256 2) :: ("limbs_per_word", 4) ::
       (ptV dst s ++ [("ok", ok), ("is_id", id)])
-  have hcode : toACodeL (accPointPF .pointAndScalar 7 i).body =
-      [.letE "limbs_per_word" (al 4), .letE "coord_words" (.op2 .div (.op2 .add (av "n")
-        (.op2 .sub (av "limbs_per_word") (al 1))) (av "limbs_per_word")),
-       .letE "flag" (.cd (.op2 .add (av "src")
-         (.op2 .mul (.op2 .mul (al 2) (av "coord_words")) (al 0x20)))),
-       .assign "ok" (.op2 .lt (av "flag") (al 2)), .assign "is_id" (.op2 .eq (av "flag") (al 1))] ++
-      [.ifNZ (av "is_id") (zeroA i), .ifNZ (.op1 .iszero (av "is_id")) (coreA .pointAndScalar i
-        (.op2 .and (av "ok") (.op2 .and (av "x_ok") (av "y_ok"))))] := rfl
-  have hhead : semL C env ω [.letE "limbs_per_word" (al 4), .letE "coord_words"
-        (.op2 .div (.op2 .add (av "n") (.op2 .sub (av "limbs_per_word") (al 1)))
-          (av "limbs_per_word")),
-      .letE "flag" (.cd (.op2 .add (av "src")
-         (.op2 .mul (.op2 .mul (al 2) (av "coord_words")) (al 0x20)))),
-      .assign "ok" (.op2 .lt (av "flag") (al 2)), .assign "is_id" (.op2 .eq (av "flag") (al 1))]
-      (ptV dst s ++ [("ok", 0), ("is_id", 0)]) σ =
+  have hhead : semL C env ω accFlagHeadA (ptV dst s ++ [("ok", 0), ("is_id", 0)]) σ =
       .next (W (b2w (decide (w 4 < 2))) (b2w (decide (w 4 = 1)))) σ := by
     have e1 : wordFrom env.calldata (BitVec.ofNat 256 (s + 2 * 2 * 0x20)).toNat =
         BitVec.ofNat 256 (w 4) := by
       rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; exact h4'
     have e2 := eval_lt h4 (b := 2) (by decide)
     have e3 := eval_eq h4 (b := 1) (by decide)
-    simp only [ptV, List.cons_append, List.nil_append]
+    simp only [accFlagHeadA, accWordsA, ptV, List.cons_append, List.nil_append]
     line [coordWords_eval, eval_mul, eval_add, e1, e2, e3]
     rfl
-  rw [hcode]
+  rw [accPointPF_pointAndScalar_toACode]
   by_cases h1 : w 4 = 1
   · refine ⟨[("flag", BitVec.ofNat 256 (w 4)), ("coord_words", BitVec.ofNat 256 2),
       ("limbs_per_word", 4)], fun _ => 0, 1, (semL_append_next _ hhead).trans ?_, ?_⟩
     · rw [h1, pointWords, ite_eq_left rfl, show b2w (decide (1 = 1)) = 1 from rfl]
-      simp only [W, h1, ptV, zeroA, List.cons_append, List.nil_append]
+      simp only [W, h1, ptV, accPointZeroA, List.cons_append, List.nil_append]
       lineB [show ((1 : U256) = 0) = False from
         eq_false (by decide), ne_eq, not_false_iff, not_true_eq_false,
         show Op1.eval .iszero (1 : U256) = 0 from rfl]
@@ -178,7 +154,7 @@ theorem pointFlag_sem {C : Ctx} {env : ExecEnv} {ω : Oracle} {σ : Store}
       ("limbs_per_word", 4)], ws, 0, (semL_append_next _ hhead).trans ?_,
       fun v hv => h3 v (hpw v hv)⟩
     rw [decide_eq_false h1] at h2 ⊢
-    have h5 : (ACode.ifNZ (av "is_id") (zeroA i)).sem C env ω (W (b2w (decide (w 4 < 2)))
+    have h5 : (ACode.ifNZ (av "is_id") (accPointZeroA i)).sem C env ω (W (b2w (decide (w 4 < 2)))
         (b2w false)) σ = .next (W (b2w (decide (w 4 < 2))) (b2w false)) σ := by
       rw [ACode.sem]
       exact ite_eq_right (by simp [W, ptV, AExpr.eval, look_cons, b2w])
@@ -226,10 +202,10 @@ theorem accLoad_core (C : Ctx) (env : ExecEnv) (ω : Oracle) (V : Vars) (σ : St
       D.map Prod.fst = (match A.kind with
         | .pointPair => [side ++ "_ok"]
         | .pointAndScalar => [side ++ "_ok", side ++ "_is_id"]) ∧
-      (∀ k, (∀ j < 4, k ≠ .mem "data" (slot.ix + j)) → σ' k = σ k) ∧
+      (∀ k, (∀ j < 4, k ≠ .mem .data (slot.ix + j)) → σ' k = σ k) ∧
       semL C env ω (toACodeL (accLoadPC A side slot src)) V σ =
         .next (D ++ if (ptWords A.kind w).isSome then V else vset V "out" 0) σ' ∧
-      ∀ v, ptWords A.kind w = some v → ∀ j < 4, σ' (.mem "data" (slot.ix + j)) = v j := by
+      ∀ v, ptWords A.kind w = some v → ∀ j < 4, σ' (.mem .data (slot.ix + j)) = v j := by
   have hdec : ∀ f ∈ accDecodersPF A.kind 7 0, C.F.lookup f.name = some (PFn.sig f).2 ∨
       f.name = "load_acc_point" := by
     intro f hf

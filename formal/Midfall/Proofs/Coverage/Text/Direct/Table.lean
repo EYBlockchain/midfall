@@ -17,8 +17,9 @@ Layer: coverage (SPEC §3).
 
 ## Main statements
 * `named_nodup`: **no name occurs twice.**
-* `named_cap`: each name starts with a capital letter and is an identifier.
-* `named_kind`: each name is of a kind of the direct quotient, so it is no name of another section.
+* `nameParts_cap`: each name starts with a capital letter and is an identifier.
+* `nameParts_kind`: each name is of a kind of the direct quotient, so it is no name of another
+  section.
 * `constOk_constants`: each declaration reads back.
 * `mem_*`: what is in the list.
 

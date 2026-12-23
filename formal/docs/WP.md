@@ -3,7 +3,7 @@
 What "WP" means in this project, what the engine consists of, and how a proof uses it.
 Companion to [SPEC.md](SPEC.md) §4. The engine is reused from `formal/baseline`
 (`Midfall/Yul/Wp.lean`, `WpX.lean`, `WpBridge.lean`, `WpTac.lean`, `LoopRule.lean`); the
-signatures below were read from the copies in `formal/prototype/Proto/Engine/`.
+signatures below were read from the copies in `formal/prototype/Proto/Engine/` (at commit a268dc8e).
 
 ## 1. The problem it solves
 

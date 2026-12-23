@@ -311,8 +311,10 @@ theorem look_drop_of_mem {V : Vars} {n : Nat} {x : String} (hnd : (V.map Prod.fs
     of `S.ns`, it holds at `S` restricted to `ns` for the corresponding suffix of `V`. -/
 theorem Inv.exit {L : Layout} {env : ExecEnv} {S : SState} {σ : Store} {V : Vars} {st : EvmState}
     {ns : List String} (h : Inv L env S σ V st) (hs : S.ns.drop (S.ns.length - ns.length) = ns) :
-    Inv L env ⟨ns, S.K.filter (fun p => decide (p.1 ∈ ns)), S.D, S.clean,
-      S.flags.filter (fun y => decide (y ∈ ns))⟩ σ (V.drop (V.length - ns.length)) st := by
+    Inv L env
+      { ns := ns, K := S.K.filter (fun p => decide (p.1 ∈ ns)), D := S.D, clean := S.clean,
+        flags := S.flags.filter (fun y => decide (y ∈ ns)) } σ (V.drop (V.length - ns.length)) st :=
+      by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
   have hlen : V.length = S.ns.length := by rw [← h1, List.length_map]
   have hnames : (V.drop (V.length - ns.length)).map Prod.fst = ns := by

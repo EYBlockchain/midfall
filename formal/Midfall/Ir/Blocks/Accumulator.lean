@@ -1,5 +1,6 @@
 import Midfall.Ir.Blocks.Pairing
 import Midfall.Ir.Names
+import Midfall.Ir.Blocks.Comments.Accumulator
 
 /-!
 # Midfall.Ir.Blocks.Accumulator: decoding the public accumulator
@@ -54,6 +55,9 @@ The scratch is named `inv`: in the deployed contract it starts where that region
 generator puts it higher, at `0x7000` (`max(after_comms, 0x7000)`, `layout/memory.rs:821-822`). So
 `a = (acc_scratch - BATCH_INV_SCRATCH_MPTR) / 32`: 0 in the deployed contract.
 
+The comment lines it prints are data, in `Midfall.Ir.Blocks.Comments.Accumulator`; the code
+refers to them by name.
+
 ## Main definitions
 * `AccKind`: the two encodings. `AccPlan`: the values the validator is generated from.
 * `accShiftedPF`, `accIsPm1PF`, `accPackingPF`, `accCoordPF`, `accPointPF`, `accValidatePF`: the
@@ -61,9 +65,13 @@ generator puts it higher, at `0x7000` (`max(after_comms, 0x7000)`, `layout/memor
 * `accHelpersPF`: the helpers a contract prints, in order, with or without an accumulator.
 * `accValidateI`: the instance for the call site `accPrecheckPC`.
 * `rAndSuccessPC`, `keyGap`: `let r`, `let success`, and the lines around them.
+* `accWordsA`, `accFlagHeadA`, `accPointZeroA`, `accPointCoreA`: the parts of `load_acc_point`
+  with the decorations dropped.
 
 ## Main statements
 * `accValidatePF_sig`: the validator's helper-table entry does not depend on the call number.
+* `accPointPF_pointPair_toACode`, `accPointPF_pointAndScalar_toACode`: the body of
+  `load_acc_point` with the decorations dropped, in its parts (`rfl`).
 
 ## Proof strategy
 Split the printed body where lists are joined; each part with a call number then computes (`rfl`).
@@ -150,37 +158,10 @@ structure AccPlan where
 
 /-! ### Decoding a coordinate -/
 
-/-- The comment before the decoders (template lines 1–34); the first line is shifted by the include
-    tag's four spaces. -/
-def accDecodeNote (kind : AccKind) : List Trivia :=
-  [.blank, .shifted 4 "---------- IVC accumulator public-input decoding ----------", c' ""] ++
-  (match kind with
-    | .pointPair =>
-      [c' "The Moonlight wrap circuit constrains both accumulator points to",
-       c' "be non-identity and exposes each one as its x and y coordinates,",
-       c' "each through `AssignedField::as_public_input`: seven radix-2^56",
-       c' "limbs of (coord - 1) are packed four-at-a-time into native field",
-       c' "elements. There is no identity-flag word. Rebuild EIP-2537",
-       c' "padded (x_hi, x_lo, y_hi, y_lo) words from that encoding."]
-    | .pointAndScalar =>
-      [c' "`AssignedForeignPoint<BLS12-381>` exposes each base-field coordinate",
-       c' "through `AssignedField::as_public_input`: seven radix-2^56 limbs of",
-       c' "(coord - 1) are packed four-at-a-time into native field elements.",
-       c' "The point's identity flag follows the y coordinate as its own",
-       c' "public-input word. Rebuild EIP-2537 padded",
-       c' "(x_hi, x_lo, y_hi, y_lo) words from that encoding."]) ++
-  [c' "", c' "Public-input layout for one coordinate:",
-   c' "  word 0: limb_0 | limb_1 << bits | ... up to limbs_per_word",
-   c' "  word 1: next limbs, if any", c' "",
-   c' "Public-input layout for one point:",
-   c' (match kind with
-    | .pointPair => "  x coordinate words, y coordinate words"
-    | .pointAndScalar => "  x coordinate words, y coordinate words, identity flag word"),
-   c' "", c' "The limbs are little-endian in the represented integer even",
-   c' "though calldata words are loaded as big 256-bit values. The loop",
-   c' "below extracts each limb by shifting inside the packed word and",
-   c' "reconstructs the full coordinate into the two-word EIP-2537",
-   c' "representation expected by the BLS12-381 precompiles."]
+/-- The comment before the decoders (template lines 1–34), which depends on the encoding. -/
+def accDecodeNote : AccKind → List Trivia
+  | .pointPair => Comments.Accumulator.decodePointPair
+  | .pointAndScalar => Comments.Accumulator.decodePointAndScalar
 
 /-- **`load_acc_coord_shifted`** (template lines 35–64): `hi · 2²⁵⁶ + lo` is the sum of the limbs
     `limb_i · 2^(β i)`. `n` is the number of limbs, the loop's count. Limb `i` is in word `i / 4`;
@@ -191,41 +172,34 @@ def accShiftedPF (kind : AccKind) (n : Nat) : PFn where
   params := ["src", "bits", "n", "base", "limbs_per_word"]
   rets := ["hi", "lo"]
   body :=
-    [.pre [c' "Mask for one radix limb, e.g. 2^56 - 1 for the current",
-           c' "BLS12-381 self-emulation parameters."]
-       (.letE "mask" (.op2 .sub (pv "base") (pd 1))),
+    [.pre Comments.Accumulator.mask (.letE "mask" (.op2 .sub (pv "base") (pd 1))),
      .forN n [.letE "i" (pd 0)] (.op2 .lt (pv "i") (pv "n"))
        (fun _ => [.assign "i" (padd (pv "i") (pd 1))])
        (fun _ =>
-        [.pre [c' "Limb words are little-endian packed inside each Fr", c' "public input."]
+        [.pre Comments.Accumulator.packed
            (.letE "packed" (.cd (padd (pv "src")
              (.op2 .mul (.op2 .div (pv "i") (pv "limbs_per_word")) (ph 0x20))))),
-         .pre [c' "Select limb i from its packed field word. The mod/div",
-               c' "pair maps a limb index to an intra-word limb slot and",
-               c' "the calldata word containing it."]
+         .pre Comments.Accumulator.limb
            (.letE "limb" (.op2 .and
              (.op2 .shr (.op2 .mul (.op2 .mod (pv "i") (pv "limbs_per_word")) (pv "bits"))
                (pv "packed")) (pv "mask"))),
          .pre [.blank] (.letE "shift" (.op2 .mul (pv "i") (pv "bits"))),
-         .pre [c' "Split the reconstructed 384-bit coordinate into the",
-               c' "EIP-2537 high/low words expected by the precompiles."]
+         .pre Comments.Accumulator.split
            (.ifNZ (.op2 .lt (pv "shift") (pd 256))
              [.assign "lo" (padd (pv "lo") (.op2 .shl (pv "shift") (pv "limb"))),
               .ifNZ (.op2 .gt (padd (pv "shift") (pv "bits")) (pd 256))
-                [.pre [c' "A limb can straddle the 256-bit low/high split.",
-                       c' "Move the overflow bits into hi."]
+                [.pre Comments.Accumulator.straddle
                    (.assign "hi" (padd (pv "hi")
                      (.op2 .shr (.op2 .sub (pd 256) (pv "shift")) (pv "limb"))))] false] false),
          .ifNZ (.op1 .iszero (.op2 .lt (pv "shift") (pd 256)))
-           [.pre [c' "Once shift >= 256 the whole limb belongs to hi."]
+           [.pre Comments.Accumulator.highLimb
               (.assign "hi" (padd (pv "hi")
                 (.op2 .shl (.op2 .sub (pv "shift") (pd 256)) (pv "limb"))))] false]) .line]
 
 /-- **`is_bls_p_minus_one`** (template lines 66–70): whether `hi, lo` is `p - 1`. The low word of
     `p - 1` is `BLS_P_MINUS_ONE_LO`; its high word is `p`'s. -/
 def accIsPm1PF : PFn where
-  pre := [.blank, c' "The shifted coordinate codec represents zero as p-1 before the",
-          c' "final +1 below, so keep this sentinel explicit."]
+  pre := Comments.Accumulator.isPm1
   name := "is_bls_p_minus_one"
   params := ["hi", "lo"]
   rets := ["yes"]
@@ -235,23 +209,19 @@ def accIsPm1PF : PFn where
 /-- **`check_acc_coord_packing`** (template lines 72–96): each of the `w` words of a coordinate has
     no bit above its limbs. `w` is the loop's count, `coordWords n`. -/
 def accPackingPF (w : Nat) : PFn where
-  pre := [.blank, c' "Reject unused high bits in the packed public-input words. This",
-          c' "makes each accumulator point encoding canonical before it reaches",
-          c' "the precompile-based curve/subgroup validation."]
+  pre := Comments.Accumulator.packing
   name := "check_acc_coord_packing"
   params := ["src", "bits", "n", "limbs_per_word"]
   rets := ["ok"]
   body :=
     [.assign "ok" (pd 1),
-     .pre [c' "Number of packed native-field public-input words occupied by", c' "one coordinate."]
+     .pre Comments.Accumulator.packingWords
        (.letE "coord_words" (.op2 .div
          (padd (pv "n") (.op2 .sub (pv "limbs_per_word") (pd 1))) (pv "limbs_per_word"))),
      .forN w [.letE "word_idx" (pd 0)] (.op2 .lt (pv "word_idx") (pv "coord_words"))
        (fun _ => [.assign "word_idx" (padd (pv "word_idx") (pd 1))])
        (fun _ =>
-        [.pre [c' "The final word may contain fewer than limbs_per_word",
-               c' "limbs. Any unused high bits must be zero, otherwise the",
-               c' "same coordinate would have multiple calldata encodings."]
+        [.pre Comments.Accumulator.packingLastWord
            (.letE "remaining" (.op2 .sub (pv "n")
              (.op2 .mul (pv "word_idx") (pv "limbs_per_word")))),
          .letE "limbs_in_word" (pv "limbs_per_word"),
@@ -259,8 +229,7 @@ def accPackingPF (w : Nat) : PFn where
            [.assign "limbs_in_word" (pv "remaining")] false,
          .letE "used_bits" (.op2 .mul (pv "limbs_in_word") (pv "bits")),
          .ifNZ (.op2 .lt (pv "used_bits") (pd 256))
-           [.pre [c' "shl(used_bits, 1) == 2^used_bits. The packed word",
-                  c' "must be strictly less than that bound."]
+           [.pre Comments.Accumulator.packingBound
               (.assign "ok" (.op2 .and (pv "ok") (.op2 .lt
                 (.cd (padd (pv "src") (.op2 .mul (pv "word_idx") (ph 0x20))))
                 (.op2 .shl (pv "used_bits") (pd 1)))))] false]) .line]
@@ -269,7 +238,7 @@ def accPackingPF (w : Nat) : PFn where
     check, the number `v`, `v ≤ p - 1`, and the coordinate `v + 1`, or 0 when `v = p - 1`. `n` is
     the number of limbs. -/
 def accCoordPF (kind : AccKind) (n : Nat) : PFn where
-  pre := [.blank, c' "Decode one shifted coordinate of a non-identity point."]
+  pre := Comments.Accumulator.coord
   name := "load_acc_coord"
   params := ["src", "bits", "n", "base", "limbs_per_word"]
   rets := ["ok", "hi", "lo"]
@@ -282,24 +251,20 @@ def accCoordPF (kind : AccKind) (n : Nat) : PFn where
        [pv "src", pv "bits", pv "n", pv "base", pv "limbs_per_word"]
        (toACodeL (accShiftedPF kind n).body),
      .assign "ok" (.brk (.op2 .and (pv "ok")
-       (.note ["Coordinate must be in the BLS12-381 base field, i.e.",
-               "<= p - 1 in split hi/lo form."]
+       (.note Comments.Accumulator.coordField
          (.op2 .or (.op2 .lt (pv "hi") pHi) (.op2 .and (.op2 .eq (pv "hi") pHi)
            (.op1 .iszero (.op2 .gt (pv "lo") (pn "BLS_P_MINUS_ONE_LO" bPLo)))))))),
      .pre [.blank] (.call true ["was_p_minus_one"] "is_bls_p_minus_one" [pv "hi", pv "lo"]
        (toACodeL accIsPm1PF.body)),
      .ifNZ (pv "was_p_minus_one")
-       [.pre [c' "Shifted encoding maps p-1 back to zero."] (.assign "hi" (pd 0)),
+       [.pre Comments.Accumulator.coordZero (.assign "hi" (pd 0)),
         .assign "lo" (pd 0)] false,
      .ifNZ (.op1 .iszero (pv "was_p_minus_one"))
-       [.pre [c' "All other coordinates are encoded as coord - 1, so add",
-              c' "one back with carry into the high word."]
+       [.pre Comments.Accumulator.coordCarry
           (.letE "next_lo" (padd (pv "lo") (pd 1))),
         .assign "hi" (padd (pv "hi") (.op2 .lt (pv "next_lo") (pv "lo"))),
         .assign "lo" (pv "next_lo")] false,
-     .pre [.blank, c' "EIP-2537 pads each 48-byte Fp coordinate to 64 bytes,",
-           c' "so the high word must fit in its low 128 bits.",
-           c' "This also catches impossible reconstructions above 384 bits."]
+     .pre Comments.Accumulator.coordHigh
        (.assign "ok" (.op2 .and (pv "ok") (.op2 .lt (pv "hi") (.op2 .shl (pd 128) (pd 1)))))]
 
 /-! ### Decoding a point -/
@@ -317,12 +282,11 @@ def accPointCorePC (kind : AccKind) (n i : Nat) (ok2 : PExpr) (t : List Trivia) 
    .pre t (.letE "decoded_zero" (.op1 .iszero (.op2 .or (.op2 .or (pv "x_hi") (pv "x_lo"))
      (.op2 .or (pv "y_hi") (pv "y_lo"))))),
    .assign "ok" (.op2 .and (pv "ok") (.op1 .iszero (pv "decoded_zero"))),
-   .pre [c' "Store the affine point in the exact precompile input",
-         c' "layout: x_hi, x_lo, y_hi, y_lo."]
-     (.store (pv "dst") "data" i (pv "x_hi")),
-   .store (padd (pv "dst") (ph 0x20)) "data" (i + 1) (pv "x_lo"),
-   .store (padd (pv "dst") (ph 0x40)) "data" (i + 2) (pv "y_hi"),
-   .store (padd (pv "dst") (ph 0x60)) "data" (i + 3) (pv "y_lo")]
+   .pre Comments.Accumulator.pointStore
+     (.store (pv "dst") .data i (pv "x_hi")),
+   .store (padd (pv "dst") (ph 0x20)) .data (i + 1) (pv "x_lo"),
+   .store (padd (pv "dst") (ph 0x40)) .data (i + 2) (pv "y_hi"),
+   .store (padd (pv "dst") (ph 0x60)) .data (i + 3) (pv "y_lo")]
 
 /-- The two lines both variants start with. -/
 def accPointWordsPC (t : List Trivia) : List PCode :=
@@ -337,55 +301,89 @@ def accPointWordsPC (t : List Trivia) : List PCode :=
 def accPointPF (kind : AccKind) (n i : Nat) : PFn :=
   match kind with
   | .pointPair =>
-    { pre := [.blank, c' "Decode a public accumulator point into an EIP-2537 4-word G1",
-              c' "slot. This layout has no identity flag: the circuit constrains",
-              c' "the point to be non-identity, so both coordinates are always",
-              c' "decoded and the EIP-2537 infinity encoding is rejected. Points",
-              c' "are curve/subgroup checked later by routing them through G1MSM."]
+    { pre := Comments.Accumulator.pointPair
       name := "load_acc_point"
       params := ["dst", "src", "bits", "n", "base"]
       rets := ["ok"]
       body :=
-        accPointWordsPC [c' "x and y occupy coord_words packed public-input words each."] ++
+        accPointWordsPC Comments.Accumulator.pointPairWords ++
         accPointCorePC kind n i (.op2 .and (pv "x_ok") (pv "y_ok"))
-          [c' "The coordinate codec maps encoded p-1 to decoded zero.",
-           c' "EIP-2537 reserves affine (0,0) for the point at infinity,",
-           c' "which the circuit never exposes here, so reject it rather",
-           c' "than let G1MSM accept it as the identity."] }
+          Comments.Accumulator.pointPairZero }
   | .pointAndScalar =>
-    { pre := [.blank, c' "Decode a public accumulator point into an EIP-2537 4-word G1",
-              c' "slot. Non-identity points are curve/subgroup checked later by",
-              c' "routing them through G1MSM."]
+    { pre := Comments.Accumulator.pointFlag
       name := "load_acc_point"
       params := ["dst", "src", "bits", "n", "base"]
       rets := ["ok", "is_id"]
       body :=
-        accPointWordsPC [c' "x and y occupy coord_words packed public-input words each;",
-                         c' "the identity flag word immediately follows y."] ++
+        accPointWordsPC Comments.Accumulator.pointFlagWords ++
         [.letE "flag" (.cd (padd (pv "src")
            (.op2 .mul (.op2 .mul (pd 2) (pv "coord_words")) (ph 0x20)))),
-         .pre [c' "The circuit constrains the flag as a bit. Anything else is a",
-               c' "malformed public input rather than a non-identity point."]
+         .pre Comments.Accumulator.pointFlagBit
            (.assign "ok" (.op2 .lt (pv "flag") (pd 2))),
          .assign "is_id" (.op2 .eq (pv "flag") (pd 1)),
          .pre [.blank] (.ifNZ (pv "is_id")
-           [.pre [c' "When the flag is set the circuit leaves x and y",
-                  c' "unconstrained (\"can be anything\"), so they carry no",
-                  c' "meaning and must not be decoded or range-checked here.",
-                  c' "The proof itself still binds whatever words were",
-                  c' "supplied. EIP-2537 encodes G1 identity as four zero",
-                  c' "words: x_hi = x_lo = y_hi = y_lo = 0."]
-              (.store (pv "dst") "data" i (pd 0)),
-            .store (padd (pv "dst") (ph 0x20)) "data" (i + 1) (pd 0),
-            .store (padd (pv "dst") (ph 0x40)) "data" (i + 2) (pd 0),
-            .store (padd (pv "dst") (ph 0x60)) "data" (i + 3) (pd 0)] false),
+           [.pre Comments.Accumulator.pointFlagIdentity
+              (.store (pv "dst") .data i (pd 0)),
+            .store (padd (pv "dst") (ph 0x20)) .data (i + 1) (pd 0),
+            .store (padd (pv "dst") (ph 0x40)) .data (i + 2) (pd 0),
+            .store (padd (pv "dst") (ph 0x60)) .data (i + 3) (pd 0)] false),
          .ifNZ (.op1 .iszero (pv "is_id"))
            (accPointCorePC kind n i
              (.op2 .and (pv "ok") (.op2 .and (pv "x_ok") (pv "y_ok")))
-             [c' "The coordinate codec maps encoded p-1 to decoded",
-              c' "zero. EIP-2537 reserves affine (0,0) for the point at",
-              c' "infinity, so a decoded infinity is only valid when the",
-              c' "identity flag word is set."]) false] }
+             Comments.Accumulator.pointFlagZero) false] }
+
+/-! ### The decoder of a point, decorations dropped -/
+
+/-- The two lines both variants of `load_acc_point` start with, decorations dropped: the limbs of a
+    word, and the words of a coordinate. -/
+def accWordsA : List ACode :=
+  [.letE "limbs_per_word" (al 4), .letE "coord_words" (.op2 .div (.op2 .add (av "n")
+    (.op2 .sub (av "limbs_per_word") (al 1))) (av "limbs_per_word"))]
+
+/-- The first lines of `load_acc_point` with a flag, decorations dropped: `accWordsA`, the flag
+    after the two coordinates, and its two tests. -/
+def accFlagHeadA : List ACode :=
+  accWordsA ++
+    [.letE "flag" (.cd (.op2 .add (av "src")
+       (.op2 .mul (.op2 .mul (al 2) (av "coord_words")) (al 0x20)))),
+     .assign "ok" (.op2 .lt (av "flag") (al 2)), .assign "is_id" (.op2 .eq (av "flag") (al 1))]
+
+/-- The identity, decorations dropped: four zero words at `data[i …]`. -/
+def accPointZeroA (i : Nat) : List ACode :=
+  [.store (av "dst") .data i (al 0), .store (.op2 .add (av "dst") (al 0x20)) .data (i + 1) (al 0),
+    .store (.op2 .add (av "dst") (al 0x40)) .data (i + 2) (al 0),
+    .store (.op2 .add (av "dst") (al 0x60)) .data (i + 3) (al 0)]
+
+/-- `accPointCorePC` with the decorations dropped and the test `ok2` as an annotated expression:
+    the two coordinates are decoded by `load_acc_coord`, tested, and stored at `data[i …]`. -/
+def accPointCoreA (kind : AccKind) (n i : Nat) (ok2 : AExpr) : List ACode :=
+  [.call true ["x_ok", "x_hi", "x_lo"] "load_acc_coord" [av "src", av "bits", av "n", av "base",
+      av "limbs_per_word"] (toACodeL (accCoordPF kind n).body),
+    .call true ["y_ok", "y_hi", "y_lo"] "load_acc_coord" [.op2 .add (av "src")
+      (.op2 .mul (av "coord_words") (al 0x20)), av "bits", av "n", av "base",
+      av "limbs_per_word"] (toACodeL (accCoordPF kind n).body),
+    .assign "ok" ok2,
+    .letE "decoded_zero" (.op1 .iszero (.op2 .or (.op2 .or (av "x_hi") (av "x_lo"))
+      (.op2 .or (av "y_hi") (av "y_lo")))),
+    .assign "ok" (.op2 .and (av "ok") (.op1 .iszero (av "decoded_zero"))),
+    .store (av "dst") .data i (av "x_hi"),
+    .store (.op2 .add (av "dst") (al 0x20)) .data (i + 1) (av "x_lo"),
+    .store (.op2 .add (av "dst") (al 0x40)) .data (i + 2) (av "y_hi"),
+    .store (.op2 .add (av "dst") (al 0x60)) .data (i + 3) (av "y_lo")]
+
+/-- **`load_acc_point` for a point pair, decorations dropped**: `accWordsA`, then the core with the
+    test "both coordinates exist". -/
+theorem accPointPF_pointPair_toACode (n i : Nat) : toACodeL (accPointPF .pointPair n i).body =
+    accWordsA ++ accPointCoreA .pointPair n i (.op2 .and (av "x_ok") (av "y_ok")) := rfl
+
+/-- **`load_acc_point` for a point and scalar, decorations dropped**: `accFlagHeadA`, then the
+    identity if the flag is 1, else the core with the test "the flag is a bit and both coordinates
+    exist". -/
+theorem accPointPF_pointAndScalar_toACode (n i : Nat) :
+    toACodeL (accPointPF .pointAndScalar n i).body =
+      accFlagHeadA ++ [.ifNZ (av "is_id") (accPointZeroA i), .ifNZ (.op1 .iszero (av "is_id"))
+        (accPointCoreA .pointAndScalar n i
+          (.op2 .and (av "ok") (.op2 .and (av "x_ok") (av "y_ok"))))] := rfl
 
 /-! ### The validator -/
 
@@ -428,33 +426,23 @@ def accSetupPC (P : AccPlan) : List PCode :=
   [.assign "out" (pv "success"),
    .letE "bits" (pd P.limbBits),
    .letE "n" (pd P.limbs),
-   .pre [c' "The BLS12-381 self-emulation currently exposes Fp",
-         c' "coordinates as 7 radix-2^56 limbs."]
+   .pre Comments.Accumulator.limbBase
      (.letE "limb_base" (.op2 .shl (pv "bits") (pd 1))),
    .letE "limbs_per_word" (pd limbsPerWord),
    .letE "coord_words" (.op2 .div (padd (pv "n") (.op2 .sub (pv "limbs_per_word") (pd 1)))
      (pv "limbs_per_word")),
    (match P.kind with
     | .pointPair =>
-      .pre [c' "One public point is its x and y coordinate words. This",
-            c' "layout carries no identity flag word."]
+      .pre Comments.Accumulator.pointWordsPair
         (.letE "point_words" (.op2 .mul (pd 2) (pv "coord_words")))
     | .pointAndScalar =>
-      .pre [c' "One public point is its x and y coordinate words followed",
-            c' "by the identity flag word."]
+      .pre Comments.Accumulator.pointWordsFlag
         (.letE "point_words" (padd (.op2 .mul (pd 2) (pv "coord_words")) (pd 1)))),
-   .pre [c' "acc_offset is generated from the VK/protocol shape and",
-         c' "points into the ABI `instances` array."]
+   .pre Comments.Accumulator.accOffset
      (.letE "acc_instance_ptr" (padd (pn "INSTANCE_CPTR" P.instanceCptr) (ph (32 * P.offset)))),
-   .pre ([.blank] ++ (match P.kind with
-      | .pointPair =>
-        [c' "LHS layout: point limbs (x,y) only. Point pairs carry no",
-         c' "scalar word; the LHS scalar is an implicit one."]
-      | .pointAndScalar =>
-        [c' "LHS layout: point limbs (x,y), identity flag, then the",
-         c' "explicit LHS scalar word."]) ++
-      [c' "The scalar pointer is computed unconditionally; the rendered",
-       c' "branch below decides whether to read it or use scalar 1."])
+   .pre (match P.kind with
+      | .pointPair => Comments.Accumulator.lhsLayoutPair
+      | .pointAndScalar => Comments.Accumulator.lhsLayoutFlag)
      (.letE "lhs_scalar_ptr" (padd (pv "acc_instance_ptr") (.op2 .mul (pv "point_words")
        (ph 0x20))))] ++
   accLoadPC P "lhs" P.lhs "acc_instance_ptr"
@@ -466,64 +454,35 @@ def accLhsMsmPC (P : AccPlan) (s : Nat) : PCode :=
   .block <|
     (match P.kind with
       | .pointAndScalar =>
-        [.pre [c' "Carried-scalar layout: the circuit exposes the scalar",
-               c' "that multiplies the carried LHS point."]
+        [.pre Comments.Accumulator.lhsScalarCarried
            (.letE "lhs_scalar" (.cd (pv "lhs_scalar_ptr"))),
-         .pre [c' "Identity status is useful for decoding checks above, but",
-               c' "validation still goes through G1MSM for all points."] (.pop (pv "lhs_is_id")),
-         .pre [c' "Always route the decoded carried point through G1MSM,",
-               c' "even for identity points and zero/one scalars. The",
-               c' "precompile is the on-curve/subgroup validator for this",
-               c' "public-input point; skipping it would let a malformed",
-               c' "non-identity point hide behind scalar 0."]
-           (P.lhs.copyTo (pv "acc_scratch") "inv" a)]
+         .pre Comments.Accumulator.lhsIsId (.pop (pv "lhs_is_id")),
+         .pre Comments.Accumulator.lhsRoute
+           (P.lhs.copyTo (pv "acc_scratch") .inv a)]
       | .pointPair =>
-        [.pre [c' "Already-collapsed point-pair layout: carried scalars are", c' "implicit one."]
-           (.letE "lhs_scalar" (pd 1)),
-         .pre [c' "Route the decoded LHS point through G1MSM with its",
-               c' "implicit unit scalar; the precompile is the",
-               c' "on-curve/subgroup validator for this public-input point.",
-               c' "Identity points were already rejected by load_acc_point."]
-           (P.lhs.copyTo (pv "acc_scratch") "inv" a)]) ++
-    [.store (padd (pv "acc_scratch") (ph 0x80)) "inv" (a + 4) (pv "lhs_scalar"),
+        [.pre Comments.Accumulator.lhsScalarUnit (.letE "lhs_scalar" (pd 1)),
+         .pre Comments.Accumulator.lhsRouteUnit
+           (P.lhs.copyTo (pv "acc_scratch") .inv a)]) ++
+    [.store (padd (pv "acc_scratch") (ph 0x80)) .inv (a + 4) (pv "lhs_scalar"),
      flagCallIfPC "out" s
-       { addr := 0x0c, inE := pv "acc_scratch", inR := "inv", inI := a, inW := 5,
-         outE := P.lhs.e, outR := "data", outI := P.lhs.ix, outW := 4 }
-       [c' "Single-pair MSM output overwrites ACC_LHS_MPTR with",
-        c' "lhs_scalar * decoded_lhs. If lhs_scalar is one, this",
-        c' "is also a curve/subgroup validation round-trip."]]
+       { addr := 0x0c, inE := pv "acc_scratch", inR := .inv, inI := a, inW := 5,
+         outE := P.lhs.e, outR := .data, outI := P.lhs.ix, outW := 4 }
+       Comments.Accumulator.lhsMsm]
 
 /-- The comment on the right side's layout (template lines 304–323): by the encoding, and by
     whether there is a tail. -/
 def accRhsNote (P : AccPlan) : List Trivia :=
   match P.kind with
-  | .pointPair =>
-    [c' "RHS layout for this generated verifier is an already",
-     c' "collapsed point pair: lhs point (x,y), rhs point (x,y).",
-     c' "Neither point carries an identity flag, both carried scalars",
-     c' "are implicit one, and there is no fixed-base scalar tail."]
+  | .pointPair => Comments.Accumulator.rhsPointPair
   | .pointAndScalar =>
-    if P.tail.isEmpty then
-      [c' "RHS layout for this generated verifier is fully collapsed:",
-       c' "point limbs (x,y), identity flag, scalar. There is no",
-       c' "fixed-base scalar tail; fixed-base contributions were",
-       c' "already folded into ACC_RHS by the circuit/native",
-       c' "accumulator construction."]
-    else
-      [c' "RHS layout for this generated verifier is partially",
-       c' "collapsed: point limbs (x,y), identity flag, scalar, then",
-       c' "fixed-base scalars in BTreeMap key order (`-G`, fixed_i, perm_i",
-       c' "lexicographically by name). Each tail scalar is consumed",
-       c' "below and appended to the RHS MSM with its generated base."]
+    if P.tail.isEmpty then Comments.Accumulator.rhsCollapsed else Comments.Accumulator.rhsTail
 
 /-- The right point (template lines 324–340). -/
 def accRhsPC (P : AccPlan) : List PCode :=
   (match P.kind with
     | .pointAndScalar =>
       [.pre (accRhsNote P) (.letE "rhs_instance_ptr" (padd (pv "lhs_scalar_ptr") (ph 0x20))),
-       .pre [c' "RHS scalar, when present, immediately follows the RHS point",
-             c' "limbs and identity flag. The fixed-base scalar tail starts",
-             c' "after it."]
+       .pre Comments.Accumulator.rhsScalarPtr
          (.letE "rhs_scalar_ptr" (padd (pv "rhs_instance_ptr")
            (.op2 .mul (pv "point_words") (ph 0x20))))]
     | .pointPair => [.pre (accRhsNote P) (.letE "rhs_instance_ptr" (pv "lhs_scalar_ptr"))]) ++
@@ -539,22 +498,17 @@ def accRhsPairPC (P : AccPlan) : PCode :=
   .block <|
     (match P.kind with
       | .pointAndScalar =>
-        [.pre [c' "Explicit carried RHS scalar."] (.letE "rhs_scalar" (.cd (pv "rhs_scalar_ptr"))),
+        [.pre Comments.Accumulator.rhsScalarCarried
+           (.letE "rhs_scalar" (.cd (pv "rhs_scalar_ptr"))),
          .pop (pv "rhs_is_id"),
-         .pre [c' "Keep the carried RHS point in the MSM input even when",
-               c' "it is encoded as identity or has scalar 0/1, so EIP-2537",
-               c' "validates every decoded public accumulator point before",
-               c' "it can affect, or be erased from, the pairing batch."]
-           (P.rhs.copyTo (pv "acc_pair_ptr") "inv" a)]
+         .pre Comments.Accumulator.rhsKeep
+           (P.rhs.copyTo (pv "acc_pair_ptr") .inv a)]
       | .pointPair =>
-        [.pre [c' "Implicit unit scalar for already-collapsed point pairs."]
-           (.letE "rhs_scalar" (pd 1)),
-         .pre [c' "Add the carried RHS point to the MSM input with its",
-               c' "implicit unit scalar so EIP-2537 validates it before it",
-               c' "reaches the pairing batch."]
-           (P.rhs.copyTo (pv "acc_pair_ptr") "inv" a)]) ++
-    [.store (padd (pv "acc_pair_ptr") (ph 0x80)) "inv" (a + 4) (pv "rhs_scalar"),
-     .pre [c' "Move to the next (G1, scalar) pair slot."] nextPairPC]
+        [.pre Comments.Accumulator.rhsScalarUnit (.letE "rhs_scalar" (pd 1)),
+         .pre Comments.Accumulator.rhsAdd
+           (P.rhs.copyTo (pv "acc_pair_ptr") .inv a)]) ++
+    [.store (padd (pv "acc_pair_ptr") (ph 0x80)) .inv (a + 4) (pv "rhs_scalar"),
+     .pre Comments.Accumulator.nextPair nextPairPC]
 
 /-- An address in a comment, as the template's `hex` filter writes it: lowercase, an even number of
     digits (`render/models.rs:907-916`). The text of the literal format `NumFmt.hexEven`. -/
@@ -568,28 +522,23 @@ def hexText (n : Nat) : String :=
 def accTailPC (P : AccPlan) (t base : Nat) (neg : Bool) : List PCode :=
   let x := idxName "fixed_scalar_" t
   let a := P.scratchIx + 5 * (t + 1)
-  [.pre [c' s!"Generated fixed-base scalar {t}. The",
-         c' "corresponding base point is embedded in verifier memory at",
-         c' (hexText base ++ ".")]
+  [.pre (Comments.Accumulator.fixedScalar t (hexText base))
      (.letE x (.cd (pv "fixed_scalar_ptr")))] ++
   (if neg then
-    [.pre [c' "Some accumulator bases are represented with a negated scalar",
-           c' "so the MSM can reuse the generated positive base point."]
+    [.pre Comments.Accumulator.fixedNegated
        (.assign x (.op2 .mod (.op2 .sub (pv "r") (pv x)) (pv "r")))] else []) ++
   [.ifNZ (pv x)
-     [.pre [c' "Zero scalars do not need a pair in the RHS MSM. Nonzero",
-            c' "tail scalars append their generated fixed base."]
-        (.copyM (pv "acc_pair_ptr") "inv" a (ph base) "vk" ((base - P.vkMptr) / 32) 4 .hexEven),
-      .store (padd (pv "acc_pair_ptr") (ph 0x80)) "inv" (a + 4) (pv x),
+     [.pre Comments.Accumulator.fixedZero
+        (.copyM (pv "acc_pair_ptr") .inv a (ph base) .vk ((base - P.vkMptr) / 32) 4 .hexEven),
+      .store (padd (pv "acc_pair_ptr") (ph 0x80)) .inv (a + 4) (pv x),
       nextPairPC] false,
-   .pre [c' "Advance to the next public tail scalar regardless of whether",
-         c' "this one was zero and omitted from the MSM input."]
+   .pre Comments.Accumulator.fixedAdvance
      (.assign "fixed_scalar_ptr" (padd (pv "fixed_scalar_ptr") (ph 0x20)))]
 
 /-- The whole tail (template lines 368–398); nothing when there is none. -/
 def accTailsPC (P : AccPlan) : List PCode :=
   if P.tail.isEmpty then [] else
-    .pre [c' "Fixed-base tail starts after the explicit RHS scalar."]
+    .pre Comments.Accumulator.tailStart
       (.letE "fixed_scalar_ptr" (padd (pv "rhs_scalar_ptr") (ph 0x20))) ::
     (List.range P.tail.length).flatMap fun t =>
       let b := P.tail.getD t (0, false)
@@ -599,52 +548,31 @@ def accTailsPC (P : AccPlan) : List PCode :=
     pairs, whose length in bytes is the variable `acc_msm_len`; the sum goes over the point. It is
     the last statement of the validator, so the comment that ends the function comes after it. -/
 def accRhsMsmPC (P : AccPlan) (s : Nat) : List PCode :=
-  [.pre [c' "Total byte length of the appended RHS MSM input pairs. This",
-         c' "is at least one pair because the carried RHS point is always",
-         c' "appended; keep the guard for synthetic render configurations."]
+  [.pre Comments.Accumulator.rhsMsmLen
      (.letE "acc_msm_len" (.op2 .sub (pv "acc_pair_ptr") (pv "acc_scratch"))),
    .after (.ifNZ (pv "acc_msm_len")
-     [.pre [c' "Fold the carried RHS point and any generated fixed-base",
-            c' "tail into ACC_RHS_MPTR. The later final pairing block",
-            c' "randomizes this equation together with the KZG pairing."]
+     [.pre Comments.Accumulator.rhsFold
         (.ifNZ (pv "out")
-          [.pre [c' "Output overwrites ACC_RHS_MPTR with:",
-                 c' "  rhs_scalar * carried_rhs",
-                 c' "+ sum_i fixed_scalar_i * fixed_base_i", c' "",
-                 c' "The precompile also validates every nonzero fixed",
-                 c' "base embedded by codegen and the carried RHS point."]
+          [.pre Comments.Accumulator.rhsMsm
              (.brkRhs (.callFlag s "out"
-               { addr := 0x0c, inE := pv "acc_scratch", inR := "inv", inI := P.scratchIx,
+               { addr := 0x0c, inE := pv "acc_scratch", inR := .inv, inI := P.scratchIx,
                  inW := 5 * (P.tail.length + 1), inL := some (pv "acc_msm_len"),
-                 outE := P.rhs.e, outR := "data", outI := P.rhs.ix, outW := 4 }))] false)] false)
-     [c' "The caller checks `out` and reverts before transcript work if",
-      c' "any decode, canonicality, or precompile validation failed."]]
+                 outE := P.rhs.e, outR := .data, outI := P.rhs.ix, outW := 4 }))] false)] false)
+     Comments.Accumulator.validateEnd]
 
 /-- **`validate_public_accumulator`** (template lines 214–427), for the plan `P`. Its two precompile
     calls have the numbers `s` and `s + 1`. -/
 def accValidatePF (P : AccPlan) (s : Nat) : PFn where
-  pre := [c' "Validate and prepare the public accumulator equation before the",
-    c' "main transcript starts. This fails malformed public inputs early",
-    c' "and writes ACC_LHS_MPTR / ACC_RHS_MPTR for final pairing batching.", c' "",
-    c' "The accumulator public input represents an equality of two G1",
-    c' "commitments used by the recursive KZG accumulator. This helper:",
-    c' "  1. decodes carried public G1 points from shifted limbs;",
-    c' "  2. forces every decoded point through EIP-2537 G1MSM so the",
-    c' "     precompile validates curve/subgroup membership;",
-    c' "  3. folds the RHS carried point and fixed-base scalar tail into",
-    c' "     ACC_RHS_MPTR, leaving ACC_LHS_MPTR / ACC_RHS_MPTR ready for",
-    c' "     randomized batching in FinalPairing.yul."]
+  pre := Comments.Accumulator.validate
   name := "validate_public_accumulator"
   params := ["success", "r"]
   rets := ["out"]
   body :=
     accSetupPC P ++
-    [.pre [c' "Shared scratch for one-pair LHS validation and the later",
-           c' "variable-length RHS MSM."] (.letE "acc_scratch" (ph P.scratchPtr)),
+    [.pre Comments.Accumulator.scratch (.letE "acc_scratch" (ph P.scratchPtr)),
      accLhsMsmPC P s] ++
     accRhsPC P ++
-    [.pre [c' "acc_pair_ptr appends (G1, scalar) pairs into acc_scratch for",
-           c' "one final RHS MSM."] (.letE "acc_pair_ptr" (pv "acc_scratch")),
+    [.pre Comments.Accumulator.pairPtr (.letE "acc_pair_ptr" (pv "acc_scratch")),
      accRhsPairPC P] ++
     accTailsPC P ++ accRhsMsmPC P (s + 1)
 

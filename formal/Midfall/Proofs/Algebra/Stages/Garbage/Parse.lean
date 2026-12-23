@@ -75,16 +75,16 @@ theorem Cut.of_look {X : List String} {V W : Vars} {o : ℕ} (h : Cut X V o)
 def Parses (C : Ctx) (env : ExecEnv) (ω : Oracle) (X : List String) (cs : List ACode) (n : ℕ)
     (P : ℕ → Store → Prop) (K : ℕ → Prop) : Prop :=
   ∀ V σ V' σ' o, Cut X V o → o + n < 2 ^ 256 → semL C env ω cs V σ = .next V' σ' →
-    Cut X V' (o + n) ∧ P o σ' ∧ ∀ q, K q → σ' (.mem "data" q) = σ (.mem "data" q)
+    Cut X V' (o + n) ∧ P o σ' ∧ ∀ q, K q → σ' (.mem .data q) = σ (.mem .data q)
 
 /-- **Words copied from the calldata**: `m` words of `data` from word `i` on are those of the
     calldata from byte `o` on. -/
 def CdCopied (env : ExecEnv) (i o m : ℕ) (σ : Store) : Prop :=
-  ∀ j < m, σ (.mem "data" (i + j)) = wordFrom env.calldata (o + 32 * j)
+  ∀ j < m, σ (.mem .data (i + j)) = wordFrom env.calldata (o + 32 * j)
 
 /-- CdCopied words stay when their slots stay. -/
 theorem CdCopied.keep {env : ExecEnv} {i o m : ℕ} {σ σ' : Store} (h : CdCopied env i o m σ)
-    (hk : ∀ j < m, σ' (.mem "data" (i + j)) = σ (.mem "data" (i + j))) : CdCopied env i o m σ' :=
+    (hk : ∀ j < m, σ' (.mem .data (i + j)) = σ (.mem .data (i + j))) : CdCopied env i o m σ' :=
   fun j hj => (hk j hj).trans (h j hj)
 
 /-- Two stretches in a row are one. -/
@@ -120,7 +120,7 @@ theorem Parses.mono (h : Parses C env ω X a n P K) (hn : n = m) (hP : ∀ o σ,
 
 /-- **Two parts in a row**, when the second keeps what the first left. -/
 theorem Parses.append (h : Parses C env ω X a n P K) (h' : Parses C env ω X b m Q L)
-    (hs : ∀ o σ σ', (∀ q, L q → σ' (.mem "data" q) = σ (.mem "data" q)) → P o σ → P o σ') :
+    (hs : ∀ o σ σ', (∀ q, L q → σ' (.mem .data q) = σ (.mem .data q)) → P o σ → P o σ') :
     Parses C env ω X (a ++ b) (n + m) (fun o σ => P o σ ∧ Q (o + n) σ) fun q => K q ∧ L q := by
   intro V σ V' σ' o hc hb hr
   obtain ⟨V₁, σ₁, h₁, h₂⟩ := next_split hr
@@ -196,20 +196,20 @@ theorem Cut.move {V : Vars} {o : ℕ} (h : Cut X V o) (o' : ℕ) :
 /-- **The loop over `n` points**: it copied `4 n` words to the slots from `a0` on. -/
 theorem parses_g1Loop (hF : TranscriptHelpers C tm) {wk : String} (hX : wk ∈ X)
     (hwk : wk ∉ ["buf_len", "proof_cptr", "end", "r"]) (n t0 a0 : ℕ) :
-    Parses C env ω X [g1LoopP wk "data" n t0 a0] (128 * n)
+    Parses C env ω X [g1LoopP wk .data n t0 a0] (128 * n)
       (fun o σ => CdCopied env a0 o (4 * n) σ) fun q => q < a0 ∨ a0 + 4 * n ≤ q := by
   intro V σ V' σ' o hc hb h
   obtain ⟨b, hbuf⟩ := Option.isSome_iff_exists.1 hc.buf
   obtain ⟨aw, haw⟩ := Option.isSome_iff_exists.1 (hc.walks wk hX)
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hwk
-  rw [semL_single, g1Loop_sem C env ω V σ b aw wk "data" n o t0 a0 hF.g1
+  rw [semL_single, g1Loop_sem C env ω V σ b aw wk .data n o t0 a0 hF.g1
     (by simp only [List.mem_cons, List.not_mem_nil, or_false, not_or]
         exact ⟨hwk.1, hwk.2.1, hwk.2.2.1⟩) hbuf hc.cursor haw hb,
     loopStore_eq _ _ (by decide)] at h
   split at h
   · simp only [Res.next.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
-    obtain ⟨-, c2, c3⟩ := cdStore_at env.calldata σ (rg := "data") (by decide) o t0 a0 (4 * n)
+    obtain ⟨-, c2, c3⟩ := cdStore_at env.calldata σ (rg := .data) (by decide) o t0 a0 (4 * n)
     refine ⟨((hc.vset _ (by decide) (by decide)).vset _ hwk.2.2.2 hwk.2.1).move _, c2,
       fun q hq => c3 _ (by rintro ⟨j, -, e⟩; simp at e) ?_⟩
     rintro ⟨j, hj, e⟩
@@ -220,7 +220,7 @@ theorem parses_g1Loop (hF : TranscriptHelpers C tm) {wk : String} (hX : wk ∈ X
 /-- **The read of one point**: it copied four words to the slots from `a0` on. -/
 theorem parses_g1Read (hF : TranscriptHelpers C tm) (pre note : List Trivia) (dst : PExpr)
     (wk : Option String) (hwk : ∀ x ∈ wk, x ∉ ["buf_len", "proof_cptr", "r"]) (t0 a0 : ℕ) :
-    Parses C env ω X (toACodeL (g1ReadPC pre note dst wk "data" t0 a0)) 128
+    Parses C env ω X (toACodeL (g1ReadPC pre note dst wk .data t0 a0)) 128
       (fun o σ => CdCopied env a0 o 4 σ) fun q => q < a0 ∨ a0 + 4 ≤ q := by
   intro V σ V' σ' o hc hb h
   obtain ⟨b, hbuf⟩ := Option.isSome_iff_exists.1 hc.buf
@@ -238,12 +238,12 @@ theorem parses_g1Read (hF : TranscriptHelpers C tm) (pre note : List Trivia) (ds
         (g1I t0)] ++ _) V σ = _ from h)
     rw [semL_single, hg] at h₁
     cases h₁
-  obtain ⟨W, hs, h1, h2, -, h3, h4⟩ := g1Read_sem C env ω V σ b pre note dst wk "data" o t0 a0
+  obtain ⟨W, hs, h1, h2, -, h3, h4⟩ := g1Read_sem C env ω V σ b pre note dst wk .data o t0 a0
     hF.g1 hbuf hc.cursor (fun x hx => (hwk' x hx).1) (by omega) hok
   rw [hs] at h
   simp only [Res.next.injEq] at h
   obtain ⟨rfl, rfl⟩ := h
-  obtain ⟨-, c2, c3⟩ := cdStore_at env.calldata σ (rg := "data") (by decide) o t0 a0 4
+  obtain ⟨-, c2, c3⟩ := cdStore_at env.calldata σ (rg := .data) (by decide) o t0 a0 4
   refine ⟨⟨(h3 _ (by decide) (by decide) fun hx => (hwk' _ hx).2 rfl).trans hc.r, by rw [h1]; rfl,
     h2, fun x hx => h4 x (hc.walks x hx)⟩, c2,
     fun q hq => c3 _ (by rintro ⟨j, -, e⟩; simp at e) ?_⟩
@@ -254,7 +254,7 @@ theorem parses_g1Read (hF : TranscriptHelpers C tm) (pre note : List Trivia) (ds
 /-- **The loop over `n` scalars**: each word read is below `r`. With copies it writes the `n` slots
     from `e0` on, without copies none. -/
 theorem parses_frLoop (hF : TranscriptHelpers C tm) (chk : List Trivia) (spill : Bool)
-    (hX : spill = true → "eval_buf" ∈ X) {rg : RegionName} (hrg : rg ≠ "tr") (n t0 e0 : ℕ) :
+    (hX : spill = true → "eval_buf" ∈ X) {rg : RegionName} (hrg : rg ≠ .tr) (n t0 e0 : ℕ) :
     Parses C env ω X [(frLoopPC chk spill n t0 e0 rg).toACode] (32 * n)
       (fun o _ => ∀ j < n, (wordFrom env.calldata (o + 32 * j)).toNat < r)
       fun q => spill = true → q < e0 ∨ e0 + n ≤ q := by
@@ -289,9 +289,9 @@ theorem parses_frLoop (hF : TranscriptHelpers C tm) (chk : List Trivia) (spill :
 
 /-- **A squeeze** reads nothing and writes the slot of its challenge. -/
 theorem parses_squeeze (hF : TranscriptHelpers C tm) (a : PExpr) (w ic : ℕ) :
-    Parses C env ω X [(sqCallPC a tm w ic "data").toACode] 0 (fun _ _ => True) fun q => q ≠ ic := by
+    Parses C env ω X [(sqCallPC a tm w ic .data).toACode] 0 (fun _ _ => True) fun q => q ≠ ic := by
   intro V σ V' σ' o hc _ h
-  rw [semL_single, squeezeAt_sem C env ω V σ a tm w ic "data" hF.squeeze] at h
+  rw [semL_single, squeezeAt_sem C env ω V σ a tm w ic .data hF.squeeze] at h
   simp only [Res.next.injEq] at h
   obtain ⟨rfl, rfl⟩ := h
   exact ⟨hc.vset _ (by decide) (by decide), trivial, fun q hq => by simp [Store.set, hq]⟩
@@ -299,7 +299,7 @@ theorem parses_squeeze (hF : TranscriptHelpers C tm) (a : PExpr) (w ic : ℕ) :
 /-- **A store to a word of `data`** reads nothing. For the mask of `x3` and for the position of the
     evaluations at `x3`. -/
 theorem parses_store (a : AExpr) (i : ℕ) (e : AExpr) :
-    Parses C env ω X [.store a "data" i e] 0 (fun _ _ => True) fun q => q ≠ i := by
+    Parses C env ω X [.store a .data i e] 0 (fun _ _ => True) fun q => q ≠ i := by
   intro V σ V' σ' o hc _ h
   simp only [semL, ACode.sem, Res.next.injEq] at h
   obtain ⟨rfl, rfl⟩ := h

@@ -1,5 +1,6 @@
 import Midfall.Ir.Blocks.Opening
 import Midfall.Ir.Blocks.Regions
+import Midfall.Ir.Blocks.Comments.Opening
 
 /-!
 # Midfall.Ir.Blocks.Opening.FEval: the evaluation of `f` in the multi-open argument
@@ -12,6 +13,9 @@ is the polynomial of least degree with `R(p_j) = e_j`; the terms are combined by
 the challenge `x2`, from the last set to the first. It is written once, as decorated code
 (`PCode`) that is printed and proved about, for every list of point sets. Layer 2 (`Ir`) of
 SPEC §5.3. The meaning is in `Midfall.Proofs.Algebra.Meaning.FEval`.
+
+The comment lines it prints are data, in `Midfall.Ir.Blocks.Comments.Opening`; the code
+refers to them by name.
 
 ## Main definitions
 * `FEvalPlan`: what the block is generated from: the point sets as rotation indices, and the
@@ -81,7 +85,7 @@ four. No decoration says "do not indent"; the test prints the inner blocks itsel
 (`test/nightfall/FEvalPieces.lean`, `flushLines`).
 
 ## Main statements
-* `setsPC_nil`, `setsPC_cons`: the recursion over the sets (`rfl`).
+* `setsPC_cons`: the recursion over the sets, one set at a time (`rfl`).
 
 ## Proof strategy
 Not applicable.
@@ -170,11 +174,11 @@ abbrev proofEvalP (s : Nat) : PExpr := .cd (padd (pv "Q_EVAL_CPTR") (pm (32 * s)
 
 /-- Evaluation `k`, counted over all sets: `mload(add(Q_EVAL_SET_MPTR, 32 k))`. -/
 abbrev setEvalP (P : FEvalPlan) (k : Nat) : PExpr :=
-  .load (padd (pn "Q_EVAL_SET_MPTR" P.evalsA) (pm (32 * k))) "data" (dataIx P.dataA P.evalsA + k)
+  .load (padd (pn "Q_EVAL_SET_MPTR" P.evalsA) (pm (32 * k))) .data (dataIx P.dataA P.evalsA + k)
 
 /-- `name := mload(…)` for a word of `data` at the constant `c`, of value `a`. -/
 abbrev dataP (P : FEvalPlan) (c : String) (a : Nat) : PExpr :=
-  .load (pn c a) "data" (dataIx P.dataA a)
+  .load (pn c a) .data (dataIx P.dataA a)
 
 /-- The Horner step `f_eval := addmod(mulmod(f_eval, x2, r), eval, r)`. -/
 def hornerPC : PCode :=
@@ -242,7 +246,7 @@ def manyPC (P : FEvalPlan) (s off site : Nat) (ix : List Nat) : List PCode :=
 /-- **One set**: number `s`, whose evaluations start at number `off`; its call of `scalar_inv` is
     call site `site`. A set of one point has a shorter form. -/
 def setPC (P : FEvalPlan) (s off site : Nat) (ix : List Nat) : PCode :=
-  .pre [c' s!"--- set {s} (cardinality {ix.length}) ---"]
+  .pre (Comments.Opening.fEvalSet s ix.length)
     (.flush (.block
       (if ix.length = 1 then onePC P s off site (ix.getD 0 0) else manyPC P s off site ix)))
 
@@ -258,26 +262,23 @@ def setsPC (P : FEvalPlan) (s off site : Nat) : List (List Nat) → List PCode
 /-- The variables of the whole block (`mod.rs:1312-1325`): the challenges, the result, the calldata
     position, and every rotation point. -/
 def fHeadPC (P : FEvalPlan) : List PCode :=
-  [.pre [c' s!"f_eval via Horner over {P.sets.length} reversed set(s)"]
+  [.pre (Comments.Opening.fEval P.sets.length)
      (.letE "x2" (dataP P "X2_MPTR" P.x2A)),
    .letE "x3" (dataP P "X3_MPTR" P.x3A),
    .letE "f_eval" (pd 0),
    .letE "Q_EVAL_CPTR" (dataP P "Q_EVAL_CPTR_MPTR" P.qCptrA)] ++
   (List.range P.nRot).map fun i =>
-    .letE (rotV i) (.load (padd (pn "ROT_POINTS_MPTR" P.rotA) (pm (32 * i))) "data"
+    .letE (rotV i) (.load (padd (pn "ROT_POINTS_MPTR" P.rotA) (pm (32 * i))) .data
       (dataIx P.dataA P.rotA + i))
 
 /-- **The statements of the sub-block**: the variables, the sets, and
     `mstore(F_EVAL_MPTR, f_eval)`. They use `P.sets.length` call sites, from `site`. -/
 def fEvalBodyPC (P : FEvalPlan) (site : Nat) : List PCode :=
   fHeadPC P ++ setsPC P 0 0 site P.sets ++
-    [.store (pn "F_EVAL_MPTR" P.fEvalA) "data" (dataIx P.dataA P.fEvalA) (pv "f_eval")]
+    [.store (pn "F_EVAL_MPTR" P.fEvalA) .data (dataIx P.dataA P.fEvalA) (pv "f_eval")]
 
 /-- **The sub-block**, in its braces. -/
 def fEvalPC (P : FEvalPlan) (site : Nat) : PCode := .block (fEvalBodyPC P site)
-
-/-- No set prints nothing. -/
-theorem setsPC_nil (P : FEvalPlan) (s off site : Nat) : setsPC P s off site [] = [] := rfl
 
 /-- The first set of a list is printed after the others. -/
 theorem setsPC_cons (P : FEvalPlan) (s off site : Nat) (ix : List Nat) (rest : List (List Nat)) :

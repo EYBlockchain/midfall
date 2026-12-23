@@ -1,4 +1,5 @@
 import Midfall.Ir.Helpers
+import Midfall.Ir.Blocks.Comments.VkLoad
 
 /-!
 # Midfall.Ir.Blocks.VkLoad: the key check, the key load and the header checks
@@ -10,6 +11,9 @@ key region, compare the loaded header words with the constants the verifier was 
 check the shape of the calldata. Each piece is one decorated code value (`PCode`), printed and
 proved about (SPEC §9, "Text"), and compared with the deployed contract by the text test
 (`test/text`, tests 9a–9c). Layer 2 (`Ir`) of SPEC §5.3.
+
+The comment lines it prints are data, in `Midfall.Ir.Blocks.Comments.VkLoad`; the code
+refers to them by name.
 
 ## Main definitions
 * `VkLoadPlan`: the values the block is generated from.
@@ -108,32 +112,19 @@ def headerEq (P : VkLoadPlan) (name : String) (i w : Nat) (e : PExpr) : PCode :=
     it from byte 1 to `vk[0 …]`, at address `vkA`. The interpreter's block starts with it too
     (`Midfall.Ir.Qvm.qBlockPC`). -/
 def vkKeyPC (vkA words codehash : Nat) : List PCode :=
-  [.pre [c' "Re-check the pinned VK dependency on every proof. The",
-         c' "constructor check catches normal deployment mistakes, while",
-         c' "this fresh check hardens forks or same-transaction edge",
-         c' "cases where code at the authorized address could differ",
-         c' "from the runtime originally pinned by this verifier.", c' "",
-         c' "EXPECTED_VK_LENGTH includes the leading INVALID byte in the",
-         c' "Halo2VerifyingKey runtime. EXPECTED_VK_CODEHASH_WORD is the",
-         c' "full runtime hash, not only the payload hash."]
+  [.pre Comments.VkLoad.keyCheck
      (.ifNZ (.op1 .iszero (.brk (.op2 .and
         (.op2 .eq (.ext .size (pv "vk")) (pn "EXPECTED_VK_LENGTH" (32 * words + 1)))
         (.op2 .eq (.ext .hash (pv "vk")) (pn "EXPECTED_VK_CODEHASH_WORD" codehash)))))
        [.revert0] true),
-   .pre [c' "Runtime byte 0 is INVALID so direct calls cannot execute the",
-         c' "payload. Copy from byte 1 into VK_MPTR to reconstruct the",
-         c' "exact payload layout used by the embedded branch."]
+   .pre Comments.VkLoad.keyCopy
      (.codeCopy (pv "vk") (pn "VK_MPTR" vkA) words (.name "EXPECTED_VK_PAYLOAD_LENGTH"))]
 
 /-- **The header checks**: seven words of the loaded key against the plan, folded into `success`,
     then the guard. The expected values are printed in decimal; the certificate hash is a named
     constant. -/
 def vkHeaderPC (P : VkLoadPlan) : List PCode :=
-  [.pre [.blank, c' "Cross-check loaded VK header words against the verifier",
-         c' "constants used by later parser, domain, and accumulator",
-         c' "paths. Codehash pinning protects the external VK address;",
-         c' "these checks catch generator drift before calldata parsing",
-         c' "chooses a stale schema."]
+  [.pre Comments.VkLoad.header
      (headerEq P "NUM_INSTANCES_MPTR" 1 P.numInstances (pd P.numInstances)),
    headerEq P "K_MPTR" 2 P.k (pd P.k),
    headerEq P "HAS_ACCUMULATOR_MPTR" 7 P.hasAcc (pd P.hasAcc),
@@ -148,60 +139,23 @@ def vkHeaderPC (P : VkLoadPlan) : List PCode :=
     (in decimal) and the calldata's size (it ends with the last public input), each folded into
     `success`, then the guard. -/
 def vkAbiPC (P : VkLoadPlan) : List PCode :=
-  [.pre [c' "", c' "The checks below validate the dynamic ABI envelope before the",
-         c' "transcript parser starts walking raw calldata:",
-         c' "  - proof bytes length equals the generated proof layout;",
-         c' "  - instance array length equals the generated public input",
-         c' "    count;",
-         c' "  - total calldata length has no missing or trailing words.", c' "",
-         c' "`success` is folded through `and` for consistency with later",
-         c' "sections, then immediately enforced at the end of this block.",
-         c' "A failure here means the verifier is not looking at the proof",
-         c' "shape it was generated to parse."]
+  [.pre Comments.VkLoad.abiShape
      (foldSuccess (.op2 .eq (ph P.proofLen) (.cd (pn "PROOF_LEN_CPTR" P.proofLenC)))),
    foldSuccess (.op2 .eq (pd P.numInstances) (.cd (pn "NUM_INSTANCE_CPTR" P.numInstanceC))),
-   .pre [c' "Calldata must contain exactly the ABI selector, proof bytes,",
-         c' "instance-array length, and generated number of instance",
-         c' "words. Any trailing bytes fail closed."]
+   .pre Comments.VkLoad.calldataSize
      (.assign "success" (.brk (.op2 .and (pv "success") (.op2 .eq .cdsize
        (padd (pn "INSTANCE_CPTR" P.instanceC) (ph (32 * P.numInstances))))))),
-   .pre [c' "Stop before any transcript absorption if the ABI/proof shape",
-         c' "is not exactly the generated one."] requireSuccess]
-
-/-- The section's banner. -/
-def vkBanner : List Trivia :=
-  [c' bar, c' "VK loading: either bake in the embedded VK bytes or fetch",
-   c' "them from the linked AUTHORIZED_VK contract.", c' "",
-   c' "This is the first verifier phase after helper definitions. Its",
-   c' "job is to make the generated VK payload available at VK_MPTR in",
-   c' "one canonical memory layout, regardless of whether this render",
-   c' "embeds the VK directly or links a separate Halo2VerifyingKey",
-   c' "contract.", c' "",
-   c' "Later template partials treat VK_MPTR as already populated with:",
-   c' "  - header words: vk_digest, domain data, accumulator metadata;",
-   c' "  - BLS12-381 base points used by the final pairing;",
-   c' "  - compact quotient VM constants/program bytes, when enabled;",
-   c' "  - fixed and permutation commitments in 4-word G1 slots.", c' bar]
+   .pre Comments.VkLoad.abiStop requireSuccess]
 
 /-- **The key section's block**, with its banner. -/
 def vkLoadPC (P : VkLoadPlan) : PCode :=
-  .pre vkBanner (.block (vkKeyPC P.vkA P.words P.codehash ++ vkHeaderPC P ++ vkAbiPC P))
+  .pre Comments.VkLoad.banner
+    (.block (vkKeyPC P.vkA P.words P.codehash ++ vkHeaderPC P ++ vkAbiPC P))
 
 /-- **The accumulator's early check**: `success := validate_public_accumulator(success, r)` and its
     guard. `inst` is the helper's body annotated for this call (`Midfall.Ir.accValidateI`). -/
 def accPrecheckPC (inst : List ACode) : List PCode :=
-  [.pre [c' "Fail malformed accumulator public inputs before transcript,",
-         c' "quotient, PCS, and final pairing work. The late accumulator block",
-         c' "only batches these already-validated G1 outputs into the final",
-         c' "pairing equation.", c' "",
-         c' "Accumulator validation decodes shifted public-input limbs into",
-         c' "EIP-2537 G1 slots, checks canonical encodings, and routes points",
-         c' "through G1MSM for curve/subgroup validation. Doing it here means",
-         c' "invalid accumulator public inputs cannot influence transcript",
-         c' "challenge derivation or waste gas in later quotient/PCS work.",
-         c' "validate_public_accumulator returns a boolean to share the same",
-         c' "success-plumbing style as other helper calls; this boundary is",
-         c' "where the verifier converts failure to a revert."]
+  [.pre Comments.VkLoad.accPrecheck
      (.call false ["success"] "validate_public_accumulator" [pv "success", pv "r"] inst),
    requireSuccess]
 

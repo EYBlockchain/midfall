@@ -80,7 +80,7 @@ theorem prodLoop_ok (E : Env L m R X G) (T : Tabs G m M ns K)
     Acc1 (qC L F) fs (lb ("q_lookup_product" :: ns) K (Ds L R X [(0, k)]))
       (cloopPC k "q_lookup_prod_i" (pd k) fun n =>
         [.assign "q_lookup_product" (pmulmod (pv "q_lookup_product")
-          (.load (lkAt "q_lookup_f" "q_lookup_prod_i") "stack" n) (pv "r"))]).toACode
+          (.load (lkAt "q_lookup_f" "q_lookup_prod_i") .stack n) (pv "r"))]).toACode
       (lb ("q_lookup_product" :: ns) K (Ds L R X [(0, k)])) := by
   have hsm := E.small
   have S1 := T.around.cons "q_lookup_product"
@@ -114,9 +114,9 @@ theorem prefLoop_ok (E : Env L m R X G) (T : Tabs G m M ns K)
         (fun _ => [.assign "q_lookup_pref_i" (padd (pv "q_lookup_pref_i") (pd 1))])
         (fun n =>
           [.letE "q_lookup_pref_prev" (.op2 .sub (pv "q_lookup_pref_i") (pd 1)),
-           .store (lkAt "q_lookup_prefix" "q_lookup_pref_i") "stack" (M + (n + 1))
-            (pmulmod (.load (lkAt "q_lookup_prefix" "q_lookup_pref_prev") "stack" (M + n))
-              (.load (lkAt "q_lookup_f" "q_lookup_pref_prev") "stack" n) (pv "r"))]) .line).toACode
+           .store (lkAt "q_lookup_prefix" "q_lookup_pref_i") .stack (M + (n + 1))
+            (pmulmod (.load (lkAt "q_lookup_prefix" "q_lookup_pref_prev") .stack (M + n))
+              (.load (lkAt "q_lookup_f" "q_lookup_pref_prev") .stack n) (pv "r"))]) .line).toACode
       (lb ns K (Ds L R X [(M, k - 1 + 1), (0, k)])) := by
   -- Strategy: `count_ok` with the counter `1 + n`; in the body the index before it is known.
   have hsm := E.small
@@ -181,10 +181,10 @@ theorem sufLoop_ok (E : Env L m R X G) (T : Tabs G m M ns K)
         (fun _ => [.assign "q_lookup_suf_i" (.op2 .sub (pv "q_lookup_suf_i") (pd 1))])
         (fun n =>
           [.letE "q_lookup_suf_prev" (.op2 .sub (pv "q_lookup_suf_i") (pd 1)),
-           .store (lkAt "q_lookup_suffix" "q_lookup_suf_prev") "stack" (2 * M + (k - 2 - n))
+           .store (lkAt "q_lookup_suffix" "q_lookup_suf_prev") .stack (2 * M + (k - 2 - n))
             (pmulmod
-              (.load (lkAt "q_lookup_suffix" "q_lookup_suf_i") "stack" (2 * M + (k - 1 - n)))
-              (.load (lkAt "q_lookup_f" "q_lookup_suf_i") "stack" (k - 1 - n)) (pv "r"))])
+              (.load (lkAt "q_lookup_suffix" "q_lookup_suf_i") .stack (2 * M + (k - 1 - n)))
+              (.load (lkAt "q_lookup_f" "q_lookup_suf_i") .stack (k - 1 - n)) (pv "r"))])
         .line).toACode
       (lb ns K (Ds L R X
         [(2 * M + (k - 1 - (k - 1)), k - 1 + 1), (M, k), (0, k)])) := by
@@ -254,8 +254,8 @@ theorem sumLoop_ok (E : Env L m R X G) (T : Tabs G m M ns K)
     Acc1 (qC L F) fs (lb ("q_lookup_sum" :: ns) K (Ds L R X [(2 * M, k), (M, k)]))
       (cloopPC k "q_lookup_sum_i" (pd k) fun n =>
         [.assign "q_lookup_sum" (.op3 .addmod (pv "q_lookup_sum")
-          (pmulmod (.load (lkAt "q_lookup_prefix" "q_lookup_sum_i") "stack" (M + n))
-            (.load (lkAt "q_lookup_suffix" "q_lookup_sum_i") "stack" (2 * M + n)) (pv "r"))
+          (pmulmod (.load (lkAt "q_lookup_prefix" "q_lookup_sum_i") .stack (M + n))
+            (.load (lkAt "q_lookup_suffix" "q_lookup_sum_i") .stack (2 * M + n)) (pv "r"))
           (pv "r"))]).toACode
       (lb ("q_lookup_sum" :: ns) K (Ds L R X [(2 * M, k), (M, k)])) := by
   -- Strategy: the rule of a counted loop, with the same state before and after each turn: the body

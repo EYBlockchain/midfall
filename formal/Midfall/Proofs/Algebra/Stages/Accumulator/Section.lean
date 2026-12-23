@@ -223,6 +223,7 @@ theorem acc_sem {I : GenInput} {z : QuotientSizes} {p : Plan} (hp : Plan.of I z 
     split
     · rename_i h; rw [h]; rfl
     · rfl
+  unfold RunsTo
   rw [hm, accT_eq hA ht, bothT]
   cases hT : sideT g1 A.kind inst A.offset with
   | none => rfl
@@ -234,16 +235,16 @@ theorem acc_sem {I : GenInput} {z : QuotientSizes} {p : Plan} (hp : Plan.of I z 
           obtain ⟨b1, b2⟩ := h3 S hT'
           rw [hL] at a1 a2
           rw [hR] at b1 b2
-          refine ⟨σ', by rw [vset_self _ _ _ hs]; rfl, ⟨fun j hj => ?_, b1⟩, fun k hk => ?_⟩
+          refine ⟨_, σ', by rw [vset_self _ _ _ hs]; rfl, ⟨rfl, fun j hj => ?_, b1⟩, fun k hk => ?_⟩
           · refine (b2 _ (fun j' hj' h => ?_) fun j' _ h => ?_).trans (a1 j hj)
             · have := (Slot.mem.inj h).2
               omega
             · exact absurd (Slot.mem.inj h).1 (by decide)
-          · have n1 : ∀ j < 4, k ≠ .mem "data" (slotIx p .accLhs + j) := fun j hj h =>
+          · have n1 : ∀ j < 4, k ≠ .mem .data (slotIx p .accLhs + j) := fun j hj h =>
               hk ⟨A, hA, .inl ⟨j, hj, h⟩⟩
-            have n2 : ∀ j < 4, k ≠ .mem "data" (slotIx p .accRhs + j) := fun j hj h =>
+            have n2 : ∀ j < 4, k ≠ .mem .data (slotIx p .accRhs + j) := fun j hj h =>
               hk ⟨A, hA, .inr (.inl ⟨j, hj, h⟩)⟩
-            have n3 : ∀ j < 5, k ≠ .mem "inv" (A.scratchIx + j) := fun j hj h =>
+            have n3 : ∀ j < 5, k ≠ .mem .inv (A.scratchIx + j) := fun j hj h =>
               hk ⟨A, hA, .inr (.inr ⟨j, by omega, h⟩)⟩
             exact (b2 k n2 n3).trans (a2 k n1 n3)
 

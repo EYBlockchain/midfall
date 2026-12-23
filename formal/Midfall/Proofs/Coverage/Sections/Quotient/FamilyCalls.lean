@@ -78,7 +78,7 @@ theorem family_call_from (E : Env L D.A.toMainMap R X (.weighted D.P.m))
     (hW : FamiliesWf R D perm ls ts)
     (hF : ∀ f ∈ (directBlock D perm ls ts).section.fns, F.lookup f.name = some (PFn.sig f).2)
     {f : PFn} (hf : f ∈ families D perm ls ts) (hq : "q_r" ∈ ns)
-    (hX : X.has L "numer" 0 = true) :
+    (hX : X.has L .numer 0 = true) :
     Acc1 (qC L F) fs (lb ns K X) (callPC f).toACode (lb ns K (Dg L R X 0)) :=
   (family_call_ok E hW hF hf hq).strengthen
     ⟨rfl, fun _ _ h => h, Scratch.sub hX, .of_bot rfl rfl⟩

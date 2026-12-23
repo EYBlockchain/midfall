@@ -1269,12 +1269,175 @@ then "apply the fixes from the roast" (2026-12-22). What they cannot fix is list
     `a.accPts`, `a.entry` instead of `a.1.1.1.2` and the like (`Stages/Chain.lean`). They are
     abbreviations, so no proof changed its argument. The proofs about the relations at the cuts still
     take conjunctions apart by position; a comment in `Glue/ChainFrames.lean` says which is which.
+    (Superseded by decision 119: the states and the relations are structures.)
    - **What the review asked for and this work does not do:** an audit by a person outside the project
      (every audit so far was by a model); a proof that the port is the Rust program (tests only,
      decision 109); a merge of the direct mode into Rust (the Rust crates stay unchanged); one tree of
      code instead of four (the Rust text, the annotated code, the meaning, the typed stages); a smaller
      `Coverage`. The quirks of Rust's text that the Lean generator copies stay copied: the deployed text
      is Rust's.
+117. **A headline about the two printed texts** (my decision; a trusted file changes, for the user's
+    approval). `CertifiedGenerator` speaks of `Shell.code A fmp`, the trees that the generator built. A
+    reader of the deployed contract has only its two texts. `CertifiedText` states the same equivalence
+    for every pair of trees and every payload that the trusted reader (`Spec/Text.lean`) finds in the
+    two printed strings, so the trees of the generator no longer appear in the statement. Proved in
+    `Proofs/TextHeadline.lean` from `gen_onlyTrees` (the reader finds one tree for each text) and
+    `gen_certified`.
+118. **The prototypes leave the tree** (my decision). The seven folders `prototype*` (486 files, with
+    their own copies of the Yul semantics) explained how the design was found and were built by
+    nothing. They are removed after commit a268dc8e, which is on the remote; `git show
+    a268dc8e:formal/<path>` reads a file, `tools/prototype-files.txt` lists them, and the names check
+    accepts a docstring path that ends one of them (the docstrings that say "transcribed from prototype
+    round 4a, `Proto/Code/Code.lean`" keep saying it).
+119. **The states of the algebra's chain and the relations at its cuts are structures** (my decision).
+    `St1` to `St7` extend one another by one field each, and `R1` to `R7`, `RepLin` have a named field
+    for each fact, with a docstring. `Refines.step` takes the constructor of the next state. Positional
+    projections in the chain's files went from 146 to 50, chains of two or more from 58 to 3; the
+    rest are the stages' own pairs. No stage theorem changed.
+120. **Two checks against drift** (my decision). `tools/names.py`, in the text checks, finds every
+    name of the lists of main definitions and statements in its own file, and every backticked path and
+    module name of a docstring in the tree. It found 20 wrong names, which are corrected. The trusted
+    closure (`tools/TrustedClosure.lean`) now lists the definitions that the statements reach, with a
+    structural hash of each (`tools/trusted-definitions.txt`, `docs/TRUSTED-DEFINITIONS.md`): 1,838
+    constants in 53 modules. The full check reports which definition changed, not only which file.
+121. **What nothing uses is listed, and the list may only shrink** (Its counts are superseded by decision 129.) (my decision). `tools/Reach.lean`
+    sorts the 10,131 declarations written in the library's files (instances and what Lean makes for
+    a type left out): 8,556 are used by the proof of a statement (from the theorems `gen_*` of the
+    eleven statements, the counts of `Rarity.lean` and the witness), 378 only by an example, 194 only
+    by a test program, 97 only by a theorem that `Proofs/Checks.lean` reports on its own (such as
+    `AExpr.chk_eq`, decision 122), and 906 by nothing (10,721 lines). The review's count, 2,036 of
+    11,975, also counted what Lean makes for a type and what the tests use. Of the 906, 717 are in
+    trusted files: 135 known-answer tests of trusted definitions, which stay, 237 definitions (most in
+    the port of Rust's verifier: functions that the verifier does not call) and 322 theorems.
+    Removing them is a change of trusted files, for the user. 189 are in the other files (1,966
+    lines, 125 of them theorems). `tools/unused.txt` lists all 906; the full check fails when a
+    declaration joins them, and when an entry is used again or removed, so the list only shrinks.
+122. **The check gives its own reason, and the proofs use the tools** (my decision). The check of the
+    annotated code is written once: `AExpr.chk`, `ioChk` and `aroundChk` return the reason of a
+    refusal, `chk_eq`, `ioChk_eq`, `aroundChk_eq` prove that they accept what `AExpr.ok`, `ioOk` and
+    the case of `ACode.check` accept, and `why`, `ioWhy` are their reasons. Writing them found three
+    wrong reasons (register H8). The states of the check are written with field names at 327 places.
+    `Lin.lean`, the worked example, goes through the block with one tactic of `Steps.lean` for each
+    statement. Ten of the 17 places that wrote a builder's code out again in a proof
+    (`have hcode : … = …`) use a lemma proved by `rfl` next to the builder (`linearizationPC_toACode`,
+    `openingPC_toACode`, `denominatorsPC_toACode`, …); the seven others are not copies of a builder
+    (an application of `codeLines_solText`, a reindexing, a semantic equation).
+123. **The supported class says what it asks, except for one field** (my decision; trusted files change,
+    for the user's approval). `Supported` asked `QuotientSupported I`, which runs the planner and the
+    quotient compiler. Now 23 of its 24 fields are conditions on the key alone: `KeyFits` restates the
+    planner's tests of the key's shape, `QuotientReadable` (`Spec/Quotient.lean`) asks that every
+    polynomial of the quotient can be lowered (no virtual selector, every query and challenge the
+    key's own) and that every gate after the first four has a simple selector, the bounds are named
+    constants with the Rust table or buffer they come from (`rotationRoom` = 28, `setPolysRoom` = 65,
+    `setEvalsRoom` = 56, `lagrangeTableRoom` = 175, `firstRunInputs` = 67, `maxKeySize` = 2^15;
+    `pointSetRegions` = 8 is only the number of region names that `MainMap.table` writes down), and
+    the definitions of the counts the fields use moved from `Gen/Plan/Schedule.lean` to
+    `Spec/Schedule.lean`. `Proofs/Coverage/Sections/QuotientInput.lean` proves that these fields give
+    the old condition's parts. **One field, `compiler`, still runs the generator**, and its docstring
+    and the module's say so: which instructions the compiler picks depends on the addresses the
+    planner chooses (`proved`), sharing of subexpressions can drop a line that a later one reads
+    (`names`, finding F20), the size test depends on the gas heuristic (`range`), and the direct
+    mode's room depends on the lengths of the merged spans. No condition on the expressions alone that
+    implies these was found. So `Spec/Supported.lean` imports one generator module,
+    `Gen/Plan/Compiler.lean`. The corpus gives the same answer as before (23 of 25 keys inside, both
+    Nightfall keys inside); `ethereum-signature`, outside before, is now outside for one more reason
+    (two gate polynomials without a simple selector).
+124. **The printed comments are data** (my decision). The comments that the contract prints were
+    written inside the builders: 912 of the 3,826 code lines of `Ir/Blocks`. They are now named
+    definitions in twelve modules `Ir/Blocks/Comments/<Section>.lean` (and, for the direct quotient,
+    in `Gen/Plan/Direct/Comment.lean`), each with its deployed line numbers; a comment that depends on
+    a number is a function of it, and where the generator chooses between two comments the choice
+    stays in the builder. The builders are 3,069 lines of code with no printed comment in them. The
+    printed texts are byte for byte the same (the corpus, the direct quotient, and the deployed
+    verifier and key contract on Nightfall's key). Left: the NatSpec of `Gen/Shell.lean`, which is a
+    template of text lines, and three short notes in `Ir/Helpers.lean` that a simproc reads at their
+    site.
+125. **One notion of a normal run, one induction over the code, general rules** (my decision). In the
+    algebra, `RunsTo m W Q V σ` (`Stages/Runs.lean`: the code ends normally, in a state with `Q`, and
+    changes only `W`) is the one definition that `Refines`, `RefinesIn`, `Adds`, `AddsPiece`,
+    `AddsTerms`, `AddsBetween`, `WalkStep` and `Makes` are stated through, with one composition rule
+    and one frame rule; five more frames use its `SameOut`. Four frames written as chains of
+    exclusions stay (`SideDone`, `SameData`, `PowInv`, `Copied`). The four inductions over the code
+    that differed only in their predicate (`keepsL`, `retFreeL_sem`, `sameLookL`, `calmL_sem`) are
+    instances of `CodeInv.holds` (`Stages/CodeInduct.lean`), whose cases are written once;
+    `next_names` stays its own induction, because what it tracks grows with the code. In Coverage,
+    one general rule for each one-line form (`Acc1.letE_le`, `assign_le`, `store_le`,
+    `callFlag_le`) gives 15 of the old rules in one line each: the rules with their own evaluation
+    of the check went from 26 to 20, and the direct uses of `Acc1.of_check` from 52 to 40. The
+    transcript's call rules still evaluate the check themselves.
+126. **One lowering of the gates** (my decision). The interpreter's `lower` (to `QExpr`) and the
+    direct path's `lowerN` (to `NExpr`) had the same tests, errors and recursion. Now `lower` is
+    `(lowerN cs L e).map (NExpr.toQ p)` (`Gen/Plan/Quotient/Gate.lean`), and `lower_eqns` proves
+    that it has, case by case, the equations of the old recursive function, which were Rust's
+    `quotient_expr_from_expression`. `lowerN_correct` is the one induction, and `lower_correct`,
+    `lower_mem`, `lower_up`, `lower_ok` are corollaries. The inductions over a gate along a lowering
+    went from 12 to 8, and the proofs about the two lowerings from 685 to 601 lines. The generator's
+    output is the same (corpus, quotient programs, the direct quotient, the stage tests).
+127. **Rust against the port on generated keys** (my decision; the second review's item 2). A
+    program (`corpus/pin-outputs/helper/src/circuits/generated.rs`, `shape_variants.rs`) makes
+    random circuits from seeds and the seven recorded shapes with one switch turned, runs Rust's
+    pipeline on each (keys, both quotient modes, a valid proof, its changed copies, the verdicts of
+    the pinned verifier and of the Rust contract), and `corpus/generated/run-lean.py` runs the Lean
+    side. 370 generated keys and 6 made by hand: 12,372 Rust calls; on the 6,095 calls of 193 keys
+    that ran in Lean, the port and both Lean contracts gave Rust's verdict every time, and the text
+    of every key inside the class is Rust's. It found A6 and F40, a second case of A5, and two gaps of
+    the test reader (H9, H10). The folder keeps 53 keys (15 MB): those of the findings, a cover of
+    the designs' features, every fourth seed, two copies of each shape; `make.sh` makes the rest. The
+    call checks take hours and are not part of the full check.
+128. **Loops keep one annotated copy per pass** (my decision, against the second review's
+    proposal). The review proposed loop bodies whose annotations are expressions in the loop index,
+    so that the passes erase to the same Yul by construction and the check no longer compares them
+    (`stmtsBeq`). The passes differ by more than an index that grows with the pass: the permutation's
+    loop gives each pass a fold whose check state names the pass (`permContPC`, `foldPC P ⟨_, some
+    ("q_perm_i", t + 1)⟩`), and the transcript's reads give each pass its own slots and kinds. Such
+    annotations would need their own language of expressions in the trusted code type, and every
+    proof about a loop (111 places in 57 files) would change. That is a rewrite, as the merge of the
+    four code trees is. The comparison is a test of 15 lines in the check and costs nothing at run
+    time; it stays.
+129. **Dead code: what the walk could not see, and what was removed** (my decision; the numbers of
+    decision 121 are superseded). Of 165 declarations outside the trusted files that the walk of
+    decision 121 called unused, 33 were deleted, with the lemmas that only they used. Most of the
+    others were used where a proof term keeps no name: tactics and notations, simp sets and
+    simprocs, members of a mutual block, lemmas proved by `rfl` that a `simp` list names, names
+    that a test reaches by dot notation, a `#guard`. `tools/Reach.lean` now follows mutual blocks
+    and has a part `syntax` (parsers, simp sets and their members, simprocs, declarations whose
+    type is a class); `tools/gates.py` adds every end of a dotted word of the tests, and a part
+    `named`: a declaration that some code of `Midfall/` names outside its own text. Now 8,886
+    declarations serve a proof, 379 an example, 205 a test, 100 a checked theorem, 99 syntax, 484
+    are named in a proof's text, and 244 nothing (`tools/unused.txt`). Of these 244, 234 are in
+    trusted files (116 in `Reference/Exec`, 52 in `Spec/Assumptions`, 30 in `Reference/Calldata`);
+    they wait for the owner's approval to be removed. The other 10 are lemmas that docstrings cite
+    as results (the codec law's independence, why `CountsAgree` is needed, the sharp bound of the
+    planner, why call number 0, a rule that `STAGES.md` names) and two expressions of a worked
+    example.
+130. **The supported class tests the gates that the program holds** (my decision; register H11).
+    `QuotientReadable` loses `inProgram`, which asked a simple selector of every gate polynomial
+    after the first four; `CompilerOk` (`Gen/Plan/Compiler.lean`) tests, of the gates that the
+    program holds as the generator picks them at the first plan, that each has a simple selector,
+    uses proved instructions only, and that they have at most 256 constants; that every polynomial
+    after the first four compiles alone (the planner estimates its gas); and the names only of
+    the polynomials printed as Yul. These are the generator's own tests, so the class is now its
+    acceptance on the 25 recorded circuits and the 53 generated keys (it left out three generated
+    keys before). `gen_coverage` is still proved: the second plan picks the same native gates
+    (`quotientProgram_up`).
+131. **Region names are a type** (my decision; the second review's "strings where names are
+    meant"). `RegionName` (trusted `Ir/Layout.lean`) is an inductive type: one constructor for
+    each region of `MainMap.table`, in its order, with the Solidity constant or buffer where it
+    starts; `ptr s` for the tables of point sets (`evalTab s`); the four regions that builders take
+    by default when a block is checked alone (`adv`, `evals`, `ch`, `fEval`); and `ex s` for the
+    names that examples and tests make up, which a text check keeps out of `Midfall/` but for
+    `Examples/`. `toString` prints the old strings, so the check's messages and the hashes of the
+    tests are unchanged. 245 files changed, most by a script that took from Lean's own
+    elaboration every string literal whose expected type is `RegionName`; 40 by hand, where proofs
+    took names apart as characters (`evalTab_ne`, `openingW_other`). Variables stay strings: they
+    are Yul identifiers, printed into the contract.
+132. **R6 is approved by the user** (2026-12-23: "Approve them").
+   - The question named: `CertifiedText`, the supported class without the planner (with
+     `Spec/Quotient.lean` and `Spec/Schedule.lean`), the docstring of `Spec/Shell.lean`, and
+     `RegionName` as a type; 5 changed and 60 added trusted definitions (`reviews.md`, R6).
+   - `tools/gates.py --accept-statements` wrote the fingerprints and the two files of the trusted
+     definitions.
+   - Not in it: removing the 234 unused declarations of the trusted files.
 
 ## 4. Who does what
 

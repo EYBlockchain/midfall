@@ -1,6 +1,7 @@
 import Midfall.Ir.PCode
 import Midfall.Ir.Blocks.Regions
 import Midfall.Ir.Helpers
+import Midfall.Ir.Blocks.Comments.Linearization
 
 /-!
 # Midfall.Ir.Blocks.Linearization: the scalars of the linearized commitment
@@ -12,10 +13,14 @@ point: the last multi-scalar multiplication takes the limbs themselves. This blo
 scalars it needs, `x^(n-1)` and `1 - x^n` with `n = 2^k`, and leaves them in the first two words at
 `QUOTIENT_MPTR`. Layer 2 (`Ir`) of SPEC §5.3.
 
+The comment lines it prints are data, in `Midfall.Ir.Blocks.Comments.Linearization`; the code
+refers to them by name.
+
 ## Main definitions
 * `LinPlan`: the four numbers the block depends on.
-* `linBannerTrivia`: the comment before the block.
 * `linearizationPC`: **the block**.
+* `linSquareA`, `linStepA`, `linLoopA k`: its loop with the decorations dropped: the body, the
+  post block, the loop.
 
 ## Slots
 | Slot | Use |
@@ -41,10 +46,12 @@ Before iteration `i`, `x_pow_2i = x^(2^i)` and `x_pow_2i_minus1 = x^(2^i - 1)`. 
 they are `x^n` and `x^(n-1)`.
 
 ## Main statements
-None (definitions only).
+* `linearizationPC_toACode`: the block with the decorations dropped, written out (`rfl`). The
+  check's proof (`Midfall.Proofs.Coverage.lin_ok`) and the semantics' proof
+  (`Midfall.Proofs.Algebra.Stages.linearization_refines`) both rewrite with it.
 
 ## Proof strategy
-Not applicable.
+`rfl`.
 
 ## Assumptions
 None.
@@ -73,39 +80,16 @@ structure LinPlan where
   quotMptr : Nat
   deriving Repr
 
-/-- The comment before the block (template lines 55–71; deployed lines 2743–2759). -/
-def linBannerTrivia : List Trivia :=
-  [.blank,
-   c' bar,
-   c' "Prepare linearization scalars for the final PCS MSM.",
-   c' "",
-   c' "The linearized commitment is",
-   c' "  (1 - x^n) * Σ_i x_split^i * Q_i",
-   c' "+ Σ_j sel_acc_j * S_j_com,",
-   c' "where x_split = x^(n-1). Instead of materializing that point",
-   c' "with a standalone G1MSM here, PCS block 5 expands the",
-   c' "linearized commitment into its quotient and selector",
-   c' "pairs inside the already-fused final MSM.",
-   c' "",
-   c' "QUOTIENT_MPTR is no longer a G1 point in this path. Its first",
-   c' "two words carry:",
-   c' "  word 0: x_split",
-   c' "  word 1: one_minus_x_n",
-   c' bar]
-
 /-- **The linearization block** (template lines 55–95; deployed lines 2743–2783). -/
 def linearizationPC (p : LinPlan) : PCode :=
   let r := pv "r"
   let q := dataIx p.dataBase p.quotMptr
   let hi := pv "x_pow_2i"
   let lo := pv "x_pow_2i_minus1"
-  .pre linBannerTrivia (.block
-    [.letE "x" (.load (pn "X_MPTR" p.xMptr) "data" (dataIx p.dataBase p.xMptr)),
+  .pre Comments.Linearization.banner (.block
+    [.letE "x" (.load (pn "X_MPTR" p.xMptr) .data (dataIx p.dataBase p.xMptr)),
      .letE "k" (pd p.k),
-     .pre [c' "Compute both x^n and x^(n-1) with the same squaring walk:",
-           c' "x_pow_2i tracks x^(2^i), while x_pow_2i_minus1 tracks",
-           c' "x^(2^i - 1)."]
-       (.letE "x_pow_2i" (pv "x")),
+     .pre Comments.Linearization.squaring (.letE "x_pow_2i" (pv "x")),
      .letE "x_pow_2i_minus1" (pd 1),
      .forN p.k [.letE "idx" (pd 0)] (.op2 .lt (pv "idx") (pv "k"))
        (fun _ => [.assign "idx" (padd (pv "idx") (pd 1))])
@@ -114,11 +98,40 @@ def linearizationPC (p : LinPlan) : PCode :=
           .assign "x_pow_2i" (pmulmod hi hi r)]) .line,
      .letE "x_split" lo,
      .letE "one_minus_x_n" (.op3 .addmod (pd 1) (.op2 .sub r hi) r),
-     .pre [.blank,
-           c' "PCS block 5 interprets this 2-word payload as scalar",
-           c' "metadata, not as a materialized G1 point."]
-       (.store (pn "QUOTIENT_MPTR" p.quotMptr) "data" q (pv "x_split")),
-     .store (padd (pn "QUOTIENT_MPTR" p.quotMptr) (ph 0x20)) "data" (q + 1)
+     .pre Comments.Linearization.payload
+       (.store (pn "QUOTIENT_MPTR" p.quotMptr) .data q (pv "x_split")),
+     .store (padd (pn "QUOTIENT_MPTR" p.quotMptr) (ph 0x20)) .data (q + 1)
        (pv "one_minus_x_n")])
+
+/-! ### The block with the decorations dropped -/
+
+/-- The body of the squaring loop, decorations dropped: `x_pow_2i_minus1` is squared and
+    multiplied by `x`, `x_pow_2i` is squared. -/
+def linSquareA : List ACode :=
+  [.assign "x_pow_2i_minus1" (.op3 .mulmod (.op3 .mulmod (.var "x_pow_2i_minus1")
+      (.var "x_pow_2i_minus1") (.var "r")) (.var "x") (.var "r")),
+   .assign "x_pow_2i" (.op3 .mulmod (.var "x_pow_2i") (.var "x_pow_2i") (.var "r"))]
+
+/-- The post block of the squaring loop, decorations dropped: `idx` goes up by one. -/
+def linStepA : List ACode := [.assign "idx" (.op2 .add (.var "idx") (.lit 1))]
+
+/-- **The squaring loop**, decorations dropped: `k` iterations of `linSquareA`, counted by `idx`. -/
+def linLoopA (k : Nat) : ACode :=
+  .forN k [.letE "idx" (.lit 0)] (.op2 .lt (.var "idx") (.var "k")) (fun _ => linStepA)
+    (fun _ => linSquareA)
+
+/-- **The block with the decorations dropped.** The comments and the line breaks go; the names of
+    the addresses become their numbers. The statements are those of `linearizationPC`, in order,
+    with the loop as `linLoopA`. -/
+theorem linearizationPC_toACode (p : LinPlan) : (linearizationPC p).toACode = .block
+    [.letE "x" (.load (.lit p.xMptr) .data (dataIx p.dataBase p.xMptr)),
+     .letE "k" (.lit p.k), .letE "x_pow_2i" (.var "x"), .letE "x_pow_2i_minus1" (.lit 1),
+     linLoopA p.k,
+     .letE "x_split" (.var "x_pow_2i_minus1"),
+     .letE "one_minus_x_n" (.op3 .addmod (.lit 1) (.op2 .sub (.var "r") (.var "x_pow_2i"))
+       (.var "r")),
+     .store (.lit p.quotMptr) .data (dataIx p.dataBase p.quotMptr) (.var "x_split"),
+     .store (.op2 .add (.lit p.quotMptr) (.lit 0x20)) .data (dataIx p.dataBase p.quotMptr + 1)
+       (.var "one_minus_x_n")] := rfl
 
 end Midfall.Ir

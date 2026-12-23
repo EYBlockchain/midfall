@@ -80,8 +80,7 @@ theorem WalkStep.map {A B : Type} {W : Slot → Prop} {f : SpongeM (Fr r) G A} {
   rw [StateT.run_bind] at hr
   obtain ⟨⟨a, s₁⟩, ha, hb⟩ := Option.bind_eq_some_iff.mp hr
   cases hb
-  obtain ⟨V', σ', hm, hV', hO, hf⟩ := h s a s₁ V σ hV ha
-  exact ⟨V', σ', hm, hV', ⟨a, hO, rfl⟩, hf⟩
+  exact (h s a s₁ V σ hV ha).mono (fun _ h => h) fun _ _ ⟨hV', hO⟩ => ⟨hV', a, hO, rfl⟩
 
 end Rules
 
@@ -415,7 +414,7 @@ theorem parts_writes {p : Plan} (hp : PhasesFit p) (k : Slot)
       DataW i n k → transcriptW p k := fun i n h1 h2 ⟨j, hj, e⟩ =>
     .inr (.inr (.inr (.inr (.inr
       ⟨i - p.transcript.dIx p.transcript.reversedEvalsMptr + j, by omega, by
-        show k = .mem "data" (p.transcript.dIx p.transcript.reversedEvalsMptr + _)
+        show k = .mem .data (p.transcript.dIx p.transcript.reversedEvalsMptr + _)
         rw [e]; congr 1; omega⟩))))
   rcases h with h | (⟨t, ht, h⟩ | h | h | h) | (⟨t, ht, h⟩ | h | h | h) |
     (⟨t, ht, h⟩ | h | h | h | ⟨j, hj, h⟩)

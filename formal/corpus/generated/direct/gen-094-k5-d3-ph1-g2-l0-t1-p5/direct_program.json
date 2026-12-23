@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "m": 15,
+  "gates": {"base":0,"count":3},
+  "permutation": {"base":3,"count":11},
+  "lookup": {"base":14,"count":0},
+  "trash": {"base":14,"count":1},
+  "simple_selector_cols": [2],
+  "vectors": [],
+  "runs": [],
+  "tables": [],
+  "pool": [
+    {"name":"QC_0","value":"0x73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffeffffffcb","label":"(-54)"}
+  ],
+  "small_constants": ["0x12","0x1"],
+  "constant_table": {"words":1,"run_offsets":[],"pool_offset":0},
+  "helper_shapes": {"linear":[],"by_degree":[],"products":[]},
+  "layout": {
+    "state_mptr": 17184,
+    "state_words": 17,
+    "main_acc": 17184,
+    "r_mptr": 17216,
+    "y_pow_mptr": 17248,
+    "buckets": [17152],
+    "stack_mptr": 17728,
+    "stack_words": 25,
+    "views": [],
+    "shifted_views": [],
+    "tables": [],
+    "family_scratch_mptr": 17728,
+    "family_scratch_words": 25,
+    "total_words": 42,
+    "const_table_mptr": 6272,
+    "runs": [],
+    "pool": [6272],
+    "slots": [[["advice",0,-1],14656],[["advice",0,1],14592],[["advice",1,0],14496],[["advice",2,0],14624],[["advice",3,0],14528],[["fixed",0,0],14784],[["fixed",0,1],14752]],
+    "schedule": [["identity",0],["identity",1],["identity",2]]
+  },
+  "identities": [
+    {"j":0,"gate_index":0,"gate_name":"generated gate 0","polynomial_index":0,"constraint_name":"poly 0","target":{"bucket":0,"fixed_column":2},"y_exponent":14,"expr":["mul",["selector",2],["add",["neg",["mul",["advice",0,1],["advice",0,1]]],["neg",["advice",1,0]]]]},
+    {"j":1,"gate_index":0,"gate_name":"generated gate 0","polynomial_index":1,"constraint_name":"poly 1","target":{"bucket":0,"fixed_column":2},"y_exponent":13,"expr":["mul",["selector",2],["add",["add",["add",["neg",["mul",["fixed",0,1],["fixed",0,0]]],["advice",0,-1]],["mul",["const","0x73eda753299d7d483339d80809a1d80553bda402fffe5bfefffffffeffffffcb"],["const","0x12"]]],["neg",["advice",2,0]]]]},
+    {"j":2,"gate_index":0,"gate_name":"generated gate 0","polynomial_index":2,"constraint_name":"poly 2","target":{"bucket":0,"fixed_column":2},"y_exponent":12,"expr":["mul",["selector",2],["add",["const","0x1"],["neg",["advice",3,0]]]]}
+  ]
+}

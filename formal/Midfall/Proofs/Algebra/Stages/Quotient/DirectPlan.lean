@@ -121,7 +121,7 @@ theorem gatePolys_gates {l : List (Nat × Nat × Gate (Fr r) × Target × NExpr)
 theorem gatePolys_ids {l : List (Nat × Nat × Gate (Fr r) × Target × NExpr)}
     (h : gatePolys cs L = .ok l) : ∃ gs, Midfall.Gen.Quotient.gateIds cs L = .ok gs := by
   -- Strategy: gate by gate, polynomial by polynomial: where `lowerN` succeeds, `lower` does
-  -- (`lowerN_lower`); the test of the gate's target is the same.
+  -- (`lower_of_lowerN`); the test of the gate's target is the same.
   obtain ⟨gss, -, h⟩ := gatePolys_gates h
   have h2 : ∀ g gs, (∃ t, targetOf (selectorCols cs) g = .ok t ∧ List.Forall₂
       (fun e (i : Nat × Nat × Gate (Fr r) × Target × NExpr) =>
@@ -132,8 +132,7 @@ theorem gatePolys_ids {l : List (Nat × Nat × Gate (Fr r) × Target × NExpr)}
         let x ← liftQ (lower cs L e)
         Except.ok (ε := Midfall.Gen.Quotient.CError) (GateId.mk t x)) = .ok is :=
       mapM_some h2 fun e i h4 => by
-        obtain ⟨h5, -⟩ := lowerN_lower r_frMod (mapError_ok h4.1)
-        exact ⟨_, by rw [h5]; rfl⟩
+        exact ⟨_, by rw [lower_of_lowerN (mapError_ok h4.1)]; rfl⟩
     obtain ⟨is, h3⟩ := h3
     exact ⟨is, by rw [gateIdsOf, h1]; exact h3⟩
   obtain ⟨gs, h3⟩ := mapM_some h h2

@@ -5,11 +5,16 @@
 
 1. Text of `Midfall/`: no `sorry`, `admit`, `native_decide`, `axiom`; lines of at most 100
    characters (ported files excepted); every file has a module docstring; no generator, IR or Reference file imports a proof;
-   the Reference imports no Yul.
+   the Reference imports no Yul; no region is named by a string (`RegionName.ex`) outside the
+   examples. The names in the module headers exist (`tools/names.py`).
 2. The trusted files (the statements and what they are made of) are the approved ones: their
    SHA-256 is in `tools/statements.sha256`. After an approved change, `--accept-statements` writes
    the new values. No file with a definition that a statement depends on is missing from the list
-   (`tools/TrustedClosure.lean`; `Coverage` apart, see there).
+   (`tools/TrustedClosure.lean`; `Coverage` apart, see there). The definitions themselves: each
+   constant that a statement depends on has the hash of its kernel type and value in
+   `tools/trusted-definitions.txt`; the gate names those that changed, were added or were removed,
+   so that a change of a trusted file is approved as a short list. `docs/TRUSTED-DEFINITIONS.md`,
+   the list a reviewer reads, must be the one the tree gives. `--accept-statements` writes both.
 3. The library and every test program build; every `#print axioms` report names only `propext`,
    `Classical.choice` and `Quot.sound`.
 4. The test programs run, in parallel. Those that compare with the deployed Nightfall contracts
@@ -17,13 +22,26 @@
    `.toolchain/solc`: solc's reading of the texts, its use of memory (`tools/spillcheck`), and the
    check to run before a deployment (`tools/release.py`) on pairs that it must refuse or pass.
 
+   No declaration joins those that no statement's proof, example or test program uses
+   (`tools/Reach.lean`, against `tools/unused.txt`; `--write-unused` writes the list).
+
 Exit code 0 only if nothing failed. Nothing is written except the fingerprints when asked.
+
+    tools/gates.py --definitions          only part 2, after building `Midfall.Statements`
+    tools/gates.py --write-definitions    the same, and write the two files of the definitions (not
+                                          the file fingerprints): for a first list, or after the
+                                          gate printed that nothing changed but the list's lines
 """
-import argparse, concurrent.futures as cf, hashlib, os, pathlib, re, subprocess, sys
+import argparse, concurrent.futures as cf, hashlib, os, pathlib, re, subprocess, sys, time
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import names  # noqa: E402  (tools/names.py)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BIN = ROOT / ".lake/build/bin"
 PRINTS = ROOT / "tools/statements.sha256"
+DEFS = ROOT / "tools/trusted-definitions.txt"
+DEFS_DOC = ROOT / "docs/TRUSTED-DEFINITIONS.md"
 # Ported or generated files, written before the line limit: the Rust port, the prime certificate.
 PORTED = ("Midfall/Reference/", "Midfall/Spec/Assumptions/", "Midfall/Spec/Externals.lean")
 STANDARD = {"propext", "Classical.choice", "Quot.sound"}
@@ -74,6 +92,11 @@ def text_checks():
         for n, l in enumerate(strip_comments(raw).splitlines(), 1):
             m = re.search(r"\b(sorry|admit|native_decide|sorryAx)\b|^\s*axiom\b", l)
             if m: bad.append(f"{name}:{n}: {m.group(0).strip()}")
+            # The region names of the examples (`RegionName.ex`) stay in the examples: generator
+            # and proof code name a region by its constructor, never by a string.
+            if not name.startswith(("Midfall/Examples/", "Midfall/Ir/Layout.lean")) and \
+                    re.search(r"\bRegionName\.ex\b|(?<![\w.'])\.ex\b", l):
+                bad.append(f"{name}:{n}: a region named by a string (RegionName.ex)")
         for n, l in enumerate(raw.splitlines(), 1):
             if len(l) > 100 and "http" not in l and not name.startswith(PORTED): bad.append(f"{name}:{n}: {len(l)} characters")
         if "/-!" not in raw and not re.match(r"\s*--", raw): bad.append(f"{name}: no module docstring")
@@ -83,7 +106,14 @@ def text_checks():
         if name.startswith("Midfall/Reference/"):
             bad += [f"{name}: imports {i}" for i in imports
                     if re.match(r"Midfall\.(Ir|Gen|Yul)|YulSemantics", i)]
-    return bad
+    global NAMES
+    drift, known, names_n, paths_n = names.drift()
+    NAMES = f" ({names_n} names of the headers, {paths_n} paths and module names checked; " \
+            f"{len(known)} known drift)"
+    return bad + drift
+
+
+NAMES = ""
 
 
 def fingerprints():
@@ -125,19 +155,326 @@ def axiom_walk():
         ([] if p.returncode == 0 else [p.stdout[-800:]]), p.stdout.strip()
 
 
-def trusted_closure():
-    """Every module with a definition that a statement depends on has a fingerprint."""
+UNUSED = ROOT / "tools/unused.txt"
+
+
+def reach(write=False):
+    """`tools/Reach.lean`: the declarations that no statement's proof, no example, no test program,
+    no theorem printed by `Midfall/Proofs/Checks.lean` and no syntax that proofs use (a tactic, a
+    simp set, a simproc) reaches, and that no proof names in its text (part `none`). They must be
+    those of `tools/unused.txt`, the list of what was unused when the gate was written: a
+    declaration that joins them fails (remove it, or list it with a reason), and so does an entry
+    that is used again or gone (remove the entry). The failures, and the sizes of the parts.
+
+    *Named in a proof's text* (part `named`): some end of the declaration's name (`look_nil` of
+    `Midfall.Ir.look_nil`) is a word of the code, comments left out, of a file of `Midfall/`
+    outside the declaration itself. This is how a `simp` list, a tactic or `#guard` uses a lemma
+    that its proof term does not keep: `simp` applies a lemma proved by `rfl` without naming it. An
+    end of one component must have at least six letters or an underscore, so that `mk` or `refl`
+    alone does not count. The part can be a little too large (a word of another namespace with
+    the same end), so `none` can be a little too small."""
+    import tempfile
+    words = set()
+    ident = re.compile(r"[^\W\d][\w'!?₀-₉]*(?:\.[^\W\d][\w'!?₀-₉]*)*")
+    for f in [*(ROOT / "test").rglob("*.lean"), *(ROOT / "tools").glob("*.lean")]:
+        if f.name != "Reach.lean" and ".lake" not in f.parts:
+            for w in ident.findall(f.read_text(errors="ignore")):
+                # `b.out.verifierLines` names `verifierLines` by dot notation: keep every end too
+                parts = w.split(".")
+                words |= {".".join(parts[i:]) for i in range(len(parts))}
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as t:
+        t.write("\n".join(sorted(words)))
+    printed = re.findall(r"^#print axioms (\S+)", (ROOT / "Midfall/Proofs/Checks.lean").read_text(), re.M)
+    opens = re.findall(r"^open (.*)$", (ROOT / "Midfall/Proofs/Checks.lean").read_text(), re.M)
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as c:
+        # a printed name is short after an `open`: try it under each opened namespace too
+        spaces = [""] + [n + "." for o in opens for n in o.split()]
+        c.write("\n".join(sorted({sp + n for n in printed for sp in spaces})))
+    env = lean_env() | {"REACH_WORDS": t.name, "REACH_CHECKED": c.name}
+    p = subprocess.run(["lake", "env", "lean", "tools/Reach.lean"], cwd=ROOT, env=env, text=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    os.unlink(t.name); os.unlink(c.name)
+    rows = [l.split("\t") for l in p.stdout.splitlines()]
+    last = next((r for r in rows if r[0] == "parts"), None)
+    if p.returncode != 0 or last is None: return [p.stdout[-800:]], ""
+    seen = text_words()
+    def named(r):
+        _, m, n, first, end = r
+        own = m.replace(".", "/") + ".lean"
+        parts = n.split(".")
+        ends = [".".join(parts[i:]) for i in range(len(parts))]
+        ends = [e for e in ends if "." in e or "_" in e or len(e) >= 6]
+        return any(f != own or not int(first) <= line <= int(end)
+                   for e in ends for f, line in seen.get(e, ()))
+    unnamed = [r for r in rows if r[0] == "none" and not named(r)]
+    none = {r[2]: (r[1], r[3]) for r in unnamed}
+    sizes = dict(x.split(" ") for x in last[1:-1])
+    sizes["named"] = str(int(sizes["none"]) - len(unnamed)); sizes["none"] = str(len(unnamed))
+    if write:
+        UNUSED.write_text(
+            "# The declarations that no statement's proof, no example and no test program used when\n"
+            "# the gate was written (tools/Reach.lean; PLAN §3, decision 121): module, name. The gate\n"
+            "# fails when one is added to them, and when an entry is used again or removed.\n" +
+            "".join(f"{m}\t{n}\n" for n, (m, _) in sorted(none.items(), key=lambda x: (x[1][0], x[0]))))
+    listed = {l.split("\t")[1] for l in UNUSED.read_text().splitlines()
+              if l and not l.startswith("#")} if UNUSED.exists() else set()
+    def where(n):
+        m, line = none[n]
+        return f"{m.replace('.', '/')}.lean:{line}"
+    bad = [f"{where(n)}: {n} is used by no proof, example or test: remove it" for n in sorted(none.keys() - listed)]
+    bad += [f"{n}: in tools/unused.txt but used, or gone: remove the entry" for n in sorted(listed - none.keys())]
+    order = ["proof", "example", "test", "check", "syntax", "named", "none"]
+    return bad, " (" + ", ".join(f"{k} {sizes[k]}" for k in order) + ")"
+
+
+def text_words():
+    """The words of the code of `Midfall/**/*.lean`, comments left out, with every end of a dotted
+    word: word -> list of (file, line)."""
+    ident = re.compile(r"[^\W\d][\w'!?₀-₉]*(?:\.[^\W\d][\w'!?₀-₉]*)*")
+    out = {}
+    for f in (ROOT / "Midfall").rglob("*.lean"):
+        rel = str(f.relative_to(ROOT))
+        depth = 0
+        for no, line in enumerate(f.read_text(errors="ignore").splitlines(), 1):
+            code, i = "", 0
+            while i < len(line):
+                if depth > 0:
+                    if line.startswith("-/", i): depth -= 1; i += 2
+                    elif line.startswith("/-", i): depth += 1; i += 2
+                    else: i += 1
+                elif line.startswith("/-", i): depth += 1; i += 2
+                elif line.startswith("--", i): break
+                elif line[i] == '"':
+                    j = i + 1
+                    while j < len(line) and line[j] != '"': j += 2 if line[j] == "\\" else 1
+                    code += " "; i = j + 1
+                else: code += line[i]; i += 1
+            for w in ident.findall(code):
+                parts = w.split(".")
+                for k in range(len(parts)):
+                    out.setdefault(".".join(parts[k:]), []).append((rel, no))
+    return out
+
+
+def lean_env():
+    """The environment with the toolchain of `.toolchain` first, if there is one."""
     env = dict(os.environ)
     tc = next((ROOT / ".toolchain").glob("lean-*/bin"), None)
     if tc: env["PATH"] = f"{tc}:{env['PATH']}"
-    p = subprocess.run(["lake", "env", "lean", "tools/TrustedClosure.lean"], cwd=ROOT, env=env, text=True,
+    return env
+
+
+def run_closure():
+    """The output of `tools/TrustedClosure.lean`, which reads the built `Midfall.Statements`."""
+    return subprocess.run(["lake", "env", "lean", "tools/TrustedClosure.lean"], cwd=ROOT,
+                          env=lean_env(), text=True, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT)
+
+
+def build_statements():
+    """Build `Midfall.Statements` and what it imports, for `--definitions`; the errors."""
+    p = subprocess.run(["lake", "build", "Midfall.Statements"], cwd=ROOT, env=lean_env(), text=True,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if p.returncode == 0: return []
+    return [l for l in p.stdout.splitlines() if "error" in l] or [p.stdout[-800:]]
+
+
+def trusted_closure(p=None):
+    """Every module with a definition that a statement depends on has a fingerprint."""
+    p = p or run_closure()
     m = re.search(r"^.*statements: (.*)$", p.stdout, re.M)
     if p.returncode or not m: return [p.stdout[-800:]], 0
     mods = m.group(1).split()
     covered = {str(f.relative_to(ROOT)) for t in TRUSTED for f in lean(t)}
     return [f"{n}: gives a statement its meaning, but has no fingerprint" for n in mods
             if n.replace(".", "/") + ".lean" not in covered], len(mods)
+
+
+def source_of(module):
+    """The file of a module of the library or of the vendored model of Yul."""
+    path = module.replace(".", "/") + ".lean"
+    return "vendor/yul-semantics/" + path if module.startswith("YulSemantics") else path
+
+
+def definitions(p):
+    """The constants of the project that the statements depend on, from the `C` lines of
+    `tools/TrustedClosure.lean` (see there), as dictionaries; and the numbers of the other packages'
+    constants they mention, from the `X` lines: {(part, package): number}."""
+    defs, outside = [], {}
+    for line in p.stdout.splitlines():
+        f = line.split("\t")
+        if f[0] == "C" and len(f) == 10:
+            defs.append(dict(part=f[1], module=f[2], name=f[3], kind=f[4], hash=f[5],
+                             first=int(f[6]), last=int(f[7]), own=f[8] == "true", owner=f[9],
+                             file=source_of(f[2])))
+        elif f[0] == "X" and len(f) == 4:
+            outside[(f[1], f[2])] = int(f[3])
+    return defs, outside
+
+
+def definitions_text(defs):
+    """The text of `tools/trusted-definitions.txt`: a hash, a module and a name on each line."""
+    rows = sorted((d["module"], d["name"], d["hash"]) for d in defs if d["part"] == "main")
+    return ("# Generated by tools/gates.py from tools/TrustedClosure.lean (--accept-statements,\n"
+            "# --write-definitions). For each constant that the statements depend on, the hash of\n"
+            "# its kernel type and value, its module and its name. The list of them for a reader:\n"
+            "# docs/TRUSTED-DEFINITIONS.md.\n"
+            + "".join(f"{h}  {m}  {n}\n" for m, n, h in rows))
+
+
+def definitions_changes(defs):
+    """The constants whose hash differs from `tools/trusted-definitions.txt`, and those added and
+    removed, one line each, after a line with the numbers; nothing if there is no difference."""
+    if not DEFS.exists():
+        return [f"{DEFS.relative_to(ROOT)} is missing (tools/gates.py --write-definitions)"]
+    old = {}
+    for line in DEFS.read_text().splitlines():
+        if line and not line.startswith("#"):
+            h, m, n = line.split("  ", 2)
+            old[(m, n)] = h
+    now = {(d["module"], d["name"]): d for d in defs if d["part"] == "main"}
+
+    def at(d):
+        inside = "" if d["owner"] == d["name"] else f"in {d['owner']}, "
+        return f"{d['kind']} {d['name']} ({inside}{d['file']}:{d['first']})"
+
+    changed = [f"changed: {at(d)}" for k, d in sorted(now.items())
+               if k in old and old[k] != d["hash"]]
+    added = [f"added: {at(d)}" for k, d in sorted(now.items()) if k not in old]
+    removed = [f"removed: {n} ({m})" for m, n in sorted(old) if (m, n) not in now]
+    if not changed + added + removed: return []
+    return [f"{len(changed)} changed, {len(added)} added, {len(removed)} removed: needs the user's "
+            "approval"] + changed + added + removed
+
+
+def listed(defs):
+    """The declarations a reader reads: those with a range in the source that no other one of the
+    list contains. Constructors, fields and recursors are read with their type, a helper after
+    `where`, a derived instance or a constant that Lean made with the declaration around it. A
+    constant that Lean made stands for the declaration it belongs to (its `owner`), when that
+    declaration is not reached itself."""
+    rows = sorted((d for d in defs if d["kind"] not in ("constructor", "field", "recursor")),
+                  key=lambda d: (d["module"], d["first"], -d["last"], not d["own"], len(d["name"])))
+    out = []
+    for d in rows:
+        if not any(k["module"] == d["module"] and k["first"] <= d["first"] <= d["last"] <= k["last"]
+                   for k in out):
+            out.append(d)
+    return out
+
+
+def lines_of(defs, code=False):
+    """The number of source lines of `defs`, each line counted once; with `code`, only those with
+    code on them (not blank, not only a comment)."""
+    seen = {(d["file"], n) for d in defs for n in range(d["first"], d["last"] + 1)}
+    if not code: return len(seen)
+    text = {f: names.strip((ROOT / f).read_text()).splitlines() for f in {f for f, _ in seen}}
+    return sum(1 for f, n in seen if n <= len(text[f]) and text[f][n - 1].strip())
+
+
+DOC_HEAD = """# The trusted definitions
+
+*Generated by `tools/gates.py` from `tools/TrustedClosure.lean`; do not edit. `python3
+tools/gates.py --write-definitions` writes it again, and `--accept-statements` does too. The gate
+fails when it is not the list that the tree gives.*
+
+The ten statements of `Midfall/Statements.lean` say what they say through the definitions they use.
+Lean checks the proofs; that the definitions mean what the documents say, only a reader can check.
+This is what such a reader has to read: every definition of the library and of the vendored model
+of Yul that the statements depend on. Lean computes the list from the statements. It follows types
+and the values of definitions: structures with their fields, inductives with their constructors,
+instances. A theorem that a definition mentions is in it with its statement, not its proof.
+
+A row is a declaration with its docstring: its full name, its lines, where it starts. A declaration
+inside another one (a constructor, a field, a helper after `where`, a derived instance, a `match`
+that Lean made) has no row of its own. Lines count each source line once.
+
+The trusted files are fingerprinted as wholes (`tools/statements.sha256`). Every constant behind the
+rows, those that Lean made included, also has a hash of its kernel type and value in
+`tools/trusted-definitions.txt`. When a trusted file changes, `tools/gates.py` names the constants
+whose hash changed, and those added and removed, so that the change is approved as a short list.
+
+## Totals
+
+| | modules | declarations | constants | lines | of them code |
+|---|---:|---:|---:|---:|---:|
+{totals}
+
+Constants are all that Lean has for the rows: constructors, fields, recursors and what it made. The
+lines of code are those that are not blank and not only a comment. The trusted files have
+{files} lines in all. The statements also mention {others} constants of other packages, which are
+not listed ({packages}).
+
+## `Coverage`
+
+`Statements.Coverage` also depends on the generator's planner, through `Supported`, and
+`tools/TrustedClosure.lean` walks it apart. What it reaches beyond the list below is in these
+modules, which are not fingerprinted: an error in them can make the class of supported keys larger
+or smaller than the documents say, but cannot make a wrong contract.
+
+{coverage}
+
+## The definitions, by module
+"""
+
+
+def definitions_doc(defs, outside):
+    """The text of `docs/TRUSTED-DEFINITIONS.md`: `DOC_HEAD`, then a table for each module."""
+    main = [d for d in defs if d["part"] == "main"]
+    rows = listed(main)
+    totals = []
+    for label, pick in (("`Midfall`", lambda m: m.startswith("Midfall")),
+                        ("`YulSemantics` (vendored)", lambda m: m.startswith("YulSemantics")),
+                        ("all", lambda m: True)):
+        ds, rs = [d for d in main if pick(d["module"])], [d for d in rows if pick(d["module"])]
+        totals.append(f"| {label} | {len({d['module'] for d in ds})} | {len(rs)} | {len(ds)} | "
+                      f"{lines_of(ds):,} | {lines_of(ds, code=True):,} |")
+    others = sorted(((k, n) for (part, k), n in outside.items() if part == "main"),
+                    key=lambda x: (-x[1], x[0]))
+    coverage = sorted({d["module"] for d in defs if d["part"] == "coverage"}
+                      - {d["module"] for d in main})
+    files = sum(len(f.read_text().splitlines()) for t in TRUSTED for f in lean(t))
+    out = [DOC_HEAD.format(totals="\n".join(totals), others=f"{sum(n for _, n in others):,}",
+                           files=f"{files:,}",
+                           packages=", ".join(f"{k} {n}" for k, n in others),
+                           coverage="\n".join(f"* `{m}`" for m in coverage))]
+    for m in sorted({d["module"] for d in rows}):
+        rs = sorted((d for d in rows if d["module"] == m), key=lambda d: d["first"])
+        f = rs[0]["file"]
+        ds = [d for d in main if d["module"] == m]
+        out += [f"### `{m}`", "",
+                f"[`{f}`](../{f}): {len(rs)} declarations, {lines_of(ds):,} lines, "
+                f"{lines_of(ds, code=True):,} of them code.", "",
+                "| name | lines | where |", "|---|---:|---|"]
+        out += [f"| `{d['owner']}` | {d['last'] - d['first'] + 1} | "
+                f"[{f}:{d['first']}](../{f}#L{d['first']}) |" for d in rs]
+        out.append("")
+    return "\n".join(out)
+
+
+def definitions_check(report, changed_files, write):
+    """Part 2 after a build: the closure is complete, the definitions are the recorded ones, the
+    list is current. `write`: first write the two files of the definitions."""
+    start = time.time()
+    p = run_closure()
+    seconds = time.time() - start
+    open_mods, n = trusted_closure(p)
+    report("trusted files, complete", open_mods, f" ({n} modules behind the statements)")
+    if p.returncode: return
+    defs, outside = definitions(p)
+    main = [d for d in defs if d["part"] == "main"]
+    if write:
+        DEFS.write_text(definitions_text(defs))
+        DEFS_DOC.write_text(definitions_doc(defs, outside))
+    changes = definitions_changes(defs)
+    note = "" if changes or not changed_files else "; the trusted files changed, no definition did"
+    report("trusted definitions", changes,
+           f" ({len(main)} constants, {len(listed(main))} declarations, {lines_of(main):,} lines, "
+           f"{seconds:.0f} s{note})")
+    current = DEFS_DOC.exists() and DEFS_DOC.read_text() == definitions_doc(defs, outside)
+    report("trusted definitions, the list", [] if current else [
+        f"{DEFS_DOC.relative_to(ROOT)} is not the list of the tree: tools/gates.py "
+        "--write-definitions writes it (after the definitions are approved)"])
 
 
 def imported(f):
@@ -161,6 +498,13 @@ def main():
     a = argparse.ArgumentParser()
     a.add_argument("--key"); a.add_argument("--verifier")
     a.add_argument("--accept-statements", action="store_true")
+    a.add_argument("--definitions", action="store_true",
+                   help="only the trusted files and definitions, after building Midfall.Statements")
+    a.add_argument("--write-definitions", action="store_true",
+                   help="as --definitions, and first write tools/trusted-definitions.txt and "
+                        "docs/TRUSTED-DEFINITIONS.md (not the file fingerprints)")
+    a.add_argument("--write-unused", action="store_true",
+                   help="write tools/unused.txt, the declarations that nothing uses, from the tree")
     a = a.parse_args()
     fail = False
 
@@ -170,19 +514,29 @@ def main():
         print(f"{name}: {'FAIL' if bad else 'ok'}{note}")
         for b in bad[:40]: print("  " + b)
 
-    report("text", text_checks())
+    only = a.definitions or a.write_definitions
+    if not only: report("text", text_checks(), NAMES)
     now = fingerprints()
     if a.accept_statements:
         PRINTS.write_text("".join(f"{h}  {t}\n" for t, h in now.items()))
     old = dict(reversed(l.split("  ")) for l in PRINTS.read_text().splitlines()) if PRINTS.exists() else {}
-    report("trusted files", [f"{t} changed: needs the user's approval" for t in now if old.get(t) != now[t]])
+    changed_files = [t for t in now if old.get(t) != now[t]]
+    report("trusted files", [f"{t} changed: needs the user's approval" for t in changed_files])
+    if only:
+        bad = build_statements()
+        report("build of Midfall.Statements", bad)
+        if not bad:
+            definitions_check(report, changed_files, a.write_definitions or a.accept_statements)
+        print("FAILED" if fail else "ALL OK")
+        return 1 if fail else 0
     bad, n = build()
     report("build and axioms", bad, f" ({n} theorems reported)")
     if not bad:
         lost_axioms, walk = axiom_walk()
         report("axioms of every declaration", lost_axioms, f" ({walk})")
-        open_mods, n = trusted_closure()
-        report("trusted files, complete", open_mods, f" ({n} modules behind the statements)")
+        unused, parts = reach(a.write_unused)
+        report("declarations that something uses", unused, parts)
+        definitions_check(report, changed_files, a.accept_statements)
     pin = ROOT / "corpus/pin-outputs"
     rel = lambda ps: [str(p.relative_to(ROOT)) for p in sorted(ps)]
     ver = rel(pin.glob("*/Halo2Verifier.sol"))
@@ -203,6 +557,10 @@ def main():
             "corpus, quotient block": ["midfall-corpus", "--identities", "corpus/pin-outputs"],
             "corpus, refused and raised": ["midfall-corpus", "--build", "corpus/pin-outputs"],
             "corpus, supported": ["midfall-corpus", "--supported", "corpus/pin-outputs"],
+            # the generated keys (PLAN §3, decision 127): their recorded facts, and the class
+            # against the generator; their calls take hours and are run by hand
+            "generated keys, facts": ["midfall-corpus", "corpus/generated/keys"],
+            "generated keys, supported": ["midfall-corpus", "--supported", "corpus/generated/keys"],
             "corpus, quotient values": ["midfall-corpus", "--quotient-values", "corpus/pin-outputs"],
             "corpus, read schedule": ["midfall-schedule", "corpus/pin-outputs",
                                       "corpus/conformance/poseidon", "corpus/conformance/poseidon-testsrs"],

@@ -70,7 +70,7 @@ theorem acc_refines {I : GenInput} {z : QuotientSizes} {p : Plan} (hp : Plan.of 
       have hT : accT g1 P.g₁ p vk inst = some none := by unfold accT; rw [h]
       have hC : accC p = [] := by unfold accC; rw [hA]; rfl
       rw [hT, hC]
-      exact ⟨σ, rfl, trivial, fun _ _ => rfl⟩
+      exact ⟨V, σ, rfl, ⟨rfl, trivial⟩, fun _ _ => rfl⟩
 
 end Msm
 

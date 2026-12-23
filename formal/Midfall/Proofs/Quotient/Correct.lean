@@ -52,8 +52,8 @@ variable {p : ℕ} [Fact (Nat.Prime p)]
 def runOps (cfg : QCfg) (len : Nat) (σ : Store) (M : Machine p) (calls : NK → Prop) :
     Operands where
   const c := cfg.const c = frWord (M.const c)
-  addr q := σ (.mem "data" (dIdx cfg len q)) = frWord (wordV M.mem q)
-  fold s g := s < cfg.nsel ∧ (g ≠ 0 → σ (.mem "spow" g) = frWord (M.y ^ g))
+  addr q := σ (.mem .data (dIdx cfg len q)) = frWord (wordV M.mem q)
+  fold s g := s < cfg.nsel ∧ (g ≠ 0 → σ (.mem .spow g) = frWord (M.y ^ g))
   native := calls
 
 /-- **The compiled program adds the identities' values to the accumulators.**
@@ -97,8 +97,8 @@ theorem compile_correct (hp : p = frMod) {cs : ConstraintSystem (Fr p)} {deg : N
     {prog : List QInstr} (hq : toQL P.code = some prog) {cfg : QCfg} {len : Nat}
     (ht : P.consts <+: cfg.pre.drop cfg.chead) (hs : (selectorCols cs).length ≤ cfg.nsel)
     {ae fe ie ch : Array (Fr p)} {σ : Store}
-    (hE : EvalWords cfg len cs L ae fe ie ch fun i => σ (.mem "data" i))
-    {y : Fr p} (hy : ∀ g, g ≠ 0 → g ≤ P.maxPower → σ (.mem "spow" g) = frWord (y ^ g))
+    (hE : EvalWords cfg len cs L ae fe ie ch fun i => σ (.mem .data i))
+    {y : Fr p} (hy : ∀ g, g ≠ 0 → g ≤ P.maxPower → σ (.mem .spow g) = frWord (y ^ g))
     {K : Slot → Prop} (hK : Scratch K) :
     ∃ vs : List (Fr p), vs.length = P.gates.length ∧
       refGates (Expression.verifierCallbacks ae fe ie ch) cs.gates =
@@ -121,7 +121,7 @@ theorem compile_correct (hp : p = frMod) {cs : ConstraintSystem (Fr p)} {deg : N
   -- native calls are the identities' folds. `compile_run` gives its run, `run_sim` the
   -- interpreter's.
   obtain ⟨n, code, C, -⟩ := compiled h
-  let v : QMem → Fr p := memVal cfg len L fun i => σ (.mem "data" i)
+  let v : QMem → Fr p := memVal cfg len L fun i => σ (.mem .data i)
   refine ⟨P.gates.map fun g => g.expr.den v, by simp, ?_, ?_⟩
   · rw [gateIds_ref C.gate fun e x he => (lower_correct (lt_word hp) hE he).1, List.zip_map']
   intro n' hn' pv lv hpv hlv nat hn np nl A hA top

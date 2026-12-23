@@ -132,23 +132,24 @@ def segmentComparisons : List (String × Nat × Nat × String) :=
    ("6d proofCursorPC", 969, 991, pr 12 (proofCursorPC p.proofCptr p.commsMptrBase)),
    ("6e phasesPC", 992, 1004, pr 12 (phasesPC p 0 25 0 p.userPhases)),
    ("6f theta squeeze", 1011, 1011, pr 12 [namedSqPC p "THETA_MPTR" 0 85]),
-   ("6g multiplicity loop", 1016, 1023, pr 12 [g1LoopPC [] "lookup_m_walk" "lkM" [] 2 1 0]),
+   ("6g multiplicity loop", 1016, 1023, pr 12 [g1LoopPC [] "lookup_m_walk" (.ex "lkM") [] 2 1 0]),
    ("6h beta, gamma", 1029, 1030,
      pr 12 [namedSqPC p "BETA_MPTR" 1 9, namedSqPC p "GAMMA_MPTR" 2 1]),
-   ("6i permutation loop", 1035, 1042, pr 12 [g1LoopPC [] "perm_z_walk" "permZ" [] 6 1 0]),
+   ("6i permutation loop", 1035, 1042, pr 12 [g1LoopPC [] "perm_z_walk" (.ex "permZ") [] 6 1 0]),
    ("6j lookupsPC", 1051, 1082, pr 12 (lookupsPC 0 25 0 0 p.lookupHelpers)),
-   ("6k trashcan loop", 1094, 1101, pr 12 [g1LoopPC [] "trashcan_walk" "trash" [] 1 1 0]),
+   ("6k trashcan loop", 1094, 1101, pr 12 [g1LoopPC [] "trashcan_walk" (.ex "trash") [] 1 1 0]),
    ("6l y squeeze", 1106, 1106, pr 12 [namedSqPC p "Y_MPTR" 4 5]),
-   ("6m quotient loop", 1117, 1124, pr 12 [g1LoopPC [] "quotient_walk" "quot" [] 4 1 0]),
+   ("6m quotient loop", 1117, 1124, pr 12 [g1LoopPC [] "quotient_walk" (.ex "quot") [] 4 1 0]),
    ("6n evaluation loop", 1142, 1157, pr 16 [frLoopPC
       [c' "Proof evaluation scalars must be canonical Fr elements",
        c' "before they are absorbed or made available to quotient",
        c' "reconstruction."] true 102 1 0]),
-   ("6o f_com read", 1170, 1172, pr 12 (g1ReadPC [] [] (pn "F_COM_MPTR" 0x6ae0) none "fCom" 1 0)),
+   ("6o f_com read", 1170, 1172,
+     pr 12 (g1ReadPC [] [] (pn "F_COM_MPTR" 0x6ae0) none (.ex "fCom") 1 0)),
    ("6p x3 mask", 1177, 1186, pr 12 [x3MaskPC (p.chAt 8) (p.chIdx 8)]),
    ("6q q_eval loop", 1197, 1205,
      pr 12 [frLoopPC [c' "Canonical Fr check before transcript absorption."] false 5 1 0]),
-   ("6r pi read", 1216, 1218, pr 12 (g1ReadPC [] [] (pn "PI_MPTR" 0x6b60) none "pi" 1 0)),
+   ("6r pi read", 1216, 1218, pr 12 (g1ReadPC [] [] (pn "PI_MPTR" 0x6b60) none (.ex "pi") 1 0)),
    ("6s closePC", 1220, 1232, pr 12 (closePC p.numInstanceCptr))]
 
 /-! ### Shadowing -/
@@ -195,7 +196,7 @@ def calldataOf (p : TranscriptPlan) : List UInt8 :=
     `let success := 1`, then the segment's erasure. -/
 def progOf (p : TranscriptPlan) : List (Stmt EVM.Op) :=
   toAstL ((transcriptInitPF 0x80).toCst ++ (commonWordPF 0).toCst ++ (g1PF 0).toCst ++
-      (squeezePF p.transcriptMptr 0 "ch" 0).toCst) ++
+      (squeezePF p.transcriptMptr 0 .ch 0).toCst) ++
     [.letDecl ["r"] (some (.lit (.number frMod))),
      .letDecl ["success"] (some (.lit (.number 1)))] ++
     toAstL (toCstL (transcriptPC p))

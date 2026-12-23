@@ -259,7 +259,7 @@ theorem rhsMsm_code (A : AccPlan) (ht : A.tail = []) (n : ℕ) :
     ∃ io : CallIO, toACodeL (accTailsPC A) ++ toACodeL (accRhsMsmPC A n) =
         [.letE "acc_msm_len" (.op2 .sub (av "acc_pair_ptr") (av "acc_scratch")),
           .ifNZ (av "acc_msm_len") [.ifNZ (av "out") [.callFlag n "out" io]]] ∧
-      io.addr = 0x0c ∧ io.inR = "inv" ∧ io.inI = A.scratchIx ∧ io.inW = 5 ∧ io.outR = "data" ∧
+      io.addr = 0x0c ∧ io.inR = .inv ∧ io.inI = A.scratchIx ∧ io.inW = 5 ∧ io.outR = .data ∧
         io.outI = A.rhs.ix ∧ io.outW = 4 := by
   refine ⟨_, by rw [accTailsPC, ht]; rfl, rfl, rfl, rfl, ?_, rfl, rfl, rfl⟩
   show 5 * (A.tail.length + 1) = 5

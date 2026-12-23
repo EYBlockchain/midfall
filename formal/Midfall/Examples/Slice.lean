@@ -76,7 +76,7 @@ open Midfall.Proofs.Algebra
 /-- The helper table of the slice: the printed helpers, each entry `PFn.sig` of its builder. -/
 def hlpF (tm : Nat) : Fns :=
   [scalarInvPF 0x2600 0, transcriptInitPF 0x80, commonWordPF 0, g1PF 0,
-    squeezePF tm 0 "ch" 0].map PFn.sig
+    squeezePF tm 0 .ch 0].map PFn.sig
 
 /-- The slice's context. -/
 def slC (L : Layout) (tm : Nat) : Ctx := ⟨L, hlpF tm⟩
@@ -112,7 +112,7 @@ theorem slP_eq (n t0 a0 tm ic chA nSets fA rA : Nat) (trunc : Bool) :
       (advLoopPC 1 n t0 a0).toACode :: (sqCallPC (pn "X4_MPTR" chA) tm (t0 + 4 * n) ic).toACode ::
         (x4GluePC chA ic).toACode :: qGluePC.toACode ::
         (toACodeL (x4BlockPC nSets trunc fA) ++
-          [(siCallPC "y" "v" 0).toACode, .store (al rA) "out" 0 (al 1), .ret (al rA) "out" 0]) := by
+          [(siCallPC "y" "v" 0).toACode, .store (al rA) .out 0 (al 1), .ret (al rA) .out 0]) := by
   simp [slP, slPC, toACodeL_append, toACodeL, finalPC_toACode]
 
 /-- The names in scope at the start. -/
@@ -121,49 +121,51 @@ def N0 : List String := ["advice_walk", "proof_cptr", "buf_len", "r"]
 /-- **The start state**: four names in scope, the three cursors and `r` known, the meaningful
     slots `D0`, clean (no failure untested), no flags. -/
 def S0 (L : Layout) (p0 t0 a0 : Nat) (D0 : DSet) : SState :=
-  ⟨N0, [("buf_len", BitVec.ofNat 256 (L.addr "tr" t0)), ("proof_cptr", BitVec.ofNat 256 p0),
-    ("advice_walk", BitVec.ofNat 256 (L.addr "adv" a0)), ("r", rW)], D0, true, []⟩
+  { ns := N0,
+    K := [("buf_len", BitVec.ofNat 256 (L.addr .tr t0)), ("proof_cptr", BitVec.ofNat 256 p0),
+      ("advice_walk", BitVec.ofNat 256 (L.addr .adv a0)), ("r", rW)], D := D0, clean := true,
+    flags := [] }
 
 /-- **The one layout's hypotheses**: the blocks' layout facts, nothing else. -/
 structure SlLay (L : Layout) (n p0 t0 a0 tm ic chA fA rA : Nat) (D0 : DSet) : Prop where
   /-- `tr` starts at `TRANSCRIPT_MPTR`. -/
-  trB : (L.region "tr").base = tm
+  trB : (L.region .tr).base = tm
   /-- The absorbed words lie in `tr`. -/
-  trW : t0 + 4 * n ≤ (L.region "tr").words
+  trW : t0 + 4 * n ≤ (L.region .tr).words
   /-- `tr` has a word 0. -/
-  tr0 : 0 < (L.region "tr").words
+  tr0 : 0 < (L.region .tr).words
   /-- The advice words lie in `adv`. -/
-  advW : a0 + 4 * n ≤ (L.region "adv").words
+  advW : a0 + 4 * n ≤ (L.region .adv).words
   /-- `tr` lies below `adv`. -/
-  o1 : tm + 32 * (L.region "tr").words ≤ (L.region "adv").base
+  o1 : tm + 32 * (L.region .tr).words ≤ (L.region .adv).base
   /-- `adv` lies below `ch`. -/
-  o2 : (L.region "adv").base + 32 * (L.region "adv").words ≤ (L.region "ch").base
+  o2 : (L.region .adv).base + 32 * (L.region .adv).words ≤ (L.region .ch).base
   /-- `ch` lies below `fEval` (so the writes of the first two blocks keep `fEval[0]`). -/
-  o3 : (L.region "ch").base + 32 * (L.region "ch").words ≤ (L.region "fEval").base
+  o3 : (L.region .ch).base + 32 * (L.region .ch).words ≤ (L.region .fEval).base
   /-- The challenge slot lies in `ch`. -/
-  chW : ic < (L.region "ch").words
+  chW : ic < (L.region .ch).words
   /-- `fEval` has a word 0. -/
-  fW : 0 < (L.region "fEval").words
+  fW : 0 < (L.region .fEval).words
   /-- `fr` is at the printed `0x2600`. -/
-  frB : (L.region "fr").base = 0x2600
+  frB : (L.region .fr).base = 0x2600
   /-- `fr` has 6 words. -/
-  frW : 6 ≤ (L.region "fr").words
+  frW : 6 ≤ (L.region .fr).words
   /-- `out` has a word 0. -/
-  outW : 0 < (L.region "out").words
+  outW : 0 < (L.region .out).words
   /-- The proof cursor does not wrap. -/
   cp : p0 + 128 * n < 2 ^ 256
   /-- `X4_MPTR` is the challenge slot's address. -/
-  chA : chA = L.addr "ch" ic
+  chA : chA = L.addr .ch ic
   /-- `F_EVAL_MPTR` is `fEval[0]`'s address. -/
-  fA : fA = L.addr "fEval" 0
+  fA : fA = L.addr .fEval 0
   /-- `RETURN_MPTR` is `out[0]`'s address. -/
-  rA : rA = L.addr "out" 0
+  rA : rA = L.addr .out 0
   /-- The transcript words before the advice are meaningful at the start. -/
-  dTr : ∀ j < t0, D0.has L "tr" j = true
+  dTr : ∀ j < t0, D0.has L .tr j = true
   /-- `fEval[0]` is meaningful at the start. -/
-  dF : D0.has L "fEval" 0 = true
+  dF : D0.has L .fEval 0 = true
   /-- The read-only region, if any, and its address variable are called `vk`. -/
-  rom : L.RomNamed "vk" "vk"
+  rom : L.RomNamed .vk "vk"
 
 /-- **The slice is accepted from its start state**, for every `n`, `nSets ≥ 1` and both
     variants; it ends in `return`, so any bound `T` follows it.
@@ -188,9 +190,9 @@ theorem slP_triple (L : Layout) (n p0 t0 a0 tm ic chA nSets fA rA : Nat) (trunc 
       ((advLoopPC 1 n t0 a0).toACode :: (sqCallPC (pn "X4_MPTR" chA) tm (t0 + 4 * n) ic).toACode ::
         (x4GluePC chA ic).toACode :: qGluePC.toACode ::
         (toACodeL (x4BlockPC nSets trunc fA) ++
-          [(siCallPC "y" "v" 0).toACode, .store (al rA) "out" 0 (al 1)]))
-      (stPost L "out" 0 (siPost L "y" "v" (x4U trunc (letLow "Q_EVAL_CPTR" (av "proof_cptr")
-        (letLow "x4" (.load (al chA) "ch" ic) (sqPost L tm ic (advEnd L (botF (S0 L p0 t0 a0 D0))
+          [(siCallPC "y" "v" 0).toACode, .store (al rA) .out 0 (al 1)]))
+      (stPost L .out 0 (siPost L "y" "v" (x4U trunc (letLow "Q_EVAL_CPTR" (av "proof_cptr")
+        (letLow "x4" (.load (al chA) .ch ic) (sqPost L tm ic (advEnd L (botF (S0 L p0 t0 a0 D0))
         n p0 t0 a0)))) nSets))) := by
     refine Acc.cons (Acc1.ext (C := g1C L) (fsub_g1 tm) (adv_loop L _ n p0 t0 a0 fs
       ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, H.trW, H.advW, H.cp, ?_, H.rom⟩)) <|
@@ -220,7 +222,7 @@ theorem slP_triple (L : Layout) (n p0 t0 a0 tm ic chA nSets fA rA : Nat) (trunc 
   have hnf : noFlagL ((advLoopPC 1 n t0 a0).toACode ::
       (sqCallPC (pn "X4_MPTR" chA) tm (t0 + 4 * n) ic).toACode :: (x4GluePC chA ic).toACode ::
       qGluePC.toACode :: (toACodeL (x4BlockPC nSets trunc fA) ++
-        [(siCallPC "y" "v" 0).toACode, .store (al rA) "out" 0 (al 1)])) = true := by
+        [(siCallPC "y" "v" 0).toACode, .store (al rA) .out 0 (al 1)])) = true := by
     have h1 := adv_noFlag n t0 a0
     rw [← advLoopPC_toACode 1] at h1
     simp only [noFlagL, noFlagL_append, h1, sq_noFlag, x4_noFlag, si_noFlag]; rfl
@@ -258,13 +260,13 @@ def slMean (env : ExecEnv) (P : Precompiles) (σ : Store) (n p0 t0 a0 ic nSets :
     let σ1 := advStore env.calldata σ p0 t0 a0 n
     let σ2 := sqStore env σ1 (t0 + 4 * n) ic
     let x := sqHash env σ1 (t0 + 4 * n) % rW
-    let v := vFin trunc env.calldata (BitVec.ofNat 256 (p0 + 128 * n)) x (σ2 (.mem "fEval" 0))
+    let v := vFin trunc env.calldata (BitVec.ofNat 256 (p0 + 128 * n)) x (σ2 (.mem .fEval 0))
       nSets
     if v = 0 then .reject else
     match P (BitVec.ofNat 256 5) (siIn v) with
     | none => .reject
     | some out => if siIO.lenOk out then
-        .returned 1 ((Store.setOut (frameStore σ2 v) siIO out).set (.mem "out" 0) 1)
+        .returned 1 ((Store.setOut (frameStore σ2 v) siIO out).set (.mem .out 0) 1)
       else .reject
   else .reject
 
@@ -323,7 +325,7 @@ theorem slP_sem (L : Layout) (env : ExecEnv) (P : Precompiles) (V : Vars) (σ : 
   -- (4)
   simp only [semL]
   rw [si_sem _ _ _ _ _ _ _ _ _ rfl (by rw [List.cons_append, look_cons, ite_eq_left rfl])]
-  generalize vFin trunc env.calldata q x (σ2 (.mem "fEval" 0)) nSets = v
+  generalize vFin trunc env.calldata q x (σ2 (.mem .fEval 0)) nSets = v
   by_cases h0 : v = 0
   · rw [ite_eq_left h0, ite_eq_left h0]
   rw [ite_eq_right h0, ite_eq_right h0]
@@ -342,14 +344,14 @@ theorem slMean_returned_iff (env : ExecEnv) (P : Precompiles) (σ : Store)
       w = 1 ∧ (∀ j < n, g1Ok env.calldata (p0 + 128 * j)) ∧
       let σ1 := advStore env.calldata σ p0 t0 a0 n
       let v := vFin trunc env.calldata (BitVec.ofNat 256 (p0 + 128 * n))
-        (sqHash env σ1 (t0 + 4 * n) % rW) (sqStore env σ1 (t0 + 4 * n) ic (.mem "fEval" 0)) nSets
+        (sqHash env σ1 (t0 + 4 * n) % rW) (sqStore env σ1 (t0 + 4 * n) ic (.mem .fEval 0)) nSets
       v ≠ 0 ∧ ∃ out, P (BitVec.ofNat 256 5) (siIn v) = some out ∧ siIO.lenOk out = true := by
   -- Strategy: unfold `slMean` and split on each test.
   unfold slMean
   dsimp only
   generalize vFin trunc env.calldata (BitVec.ofNat 256 (p0 + 128 * n))
     (sqHash env (advStore env.calldata σ p0 t0 a0 n) (t0 + 4 * n) % rW)
-    (sqStore env (advStore env.calldata σ p0 t0 a0 n) (t0 + 4 * n) ic (.mem "fEval" 0)) nSets = v
+    (sqStore env (advStore env.calldata σ p0 t0 a0 n) (t0 + 4 * n) ic (.mem .fEval 0)) nSets = v
   by_cases hg : ∀ j < n, g1Ok env.calldata (p0 + 128 * j)
   · rw [ite_eq_left hg]
     by_cases h0 : v = 0
@@ -391,8 +393,8 @@ theorem slP_holds (hn : 0 < nSets) (H : SlLay L n p0 t0 a0 tm ic chA fA rA D0)
   have h := holds_block_any P (slC L tm)
     (slP n t0 a0 tm ic chA nSets fA rA trunc) _ (isBlockOf_append _ _) (S0 L p0 t0 a0 D0) R hR 1
     (slP_sites ..) env funs V σ st hI
-  rwa [slP_sem L env P V σ (BitVec.ofNat 256 (L.addr "tr" t0))
-      (BitVec.ofNat 256 (L.addr "adv" a0)) n p0 t0 a0 tm ic chA nSets fA rA trunc hn
+  rwa [slP_sem L env P V σ (BitVec.ofNat 256 (L.addr .tr t0))
+      (BitVec.ofNat 256 (L.addr .adv a0)) n p0 t0 a0 tm ic chA nSets fA rA trunc hn
     (Inv.look hI (by simp [S0, look_cons])) (Inv.look hI (by simp [S0, look_cons]))
     (Inv.look hI (by simp [S0, look_cons])) (Inv.look hI (by simp [S0, look_cons])) H.cp] at h
 

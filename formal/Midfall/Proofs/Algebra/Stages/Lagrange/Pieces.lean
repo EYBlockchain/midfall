@@ -75,7 +75,7 @@ macro "line" "[" ts:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
     `lagrange_section`. -/
 theorem xPow_sem (P : LagrangePlan) (x : Fr r) (V : Vars) (σ : Store)
     (hr : look V "r" = some rW)
-    (hx : σ (.mem "data" (dataIx P.challengeMptr (P.at' 5))) = wd x) :
+    (hx : σ (.mem .data (dataIx P.challengeMptr (P.at' 5))) = wd x) :
     semL C env ω (toACodeL (xPowPC P)) V σ = .next (lagV1 P x V) σ := by
   have hloop := forN_flat (C := C) (env := env) (ω := ω) (n := P.k)
     (init := toACodeL [.letE "idx" (pd 0)])
@@ -115,12 +115,12 @@ theorem rowRootT_succ (om omi : Fr r) (l e : ℕ) :
 theorem overTable_sem (P : LagrangePlan) (ex : ℕ → PExpr) (f : ℕ → U256) (om omi : Fr r)
     (V : Vars) (σ : Store) (hr : look V "r" = some rW) (ho : look V "omega" = some (wd om))
     (hm : look V "mptr" = some (BitVec.ofNat 256 P.xN))
-    (h6 : σ (.mem "vk" 6) = wd (omi ^ P.numNegLagranges))
+    (h6 : σ (.mem .vk 6) = wd (omi ^ P.numNegLagranges))
     (he : ∀ e < P.den, ∀ w, (ex e).toAExpr.eval env
       (("pow_of_omega", wd (rowRootT om omi P.numNegLagranges e)) :: vset V "mptr" w)
-      (writes σ "data" (fun t => P.tab 0 + t) f e) = f e) :
-    (overTablePC P fun e => .store (pv "mptr") "data" (P.tab e) (ex e)).toACode.sem C env ω V σ =
-      .next (vset V "mptr" (lagEnd P)) (writes σ "data" (fun t => P.tab 0 + t) f P.den) := by
+      (writes σ .data (fun t => P.tab 0 + t) f e) = f e) :
+    (overTablePC P fun e => .store (pv "mptr") .data (P.tab e) (ex e)).toACode.sem C env ω V σ =
+      .next (vset V "mptr" (lagEnd P)) (writes σ .data (fun t => P.tab 0 + t) f P.den) := by
   have htab : ∀ e, P.tab e = P.tab 0 + e := fun e => rfl
   have hr' : ∀ w, look (vset V "mptr" w) "r" = some rW := fun w => by
     rw [look_vset_ne _ _ _ _ (by decide), hr]
@@ -130,17 +130,17 @@ theorem overTable_sem (P : LagrangePlan) (ex : ℕ → PExpr) (f : ℕ → U256)
     look_vset_same _ _ _ (mem_of_look hm)
   have hloop := forN_flat (C := C) (env := env) (ω := ω) (n := P.den)
     (init := toACodeL
-      [.letE "pow_of_omega" (.load (pn "OMEGA_INV_TO_L_MPTR" (P.vkMptr + 32 * 6)) "vk" 6)])
+      [.letE "pow_of_omega" (.load (pn "OMEGA_INV_TO_L_MPTR" (P.vkMptr + 32 * 6)) .vk 6)])
     (c := PExpr.toAExpr (.op2 .lt (pv "mptr") (pv "mptr_end")))
     (post := fun _ => toACodeL [.assign "mptr" (padd (pv "mptr") (ph 0x20))])
-    (body := fun e => toACodeL [.store (pv "mptr") "data" (P.tab e) (ex e),
+    (body := fun e => toACodeL [.store (pv "mptr") .data (P.tab e) (ex e),
       .assign "pow_of_omega" (pmulmod (pv "pow_of_omega") (pv "omega") (pv "r"))])
     (V := V) (σ := σ)
     (fun j => ("pow_of_omega", wd (rowRootT om omi P.numNegLagranges j)) ::
       vset V "mptr" (BitVec.ofNat 256 (P.xN + 32 * j)))
     (fun j => ("pow_of_omega", wd (rowRootT om omi P.numNegLagranges (j + 1))) ::
       vset V "mptr" (BitVec.ofNat 256 (P.xN + 32 * j)))
-    (fun j => writes σ "data" (fun t => P.tab 0 + t) f j)
+    (fun j => writes σ .data (fun t => P.tab 0 + t) f j)
     (fun _ => by simp only [List.length_cons, vset_length])
     (fun _ => by simp only [List.length_cons, vset_length])
     (by
@@ -163,22 +163,22 @@ theorem overTable_sem (P : LagrangePlan) (ex : ℕ → PExpr) (f : ℕ → U256)
     It holds for any words `u` and `ν`; that they are inverses is `denominators_sem` and
     `RepRoots` (`Stages/EarlyRel.lean`). Used by `lagrange_outside`. -/
 theorem values_sem (P : LagrangePlan) (x om omi ν : Fr r) (u : ℕ → Fr r) (V : Vars) (σ : Store)
-    (hr : look V "r" = some rW) (h3 : σ (.mem "vk" 3) = wd ν)
-    (h6 : σ (.mem "vk" 6) = wd (omi ^ P.numNegLagranges)) (hu : TabIs P u σ) :
+    (hr : look V "r" = some rW) (h3 : σ (.mem .vk 3) = wd ν)
+    (h6 : σ (.mem .vk 6) = wd (omi ^ P.numNegLagranges)) (hu : TabIs P u σ) :
     ∃ σ', semL C env ω (toACodeL (lagrangeValuesPC P)) (lagV2 P x om V) σ =
         .next (lagV3 P x om ν V) σ' ∧
       TabIs P (fun e => (x ^ 2 ^ P.k - 1) * ν * (u e * rowRootT om omi P.numNegLagranges e)) σ' ∧
-      ∀ k, ¬ cells "data" (P.tab 0) P.den k → σ' k = σ k := by
+      ∀ k, ¬ cells .data (P.tab 0) P.den k → σ' k = σ k := by
   have h := overTable_sem (C := C) (env := env) (ω := ω) P
     (fun e => pmulmod (pv "l_i_common")
-       (pmulmod (.load (pv "mptr") "data" (P.tab e)) (pv "pow_of_omega") (pv "r")) (pv "r"))
+       (pmulmod (.load (pv "mptr") .data (P.tab e)) (pv "pow_of_omega") (pv "r")) (pv "r"))
     (fun e => wd ((x ^ 2 ^ P.k - 1) * ν * (u e * rowRootT om omi P.numNegLagranges e))) om omi
     (("l_i_common", wd ((x ^ 2 ^ P.k - 1) * ν)) :: vset (lagV2 P x om V) "mptr"
       (BitVec.ofNat 256 P.xN)) σ (by simp [look_cons, vset, lagV2, lagV1, hr])
     (by simp [look_cons, vset, lagV2, lagV1]) (by simp [look_cons, vset, lagV2, lagV1]) h6
     (fun e he w => by
-      have hw : writes σ "data" (fun t => P.tab 0 + t) (fun e => wd ((x ^ 2 ^ P.k - 1) * ν *
-          (u e * rowRootT om omi P.numNegLagranges e))) e (.mem "data" (P.tab e)) = wd (u e) := by
+      have hw : writes σ .data (fun t => P.tab 0 + t) (fun e => wd ((x ^ 2 ^ P.k - 1) * ν *
+          (u e * rowRootT om omi P.numNegLagranges e))) e (.mem .data (P.tab e)) = wd (u e) := by
         rw [writes_not _ _ _ _ _ fun t ht h => by
           have h := (Slot.mem.inj h).2
           simp only [LagrangePlan.tab] at h
@@ -189,7 +189,7 @@ theorem values_sem (P : LagrangePlan) (x om omi ν : Fr r) (u : ℕ → Fr r) (V
   have h1 : (ACode.assign "mptr" P.xNE.toAExpr).sem C env ω (lagV2 P x om V) σ =
       .next (vset (lagV2 P x om V) "mptr" (BitVec.ofNat 256 P.xN)) σ := rfl
   have h2 : (ACode.letE "l_i_common" (PExpr.toAExpr (pmulmod (pv "x_n_minus_1")
-      (.load (pn "N_INV_MPTR" (P.vkMptr + 32 * 3)) "vk" 3) (pv "r")))).sem C env ω
+      (.load (pn "N_INV_MPTR" (P.vkMptr + 32 * 3)) .vk 3) (pv "r")))).sem C env ω
       (vset (lagV2 P x om V) "mptr" (BitVec.ofNat 256 P.xN)) σ =
       .next (("l_i_common", wd ((x ^ 2 ^ P.k - 1) * ν)) :: vset (lagV2 P x om V) "mptr"
       (BitVec.ofNat 256 P.xN)) σ := by
@@ -219,7 +219,7 @@ theorem lBlind_sem (P : LagrangePlan) (hl : 2 ≤ P.numNegLagranges) (x om ν : 
     (c := PExpr.toAExpr (.op2 .lt (pv "l_i_cptr") (pv "l_i_cptr_end")))
     (post := fun _ => toACodeL [.assign "l_i_cptr" (padd (pv "l_i_cptr") (ph 0x20))])
     (body := fun j => toACodeL [.assign "l_blind" (.op3 .addmod (pv "l_blind")
-       (.load (pv "l_i_cptr") "data" (P.tab (2 + j))) (pv "r"))])
+       (.load (pv "l_i_cptr") .data (P.tab (2 + j))) (pv "r"))])
     (V := ("l_i_cptr", BitVec.ofNat 256 (P.xN + 32 * 2)) :: ("l_blind", wd (v 1)) ::
       lagV3 P x om ν V) (σ := σ)
     (fun j => ("l_i_cptr_end", BitVec.ofNat 256 (P.xN + 32 * P.numNegLagranges)) ::
@@ -240,7 +240,7 @@ theorem lBlind_sem (P : LagrangePlan) (hl : 2 ≤ P.numNegLagranges) (x om ν : 
     (fun j _ => by
       line [eval_add, show P.xN + 32 * (2 + j) + 0x20 = P.xN + 32 * (2 + (j + 1)) by omega])
   have h1 := hv 1 (by omega)
-  show semL C env ω [.letE "l_blind" (.load _ "data" (P.tab 1)), .letE "l_i_cptr" _, _] _ _ = _
+  show semL C env ω [.letE "l_blind" (.load _ .data (P.tab 1)), .letE "l_i_cptr" _, _] _ _ = _
   refine (semL_cons_next _ (V' := ("l_blind", wd (v 1)) :: lagV3 P x om ν V) (σ' := σ) ?_).trans
     ((semL_cons_next _ (V' := ("l_i_cptr", BitVec.ofNat 256 (P.xN + 32 * 2)) ::
       ("l_blind", wd (v 1)) :: lagV3 P x om ν V) (σ' := σ) ?_).trans
@@ -285,7 +285,7 @@ theorem instanceEval_sem (P : LagrangePlan) (hl : 2 ≤ P.numNegLagranges) (x om
     (post := fun _ => toACodeL [.assign "instance_cptr" (padd (pv "instance_cptr") (ph 0x20)),
                 .assign "l_i_cptr" (padd (pv "l_i_cptr") (ph 0x20))])
     (body := fun j => toACodeL [.assign "instance_eval" (.op3 .addmod (pv "instance_eval")
-       (pmulmod (.load (pv "l_i_cptr") "data" (P.tab (2 + (P.numNegLagranges - 2) + j)))
+       (pmulmod (.load (pv "l_i_cptr") .data (P.tab (2 + (P.numNegLagranges - 2) + j)))
          (.cd (pv "instance_cptr")) (pv "r")) (pv "r"))])
     (V := ("instance_eval", wd 0) :: lagV4 P x om ν b V) (σ := σ)
     (fun j => ("instance_cptr_end", BitVec.ofNat 256 (P.instanceCptr + 32 * P.numInstances)) ::
@@ -340,17 +340,17 @@ theorem instanceEval_sem (P : LagrangePlan) (hl : 2 ≤ P.numNegLagranges) (x om
     in the table. Used by `lagrange_outside`. -/
 theorem results_sem (P : LagrangePlan) (hl : 2 ≤ P.numNegLagranges) (x om ν b s w : Fr r)
     (v : ℕ → Fr r) (V : Vars) (σ : Store) (hv : TabIs P v σ)
-    (hw : σ (.mem "data" (P.tab P.den)) = wd w) :
+    (hw : σ (.mem .data (P.tab P.den)) = wd w) :
     ∃ D σ', semL C env ω (toACodeL (lagrangeResultsPC P)) (lagV5 P x om ν b s V) σ =
         .next (D ++ lagV5 P x om ν b s V) σ' ∧
-      (∀ e < 6, σ' (.mem "data" (P.tab e)) =
+      (∀ e < 6, σ' (.mem .data (P.tab e)) =
         [wd (x ^ 2 ^ P.k), wd w, wd (v 0), wd b, wd (v P.numNegLagranges), wd s].getD e 0) ∧
-      ∀ k, ¬ cells "data" (P.tab 0) 6 k → σ' k = σ k := by
+      ∀ k, ¬ cells .data (P.tab 0) 6 k → σ' k = σ k := by
   have hden : P.numNegLagranges < P.den := by rw [LagrangePlan.den]; split <;> omega
   have h0 := hv 0 (by omega)
   have h1 := hv P.numNegLagranges hden
   refine ⟨[("l_0", wd (v P.numNegLagranges)), ("l_last", wd (v 0)), ("x_n_minus_1_inv", wd w)],
-    writes σ "data" (fun t => P.tab 0 + t) (fun e =>
+    writes σ .data (fun t => P.tab 0 + t) (fun e =>
       [wd (x ^ 2 ^ P.k), wd w, wd (v 0), wd b, wd (v P.numNegLagranges), wd s].getD e 0) 6,
     ?_, fun e he => writes_up _ _ _ he, fun k hk => writes_other _ _ _ hk⟩
   simp only [lagrangeResultsPC, lagV5, lagV3, lagV2, lagV1]

@@ -19,7 +19,7 @@ The way to keep the sum enters through two parameters:
 
 ## Main definitions
 * `Adds`: **a part of a body adds the identities `ts`**, from number `n` on; it may declare
-  variables.
+  variables. A run of the part (`RunsTo`, `Runs.lean`) with the sum at its end.
 * `AddsPiece`: **so does a piece that keeps the variables.**
 * `Numbered`: the parts of a list have consecutive numbers.
 
@@ -28,9 +28,9 @@ The way to keep the sum enters through two parameters:
 * `Adds.loop`: **a counting loop whose iterations add one identity each.**
 
 ## Proof strategy
-The composition rules follow from the definitions: a part ends normally, so the next one starts from
-the variables and the store that it leaves; the inputs are in slots that no part writes. The loop is
-`forIter_inv` with the sum so far.
+The composition rules are those of `RunsTo` (`RunsTo.seq`, `RunsTo.mono`, `RunsTo.block`): a part
+ends normally, so the next one starts from the variables and the store that it leaves; the inputs
+are in slots that no part writes. The loop is `forIter_inv` with the sum so far.
 
 ## Assumptions
 None.
@@ -61,15 +61,14 @@ variable {X T : Type} (step : X → T → X) (rep : Nat → X → Store → Prop
 def Adds (W : Slot → Prop) (In Out : Store → Prop) (n : Nat) (ts : List T) (I O : Vars → Prop)
     (m : Meaning) : Prop :=
   ∀ x V σ, I V → In σ → rep n x σ →
-    ∃ V' σ', m V σ = .next V' σ' ∧ O V' ∧ Out σ' ∧ rep (n + ts.length) (ts.foldl step x) σ' ∧
-      ∀ k, ¬ W k → σ' k = σ k
+    RunsTo m W (fun V' σ' => O V' ∧ Out σ' ∧ rep (n + ts.length) (ts.foldl step x) σ') V σ
 
 /-- **A piece that keeps the variables adds the identities `ts`**, the first of which has the number
     `n`. `Y` is what the piece needs to know of the variables beside the modulus `r`. -/
 def AddsPiece (Y : Vars → Prop) (W : Slot → Prop) (In : Store → Prop) (n : Nat) (ts : List T)
     (m : Meaning) : Prop :=
   ∀ x V σ, look V "r" = some rW → Y V → In σ → rep n x σ →
-    ∃ σ', m V σ = .next V σ' ∧ rep (n + ts.length) (ts.foldl step x) σ' ∧ ∀ k, ¬ W k → σ' k = σ k
+    RunsTo m W (fun V' σ' => V' = V ∧ rep (n + ts.length) (ts.foldl step x) σ') V σ
 
 /-- **The parts `xs` have consecutive numbers from `n` on**, where part `x` has `len x` identities:
     each part has the property `P` for the number of its first identity. -/
@@ -118,10 +117,10 @@ theorem Adds.append (h₁ : Adds step rep W₁ In Mid n ts I J m₁)
     (hi : ∀ σ, In σ → Mid σ → In₂ σ) :
     Adds step rep (fun k => W₁ k ∨ W₂ k) In Out n (ts ++ us) I O (seqM m₁ m₂) := by
   intro x V σ hI hin ha
-  obtain ⟨V₁, σ₁, e₁, hJ, hm, a₁, f₁⟩ := h₁ x V σ hI hin ha
-  obtain ⟨V₂, σ₂, e₂, hO, ho, a₂, f₂⟩ := h₂ _ V₁ σ₁ hJ (hi σ₁ (hs σ σ₁ f₁ hin) hm) a₁
-  refine ⟨V₂, σ₂, by simp only [seqM, e₁, e₂], hO, ho, ?_, fun k hk =>
-    (f₂ k fun h => hk (.inr h)).trans (f₁ k fun h => hk (.inl h))⟩
+  refine (h₁ x V σ hI hin ha).seq fun V₁ σ₁ f₁ ⟨hJ, hm, a₁⟩ => ?_
+  refine (h₂ _ V₁ σ₁ hJ (hi σ₁ (hs σ σ₁ f₁ hin) hm) a₁).mono (fun _ h => h) ?_
+  rintro V₂ σ₂ ⟨hO, ho, a₂⟩
+  refine ⟨hO, ho, ?_⟩
   rwa [List.length_append, ← Nat.add_assoc, List.foldl_append]
 
 /-- More slots, weaker conditions. -/
@@ -130,8 +129,7 @@ theorem Adds.mono {W' : Slot → Prop} {Out' : Store → Prop} {I' O' : Vars →
     (hO : ∀ V, O V → O' V) (ho : ∀ σ, Out σ → Out' σ) :
     Adds step rep W' In Out' n ts I' O' m := by
   intro x V σ hV hin ha
-  obtain ⟨V', σ', e, h1, h2, h3, h4⟩ := h x V σ (hI V hV) hin ha
-  exact ⟨V', σ', e, hO V' h1, ho σ' h2, h3, fun k hk => h4 k fun h => hk (hW k h)⟩
+  exact (h x V σ (hI V hV) hin ha).mono hW fun V' σ' ⟨h1, h2, h3⟩ => ⟨hO V' h1, ho σ' h2, h3⟩
 
 /-- **Two parts in a row that may change the same slots**, where the first leaves nothing for the
     second. -/
@@ -144,21 +142,23 @@ theorem Adds.then (h₁ : Adds step rep W In (fun _ => True) n ts I J m₁)
 /-- No code adds no identity. -/
 theorem Adds.nil (C : Ctx) (env : ExecEnv) (ω : Oracle) :
     Adds step rep W In (fun _ => True) n [] I I (semL C env ω []) :=
-  fun _ V σ hV _ ha => ⟨V, σ, by simp [semL], hV, trivial, ha, fun _ _ => rfl⟩
+  fun _ _ _ hV _ ha => .nil C env ω ⟨hV, trivial, ha⟩
 
 /-- And no code is a piece that adds no identity. -/
 theorem AddsPiece.nil (C : Ctx) (env : ExecEnv) (ω : Oracle) :
     AddsPiece step rep Y W In n [] (semL C env ω []) :=
-  fun _ _ σ _ _ _ ha => ⟨σ, by simp [semL], ha, fun _ _ => rfl⟩
+  fun _ _ _ _ _ _ ha => .nil C env ω ⟨rfl, ha⟩
 
 /-- **Two pieces in a row.** -/
 theorem AddsPiece.append (hs : Stable W In) (h₁ : AddsPiece step rep Y W In n ts m₁)
     (h₂ : AddsPiece step rep Y W In (n + ts.length) us m₂) :
     AddsPiece step rep Y W In n (ts ++ us) (seqM m₁ m₂) := by
   intro x V σ hr hy hi ha
-  obtain ⟨σ₁, e₁, a₁, f₁⟩ := h₁ x V σ hr hy hi ha
-  obtain ⟨σ₂, e₂, a₂, f₂⟩ := h₂ _ V σ₁ hr hy (hs σ σ₁ f₁ hi) a₁
-  refine ⟨σ₂, by simp only [seqM, e₁, e₂], ?_, fun k hk => (f₂ k hk).trans (f₁ k hk)⟩
+  have h := (h₁ x V σ hr hy hi ha).seq (m₂ := m₂) (W₂ := W)
+    (Q₂ := fun V' σ' =>
+      V' = V ∧ rep (n + ts.length + us.length) (us.foldl step (ts.foldl step x)) σ')
+    fun V₁ σ₁ f₁ ⟨e₁, a₁⟩ => by subst e₁; exact h₂ _ V₁ σ₁ hr hy (hs σ σ₁ f₁ hi) a₁
+  refine h.mono (fun _ h => h.elim id id) fun _ _ ⟨e, a⟩ => ⟨e, ?_⟩
   rwa [List.length_append, ← Nat.add_assoc, List.foldl_append]
 
 /-- **A list of parts with consecutive numbers**, all with the same condition on the variables. -/
@@ -179,10 +179,7 @@ theorem Adds.block (C : Ctx) (env : ExecEnv) (ω : Oracle) {cs : List ACode} {W'
       Adds step rep W In Out n ts (· = V0) (fun V => ∃ A, V = A ++ V0) (semL C env ω cs)) :
     AddsPiece step rep Y W' In n ts (semL C env ω [.block cs]) := by
   intro x V σ hr hy hin ha
-  obtain ⟨V', σ', e, ⟨A, rfl⟩, -, h1, h2⟩ := h V hr hy x V σ rfl hin ha
-  refine ⟨σ', ?_, h1, fun k hk => h2 k fun h => hk (hW k h)⟩
-  rw [semL_single, ACode.sem, e, blockRes_next]
-  simp [restoreV]
+  exact RunsTo.block ((h V hr hy x V σ rfl hin ha).mono hW fun _ _ ⟨h1, _, h3⟩ => ⟨h1, h3⟩)
 
 /-- **A loop whose iterations add one identity each.**
 
@@ -206,29 +203,29 @@ theorem Adds.loop (C : Ctx) (env : ExecEnv) (ω : Oracle) {N n₀ : Nat} {i : St
       ∃ Z V' σ', semL C env ω (toACodeL (body t)) ((i, w) :: V) σ = .next (Z ++ (i, w) :: V') σ' ∧
         I V' ∧ Inv (t + 1) σ' ∧ rep (n₀ + t + 1) (step x (v t)) σ' ∧ ∀ k, ¬ W k → σ' k = σ k)
     {x : X} {V : Vars} {σ : Store} (hV : I V) (hσ : Inv 0 σ) (ha : rep n₀ x σ) :
-    ∃ V' σ', (PCode.forN N [.letE i e] c (fun _ => [.assign i (padd (pv i) (pd 1))]) body
-        lay).toACode.sem C env ω V σ = .next V' σ' ∧ I V' ∧ Inv N σ' ∧
-      rep (n₀ + N) (((List.range N).map v).foldl step x) σ' ∧ ∀ k, ¬ W k → σ' k = σ k := by
+    RunsTo ((PCode.forN N [.letE i e] c (fun _ => [.assign i (padd (pv i) (pd 1))]) body
+        lay).toACode.sem C env ω) W
+      (fun V' σ' => I V' ∧ Inv N σ' ∧ rep (n₀ + N) (((List.range N).map v).foldl step x) σ')
+      V σ := by
   obtain ⟨V', σ', h1, ⟨w, V1, h2, h3⟩, h4, h5, h6⟩ := forIter_inv (iterStep
       (fun t W τ => blockRes W (semL C env ω (toACodeL (body t)) W τ))
       (fun _ W τ => blockRes W (semL C env ω (toACodeL [.assign i (padd (pv i) (pd 1))]) W τ)))
     (fun t V' σ' => (∃ w V1, V' = (i, w) :: V1 ∧ I V1) ∧ Inv t σ' ∧
-      rep (n₀ + t) (((List.range t).map v).foldl step x) σ' ∧ ∀ k, ¬ W k → σ' k = σ k) N 0
+      rep (n₀ + t) (((List.range t).map v).foldl step x) σ' ∧ SameOut W σ σ') N 0
     (fun t _ ht V' σ' h => by
       obtain ⟨⟨w, V1, rfl, h1⟩, h2, h3, h4⟩ := h
       obtain ⟨Z, V2, σ2, e1, g1, g2, g3, g4⟩ := hstep t (by omega) w _ V1 σ' h1 h2 h3
-      refine ⟨(i, w + 1) :: V2, σ2, ?_, ⟨_, _, rfl, g1⟩, g2, ?_, fun k hk =>
-        (g4 k hk).trans (h4 k hk)⟩
+      refine ⟨(i, w + 1) :: V2, σ2, ?_, ⟨_, _, rfl, g1⟩, g2, ?_, h4.trans g4⟩
       · have hl : V2.length = V1.length := by rw [hlen _ g1, hlen _ h1]
         simp [iterStep, e1, restoreV, hl]
         simp [toACodeL, PCode.toACode, semL, ACode.sem, PExpr.toAExpr, AExpr.eval, look_cons, vset,
           restoreV, Op2.eval]
       · rw [List.range_succ, List.map_append, List.foldl_append]
         exact g3)
-    ((i, e.toAExpr.eval env V σ) :: V) σ ⟨⟨_, _, rfl, hV⟩, hσ, ha, fun _ _ => rfl⟩
+    ((i, e.toAExpr.eval env V σ) :: V) σ ⟨⟨_, _, rfl, hV⟩, hσ, ha, .rfl⟩
   rw [Nat.zero_add] at h4 h5
   subst h2
-  refine ⟨V1, σ', ?_, h3, h4, h5, h6⟩
+  refine ⟨V1, σ', ?_, ⟨h3, h4, h5⟩, h6⟩
   have hi : semL C env ω (toACodeL [.letE i e]) V σ =
     .next ((i, e.toAExpr.eval env V σ) :: V) σ := rfl
   have hl : V1.length = V.length := by rw [hlen _ h3, hlen _ hV]

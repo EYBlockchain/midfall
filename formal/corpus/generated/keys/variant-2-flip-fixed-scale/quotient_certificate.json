@@ -1,0 +1,140 @@
+{
+  "certificate_hash": "0xa2d4297c6000962b6cd2f7abd87c3c0f6cbef0b09fd004ab55dfa7f520e0b0b3",
+  "entries": [
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 93,
+      "expression_hash": "0x843cbc566b64bb53ec6b573099f2630aede3b5b62d6dc92e23881e1171ffd6aa",
+      "global_index": 0,
+      "selector_gap": 0,
+      "source": {
+        "constraint_index": 0,
+        "constraint_name": "public balance",
+        "family": "gate",
+        "gate_index": 0,
+        "gate_name": "shape-fuzz arithmetic",
+        "polynomial_index": 0
+      },
+      "target": {
+        "fixed_column": 1,
+        "selector_index": 0
+      }
+    },
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 91,
+      "expression_hash": "0x12be8c74bf32cb5d5e1e2b0d88d814f16c5a865eb6b631e7ef8a4c5884f8b50e",
+      "global_index": 1,
+      "selector_gap": 1,
+      "source": {
+        "constraint_index": 1,
+        "constraint_name": "next rotation",
+        "family": "gate",
+        "gate_index": 0,
+        "gate_name": "shape-fuzz arithmetic",
+        "polynomial_index": 1
+      },
+      "target": {
+        "fixed_column": 1,
+        "selector_index": 0
+      }
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 49,
+      "expression_hash": "0xcaf562d332221be6067e3234d05e68803209f97e2686ab7f5516cff9498ec6e8",
+      "global_index": 2,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 0
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 37,
+      "expression_hash": "0xd42e74d5018d264de897ece376418099ec76355ca6d43e8b2af7b8a2c188a2c6",
+      "global_index": 3,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 1
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 26,
+      "expression_hash": "0x17b93cf53d0c7e944225996fd3ecccd9c8f85169e558ac6a841dc3a25537b6f5",
+      "global_index": 4,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 2
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 26,
+      "expression_hash": "0xe47d079656757fedea09d348defe033a0419277d5e0b8267a31cba0575c2d1aa",
+      "global_index": 5,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 3
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 152,
+      "expression_hash": "0x2a702e88e128408ec2df23f2165b2bf17d02aab0efae3dda8a420ee409ab323b",
+      "global_index": 6,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 4
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 152,
+      "expression_hash": "0xa249be4806426c6349e292c32cccbba883e075f67c947fca7ac3dae66e6febb3",
+      "global_index": 7,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 5
+      },
+      "target": "main"
+    },
+    {
+      "execution": "NativePermutation",
+      "expression_encoding_len": 152,
+      "expression_hash": "0xbcc91e3b52de54af049232dd5bd80203ce14355d274f2cb5179d9ce02a9ffa23",
+      "global_index": 8,
+      "selector_gap": null,
+      "source": {
+        "family": "permutation",
+        "identity_index": 6
+      },
+      "target": "main"
+    }
+  ],
+  "gate_identities": 2,
+  "lookup_identities": 0,
+  "permutation_identities": 7,
+  "quotient_constants_hash": "0xa6fb31152732c7f9418fad6a7bac3ef9a01054cf684aa7b6bc03ec92972fd0f3",
+  "selector_tail_exponents": [
+    7
+  ],
+  "simple_selector_cols": [
+    1
+  ],
+  "trash_identities": 0,
+  "version": 1,
+  "vm_bytecode_hash": "0x3b9574763844fab54323e3dc2759f282d22d4e59cc62ffe652d8575b820a4175"
+}

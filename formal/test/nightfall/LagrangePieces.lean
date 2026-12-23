@@ -43,7 +43,7 @@ def nightfallLagrange (d : Deployed) : LagrangePlan where
 
 /-- The helper table of this part: `batch_invert`; its entry is the same for every call site
     (`batchInvertPF_sig`). -/
-def lagrangeFns : Fns := [(batchInvertPF ⟨0, "data", 0, "inv", 0, 0⟩).sig]
+def lagrangeFns : Fns := [(batchInvertPF ⟨0, .data, 0, .inv, 0, 0⟩).sig]
 
 /-- A call of `batch_invert` on `n` words of `data` followed by the test of `success`, for the runs
     on small numbers of inputs. The first input is `X_N_MPTR`, word 26 of `data`. -/
@@ -69,11 +69,11 @@ def lagrangeChecks (d : Deployed) : Except String (List CheckRun) :=
     run "Lagrange block" (lagrangePC P 0) true,
     run "Lagrange block without public inputs" (lagrangePC { P with numInstances := 0 } 0) true] ++
     (List.range 4).map (fun n =>
-      run s!"batch_invert on {n} input(s)" (smallBatch n ⟨n, "data", 26, "inv", 0, 0⟩) true) ++ [
+      run s!"batch_invert on {n} input(s)" (smallBatch n ⟨n, .data, 26, .inv, 0, 0⟩) true) ++ [
     run "batch_invert on 3 inputs, annotated for 4"
-      (smallBatch 3 ⟨4, "data", 26, "inv", 0, 0⟩) false,
+      (smallBatch 3 ⟨4, .data, 26, .inv, 0, 0⟩) false,
     run "batch_invert, scratch annotated one word off"
-      (smallBatch 3 ⟨3, "data", 26, "inv", 1, 0⟩) false,
+      (smallBatch 3 ⟨3, .data, 26, .inv, 1, 0⟩) false,
     -- the key's address one word off: the read of `omega` is not at its annotated slot
     run "Lagrange block with VK_MPTR one word off"
       (lagrangePC { P with vkMptr := P.vkMptr + 32 } 0) false]

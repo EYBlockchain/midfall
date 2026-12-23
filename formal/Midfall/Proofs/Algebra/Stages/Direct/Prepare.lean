@@ -53,8 +53,8 @@ variable (C : Ctx) (env : ExecEnv) (ω : Oracle) (D : Placed r) (ρ : Read → S
 /-- **The lines `cs` write the area `a`**: from variables with `I` and a store with `Pre` they end
     normally with the same variables; the area has its values; no other slot has changed. -/
 def Makes (I : Vars → Prop) (Pre : Store → Prop) (a : Area Scal) (cs : List PCode) : Prop :=
-  ∀ V σ, I V → Pre σ → ∃ σ', semL C env ω (toACodeL cs) V σ = .next V σ' ∧ Made D ρ a σ' ∧
-    ∀ s, ¬ AreaW D a s → σ' s = σ s
+  ∀ V σ, I V → Pre σ →
+    RunsTo (semL C env ω (toACodeL cs)) (AreaW D a) (fun V' σ' => V' = V ∧ Made D ρ a σ') V σ
 
 /-- **The evaluations, the modulus and all copied vectors are in memory.** -/
 structure Plain (σ : Store) : Prop extends Base D ρ σ where
@@ -90,7 +90,8 @@ theorem makes_all {A : Type} (area : A → Area Scal) (c : A → List PCode) : �
   | [], _, V, σ, _, hp => ⟨σ, by simp [toACodeL, semL], hp, by simp, fun _ _ h => h, fun _ _ => rfl⟩
   | x :: l, h, V, σ, hV, hp => by
       obtain ⟨ha, hm, hk⟩ := h x (List.mem_cons_self ..)
-      obtain ⟨σ₁, e₁, m₁, f₁⟩ := hm V σ hV hp
+      obtain ⟨_, σ₁, e₁, ⟨hV₁, m₁⟩, f₁⟩ := hm V σ hV hp
+      rw [hV₁] at e₁
       obtain ⟨σ₂, e₂, p₂, m₂, k₂, f₂⟩ := makes_all area c l
         (fun y hy => h y (List.mem_cons_of_mem _ hy)) V σ₁ hV (hk σ σ₁ f₁ hp)
       refine ⟨σ₂, ?_, p₂, ?_, fun b hb hB => k₂ b hb ?_, fun s hs => ?_⟩
@@ -148,18 +149,18 @@ theorem data_step (hA : AddrOk D) {v : Limbs Scal} {i n : Nat}
 theorem copyRun_sem (hA : AddrOk D) {v : Limbs Scal} {i n : Nat} (hn : 0 < n)
     (h : ∀ j < n, D.addr (v.read (i + j)) = D.addr (v.read i) + 32 * j) (V : Vars) (σ : Store) :
     ∃ σ', (copyRunPC D v i n).toACode.sem C env ω V σ = .next V σ' ∧
-      (∀ j < n, σ' (.mem "msm" (D.areaAt (.vec v) + (i + j))) =
-        σ (.mem "data" (D.dataAt (v.read (i + j))))) ∧
-      ∀ s, (∀ j < n, s ≠ .mem "msm" (D.areaAt (.vec v) + (i + j))) → σ' s = σ s := by
+      (∀ j < n, σ' (.mem .msm (D.areaAt (.vec v) + (i + j))) =
+        σ (.mem .data (D.dataAt (v.read (i + j))))) ∧
+      ∀ s, (∀ j < n, s ≠ .mem .msm (D.areaAt (.vec v) + (i + j))) → σ' s = σ s := by
   by_cases h1 : n = 1
   · subst h1
-    refine ⟨σ.set (.mem "msm" (D.areaAt (.vec v) + i)) (σ (.mem "data" (D.dataAt (v.read i)))),
+    refine ⟨σ.set (.mem .msm (D.areaAt (.vec v) + i)) (σ (.mem .data (D.dataAt (v.read i)))),
       by simp [copyRunPC, PCode.toACode, ACode.sem, PExpr.toAExpr, AExpr.eval], fun j hj => ?_,
       fun s hs => ?_⟩
     · obtain rfl : j = 0 := by omega
       simp [Store.set]
-    · simp [Store.set, show s ≠ .mem "msm" (D.areaAt (.vec v) + i) from hs 0 (by omega)]
-  · refine ⟨Store.setM σ "msm" (D.areaAt (.vec v) + i) "data" (D.dataAt (v.read i)) n,
+    · simp [Store.set, show s ≠ .mem .msm (D.areaAt (.vec v) + i) from hs 0 (by omega)]
+  · refine ⟨Store.setM σ .msm (D.areaAt (.vec v) + i) .data (D.dataAt (v.read i)) n,
       by simp [copyRunPC, h1, PCode.toACode, ACode.sem], fun j hj => ?_, fun s hs => ?_⟩
     · rw [data_step hA h hj]
       simp only [Store.setM]
@@ -183,11 +184,11 @@ theorem copy_makes (hA : AddrOk D) {v : Limbs Scal} (hv : v ∈ D.copied) :
   let l := (List.range v.len).map fun i => D.addr (v.read i)
   have hl : (runLens l).sum = v.len := by rw [runLens_sum]; simp [l]
   have key : ∀ (ns ms : List Nat), runLens l = ms ++ ns → ∀ σ,
-      (∀ i < ms.sum, σ (.mem "msm" (D.areaAt (.vec v) + i)) = wd (v.den ρ i)) →
+      (∀ i < ms.sum, σ (.mem .msm (D.areaAt (.vec v) + i)) = wd (v.den ρ i)) →
       (∀ s, ¬ AreaW D (.vec v) s → σ s = σ₀ s) →
       ∃ σ', semL C env ω (toACodeL ((ns.zipIdx ms.length).map fun n =>
         copyRunPC D v ((runLens l).take n.2).sum n.1)) V σ = .next V σ' ∧
-        (∀ i < v.len, σ' (.mem "msm" (D.areaAt (.vec v) + i)) = wd (v.den ρ i)) ∧
+        (∀ i < v.len, σ' (.mem .msm (D.areaAt (.vec v) + i)) = wd (v.den ρ i)) ∧
         ∀ s, ¬ AreaW D (.vec v) s → σ' s = σ₀ s := by
     intro ns
     induction ns with
@@ -217,7 +218,7 @@ theorem copy_makes (hA : AddrOk D) {v : Limbs Scal} (hv : v ∈ D.copied) :
           (f₁ s fun j hj he => hs' ⟨ms.sum + j, by simp only [Area.size]; omega, he⟩).trans
             (hf s hs')
         have hm₁ : ∀ i < (ms ++ [n]).sum,
-            σ₁ (.mem "msm" (D.areaAt (.vec v) + i)) = wd (v.den ρ i) := by
+            σ₁ (.mem .msm (D.areaAt (.vec v) + i)) = wd (v.den ρ i) := by
           intro i hi
           rw [List.sum_append, List.sum_singleton] at hi
           by_cases hi' : i < ms.sum
@@ -231,12 +232,14 @@ theorem copy_makes (hA : AddrOk D) {v : Limbs Scal} (hv : v ∈ D.copied) :
         simp only [List.zipIdx_cons, List.map_cons, toACodeL, hw]
         rw [semL_cons_next _ e₁]
         simpa using e₂
-  exact key (runLens l) [] rfl σ₀ (fun i hi => absurd hi (Nat.not_lt_zero i)) fun _ _ => rfl
+  obtain ⟨σ', e, h1, h2⟩ :=
+    key (runLens l) [] rfl σ₀ (fun i hi => absurd hi (Nat.not_lt_zero i)) fun _ _ => rfl
+  exact ⟨V, σ', e, ⟨rfl, h1⟩, h2⟩
 
 /-- **All vectors that need a copy are copied**, and nothing else changes. -/
 theorem copies_sem (hA : AddrOk D) (V : Vars) {σ : Store} (hb : Base D ρ σ) :
     ∃ σ', semL C env ω (toACodeL (copiesPC D)) V σ = .next V σ' ∧ Plain D ρ σ' ∧
-      ∀ s, (∀ i, s ≠ .mem "msm" i) → σ' s = σ s := by
+      ∀ s, (∀ i, s ≠ .mem .msm i) → σ' s = σ s := by
   obtain ⟨σ', e, h1, h2, -, h4⟩ := makes_all (C := C) (env := env) (ω := ω) (D := D) (ρ := ρ)
     (I := fun _ => True) (Pre := Base D ρ) (fun v => .vec v) (copyPC D) D.copied
     (fun v hv => ⟨(copied_spec hv).2.2, copy_makes hA hv, fun _ _ hf h => h.area hf⟩) V σ trivial hb
@@ -256,6 +259,7 @@ theorem shift_makes (hP : Clean D.P) {v : Limbs Scal} (hv : v ∈ D.P.shifted) :
   -- Strategy: the invariant: the first `k` words are written, all other slots are as before. The
   -- vector without the shift is in no word of the area.
   intro V σ hr hp
+  refine ⟨V, ?_⟩
   obtain ⟨hs, hb⟩ := hP.shifted_base hv
   have ha := shift_area hv
   have hn : ∀ w : Limbs Scal, w.shift = none → Area.vec v ≠ .vec w := by
@@ -264,14 +268,15 @@ theorem shift_makes (hP : Clean D.P) {v : Limbs Scal} (hv : v ∈ D.P.shifted) :
     rw [hw] at hs; exact absurd hs (by simp)
   simp only [toACodeL, shiftPC, wordLoop, PCode.toACode, semL_single]
   refine forN_keep (fun k V' σ' => (∃ w, V' = ("q_i", w) :: V) ∧
-      (∀ i < k, σ' (.mem "msm" (D.areaAt (.vec v) + i)) = wd (v.den ρ i)) ∧
+      (∀ i < k, σ' (.mem .msm (D.areaAt (.vec v) + i)) = wd (v.den ρ i)) ∧
       ∀ s, ¬ AreaW D (.vec v) s → σ' s = σ s)
     (by simp only [semL, ACode.sem]; rfl) ⟨⟨_, rfl⟩, by simp, fun _ _ => rfl⟩
-    (fun k hk V' σ' ⟨⟨w, hV⟩, h1, h2⟩ => ?_) fun W τ ⟨⟨w, hW⟩, h⟩ => ⟨by simp [hW, restoreV], h⟩
+    (fun k hk V' σ' ⟨⟨w, hV⟩, h1, h2⟩ => ?_) fun W τ ⟨⟨w, hW⟩, h⟩ =>
+      ⟨by simp [hW, restoreV], ⟨trivial, h.1⟩, h.2⟩
   subst hV
   have hw := (hp.area ha (fun u hu => hn u (copied_spec hu).2.1) h2).limbs hb rfl k hk
   refine ⟨("q_i", Op2.add.eval w 32) :: V,
-    σ'.set (.mem "msm" (D.areaAt (.vec v) + k)) (wd (v.den ρ k)), ?_, ⟨_, rfl⟩, fun i hi => ?_,
+    σ'.set (.mem .msm (D.areaAt (.vec v) + k)) (wd (v.den ρ k)), ?_, ⟨_, rfl⟩, fun i hi => ?_,
     fun s hs' => ?_⟩
   · have hc := constPX_eval (env := env) (D := D) (v.shift.getD 0) (("q_i", w) :: V) σ'
     have hd : v.base.den ρ k + v.shift.getD 0 = v.den ρ k := by
@@ -281,7 +286,7 @@ theorem shift_makes (hP : Clean D.P) {v : Limbs Scal} (hv : v ∈ D.P.shifted) :
   · by_cases h : i = k
     · simp [Store.set, h]
     · simpa [Store.set, h] using h1 i (by omega)
-  · have : s ≠ .mem "msm" (D.areaAt (.vec v) + k) := fun h => hs' ⟨k, hk, h⟩
+  · have : s ≠ .mem .msm (D.areaAt (.vec v) + k) := fun h => hs' ⟨k, hk, h⟩
     simpa [Store.set, this] using h2 s hs'
 
 /-! ### Tables -/
@@ -298,7 +303,7 @@ theorem table_makes (hF : HelpersIn C.F D) (hR : Room D) {g : Nat} {x y : Limbs 
   have hf := hF.product _ (productSize_mem ht)
   rw [hs] at hf
   have hd : ∀ v : Limbs Scal, v.shift = none ∧ v ∈ D.P.vectors →
-      ∀ k < x.len + y.len - 1, ∀ i < v.len, D.limbAt v i ≠ ("msm", D.tableAt (g, x, y) k) := by
+      ∀ k < x.len + y.len - 1, ∀ i < v.len, D.limbAt v i ≠ (.msm, D.tableAt (g, x, y) k) := by
     intro v hv k hk i hi e
     refine limb_not_area ha hv.2 hv.1 (by simp) hi ⟨k, hk, ?_⟩
     rw [e]; rfl
@@ -308,8 +313,8 @@ theorem table_makes (hF : HelpersIn C.F D) (hR : Room D) {g : Nat} {x y : Limbs 
     (hp.limbs hx.2 hx.1) (hp.limbs hy.2 hy.1)
     (fun j k h => by simp only [Placed.tableAt] at h; omega) (hd _ hx) (hd _ hy)
     (areaAddr_ne hR ha)
-  refine ⟨σ', ?_, fun k hk => (h1 k hk).trans (by rw [entry_tableDen]; rfl), fun s hs => h2 s
-    fun k hk h => hs ⟨k, hk, h⟩⟩
+  refine ⟨V, σ', ?_, ⟨rfl, fun k hk => (h1 k hk).trans (by rw [entry_tableDen]; rfl)⟩, fun s hs =>
+    h2 s fun k hk h => hs ⟨k, hk, h⟩⟩
   simp only [toACodeL, tablePC, PCode.toACode, semL_single, ACode.sem, hf]
   have he : fnEnv ⟨["t", "xs", "ys"], [], b⟩ (List.map (AExpr.eval env V σ)
       ([pn (tableName (g, x, y)) (D.tableAddr (g, x, y)), vecPX D x, vecPX D y].map

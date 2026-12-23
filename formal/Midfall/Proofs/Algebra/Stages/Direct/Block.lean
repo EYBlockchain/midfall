@@ -67,7 +67,7 @@ theorem direct_sem (S : QCommon p vk d.perm d.lookups d.trash) (hd : DirectOf p 
   obtain ⟨σ', e, r1, r2, r3⟩ := Direct.section_sem (env := env) (ω := ω) (y := rd.y)
     (Direct.plan_linked hd htop hF) fs (In := QuotIn p (rd, lg))
     (quotIn_stable' p (rd, lg) famW_data) h4 hfam h3 hr (Direct.plan_reads hi) hi.y
-    fun σ' h => quotIn_stable' p (rd, lg) (W := fun k => ∀ i, k ≠ .mem "data" i)
+    fun σ' h => quotIn_stable' p (rd, lg) (W := fun k => ∀ i, k ≠ .mem .data i)
       (fun i h => h i rfl) σ σ' (fun k hk => by
         obtain ⟨i, rfl⟩ := not_forall_not.1 hk
         exact h i) hi
@@ -96,7 +96,7 @@ theorem direct_refines (S : QCommon p vk d.perm d.lookups d.trash) (hd : DirectO
     (htop : p.layout.traceMptr < 2 ^ 32) (hF : InTable C.F (blockOf p d).section.fns) :
     RefinesIn (quotW p) (QuotIn p) (RepQuot p) (fun a => some (quotientT p vk frDelta a.1 a.2))
       (semL C env ω [(blockOf p d).section.code.toACode]) :=
-  fun _ _ _ hV hi => direct_sem S hd htop hF hV.2 hi
+  fun _ _ _ hV hi => RunsTo.same (direct_sem S hd htop hF hV.2 hi)
 
 end
 

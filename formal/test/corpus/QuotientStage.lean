@@ -140,7 +140,7 @@ def matchChecks (p : Plan) (vk : VerifyingKey (Fr r) Toy) (rd : Reads (Fr r) Toy
 
 /-- Junk: what a slot holds that no relation speaks about. -/
 def junk : Slot → U256
-  | .mem r i => BitVec.ofNat 256 (((r.length * 1000003 + i) * 7919 + 104729) ^ 9)
+  | .mem r i => BitVec.ofNat 256 ((((toString r).length * 1000003 + i) * 7919 + 104729) ^ 9)
   | _ => 0
 
 /-- **The data region with the block's inputs**, junk in every other word. -/
@@ -148,7 +148,7 @@ def dataOf (p : Plan) (rd : Reads (Fr r) Toy) (lg : Lagr (Fr r)) : Array U256 :=
   let m := p.layout
   let ix := dataIx m.challengeMptr
   let start : Array U256 := (Array.range ((m.selectorAccMptr - m.challengeMptr) / 32)).map
-    fun i => junk (.mem "data" i)
+    fun i => junk (.mem .data i)
   let words : List (Nat × Fr r) :=
     rd.evals.zipIdx.map (fun v => (ix (p.evalPtr v.2), v.1)) ++
     rd.user.zipIdx.map (fun v => (v.2, v.1)) ++
@@ -159,7 +159,7 @@ def dataOf (p : Plan) (rd : Reads (Fr r) Toy) (lg : Lagr (Fr r)) : Array U256 :=
   words.foldl (fun a w => a.setIfInBounds w.1 (wd w.2)) start
 
 /-- The regions that the block may write, and the data, as arrays: a store with fast reads. -/
-abbrev Tables := List (String × Array U256)
+abbrev Tables := List (RegionName × Array U256)
 
 /-- The store of the tables, junk elsewhere. -/
 def Tables.store (t : Tables) : Store
@@ -178,7 +178,7 @@ def runAll (C : Ctx) : List ACode → Vars → Tables → Except String (Vars ×
   | c :: cs, V, t => match c.sem C {} (Oracle.ordinary fun _ _ => none) V t.store with
       | .next V' σ =>
           -- slots of no table must keep their junk
-          if ["vk", "tr", "fr", "fmp", "inv", "msm", "stack2"].all (fun r =>
+          if ([.vk, .tr, .fr, .fmp, .inv, .msm, .ex "stack2"] : List RegionName).all (fun r =>
               (List.range 4).all fun i =>
               σ (.mem r i) = junk (.mem r i)) then runAll C cs V' (t.read σ)
           else .error "a slot of another region changed"
@@ -196,24 +196,24 @@ def wordChecks (p : Plan) (Q : QuotientBlock) (rd : Reads (Fr r) Toy) (lg : Lagr
   -- each region: three words more than the block may write (`quotW`); an inline gate uses word 0
   -- of the stack also when the plan has no stack
   let nstack := max 1 Q.cfg.nstack
-  let blank (r : String) (n : Nat) := (r, (Array.range (n + 3)).map fun i => junk (.mem r i))
-  let t₀ : Tables := [("data", input), blank "sel" m.numSimpleSelectors, blank "numer" 1,
-    blank "spow" Q.cfg.npow, blank "stack" nstack]
+  let blank (r : RegionName) (n : Nat) := (r, (Array.range (n + 3)).map fun i => junk (.mem r i))
+  let t₀ : Tables := [(.data, input), blank .sel m.numSimpleSelectors, blank .numer 1,
+    blank .spow Q.cfg.npow, blank .stack nstack]
   let V₀ : Vars := [("success", 1), ("r", rW)]
   match (Qvm.quotientBlockPC Q.cfg Q.prog Q.parts).toACode with
   | .block b => match runAll C b V₀ t₀ with
       | .error e => [("the code " ++ e, false)]
       | .ok (V, t) =>
           let e := dataIx m.challengeMptr (m.slot .quotientEval)
-          let d := (t.lookup "data").getD #[]
+          let d := (t.lookup .data).getD #[]
           [("code: quotient eval", d.getD e 0 == wd q.eval),
-           ("code: buckets", (((t.lookup "sel").getD #[]).toList.take m.numSimpleSelectors) ==
+           ("code: buckets", (((t.lookup .sel).getD #[]).toList.take m.numSimpleSelectors) ==
              q.buckets.map wd),
-           ("code: frame", [("sel", m.numSimpleSelectors), ("numer", 1),
-               ("spow", Q.cfg.npow), ("stack", nstack)].all fun (r, n) =>
+           ("code: frame", ([(.sel, m.numSimpleSelectors), (.numer, 1),
+               (.spow, Q.cfg.npow), (.stack, nstack)] : List (RegionName × Nat)).all fun (r, n) =>
              (List.range 3).all fun i =>
                ((t.lookup r).getD #[])[n + i]? == some (junk (.mem r (n + i)))),
-           ("code: spow[0]", ((t.lookup "spow").getD #[])[0]? == some (junk (.mem "spow" 0))),
+           ("code: spow[0]", ((t.lookup .spow).getD #[])[0]? == some (junk (.mem .spow 0))),
            ("code: rest of the data", d == input.setIfInBounds e (d.getD e 0)),
            ("code: variables", V.drop (V.length - 2) == V₀)]
   | _ => [("the block is a block", false)]
@@ -226,15 +226,15 @@ def linChecks (L : Midfall.Ir.LinPlan) (x : Fr r) : List Check :=
   let C : Ctx := { L := { region := fun _ => ⟨0, 0⟩, bounded := by simp }, F := [] }
   let xi := dataIx L.dataBase L.xMptr
   let qi := dataIx L.dataBase L.quotMptr
-  let input := ((Array.range (max xi (qi + 1) + 3)).map fun i => junk (.mem "data" i)).setIfInBounds
+  let input := ((Array.range (max xi (qi + 1) + 3)).map fun i => junk (.mem .data i)).setIfInBounds
     xi (wd x)
   let V₀ : Vars := [("success", 1), ("r", rW)]
   let (a, b) := linStage L.k x
   let name := s!"linearization, k = {L.k}: "
-  match runAll C [(Midfall.Ir.linearizationPC L).toACode] V₀ [("data", input)] with
+  match runAll C [(Midfall.Ir.linearizationPC L).toACode] V₀ [(.data, input)] with
   | .error e => [(name ++ "the code " ++ e, false)]
   | .ok (V, t) =>
-      let d := (t.lookup "data").getD #[]
+      let d := (t.lookup .data).getD #[]
       [(name ++ "x^(n-1)", d.getD qi 0 == wd a),
        (name ++ "1 - x^n", d.getD (qi + 1) 0 == wd b),
        (name ++ "nothing else", d == (input.setIfInBounds qi (wd a)).setIfInBounds (qi + 1) (wd b)),
@@ -263,7 +263,7 @@ def partChecks (p : Plan) (Q : QuotientBlock) (rd : Reads (Fr r) Toy) (lg : Lagr
   let C : Ctx := { L := { region := fun _ => ⟨0, 0⟩, bounded := by simp },
                    F := Q.helpers.map PFn.sig }
   let run (c : List PCode) (V : Vars) := semL C {} (Oracle.ordinary fun _ _ => none) (toACodeL c) V
-    (Tables.store [("data", dataOf p rd lg)])
+    (Tables.store [(.data, dataOf p rd lg)])
   let P := p.quotientMap.toNativePlan
   let V₀ : Vars := [("y", wd rd.y), ("success", 1), ("r", rW)]
   let old (σ : Store) (k : Slot) : Bool := σ k == junk k
@@ -276,9 +276,9 @@ def partChecks (p : Plan) (Q : QuotientBlock) (rd : Reads (Fr r) Toy) (lg : Lagr
         let fs := densT a ca
         V.drop n == V₁ && (V.take n).all (fun e => !isOuter e.1) &&
           fs.length == c.length &&
-          (List.range fs.length).all (fun i => σ (.mem "stack" i) == wd (fs.getD i 0)) &&
-          (List.range (2 * M + 9)).all (fun i => old σ (.mem "stack" (M + i))) &&
-          old σ (.mem "numer" 0)
+          (List.range fs.length).all (fun i => σ (.mem .stack i) == wd (fs.getD i 0)) &&
+          (List.range (2 * M + 9)).all (fun i => old σ (.mem .stack (M + i))) &&
+          old σ (.mem .numer 0)
     | _ => false
   let lookups := (ls.zip (chunkedT vk.cs vk.csDegree)).flatMap fun (l, la) =>
     let chunks := l.chunks.zip la.inputExpressionChunks.toList
@@ -289,10 +289,10 @@ def partChecks (p : Plan) (Q : QuotientBlock) (rd : Reads (Fr r) Toy) (lg : Lagr
       return ("inputs, made up", inputs [f, l.table, f] #[e, la.tableExpressions, e])).toList
   let trash := (ts.zip (vk.cs.trashcans.toList.zip a.trash.toList)).map fun (q, t, ev) =>
     let V₁ : Vars := ("q_trash_tau", wd rd.trash) :: V₀
-    let acc : Fr r := ((junk (.mem "numer" 0)).toNat : ℕ)
+    let acc : Fr r := ((junk (.mem .numer 0)).toNat : ℕ)
     ("trash", match run [Qvm.trashTermPC P.toMainMap .horner q] V₁ with
-      | .next V σ => V == V₁ && old σ (.mem "stack" 0) &&
-          σ (.mem "numer" 0) == wd (acc * rd.y + trashVal a ev.trashEval t)
+      | .next V σ => V == V₁ && old σ (.mem .stack 0) &&
+          σ (.mem .numer 0) == wd (acc * rd.y + trashVal a ev.trashEval t)
       | _ => false)
   return lookups ++ trash
 
@@ -305,14 +305,14 @@ def productsOk : Bool :=
   lists.all fun l =>
     let fs : List (Fr r) := l.map fun n => (n : ℕ)
     [fs.length, fs.length + 1, 6].all fun M =>
-      let σ : Store := Tables.store [("stack", (fs.map wd).toArray)]
+      let σ : Store := Tables.store [(.stack, (fs.map wd).toArray)]
       let V : Vars := [("x", 5), ("r", rW)]
       match semL C {} (Oracle.ordinary fun _ _ => none) (toACodeL (Qvm.productsPC M fs.length)) V
         σ with
       | .next V' σ' =>
           V' == ("q_lookup_sum", wd (othersSum fs)) :: ("q_lookup_product", wd fs.prod) :: V &&
           (List.range 5).all fun i =>
-            σ' (.mem "stack" (3 * M + i)) == junk (.mem "stack" (3 * M + i))
+            σ' (.mem .stack (3 * M + i)) == junk (.mem .stack (3 * M + i))
       | _ => false
 
 /-- **The pieces of the block, each alone**, from the accumulators `A₀`, which are not 0: the main
@@ -332,26 +332,26 @@ def pieceChecks (p : Plan) (Q : QuotientBlock) (D : QSteps) (rd : Reads (Fr r) T
   let npow := Q.cfg.npow
   let A₀ : Accs r := ⟨12345, fun s => (s * s + 77 : ℕ)⟩
   let accs (A : Accs r) (start : Bool) : Tables :=
-    let blank (r : String) (n : Nat) := (r, (Array.range (n + 3)).map fun i => junk (.mem r i))
-    let put (t : String × Array U256) (l : List (Nat × U256)) :=
+    let blank (r : RegionName) (n : Nat) := (r, (Array.range (n + 3)).map fun i => junk (.mem r i))
+    let put (t : RegionName × Array U256) (l : List (Nat × U256)) :=
       (t.1, l.foldl (fun b w => b.setIfInBounds w.1 w.2) t.2)
-    [put (blank "sel" nsel) ((List.range nsel).map fun s => (s, wd (A.bucket s))),
-     put (blank "numer" 1) [(0, wd A.main)],
-     put (blank "spow" npow) (if start then [] else
+    [put (blank .sel nsel) ((List.range nsel).map fun s => (s, wd (A.bucket s))),
+     put (blank .numer 1) [(0, wd A.main)],
+     put (blank .spow npow) (if start then [] else
        ((List.range npow).drop 1).map fun i => (i, wd (rd.y ^ i)))]
   let dat := dataOf p rd lg
   let V₀ : Vars := [("success", 1), ("r", rW)]
   let V₁ := regVars Q.cfg (wd rd.y) V₀
   let piece (name : String) (c : List PCode) (V : Vars) (ok : Vars → Bool) (t₀ : Tables)
       (A : Accs r) (out : Array U256) : Check :=
-    let t := ("data", dat) :: ("stack", (Array.range (Q.cfg.nstack + 4)).map fun i =>
-      junk (.mem "stack" i)) :: t₀
+    let t : Tables := (.data, dat) :: (.stack, (Array.range (Q.cfg.nstack + 4)).map fun i =>
+      junk (.mem .stack i)) :: t₀
     (name, match runAll C (toACodeL c) V t with
       | .error _ => false
-      | .ok (V', t') => ok V' && t'.lookup "data" == some out &&
+      | .ok (V', t') => ok V' && t'.lookup .data == some out &&
           t'.drop 2 == accs A false &&
-          ((t'.lookup "stack").getD #[])[Q.cfg.nstack + 3]? ==
-            some (junk (.mem "stack" (Q.cfg.nstack + 3))))
+          ((t'.lookup .stack).getD #[])[Q.cfg.nstack + 3]? ==
+            some (junk (.mem .stack (Q.cfg.nstack + 3))))
   let adds (name : String) (c : List PCode) (l : List (Item r)) : Check :=
     piece name c V₁ (· == V₁) (accs A₀ false) (A₀.foldAll rd.y l) dat
   let items := gateItems a cs D.program

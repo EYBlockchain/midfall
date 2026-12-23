@@ -151,8 +151,8 @@ variable {C : Ctx} {m : MainMap} {S : OpeningSchedule}
 
 /-- An aligned address of `data` is that of the slot the code annotates it with. -/
 theorem dataAt (hS : Sched C m S) {a n k : Nat} (h : InData m a n) (hk : k < n) :
-    a + 32 * k = C.L.addr "data" (dataIx S.challengeMptr a + k) ∧
-      dataIx S.challengeMptr a + k < (C.L.region "data").words := by
+    a + 32 * k = C.L.addr .data (dataIx S.challengeMptr a + k) ∧
+      dataIx S.challengeMptr a + k < (C.L.region .data).words := by
   obtain ⟨-, _, _, _, _, _, _, _, _, _⟩ := (MainMap.ok_iff m).mp hS.ok
   obtain ⟨h1, h2, h3⟩ := h
   simp only [Layout.addr, hS.main.dat, dataIx, hS.dataA]
@@ -160,7 +160,7 @@ theorem dataAt (hS : Sched C m S) {a n k : Nat} (h : InData m a n) (hk : k < n) 
 
 /-- The words `k … k+w-1` from an address of `data` are inside the region. -/
 theorem dataRange (hS : Sched C m S) {a n k w : Nat} (h : InData m a n) (hk : k + w ≤ n) :
-    dataIx S.challengeMptr a + k + w ≤ (C.L.region "data").words := by
+    dataIx S.challengeMptr a + k + w ≤ (C.L.region .data).words := by
   obtain ⟨-, _, _, _, _, _, _, _, _, _⟩ := (MainMap.ok_iff m).mp hS.ok
   obtain ⟨h1, h2, h3⟩ := h
   simp only [hS.main.dat, dataIx, hS.dataA]
@@ -168,8 +168,8 @@ theorem dataRange (hS : Sched C m S) {a n k w : Nat} (h : InData m a n) (hk : k 
 
 /-- A named word, or a word of a window, is that of its slot. -/
 theorem named (hS : Sched C m S) (w : OpeningWord) {k : Nat} (hk : w.entry.2 + k < 220) :
-    S.at' w + 32 * k = C.L.addr "data" (S.ix w + k) ∧
-      S.ix w + k < (C.L.region "data").words := by
+    S.at' w + 32 * k = C.L.addr .data (S.ix w + k) ∧
+      S.ix w + k < (C.L.region .data).words := by
   have h := hS.room.theta
   refine hS.dataAt (n := 220 - w.entry.2) ?_ (by omega)
   obtain ⟨h1, h2, h3⟩ := h
@@ -178,7 +178,7 @@ theorem named (hS : Sched C m S) (w : OpeningWord) {k : Nat} (hk : w.entry.2 + k
 
 /-- The words `k … k+n-1` after a named word are inside the region. -/
 theorem namedRange (hS : Sched C m S) (w : OpeningWord) {k n : Nat}
-    (hk : w.entry.2 + k + n ≤ 220) : S.ix w + k + n ≤ (C.L.region "data").words := by
+    (hk : w.entry.2 + k + n ≤ 220) : S.ix w + k + n ≤ (C.L.region .data).words := by
   have h := hS.room.theta
   refine hS.dataRange (n := 220 - w.entry.2) ?_ (by omega)
   obtain ⟨h1, h2, h3⟩ := h
@@ -187,7 +187,7 @@ theorem namedRange (hS : Sched C m S) (w : OpeningWord) {k n : Nat}
 
 /-- A word of the payload's header is that of its slot. -/
 theorem key (hS : Sched C m S) {i : Nat} (hi : i < 32) :
-    S.vkMptr + 32 * i = C.L.addr "vk" i ∧ i < (C.L.region "vk").words := by
+    S.vkMptr + 32 * i = C.L.addr .vk i ∧ i < (C.L.region .vk).words := by
   obtain ⟨-, _, _, _, _, _, _, _, _, _⟩ := (MainMap.ok_iff m).mp hS.ok
   obtain ⟨h1, h2, h3⟩ := hS.room.header
   simp only [Layout.addr, hS.main.vk, hS.vkA, true_and]
@@ -213,14 +213,14 @@ theorem point (hS : Sched C m S) {a : Nat} (ha : IsPoint m a) {D : DSet} {sel : 
       ∀ k < 4, D.has C.L (S.slot a).1 ((S.slot a).2 + k) = true := by
   obtain ⟨-, _, _, _, _, _, _, _, _, _⟩ := (MainMap.ok_iff m).mp hS.ok
   rcases ha with ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩
-  · have e : S.slot a = ("vk", (a - S.vkMptr) / 32) := by
+  · have e : S.slot a = (.vk, (a - S.vkMptr) / 32) := by
       unfold OpeningSchedule.slot; rw [ite_eq_left (by rw [hS.dataA]; omega)]
-    have hw : (a - S.vkMptr) / 32 + 4 ≤ (C.L.region "vk").words := by
+    have hw : (a - S.vkMptr) / 32 + 4 ≤ (C.L.region .vk).words := by
       simp only [hS.main.vk, hS.vkA]; omega
     rw [e]
     refine ⟨?_, hw, fun k hk => hD _ _ (persD_vk hS.main hS.ok sel (by omega))⟩
     simp only [Layout.addr, hS.main.vk, hS.vkA]; omega
-  · have e : S.slot a = ("data", dataIx S.challengeMptr a) := by
+  · have e : S.slot a = (.data, dataIx S.challengeMptr a) := by
       unfold OpeningSchedule.slot; rw [ite_eq_right (by rw [hS.dataA]; omega)]
     have hw := hS.dataRange (k := 0) (w := 4) ⟨h1, h2, h3⟩ (by omega)
     have h0 := hS.dataAt (k := 0) ⟨h1, h2, h3⟩ (by omega)
@@ -235,14 +235,14 @@ variable {fs : Option (List String)}
 /-- The address `add(NAME, 32 k)` is known. -/
 theorem winA_ok (hS : Sched C m S) (w : OpeningWord) {k : Nat} (hk : w.entry.2 + k < 220)
     (K : List (String × U256)) : (S.winA w k).toAExpr.stat K =
-      some (BitVec.ofNat 256 (C.L.addr "data" (S.ix w + k))) := by
+      some (BitVec.ofNat 256 (C.L.addr .data (S.ix w + k))) := by
   rw [← (hS.named w hk).1]
   exact stat_add _ _ _
 
 /-- The address `NAME` is known. -/
 theorem adr_ok (hS : Sched C m S) (w : OpeningWord) (hk : w.entry.2 < 220)
     (K : List (String × U256)) : (S.adr w).toAExpr.stat K =
-      some (BitVec.ofNat 256 (C.L.addr "data" (S.ix w))) := by
+      some (BitVec.ofNat 256 (C.L.addr .data (S.ix w))) := by
   have := (hS.named w (k := 0) hk).1
   simp only [Nat.mul_zero, Nat.add_zero] at this
   rw [← this]; rfl
@@ -271,23 +271,27 @@ theorem evalLd_ok (hS : Sched C m S) {P : OpeningSet} (hP : P ∈ S.sets) {c : O
 /-- `mload(NAME)` of a word of the key's header is accepted wherever `persD` holds. -/
 theorem key_ok (hS : Sched C m S) {name : String} {i : Nat} (hi : i < 32) {T : SState} {sel : Bool}
     (hD : DLe C.L (persD C.L sel) T.D) :
-    (PExpr.load (S.keyAdr name i) "vk" i).toAExpr.ok C.L T = true :=
+    (PExpr.load (S.keyAdr name i) .vk i).toAExpr.ok C.L T = true :=
   ok_vk hS.main hS.ok hD rfl (by rw [← (hS.key hi).1]; rfl) (hS.key hi).2
 
 /-- `mstore(add(NAME, 32 k), e)` keeps the bound. -/
 theorem winSt (hS : Sched C m S) (w : OpeningWord) {k : Nat} (hk : w.entry.2 + k < 220)
     {ns : List String} {K : List (String × U256)} {sel cl : Bool} {F : List String} {e : PExpr}
-    (he : e.toAExpr.ok C.L ⟨ns, K, persD C.L sel, cl, F⟩ = true) :
-    Acc1 C fs ⟨ns, K, persD C.L sel, cl, F⟩ (S.winSt w k e).toACode
-      ⟨ns, K, persD C.L sel, cl, F⟩ :=
+    (he : e.toAExpr.ok C.L { ns := ns, K := K, D := persD C.L sel, clean := cl, flags := F } = true)
+      :
+    Acc1 C fs { ns := ns, K := K, D := persD C.L sel, clean := cl, flags := F }
+      (S.winSt w k e).toACode
+      { ns := ns, K := K, D := persD C.L sel, clean := cl, flags := F } :=
   storeData hS.main hS.ok rfl (hS.winA_ok w hk _) (hS.named w hk).2 he
 
 /-- `mstore(NAME, e)` keeps the bound. -/
 theorem adrSt (hS : Sched C m S) (w : OpeningWord) (hk : w.entry.2 < 220)
     {ns : List String} {K : List (String × U256)} {sel cl : Bool} {F : List String} {e : PExpr}
-    (he : e.toAExpr.ok C.L ⟨ns, K, persD C.L sel, cl, F⟩ = true) :
-    Acc1 C fs ⟨ns, K, persD C.L sel, cl, F⟩ (PCode.store (S.adr w) "data" (S.ix w) e).toACode
-      ⟨ns, K, persD C.L sel, cl, F⟩ :=
+    (he : e.toAExpr.ok C.L { ns := ns, K := K, D := persD C.L sel, clean := cl, flags := F } = true)
+      :
+    Acc1 C fs { ns := ns, K := K, D := persD C.L sel, clean := cl, flags := F }
+      (PCode.store (S.adr w) .data (S.ix w) e).toACode
+      { ns := ns, K := K, D := persD C.L sel, clean := cl, flags := F } :=
   storeData hS.main hS.ok rfl (hS.adr_ok w hk _) (hS.named w (k := 0) hk).2 he
 
 end Sched

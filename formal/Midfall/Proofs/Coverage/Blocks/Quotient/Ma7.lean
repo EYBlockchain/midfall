@@ -177,7 +177,8 @@ theorem pre_ok (A : Ma7At L cfg prog a m) (hP : QPre L cfg S0) :
 theorem post_ok (A : Ma7At L cfg prog a m) (hP : QPre L cfg S0) :
     Acc (qC L F) none (SM L cfg prog S0 a m (a.off + (QInstr.modarith7 m).size))
       (toACodeL (ma7PostPC cfg (qlen prog) m))
-      ⟨nsM S0, Kq cfg prog (stepAbs a (.modarith7 m)), Dh L cfg prog S0 a.pushD, false, []⟩ := by
+      { ns := nsM S0, K := Kq cfg prog (stepAbs a (.modarith7 m)), D := Dh L cfg prog S0 a.pushD,
+        clean := false, flags := [] } := by
   -- Strategy: the three statements are evaluated by the check, split on the condition.
   have hcd := (MA7.ok_parts A.ok).1
   obtain ⟨hb1, -⟩ := flags_bits m

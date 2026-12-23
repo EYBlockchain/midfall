@@ -52,14 +52,14 @@ variable {p : ℕ} (D : Placed p)
 /-! ### Identities -/
 
 /-- The address of `y^k` by its name, and the word. -/
-def powerPX (k : Nat) : PExpr := .load (pn (idxName "YP_" k) (D.A.spow + 32 * k)) "spow" k
+def powerPX (k : Nat) : PExpr := .load (pn (idxName "YP_" k) (D.A.spow + 32 * k)) .spow k
 
 /-- **Identity `j` into its accumulator**: `acc := acc + y^(m-1-j) · v` (Rust
     `FoldSite::statement`). The accumulators start at 0, and each identity is added once. -/
 def foldPC' (t : Target) (j : Nat) (v : PExpr) : PCode :=
   let (a, r, i) : PExpr × RegionName × Nat := match t with
-    | .main => (pn (targetName .main) D.A.numer, "numer", 0)
-    | .sel s => (pn (targetName (.sel s)) (D.A.sel + 32 * s), "sel", s)
+    | .main => (pn (targetName .main) D.A.numer, .numer, 0)
+    | .sel s => (pn (targetName (.sel s)) (D.A.sel + 32 * s), .sel, s)
   .store a r i (paddmod (.load a r i) (pmulmod (powerPX D (D.P.m - 1 - j)) v (pv "r")) (pv "r"))
 
 /-- The name of an identity's function. -/
@@ -92,8 +92,8 @@ def productBody (nx ny : Nat) (ts : Nat → Nat) (xs ys : Nat → RegionName × 
       let ps := pairsAt nx ny k
       let sum := dotPC (ps.map fun q => (wordPX "xs" q.1 (xs q.1).1 (xs q.1).2,
         wordPX "ys" q.2 (ys q.2).1 (ys q.2).2))
-      prePC [c' s!"T[{k}] = {" + ".intercalate (ps.map fun q => s!"xs[{q.1}]*ys[{q.2}]")}"] sum ++
-        [.store (if k = 0 then pv "t" else padd (pv "t") (pm (32 * k))) "msm" (ts k) (pv "s")]
+      prePC (termNote k ps) sum ++
+        [.store (if k = 0 then pv "t" else padd (pv "t") (pm (32 * k))) .msm (ts k) (pv "s")]
 
 /-! ### The helpers
 
@@ -105,7 +105,7 @@ def sumPF (n : Nat) : PFn where
   name := sumName D n
   params := ["coeffs", "exprs"]
   rets := ["s"]
-  body := sumBody D (List.replicate n 0) fun i => ("msm", i)
+  body := sumBody D (List.replicate n 0) fun i => (.msm, i)
 
 /-- **`sum_exprs_by_degree`** for `n` terms. -/
 def degreePF (n : Nat) : PFn where
@@ -121,7 +121,7 @@ def productPF (n : Nat × Nat) : PFn where
   name := productName D n.1 n.2
   params := ["t", "xs", "ys"]
   rets := []
-  body := productBody D n.1 n.2 id (fun i => ("msm", i)) fun i => ("msm", i)
+  body := productBody D n.1 n.2 id (fun i => (.msm, i)) fun i => (.msm, i)
 
 /-- The comments `t` before the first function of a list. -/
 def headed (t : List String) : List PFn → List PFn

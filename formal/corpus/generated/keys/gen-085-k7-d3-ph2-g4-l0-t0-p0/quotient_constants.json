@@ -1,0 +1,9 @@
+{
+  "constants_be_hex": [
+    "73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000000",
+    "47595039dbecf27ec9cc79e211947dae7bd1e20bd5f41e357e14478db22c9dee"
+  ],
+  "payload_offset": "0x400",
+  "program_len": 24,
+  "program_payload_offset": "0x440"
+}

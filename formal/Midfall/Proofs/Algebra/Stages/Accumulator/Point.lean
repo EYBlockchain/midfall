@@ -10,7 +10,9 @@ The part of `load_acc_point` that reads a point which is not flagged as the iden
 ## Main definitions
 * `coordWords4`: the four words of a point with two coordinates; none for `(0, 0)`.
 * `pointStore`: the store after the four words are written.
-* `coreA`: the code of that part.
+
+The code of that part is `accPointCoreA`, next to the builder
+(`Midfall/Ir/Blocks/Accumulator.lean`).
 
 ## Main statements
 * `pointWords_coords`: `pointWords` with no flag or the flag 0 is `coordWords4`.
@@ -94,18 +96,18 @@ theorem coord_zero {x : ℕ} (hx : x < accFpModulus) : (coordHi x = 0 ∧ coordL
 
 /-- The store after the four stores of a point at `data[i …]`. -/
 def pointStore (σ : Store) (i : ℕ) (w : ℕ → U256) : Store :=
-  (((σ.set (.mem "data" i) (w 0)).set (.mem "data" (i + 1)) (w 1)).set (.mem "data" (i + 2))
-    (w 2)).set (.mem "data" (i + 3)) (w 3)
+  (((σ.set (.mem .data i) (w 0)).set (.mem .data (i + 1)) (w 1)).set (.mem .data (i + 2))
+    (w 2)).set (.mem .data (i + 3)) (w 3)
 
 /-- The four words are where they were written. -/
 theorem pointStore_at (σ : Store) (i : ℕ) (w : ℕ → U256) (j : ℕ) (hj : j < 4) :
-    pointStore σ i w (.mem "data" (i + j)) = w j := by
+    pointStore σ i w (.mem .data (i + j)) = w j := by
   rcases (by omega : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3) with rfl | rfl | rfl | rfl <;>
     simp [pointStore, Store.set]
 
 /-- The other slots are unchanged. -/
 theorem pointStore_other (σ : Store) (i : ℕ) (w : ℕ → U256) (k : Slot)
-    (hk : ∀ j < 4, k ≠ .mem "data" (i + j)) : pointStore σ i w k = σ k := by
+    (hk : ∀ j < 4, k ≠ .mem .data (i + j)) : pointStore σ i w k = σ k := by
   have h0 := hk 0 (by omega)
   rw [Nat.add_zero] at h0
   simp [pointStore, Store.set, h0, hk 1, hk 2, hk 3]
@@ -142,22 +144,6 @@ theorem joint_check {c d : Option ℕ} {xh xl yh yl : U256} (m : Bool)
 
 /-! ### The core of the decoder -/
 
-/-- The lines of `load_acc_point` for a point that is not flagged as the identity. -/
-def coreA (kind : AccKind) (i : ℕ) (ok2 : AExpr) : List ACode :=
-  [.call true ["x_ok", "x_hi", "x_lo"] "load_acc_coord" [av "src", av "bits", av "n", av "base",
-      av "limbs_per_word"] (toACodeL (accCoordPF kind 7).body),
-    .call true ["y_ok", "y_hi", "y_lo"] "load_acc_coord" [.op2 .add (av "src")
-      (.op2 .mul (av "coord_words") (al 0x20)), av "bits", av "n", av "base",
-      av "limbs_per_word"] (toACodeL (accCoordPF kind 7).body),
-    .assign "ok" ok2,
-    .letE "decoded_zero" (.op1 .iszero (.op2 .or (.op2 .or (av "x_hi") (av "x_lo"))
-      (.op2 .or (av "y_hi") (av "y_lo")))),
-    .assign "ok" (.op2 .and (av "ok") (.op1 .iszero (av "decoded_zero"))),
-    .store (av "dst") "data" i (av "x_hi"),
-    .store (.op2 .add (av "dst") (al 0x20)) "data" (i + 1) (av "x_lo"),
-    .store (.op2 .add (av "dst") (al 0x40)) "data" (i + 2) (av "y_hi"),
-    .store (.op2 .add (av "dst") (al 0x60)) "data" (i + 3) (av "y_lo")]
-
 /-- **Two coordinates are decoded, checked and stored.**
 
     In words: `a0 … a3` are the calldata words at byte `s`, the variables have the parameters of
@@ -183,7 +169,7 @@ theorem core_sem {C : Ctx} {env : ExecEnv} {ω : Oracle} {V : Vars} {σ : Store}
     (w1 : wordFrom env.calldata (s + 32) = BitVec.ofNat 256 a1)
     (w2 : wordFrom env.calldata (s + 64) = BitVec.ofNat 256 a2)
     (w3 : wordFrom env.calldata (s + 64 + 32) = BitVec.ofNat 256 a3) :
-    ∃ (D : Vars) (ws : ℕ → U256), semL C env ω (coreA kind i ok2) V σ =
+    ∃ (D : Vars) (ws : ℕ → U256), semL C env ω (accPointCoreA kind 7 i ok2) V σ =
         .next (D ++ vset V "ok"
           (b2w (m && (coordWords4 (accCoord a0 a1) (accCoord a2 a3)).isSome)))
           (pointStore σ i ws) ∧

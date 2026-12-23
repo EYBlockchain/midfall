@@ -71,27 +71,27 @@ instance instCdDec (env : ExecEnv) (p : Plan) (inst : Array (Fr r)) :
 
 instance (p : Plan) (vk : VerifyingKey (Fr r) G) (σ : Store) : Decidable (RepRoots p vk σ) :=
   decidable_of_iff
-    (σ (.mem "vk" (Gen.VkSlot.word .nInv)) = wd (((2 ^ p.protocol.k : ℕ) : Fr r)⁻¹) ∧
-     σ (.mem "vk" (Gen.VkSlot.word .omega)) = wd vk.domain.omega ∧
-     σ (.mem "vk" (Gen.VkSlot.word .omegaInvToL)) =
+    (σ (.mem .vk (Gen.VkSlot.word .nInv)) = wd (((2 ^ p.protocol.k : ℕ) : Fr r)⁻¹) ∧
+     σ (.mem .vk (Gen.VkSlot.word .omega)) = wd vk.domain.omega ∧
+     σ (.mem .vk (Gen.VkSlot.word .omegaInvToL)) =
        wd (vk.domain.omegaInv ^ p.protocol.rotationLast))
     ⟨fun ⟨a, b, c⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c⟩⟩
 
 instance (p : Plan) (b : Lagr (Fr r)) (σ : Store) : Decidable (RepLagr p b σ) :=
   decidable_of_iff
-    (σ (.mem "data" (slotIx p .xN)) = wd b.xn ∧
-     σ (.mem "data" (slotIx p .xNMinus1Inv)) = wd (b.xn - 1)⁻¹ ∧
-     σ (.mem "data" (slotIx p .lLast)) = wd b.lLast ∧
-     σ (.mem "data" (slotIx p .lBlind)) = wd b.lBlind ∧
-     σ (.mem "data" (slotIx p .l0)) = wd b.l0 ∧
-     σ (.mem "data" (slotIx p .instanceEval)) = wd b.instEval)
+    (σ (.mem .data (slotIx p .xN)) = wd b.xn ∧
+     σ (.mem .data (slotIx p .xNMinus1Inv)) = wd (b.xn - 1)⁻¹ ∧
+     σ (.mem .data (slotIx p .lLast)) = wd b.lLast ∧
+     σ (.mem .data (slotIx p .lBlind)) = wd b.lBlind ∧
+     σ (.mem .data (slotIx p .l0)) = wd b.l0 ∧
+     σ (.mem .data (slotIx p .instanceEval)) = wd b.instEval)
     ⟨fun ⟨a, b, c, d, e, f⟩ => ⟨a, b, c, d, e, f⟩, fun ⟨a, b, c, d, e, f⟩ => ⟨a, b, c, d, e, f⟩⟩
 
 instance (g1 : G1Codec G) (p : Plan) : (o : Option (G × G)) → (σ : Store) →
     Decidable (RepAcc g1 p o σ)
   | none, _ => .isTrue trivial
   | some (L, R), σ => inferInstanceAs (Decidable
-      (RepPt g1 "data" (slotIx p .accLhs) L σ ∧ RepPt g1 "data" (slotIx p .accRhs) R σ))
+      (RepPt g1 .data (slotIx p .accLhs) L σ ∧ RepPt g1 .data (slotIx p .accRhs) R σ))
 
 instance (cd : Bytes) : Decidable (Shell.Selects cd) := inferInstanceAs (Decidable (_ ∧ _))
 
@@ -100,7 +100,7 @@ instance (cd : Bytes) : Decidable (Shell.Selects cd) := inferInstanceAs (Decidab
 def repKeyParts [Inv G₂] (g1 : G1Codec G) (c₂ : G2Enc G₂) (gen : G)
     (params : ParamsVerifierKZG G G₂) (p : Plan) (vk : VerifyingKey (Fr r) G) (c : QuotientCode)
     (σ : Store) : List Check :=
-  let w (i : Nat) := σ (.mem "vk" i)
+  let w (i : Nat) := σ (.mem .vk i)
   [("RepRoots", decide (RepRoots p vk σ)),
    ("digest", w 0 == wd vk.transcriptRepr),
    ("numInstances", w 1 == BitVec.ofNat 256 p.ni),
@@ -110,7 +110,7 @@ def repKeyParts [Inv G₂] (g1 : G1Codec G) (c₂ : G2Enc G₂) (gen : G)
      ((p.input.config.accumulator.map fun e =>
        [1, e.offset, e.numLimbs, e.numLimbBits].getD j 0).getD 0)),
    ("certHash", w 11 == BitVec.ofNat 256 c.certHash),
-   ("g1Base", decide (RepPt g1 "vk" 12 gen σ)),
+   ("g1Base", decide (RepPt g1 .vk 12 gen σ)),
    ("g2", (List.range 8).all fun j => w (16 + j) ==
      YulSemantics.EVM.wordFrom (c₂.toEip params.nG2Prepared⁻¹).data.toList (32 * j)),
    ("negSG2", (List.range 8).all fun j => w (24 + j) ==
@@ -121,9 +121,9 @@ def repKeyParts [Inv G₂] (g1 : G1Codec G) (c₂ : G2Enc G₂) (gen : G)
      w (Gen.vkHeaderWords + p.quotient.consts + j) ==
        YulSemantics.EVM.wordFrom c.program.data.toList (32 * j)),
    ("fixed", (List.range p.protocol.fixedColumns).all fun i =>
-     decide (RepPt g1 "vk" (vkIx p (p.fixedCom i)) (vk.fixedCommitments.getD i gen) σ)),
+     decide (RepPt g1 .vk (vkIx p (p.fixedCom i)) (vk.fixedCommitments.getD i gen) σ)),
    ("perm", (List.range p.protocol.permColumns).all fun i =>
-     decide (RepPt g1 "vk"
+     decide (RepPt g1 .vk
        (vkIx p (p.layout.permCommsBase p.protocol.permColumns + Gen.g1Bytes * i))
        (vk.permutation.commitments.getD i gen) σ))]
 
@@ -174,9 +174,9 @@ def worldOf (payload : List UInt8) : ExecEnv :=
 def frameSlots (p : Plan) : List Slot :=
   let m := p.layout
   let n := (m.selectorAccMptr - m.challengeMptr) / 32
-  (List.range n).map (.mem "data") ++ (List.range 260).map (.mem "inv") ++
-    (List.range 64).map (.mem "vk") ++ (List.range 6).map (.mem "fr") ++
-    (List.range 40).map (.mem "tr") ++ [.mem "fmp" 0]
+  (List.range n).map (.mem .data) ++ (List.range 260).map (.mem .inv) ++
+    (List.range 64).map (.mem .vk) ++ (List.range 6).map (.mem .fr) ++
+    (List.range 40).map (.mem .tr) ++ [.mem .fmp 0]
 
 /-- The slots of a list that changed. -/
 def changed (p : Plan) (σ σ' : Store) : List Slot :=
@@ -184,16 +184,16 @@ def changed (p : Plan) (σ σ' : Store) : List Slot :=
 
 /-- A store without a meaning: every word is different. -/
 def junk : Store := fun
-  | .mem r i => BitVec.ofNat 256 ((r.length * 1000003 + i + 17) ^ 13)
+  | .mem r i => BitVec.ofNat 256 (((toString r).length * 1000003 + i + 17) ^ 13)
   | .var _ => 0
 
 /-- Words by region and index. -/
 abbrev Table := List (RegionName × Std.HashMap Nat U256)
 
 /-- The given words as a table. It is a value: a function that made the table would make it again at
-    every read. -/
+    every read. The words of variables are left out: the table is of memory. -/
 def tableOf (l : List (Slot × U256)) : Table :=
-  (l.map fun e => match e.1 with | .mem r _ => r | .var x => x).eraseDups.map fun r =>
+  (l.filterMap fun e => match e.1 with | .mem r _ => some r | .var _ => none).eraseDups.map fun r =>
     (r, .ofList (l.filterMap fun e => match e.1 with
       | .mem r' i => if r' = r then some (i, e.2) else none
       | .var _ => none))
@@ -226,9 +226,9 @@ def rawCodec : G1Codec Bytes := ⟨fun _ => none, id, id, some⟩
 def entryRun (p : Plan) (c : QuotientCode) (codehash : Nat) (payload : List UInt8) (fmp : U256)
     (cd : Bytes) : Option Res := do
   let rs : List (RegionName × Region) :=
-    [("vk", ⟨p.layout.vkMptr, p.layout.payloadWords⟩), ("fmp", ⟨0x40, 1⟩)]
+    [(.vk, ⟨p.layout.vkMptr, p.layout.payloadWords⟩), (.fmp, ⟨0x40, 1⟩)]
   if h : rs.all (fun p => decide (p.2.base + 32 * p.2.words < 2 ^ 32)) = true then
-    let L := Layout.ofRegions rs (some ⟨"vk", "vk", payload.toArray⟩) h
+    let L := Layout.ofRegions rs (some ⟨.vk, "vk", payload.toArray⟩) h
     let C : Ctx := ⟨L, []⟩
     let W := worldOf payload
     let env := callEnv W mix 0 cd
@@ -333,14 +333,14 @@ def lagrangeChecks (p : Plan) (vk : VerifyingKey (Fr r) Toy) (inst : Array (Fr r
   let P := p.lagrange
   let env := callEnv {} mix 0 cd
   let C : Ctx := ⟨Layout.ofRegions [] none rfl, [(batchInvertPF (P.batchAt 0)).sig]⟩
-  let W := (List.range (max P.den 5 + 1)).map (fun e => .mem "data" (P.tab e)) ++
-    (List.range (P.den + 5)).map (.mem "inv")
+  let W := (List.range (max P.den 5 + 1)).map (fun e => .mem .data (P.tab e)) ++
+    (List.range (P.den + 5)).map (.mem .inv)
   let xIx := slotIx p .x
   let table (x : Fr r) : Table := tableOf [
-    (.mem "vk" (Gen.VkSlot.word .nInv), wd (((2 ^ p.protocol.k : ℕ) : Fr r)⁻¹)),
-    (.mem "vk" (Gen.VkSlot.word .omega), wd vk.domain.omega),
-    (.mem "vk" (Gen.VkSlot.word .omegaInvToL), wd (vk.domain.omegaInv ^ p.protocol.rotationLast)),
-    (.mem "data" xIx, wd x)]
+    (.mem .vk (Gen.VkSlot.word .nInv), wd (((2 ^ p.protocol.k : ℕ) : Fr r)⁻¹)),
+    (.mem .vk (Gen.VkSlot.word .omega), wd vk.domain.omega),
+    (.mem .vk (Gen.VkSlot.word .omegaInvToL), wd (vk.domain.omegaInv ^ p.protocol.rotationLast)),
+    (.mem .data xIx, wd x)]
   let ω := vk.domain.omega
   ([("0", 0), ("1", 1), ("omega", ω), ("omega^-1", vk.domain.omegaInv), ("omega^3", ω ^ 3),
     ("-omega", -ω), ("random", rnd 5), ("random'", rnd 6)] : List (String × Fr r)).flatMap
@@ -372,20 +372,20 @@ def pieceChecks (p : Plan) (vk : VerifyingKey (Fr r) Toy) (inst : Array (Fr r)) 
   let run (c : List PCode) (V : Vars) (T : Table) : Option (Vars × Table) :=
     match semL C env (.ordinary toyP) (toACodeL c) V (storeOfTable T) with
     | .next V' σ' => some (V', tableOf (((List.range (P.den + 8)).map fun e =>
-        (.mem "data" (P.tab e), σ' (.mem "data" (P.tab e)))) ++
-        [0, 1, 2, 3, 4, 5, 6].map (fun e => (.mem "vk" e, σ' (.mem "vk" e))) ++
-        [(.mem "data" (slotIx p .x), σ' (.mem "data" (slotIx p .x)))]))
+        (.mem .data (P.tab e), σ' (.mem .data (P.tab e)))) ++
+        [0, 1, 2, 3, 4, 5, 6].map (fun e => (.mem .vk e, σ' (.mem .vk e))) ++
+        [(.mem .data (slotIx p .x), σ' (.mem .data (slotIx p .x)))]))
     | _ => none
   let om := vk.domain.omega
   let ν := ((2 ^ P.k : ℕ) : Fr r)⁻¹
   let start (x : Fr r) : Table := tableOf [
-    (.mem "vk" (Gen.VkSlot.word .nInv), wd ν), (.mem "vk" (Gen.VkSlot.word .omega), wd om),
-    (.mem "vk" (Gen.VkSlot.word .omegaInvToL), wd (vk.domain.omegaInv ^ P.numNegLagranges)),
-    (.mem "data" (slotIx p .x), wd x)]
+    (.mem .vk (Gen.VkSlot.word .nInv), wd ν), (.mem .vk (Gen.VkSlot.word .omega), wd om),
+    (.mem .vk (Gen.VkSlot.word .omegaInvToL), wd (vk.domain.omegaInv ^ P.numNegLagranges)),
+    (.mem .data (slotIx p .x), wd x)]
   let V := cutVars
   let l := P.numNegLagranges
   let tab (u : ℕ → Fr r) (T : Table) : Bool :=
-    (List.range P.den).all fun e => storeOfTable T (.mem "data" (P.tab e)) == wd (u e)
+    (List.range P.den).all fun e => storeOfTable T (.mem .data (P.tab e)) == wd (u e)
   let good (n : String) (x : Fr r) : List Check :=
     let root := rowRootT om vk.domain.omegaInv l
     let roots := ((List.range (P.den + 1)).map root).toArray
@@ -393,7 +393,7 @@ def pieceChecks (p : Plan) (vk : VerifyingKey (Fr r) Toy) (inst : Array (Fr r)) 
     let vs := ((List.range (P.den + 1)).map v).toArray
     let b := ((List.range (l - 1)).map fun j => vs.getD (1 + j) 0).sum
     let s := (inst.toList.zipIdx.map fun a => vs.getD (l + a.2) 0 * a.1).sum
-    let last := fun (T : Table) => storeOfTable T (.mem "data" (P.tab P.den))
+    let last := fun (T : Table) => storeOfTable T (.mem .data (P.tab P.den))
     let w := (x ^ 2 ^ P.k - 1)⁻¹
     let r1 := run (xPowPC P) V (start x)
     let r2 := r1.bind fun a => run (denominatorsPC P 2) a.1 a.2
@@ -411,7 +411,7 @@ def pieceChecks (p : Plan) (vk : VerifyingKey (Fr r) Toy) (inst : Array (Fr r)) 
      (s!"cut 5 at {n}", is r5 fun a => a.1 == lagV5 P x om ν b s V),
      (s!"cut 6 at {n}", is r6 fun a => a.1.drop (a.1.length - (V.length + 11)) ==
         lagV5 P x om ν b s V && ([wd (x ^ 2 ^ P.k), wd w, wd (vs.getD 0 0), wd b, wd (vs.getD l 0),
-          wd s].zipIdx.all fun (c, e) => storeOfTable a.2 (.mem "data" (P.tab e)) == c))]
+          wd s].zipIdx.all fun (c, e) => storeOfTable a.2 (.mem .data (P.tab e)) == c))]
   let failed : List Check :=
     let r2 := (run (xPowPC P) V (start om)).bind fun a => run (denominatorsPC P 2) a.1 a.2
     let r3 := r2.bind fun a => run (lagrangeValuesPC P ++ lBlindPC P ++ instanceEvalPC P ++
@@ -468,7 +468,7 @@ def accStore (p : Plan) (vk : VerifyingKey (Fr r) Toy) : Table :=
     (List.range p.protocol.permColumns).flatMap fun i =>
       pt (ix (m.permCommsBase p.protocol.permColumns + Gen.g1Bytes * i))
         (vk.permutation.commitments.getD i 1)
-  tableOf (words.map fun w => (.mem "vk" w.1, w.2))
+  tableOf (words.map fun w => (.mem .vk w.1, w.2))
 
 /-- The run of the accumulator's section on public inputs. -/
 def accRun (p : Plan) (inst : Array (Fr r)) (σ : Store) : Res :=
@@ -484,9 +484,9 @@ def accRun (p : Plan) (inst : Array (Fr r)) (σ : Store) : Res :=
 def accWList (p : Plan) : List Slot :=
   match p.acc with
   | none => []
-  | some A => (List.range 4).flatMap (fun j => [.mem "data" (slotIx p .accLhs + j),
-      .mem "data" (slotIx p .accRhs + j)]) ++
-      (List.range (5 * (A.tail.length + 1))).map fun j => .mem "inv" (A.scratchIx + j)
+  | some A => (List.range 4).flatMap (fun j => [.mem .data (slotIx p .accLhs + j),
+      .mem .data (slotIx p .accRhs + j)]) ++
+      (List.range (5 * (A.tail.length + 1))).map fun j => .mem .inv (A.scratchIx + j)
 
 /-- `accT` against `readAcc`, as the field `Agrees.acc_some` says. -/
 def accAgrees (p : Plan) (vk : VerifyingKey (Fr r) Toy) (inst : Array (Fr r)) : Bool :=
@@ -556,7 +556,7 @@ def decoderChecks (p : Plan) : List Check :=
       let g := fun i => w.getD i 0
       let names := match A.kind with
         | .pointPair => ["lhs_ok"] | .pointAndScalar => ["lhs_ok", "lhs_is_id"]
-      let slots := (List.range 4).map fun j => Slot.mem "data" (A.lhs.ix + j)
+      let slots := (List.range 4).map fun j => Slot.mem .data (A.lhs.ix + j)
       let ws := pointWords (match A.kind with | .pointPair => none | .pointAndScalar => some (g 4))
         (g 0) (g 1) (g 2) (g 3)
       (s!"accLoadPC {w} out {out.toNat}",
@@ -566,7 +566,7 @@ def decoderChecks (p : Plan) : List Check :=
             V'.drop names.length == vset V "out" (if ws.isSome then out else 0) &&
             (changed p junk σ').all slots.contains &&
             (match ws with
-              | some f => (List.range 4).all fun j => σ' (.mem "data" (A.lhs.ix + j)) == f j
+              | some f => (List.range 4).all fun j => σ' (.mem .data (A.lhs.ix + j)) == f j
               | none => true)
         | _ => false)
     coord ++ load
@@ -603,7 +603,7 @@ partial def cellsOf : ACode → List (RegionName × Nat × Nat)
       (List.range n).flatMap fun j => (body j ++ post j).flatMap cellsOf
   | .callRevert _ io | .callFlag _ _ io => [(io.outR, io.outI, io.outW)]
   | .switch _ n _ arm => (List.range (n + 1)).flatMap fun j => (arm j).flatMap cellsOf
-  | .codeCopy _ _ w => [("vk", 0, w)]
+  | .codeCopy _ _ w => [(.vk, 0, w)]
   | _ => []
 
 /-- `RetFree` as a computation: there is a `return` in the statement. -/
@@ -655,9 +655,9 @@ def tablesOf (p : Plan) (σ : Store) : Table :=
   let m := p.layout
   let row (reg : RegionName) (n : Nat) : RegionName × Std.HashMap Nat U256 :=
     (reg, .ofList ((List.range n).map fun i => (i, σ (.mem reg i))))
-  [row "data" ((m.selectorAccMptr - m.challengeMptr) / 32),
-   row "tr" (((trTops p.transcript).foldl max 0) + 8), row "vk" m.payloadWords, row "fr" 6,
-   row "sel" p.protocol.selectors.length] ++ (List.range 8).map fun s => row (evalTab s) 120
+  [row .data ((m.selectorAccMptr - m.challengeMptr) / 32),
+   row .tr (((trTops p.transcript).foldl max 0) + 8), row .vk m.payloadWords, row .fr 6,
+   row .sel p.protocol.selectors.length] ++ (List.range 8).map fun s => row (evalTab s) 120
 
 /-- `semL` with the store tabulated after each statement. -/
 def steps (p : Plan) (C : Ctx) (env : ExecEnv) : List ACode → Vars → Store → Res
@@ -690,7 +690,7 @@ def transcriptWordChecks (p : Plan) : List Check :=
   let l := cd.data.toList
   [("W0 transcript words", match transcriptRun p cd with
       | .next V σ => decide (look V "success" = some 1) && (ptSlots p).all fun (i, s) =>
-          (List.range 4).all fun j => σ (.mem "data" (s + j)) ==
+          (List.range 4).all fun j => σ (.mem .data (s + j)) ==
             YulSemantics.EVM.wordFrom (l.drop (ptCptr p i + 32 * j)) 0
       | _ => false),
    ("W0 scalars of the proof", (List.range K.length).all fun i =>
@@ -705,13 +705,13 @@ def takenChecks (p : Plan) : List Check :=
   let pt (reg : RegionName) (i n : Nat) : List (Slot × U256) :=
     (List.range 4).map fun j => (.mem reg (i + j), ptWord toyCodec (.ofAdd (rnd n) : Toy) j)
   let ix (a : Nat) : Nat := (a - m.vkMptr) / 32
-  let key := pt "vk" (Gen.VkSlot.word .g1) 1 ++
-    (List.range p.protocol.fixedColumns).flatMap (fun i => pt "vk" (ix (p.fixedCom i)) (100 + i)) ++
+  let key := pt .vk (Gen.VkSlot.word .g1) 1 ++
+    (List.range p.protocol.fixedColumns).flatMap (fun i => pt .vk (ix (p.fixedCom i)) (100 + i)) ++
     (List.range p.protocol.permColumns).flatMap fun i =>
-      pt "vk" (ix (m.permCommsBase p.protocol.permColumns + Gen.g1Bytes * i)) (300 + i)
-  let cptr := (.mem "data" (datIx p (m.window .qEvalCptr)), BitVec.ofNat 256 m.qEvalsCptr)
+      pt .vk (ix (m.permCommsBase p.protocol.permColumns + Gen.g1Bytes * i)) (300 + i)
+  let cptr := (.mem .data (datIx p (m.window .qEvalCptr)), BitVec.ofNat 256 m.qEvalsCptr)
   let table (skip : Option Nat) : Table := tableOf (cptr :: key ++
-    (ptSlots p).flatMap fun (i, s) => if some i = skip then [] else pt "data" s (600 + i))
+    (ptSlots p).flatMap fun (i, s) => if some i = skip then [] else pt .data s (600 + i))
   let C : Ctx := ⟨Layout.ofRegions [] none rfl, [siSig p.invFrame]⟩
   let cd := rawCalldata p rangePoint
   let run (skip : Option Nat) : Option U256 :=
@@ -724,7 +724,7 @@ def takenChecks (p : Plan) : List Check :=
   [("W0 taken: all points", run none == some 1)] ++
   (ptSlots p).map (fun (i, _) => (s!"W0 taken: point {i}", run (some i) == some 0)) ++
   [("W0 kept", (ptSlots p).all fun (_, s) => mid.all fun (reg, b, n) =>
-      reg != "data" || b + n ≤ s || s + 4 ≤ b)]
+      reg != .data || b + n ≤ s || s + 4 ≤ b)]
 
 /-- Task W0 for one circuit. -/
 def garbageChecks (p : Plan) : List Check := transcriptWordChecks p ++ takenChecks p ++
@@ -740,12 +740,12 @@ def overrun (I : GenInput) (q : Gen.QuotientSizes) (n : Nat) : String :=
     let vk := toyKey I.vk
     let P := p.lagrange
     let C : Ctx := ⟨Layout.ofRegions [] none rfl, [(batchInvertPF (P.batchAt 0)).sig]⟩
-    let k : Slot := .mem "data" (datIx p (p.layout.window .qEvalCptr))
+    let k : Slot := .mem .data (datIx p (p.layout.window .qEvalCptr))
     let T := tableOf [
-      (.mem "vk" (Gen.VkSlot.word .nInv), wd (((2 ^ p.protocol.k : ℕ) : Fr r)⁻¹)),
-      (.mem "vk" (Gen.VkSlot.word .omega), wd vk.domain.omega),
-      (.mem "vk" (Gen.VkSlot.word .omegaInvToL), wd (vk.domain.omegaInv ^ p.protocol.rotationLast)),
-      (.mem "data" (slotIx p .x), wd (rnd 5)), (k, BitVec.ofNat 256 p.layout.qEvalsCptr)]
+      (.mem .vk (Gen.VkSlot.word .nInv), wd (((2 ^ p.protocol.k : ℕ) : Fr r)⁻¹)),
+      (.mem .vk (Gen.VkSlot.word .omega), wd vk.domain.omega),
+      (.mem .vk (Gen.VkSlot.word .omegaInvToL), wd (vk.domain.omegaInv ^ p.protocol.rotationLast)),
+      (.mem .data (slotIx p .x), wd (rnd 5)), (k, BitVec.ofNat 256 p.layout.qEvalsCptr)]
     let σ := storeOfTable T
     match semL C (callEnv {} mix 0 (rawCalldata p rangePoint)) (.ordinary toyP)
         (toACodeL (lagrangePC P 0)) cutVars σ with

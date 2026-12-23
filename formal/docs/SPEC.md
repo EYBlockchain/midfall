@@ -1138,7 +1138,7 @@ def advLoopP (n t0 a0 : Nat) : ACode :=
 
 def advBodyP (t0 a0 j : Nat) : List ACode :=
   [.call false ["buf_len"] "common_uncompressed_g1" [av "buf_len", av "proof_cptr"] (g1I (t0 + 4 * j)),
-   .copyCd (av "advice_walk") "adv" (a0 + 4 * j) (av "proof_cptr") 4,
+   .copyCd (av "advice_walk") .adv (a0 + 4 * j) (av "proof_cptr") 4,
    .assign "advice_walk" (aadd (av "advice_walk") (al 0x80)),
    .assign "proof_cptr" (aadd (av "proof_cptr") (al 0x80))]
 
@@ -1146,7 +1146,7 @@ theorem advLoopP_accepts (L : Layout) (n p0 t0 a0 : Nat) (fs) (S : SState)
     (hP : AdvPre L S n p0 t0 a0) :
     ∃ R, (advLoopP n t0 a0).check (pC L) fs S = .ok R ∧ R.lv = none ∧ ∀ S', R.nx = some S' →
       S'.ns = S.ns ∧
-      look S'.K "buf_len" = some (BitVec.ofNat 256 (L.addr "tr" (t0 + 4 * n))) ∧ …
+      look S'.K "buf_len" = some (BitVec.ofNat 256 (L.addr .tr (t0 + 4 * n))) ∧ …
 ```
 
 **Making a triple cheaper** (2026-12-21). The two loop examples cost 206 and 231 lines each
@@ -1975,7 +1975,7 @@ tree since 2026-12-21 (`Ir/Code.lean`, `Proofs/Lowering/Block.lean`, `Window.lea
   never reads the window, and loads the key before reading it, is accepted either way.
 - **The guard is checked code** (decision 40). The layout gets a one-word region for the
   free-memory pointer at `0x40`, and the guard is the first statement of the code:
-  `.ifNZ (.op2 .gt (.load (.lit 0x40) "fmp" 0) (.lit 0x1000)) [.revert0]`. The check accepts it
+  `.ifNZ (.op2 .gt (.load (.lit 0x40) .fmp 0) (.lit 0x1000)) [.revert0]`. The check accepts it
   from the entry state above, rejects it if the pointer word is killed too, and its erasure is
   the guard of the statement file. So no theorem treats the guard specially, and the meaning
   of the generated code includes it.
@@ -2499,6 +2499,10 @@ removed the compiler proof at the price of `Coverage` for that part (ADR 0008).
    states must then include the two flag fields.
 
 ## 18. Prototype
+
+The prototype folders named below were removed from the tree after commit a268dc8e (PLAN §3,
+decision 118). `git show a268dc8e:formal/<path>` reads one of their files, and
+`tools/prototype-files.txt` lists them.
 
 A toy that exercises every layer once, before the real scaffold:
 

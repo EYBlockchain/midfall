@@ -120,12 +120,12 @@ def traceChecks (p : Plan) (trace : JValue) (proof : Bytes) : Except String (Lis
     (xn * x⁻¹, 1 - xn))
   let fe ← fr "f_eval"
   let v ← fr "v"
-  let words (b : Bytes) (reg : String) (i : Nat) : Facts :=
+  let words (b : Bytes) (reg : Midfall.Ir.RegionName) (i : Nat) : Facts :=
     (List.range (b.size / 32)).map fun j => ((reg, i + j), wordFrom b.data.toList (32 * j))
-  let out := words (← bytes "final_com") "data" (p.opening.ix .finalCom) ++
-    words (← bytes "f_eval") "data" (p.opening.ix .fEval) ++ words (← bytes "v") "data" (p.opening.ix .v) ++
-    words (← bytes "pairing_lhs") "data" (p.opening.ix .pairingLhs) ++
-    words (← bytes "pairing_rhs") "data" (p.opening.ix .pairingRhs)
+  let out := words (← bytes "final_com") .data (p.opening.ix .finalCom) ++
+    words (← bytes "f_eval") .data (p.opening.ix .fEval) ++ words (← bytes "v") .data (p.opening.ix .v) ++
+    words (← bytes "pairing_lhs") .data (p.opening.ix .pairingLhs) ++
+    words (← bytes "pairing_rhs") .data (p.opening.ix .pairingRhs)
   let inp := openInF c p vk a g
   let dual ← jObject trace "dual_msm"
   let same (n m : String) : Except String Bool := do

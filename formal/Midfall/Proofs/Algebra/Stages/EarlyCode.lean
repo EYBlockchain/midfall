@@ -80,14 +80,14 @@ structure Assembled (H : Halo2.Hash) (I : GenInput) (z : QuotientSizes) (p : Pla
   /-- The table of functions. -/
   fns : A.ctx.F = partsFns (p.main codehash c.certHash Q).parts
   /-- The region of the key. -/
-  vk : A.ctx.L.region "vk" = ⟨p.layout.vkMptr, p.layout.payloadWords⟩
+  vk : A.ctx.L.region .vk = ⟨p.layout.vkMptr, p.layout.payloadWords⟩
   /-- The scratch of the batch inversion goes from the end of the slots to the end of the memory. -/
-  inv : A.ctx.L.region "inv" = ⟨p.layout.selectorAccMptr,
+  inv : A.ctx.L.region .inv = ⟨p.layout.selectorAccMptr,
     (p.layout.traceMptr - p.layout.selectorAccMptr) / 32⟩
   /-- The word of the free-memory pointer, which only the raised layout reads. -/
-  fmp : I.render.layout = .raised → A.ctx.L.region "fmp" = ⟨0x40, 1⟩
+  fmp : I.render.layout = .raised → A.ctx.L.region .fmp = ⟨0x40, 1⟩
   /-- The key load copies the payload into the region of the key. -/
-  rom : A.ctx.L.rom = some ⟨"vk", "vk", A.payload.toArray⟩
+  rom : A.ctx.L.rom = some ⟨.vk, "vk", A.payload.toArray⟩
 
 /-! ### The shape of the calldata -/
 
@@ -111,7 +111,7 @@ def entryV (W : ExecEnv) : Midfall.Ir.Vars := ("success", 1) :: ("r", rW) :: She
 
 /-- **The store after the key load**: the payload is in the region `vk`. -/
 def entryS (A : Artifacts) (fmp : U256) (p : Plan) : Store :=
-  Store.setCd (Shell.entryStore A.ctx.L fmp) "vk" 0 p.layout.payloadWords 0 A.payload
+  Store.setCd (Shell.entryStore A.ctx.L fmp) .vk 0 p.layout.payloadWords 0 A.payload
 
 /-! ### The sections -/
 
@@ -187,7 +187,7 @@ theorem batchInvert_table (p : Plan) (codehash certHash : ℕ) (Q : QuotientSect
 def firstHelpers (p : Plan) : Fns :=
   [Midfall.Ir.scalarInvPF p.invFrame 0, Midfall.Ir.transcriptInitPF p.transcript.transcriptMptr,
     Midfall.Ir.commonWordPF 0, Midfall.Ir.g1PF 0,
-    Midfall.Ir.squeezePF p.transcript.transcriptMptr 0 "data" 0,
+    Midfall.Ir.squeezePF p.transcript.transcriptMptr 0 .data 0,
     Midfall.Ir.batchInvertPF (p.lagrange.batchAt 0),
     Midfall.Ir.ecPairingPF p.pairing 0 0 0].map PFn.sig
 
@@ -236,7 +236,7 @@ theorem accHelpers_table (L : Midfall.Ir.Layout) (p : Plan) (codehash certHash :
     key's domain, and the evaluation challenge `x`. -/
 def LagrIn {G : Type} (env : ExecEnv) (p : Plan) (vk : VerifyingKey (Fr r) G)
     (a : Array (Fr r) × Reads (Fr r) G) (σ : Store) : Prop :=
-  InstCd env p a.1 ∧ RepRoots p vk σ ∧ σ (.mem "data" (slotIx p .x)) = wd a.2.x
+  InstCd env p a.1 ∧ RepRoots p vk σ ∧ σ (.mem .data (slotIx p .x)) = wd a.2.x
 
 /-! ### The words of a decoded point -/
 
@@ -295,6 +295,6 @@ def lagV5 (P : Midfall.Ir.LagrangePlan) (x ω ν b s : Fr r) (V : Midfall.Ir.Var
 
 /-- **The table holds the values `u`**: word `e` for every `e < P.den`. -/
 def TabIs (P : Midfall.Ir.LagrangePlan) (u : ℕ → Fr r) (σ : Store) : Prop :=
-  ∀ e < P.den, σ (.mem "data" (P.tab e)) = wd (u e)
+  ∀ e < P.den, σ (.mem .data (P.tab e)) = wd (u e)
 
 end Midfall.Proofs.Algebra.Stages

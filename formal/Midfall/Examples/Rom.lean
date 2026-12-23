@@ -53,8 +53,8 @@ def romBytes : Array UInt8 := #[2, 7] ++ Array.replicate 61 0 ++ #[9]
     address variable `vk`), the region `out` (the word at `0x120`, which is `vk[1]`), the region
     `res` (one word at `0x200`). -/
 def romLayoutWith (bs : Array UInt8) : Layout :=
-  Layout.ofRegions [("vk", ⟨0x100, 2⟩), ("out", ⟨0x120, 1⟩), ("res", ⟨0x200, 1⟩)]
-    (some ⟨"vk", "vk", bs⟩) rfl
+  Layout.ofRegions [(.vk, ⟨0x100, 2⟩), (.out, ⟨0x120, 1⟩), (.ex "res", ⟨0x200, 1⟩)]
+    (some ⟨.vk, "vk", bs⟩) rfl
 
 /-- The layout with the payload `romBytes`. -/
 def romLayout : Layout := romLayoutWith romBytes
@@ -62,7 +62,8 @@ def romLayout : Layout := romLayoutWith romBytes
 /-- Whether the check accepts `p` in the layout `L`, from the state where `vk` and `n` are in scope,
     no value is known and every slot is meaningful. -/
 def romOkL (L : Layout) (p : List ACode) : Bool :=
-  (checkL ⟨L, []⟩ none ⟨["vk", "n"], [], DSet.all, true, []⟩ 0 p).toOption.isSome
+  (checkL ⟨L, []⟩ none { ns := ["vk", "n"], K := [], D := DSet.all, clean := true, flags := [] } 0
+      p).toOption.isSome
 
 /-- `romOkL` in `romLayout`. -/
 def romOk' (p : List ACode) : Bool := romOkL romLayout p
@@ -74,7 +75,7 @@ def readByte : ACode := .letE "x" (.rom .byte0 (al 0x101) 7)
 /-- `let x := mload(0x120)`: the payload's second word, 9. -/
 def readWord : ACode := .letE "x" (.rom .word (al 0x120) 9)
 /-- A precompile call whose output is `out[0]`, the same bytes as `vk[1]`. -/
-def callOver : ACode := .callRevert 0 ⟨5, al 0x120, "out", 0, 0, al 0x120, "out", 0, 1, none⟩
+def callOver : ACode := .callRevert 0 ⟨5, al 0x120, .out, 0, 0, al 0x120, .out, 0, 1, none⟩
 
 -- A read-only read is accepted: a byte, a two-byte number, a whole word.
 #guard romOk' [readByte]
@@ -93,10 +94,10 @@ def callOver : ACode := .callRevert 0 ⟨5, al 0x120, "out", 0, 0, al 0x120, "ou
 #guard !romOk' [callOver, readWord]
 #guard romOk' [callOver, readByte]
 -- A write annotated with the read-only region is rejected, whatever it writes.
-#guard !romOk' [.store (al 0x100) "vk" 0 (al 0)]
-#guard !romOk' [.copyCd (al 0x100) "vk" 0 (al 0) 1]
-#guard !romOk' [.copyM (al 0x100) "vk" 0 (al 0x200) "res" 0 1]
-#guard romOk' [.store (al 0x200) "res" 0 (al 0)]
+#guard !romOk' [.store (al 0x100) .vk 0 (al 0)]
+#guard !romOk' [.copyCd (al 0x100) .vk 0 (al 0) 1]
+#guard !romOk' [.copyM (al 0x100) .vk 0 (al 0x200) (.ex "res") 0 1]
+#guard romOk' [.store (al 0x200) (.ex "res") 0 (al 0)]
 
 /-- `switch e case 1 { } case 2 { let x := y } default { revert(0, 0) }`; no `y` is in scope, so the
     arm of 2 is wrong. -/
@@ -126,7 +127,7 @@ def switchOn (e : AExpr) : ACode :=
 -- The variable `vk` is never assigned nor declared.
 #guard !romOk' [.assign "vk" (al 0)]
 #guard !romOk' [.letE "vk" (al 0)]
-#guard !romOk' [.callFlag 0 "vk" ⟨5, al 0x200, "res", 0, 0, al 0x200, "res", 0, 1, none⟩]
+#guard !romOk' [.callFlag 0 "vk" ⟨5, al 0x200, .ex "res", 0, 0, al 0x200, .ex "res", 0, 1, none⟩]
 #guard romOk' [.assign "n" (al 0)]
 
 /-! ### Tests of the fixed tables (PLAN §3 decision 62) -/
@@ -134,34 +135,36 @@ def switchOn (e : AExpr) : ACode :=
 /-- Two tables at the same two words, `0x300`: the addresses `0x400`, `0x420` and the addresses
     `0x420`, `0x420`; and two words of data at `0x400`. -/
 def tabLayout : Layout :=
-  Layout.ofRegions [("t0", ⟨0x300, 2⟩), ("t1", ⟨0x300, 2⟩), ("dat", ⟨0x400, 2⟩)] none rfl
-    [("t0", [0x400, 0x420]), ("t1", [0x420, 0x420])]
+  Layout.ofRegions [(.ex "t0", ⟨0x300, 2⟩), (.ex "t1", ⟨0x300, 2⟩), (.ex "dat", ⟨0x400, 2⟩)] none
+    rfl [(.ex "t0", [0x400, 0x420]), (.ex "t1", [0x420, 0x420])]
 
 /-- Whether the check accepts `p` in `tabLayout`, from the state where no table is stored. -/
 def tabOk' (p : List ACode) : Bool :=
-  (checkL ⟨tabLayout, []⟩ none ⟨[], [], tabLayout.entryD 0 0, true, []⟩ 0 p).toOption.isSome
+  (checkL ⟨tabLayout, []⟩ none
+      { ns := [], K := [], D := tabLayout.entryD 0 0, clean := true, flags := [] } 0
+      p).toOption.isSome
 
 /-- `mstore(0x300 + 32 i, v)` into the table `t`. -/
-def putTab (t : String) (i v : Nat) : ACode := .store (al (0x300 + 32 * i)) t i (al v)
+def putTab (t : RegionName) (i v : Nat) : ACode := .store (al (0x300 + 32 * i)) t i (al v)
 /-- `let x := mload(mload(0x300 + 32 i))`: the data word whose address the table holds. -/
 def viaTab (i v : Nat) : ACode :=
-  .letE "x" (.load (.rom .word (al (0x300 + 32 * i)) v) "dat" ((v - 0x400) / 32))
+  .letE "x" (.load (.rom .word (al (0x300 + 32 * i)) v) (.ex "dat") ((v - 0x400) / 32))
 
 -- a stored word is known, and the address read from it gives the data word
-#guard tabOk' [putTab "t0" 1 0x420, viaTab 1 0x420]
+#guard tabOk' [putTab (.ex "t0") 1 0x420, viaTab 1 0x420]
 -- the annotation must be the table's value, and so must the value stored
-#guard !tabOk' [putTab "t0" 1 0x420, viaTab 1 0x400]
-#guard !tabOk' [putTab "t0" 1 0x400]
-#guard !tabOk' [.store (al 0x300) "t0" 0 (.cd (al 0))]
+#guard !tabOk' [putTab (.ex "t0") 1 0x420, viaTab 1 0x400]
+#guard !tabOk' [putTab (.ex "t0") 1 0x400]
+#guard !tabOk' [.store (al 0x300) (.ex "t0") 0 (.cd (al 0))]
 -- a word is not known before it is stored
 #guard !tabOk' [viaTab 1 0x420]
-#guard !tabOk' [putTab "t0" 1 0x420, viaTab 0 0x400]
+#guard !tabOk' [putTab (.ex "t0") 1 0x420, viaTab 0 0x400]
 -- the second table at the same bytes replaces the first
-#guard tabOk' [putTab "t0" 0 0x400, putTab "t1" 0 0x420, viaTab 0 0x420]
-#guard !tabOk' [putTab "t0" 0 0x400, putTab "t1" 0 0x420, viaTab 0 0x400]
+#guard tabOk' [putTab (.ex "t0") 0 0x400, putTab (.ex "t1") 0 0x420, viaTab 0 0x420]
+#guard !tabOk' [putTab (.ex "t0") 0 0x400, putTab (.ex "t1") 0 0x420, viaTab 0 0x400]
 -- no other write may be annotated with a table
-#guard !tabOk' [.copyCd (al 0x300) "t0" 0 (al 0) 1]
-#guard !tabOk' [.copyM (al 0x300) "t0" 0 (al 0x400) "dat" 0 1]
+#guard !tabOk' [.copyCd (al 0x300) (.ex "t0") 0 (al 0) 1]
+#guard !tabOk' [.copyM (al 0x300) (.ex "t0") 0 (al 0x400) (.ex "dat") 0 1]
 
 /-! ### A block, end to end -/
 
@@ -171,10 +174,10 @@ def romCode : List ACode :=
   [.codeCopy (av "vk") (al 0x100) 2,
    .letE "op" (.rom .byte0 (al 0x100) 2),
    .switch (av "op") 2 (fun j => j + 1) fun
-     | 0 => [.store (al 0x200) "res" 0 (al 11)]
-     | 1 => [.store (al 0x200) "res" 0 (al 22)]
+     | 0 => [.store (al 0x200) (.ex "res") 0 (al 11)]
+     | 1 => [.store (al 0x200) (.ex "res") 0 (al 22)]
      | _ => [.revert0],
-   .ret (al 0x200) "res" 0]
+   .ret (al 0x200) (.ex "res") 0]
 
 /-- The context: the layout, no helper. -/
 def romC : Ctx := ⟨romLayout, []⟩
@@ -182,7 +185,8 @@ def romC : Ctx := ⟨romLayout, []⟩
 /-- **The start state**: `vk` in scope with an unknown value, and nothing of the regions
     meaningful, in particular not the read-only one: memory holds the payload only after the
     load. -/
-def romS0 : SState := ⟨["vk"], [], DSet.all.kill 0x100 0x220, true, []⟩
+def romS0 : SState :=
+  { ns := ["vk"], K := [], D := DSet.all.kill 0x100 0x220, clean := true, flags := [] }
 
 /-- The check accepts the program from the start state. -/
 theorem romCode_accepted : (checkL romC none romS0 0 romCode).toOption.isSome = true := by
@@ -200,7 +204,7 @@ theorem romS0_inv (st : EvmState) (A : U256) (hh : st.halted = none)
   · intro ro hro i hi hD
     cases hro
     have hi : i < 2 := hi
-    have h : ∀ j < 2, romS0.D.has romLayout "vk" j = false := by decide +kernel
+    have h : ∀ j < 2, romS0.D.has romLayout .vk j = false := by decide +kernel
     exact absurd ((h i hi).symm.trans hD) (by decide)
   · intro ro hro _
     cases hro
@@ -256,13 +260,18 @@ theorem romCode_window :
       (fun W => (W.extCodeOf (W.immutable Midfall.Spec.vkImmutableWord)).drop 1 = romBytes.toList)
       0x80 0x100 (emitL romCode) := by
   have hc : (checkL romC none
-      ⟨["vk", "shell_selector"], [], romLayout.entryD 0x80 0x100, true, []⟩ 0
+      { ns := ["vk", "shell_selector"], K := [], D := romLayout.entryD 0x80 0x100, clean := true,
+        flags := [] } 0
       romCode).toOption.isSome = true := by decide +kernel
   obtain ⟨R, hR⟩ := Option.isSome_iff_exists.mp hc
-  have hR : checkL romC none ⟨["vk", "shell_selector"], [], romLayout.entryD 0x80 0x100, true, []⟩ 0
+  have hR : checkL romC none
+    { ns := ["vk", "shell_selector"], K := [], D := romLayout.entryD 0x80 0x100, clean := true,
+      flags := [] } 0
       romCode = .ok R := by
     revert hR
-    cases checkL romC none ⟨["vk", "shell_selector"], [], romLayout.entryD 0x80 0x100, true, []⟩ 0
+    cases checkL romC none
+      { ns := ["vk", "shell_selector"], K := [], D := romLayout.entryD 0x80 0x100, clean := true,
+        flags := [] } 0
       romCode with
     | ok R' => intro h; cases h; rfl
     | error e => intro h; cases h

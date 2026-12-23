@@ -244,7 +244,7 @@ theorem ident_index (S : QSetting C p vk Q D) {vs : List (Fr r)}
 theorem loop_adds (S : QSetting C p vk Q D) {In : Store → Prop} (hIn : Stable pieceW In) {y : Fr r}
     {a : IdIn (Fr r)}
     (hE : ∀ σ, In σ → EvalWords Q.cfg (qLen Q) vk.cs p.qWords.toQLayout a.advice a.fixed a.inst
-      a.chal fun k => σ (.mem "data" k))
+      a.chal fun k => σ (.mem .data k))
     {n : Counts} (hc : countsOf vk.cs vk.csDegree = .ok n) {pv lv : List (Fr r)}
     (hpv : pv.length = n.perm) (hlv : lv.length = n.lookup)
     (hN : ∀ k i, (nativeItems (D.forms.zip (gateItems a vk.cs D.program)))[k]? = some i →
@@ -287,7 +287,7 @@ theorem loop_adds (S : QSetting C p vk Q D) {In : Store → Prop} (hIn : Stable 
           HoldsAccs Q.cfg (nk k off τ) (B.foldAll y ts) ∧
           ∀ x, ¬ pieceW x → nk k off τ x = σ x := by
     intro k ts h off τ B hτ hB V
-    obtain ⟨τ', e, h1, h2⟩ := h B V τ
+    obtain ⟨_, τ', e, ⟨rfl, h1⟩, h2⟩ := h B V τ
       (by cases k <;> simpa [V, natV, Vq, Midfall.Ir.look_cons] using hr)
       (by cases k <;> simp [V, natV, Vq, Midfall.Ir.look_cons]) (hIn σ τ hτ hin)
       ⟨hB, fun i h1 h2 => (hτ _ (pieceW_spow i)).trans (ha.pow i h1 h2)⟩
@@ -324,9 +324,9 @@ theorem loop_adds (S : QSetting C p vk Q D) {In : Store → Prop} (hIn : Stable 
     cases e : absAt Q.prog Q.prog.length; simp_all
   rw [hfin] at hl
   refine ⟨Vq Q.cfg (qLen Q) ⟨qLen Q, (absAt Q.prog Q.prog.length).depth, false⟩ t' (wd y) V0, σ',
-    ?_, ⟨⟨_, rfl⟩, by simpa [Vq, Midfall.Ir.look_cons] using hr,
+    ?_, ⟨⟨⟨_, rfl⟩, by simpa [Vq, Midfall.Ir.look_cons] using hr,
       by simp [Vq, Midfall.Ir.look_cons]⟩, trivial, ⟨r1, fun i h1 h2 =>
-        (r2 _ (pieceW_spow i)).trans (ha.pow i h1 h2)⟩, r2⟩
+        (r2 _ (pieceW_spow i)).trans (ha.pow i h1 h2)⟩⟩, r2⟩
   have hpre : Vq Q.cfg (encodeProg Q.prog).length QAbs.init 0 (wd y) V0 =
       [("q_has_top", 0#256), ("q_top", 0#256),
        ("q_sp", BitVec.ofNat 256 (Q.cfg.stackAddr (qLen Q))),

@@ -20,9 +20,11 @@ One theorem for each statement, none with a hypothesis of its own:
   accepts**, outside the three excluded events. It is the composition of the next two.
 * `gen_lowering`: a printed contract returns `true` exactly when its meaning accepts.
 * `gen_everyRunAgrees`: if one run returns `true`, every run that ends does.
-* `gen_algebra`: the meaning accepts exactly when the Rust verifier accepts.
-* `gen_coverage`: the generator succeeds on every supported key.
-* `gen_printedText`: the printed Solidity texts say what the theorems speak of.
+* `gen_algebra` (`Proofs/Algebra/Main.lean`): the meaning accepts exactly when the Rust verifier
+  accepts.
+* `gen_coverage` (`Proofs/Coverage/Main.lean`): the generator succeeds on every supported key.
+* `gen_printedText` (`Proofs/Text/Stage.lean`): the printed Solidity texts say what the theorems
+  speak of.
 * `gen_failureMonotone`: failing precompile calls never turn rejection into acceptance.
 * `gen_soundDespiteFailures`: so `true` implies that the Rust verifier accepts, whatever the gas.
 * `gen_guardFailsClosed`: in the raised layout, too much memory reserved by solc means `false`.

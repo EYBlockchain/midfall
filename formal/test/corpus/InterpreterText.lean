@@ -61,7 +61,7 @@ def interpreterParts (cfg : QCfg) (prog : List QInstr) : List (List String) :=
   let len := (encodeProg prog).length
   let mark := [PCode.letE "GENERATED" (pd 0)]
   let code := qRegsPC cfg len ++ mark ++ qVmRegsPC cfg len ++
-    [.pre qLoopTrivia (qLoopPC cfg prog fun _ => mark)] ++ qEpiloguePC
+    [.pre Comments.Quotient.loop (qLoopPC cfg prog fun _ => mark)] ++ qEpiloguePC
   (linesL 16 (toCstL code)).foldr (init := [[]]) fun l acc =>
     if (l.splitOn "GENERATED").length > 1 then [] :: acc
     else match acc with
@@ -180,7 +180,7 @@ def interpreterCase (c : Case) (rec : Recorded) : List String × Option Bool :=
   -- The control: the last byte of the program, or none for an empty program.
   let k := cfg.progAddr - cfg.base + len - 1
   let ro := qRom cfg prog
-  let bad := { L with rom := some ⟨"vk", "vk", ro.arr.setIfInBounds k (ro.arr.getD k 0 + 1)⟩ }
+  let bad := { L with rom := some ⟨.vk, "vk", ro.arr.setIfInBounds k (ro.arr.getD k 0 + 1)⟩ }
   let control := len = 0 || (run bad matches .error _)
   let changed := if len = 0 then "no program byte to change" else
     if control then "a changed byte is rejected" else "a changed byte is ACCEPTED"

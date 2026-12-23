@@ -1,0 +1,21 @@
+seed 67
+k 8
+notes ["fixed column 0 is read at two rotations (finding A5)", "blinding factors 8, usable rows 247, margin 1, cs degree 9"]
+public inputs 1
+advice phases [0, 0, 0, 1, 1, 0, 0, 0] (aN below is advice column N of this list; in vk.json and cs.json it has the index of N in [0, 1, 2, 5, 6, 7, 3, 4])
+fixed columns 6
+challenges after phases [0, 0]
+selectors (simple?) [false, false, false]
+equality [A(0), A(4), A(6), X(1), I]
+copies [((X(1), 212), (A(0), 8))]
+selector rows [[115, 116, 222], [107, 162], [44, 57, 116, 220, 233]]
+gate 0: Mul(0)
+  out 4 at 0: degree 3, ((a2[1]*ch0)*1 + (ch1*a3[1] + a2[0]*a2[-1]*a2[-1]))*ch0
+gate 1: Factor(3, 1)
+  out 5 at -1: degree 8, ((-(a1[-1]*f1[0]*a1[-1]*f0[-1]*a1[0]*a1[-1]*f0[0]*i0) + -(f0[-1])) + (a0[0]*f2[1]*a2[0]*a0[0]*a2[-1]*a2[0]*f0[-1])*1)
+  out 6 at 1: degree 2, (a0[-1]*a0[0])*6
+  out 7 at 0: degree 3, (((a1[0]*i1*a0[-1] + -(i1*i1)) + 18*a2[0]) + -280)
+lookup 0: selector Some(1), tables [4]
+  a5[0] | -167*-1*a5[0]
+lookup 1: selector Some(2), tables [5]
+  i1

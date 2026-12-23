@@ -187,7 +187,7 @@ def quotientPieces (d : Deployed) : Except String (List Piece) := do
 def layoutsAgree (d : Deployed) (p : List QInstr) : Bool :=
   let L := qLayout (mkCfg d.pay) p
   let M := nightfallLayout d
-  ["vk", "data", "sel", "numer", "spow", "stack"].all fun r =>
+  ([.vk, .data, .sel, .numer, .spow, .stack] : List RegionName).all fun r =>
     (L.region r).base == (M.region r).base && (L.region r).words == (M.region r).words
 
 /-- The state after some code, if the check accepts it and it ends normally. -/

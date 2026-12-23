@@ -122,10 +122,11 @@ inductive PlanError
   /-- More blinding rows than a rotation can count (Rust panics, `plonk/circuit.rs:2510`). -/
   | blindingFactors
   /-- The Rust verifier and the generated contract would count the messages differently
-      (`CountsAgree`; added). The case that occurs is a fixed column opened at two rotations: the
-      verifier reads one evaluation for the column (`plonk/verifier.rs:398-401`), the prover writes
-      one for each query (`plonk/prover.rs:861-876`), and the verifier fails on every honest proof
-      (`docs/contract-improvements.md`, A5). Such keys are outside version 1. -/
+      (`CountsAgree`; added). Three cases occur. A fixed column opened at two rotations, or at
+      none: the verifier reads one evaluation for the column (`plonk/verifier.rs:398-401`), the
+      prover writes one for each query (`plonk/prover.rs:861-876`), and the verifier fails on every
+      honest proof (`docs/contract-improvements.md`, A5). A key whose degree is below its domain's:
+      the contract counts one quotient limb too few (A6). Such keys are outside version 1. -/
   | countsAgree
   /-- Two different rotations are the same modulo the number of rows (`rotationsDiffer`; added).
       The generator finds an evaluation by its polynomial and its rotation, the verifier by its

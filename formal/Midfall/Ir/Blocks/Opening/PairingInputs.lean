@@ -9,6 +9,9 @@ opening, the two points of the pairing check (the two sides of the Reference ver
 `Midfall.Halo2.MultiPrepare.PhaseC.dual`). Written once, as decorated code (`PCode`) that is printed
 and checked, for every opening schedule. Layer 2 (`Ir`) of SPEC §5.3.
 
+The comment lines it prints are data, in `Midfall.Ir.Blocks.Comments.Opening`; the code
+refers to them by name.
+
 ## Main definitions
 * `pairingInputsPC S site`: the sub-block. It uses four precompile call sites, from `site`:
   a scalar multiplication, an addition, a scalar multiplication, an addition.
@@ -80,34 +83,33 @@ def lowAdr (i : Nat) : PExpr := pm (S.lowMptr + 32 * i)
 /-- A scalar multiplication in place: the point `pcs[i … i+3]` times the scalar `pcs[i+4]`. -/
 def mulCall (site i : Nat) : PCode :=
   flagCallIfPC "success" site
-    { addr := 0x0c, inE := S.lowAdr i, inR := "pcs", inI := i, inW := 5,
-      outE := S.lowAdr i, outR := "pcs", outI := i, outW := 4, inF := .hexMin, outF := .hexMin }
+    { addr := 0x0c, inE := S.lowAdr i, inR := .pcs, inI := i, inW := 5,
+      outE := S.lowAdr i, outR := .pcs, outI := i, outW := 4, inF := .hexMin, outF := .hexMin }
 
 /-- The sum of the frame's two points, into the first. -/
 def addCall (site : Nat) : PCode :=
   flagCallIfPC "success" site
-    { addr := 0x0b, inE := S.lowAdr 0, inR := "pcs", inI := 0, inW := 8,
-      outE := S.lowAdr 0, outR := "pcs", outI := 0, outW := 4, inF := .hexMin, outF := .hexMin }
+    { addr := 0x0b, inE := S.lowAdr 0, inR := .pcs, inI := 0, inW := 8,
+      outE := S.lowAdr 0, outR := .pcs, outI := 0, outW := 4, inF := .hexMin, outF := .hexMin }
 
 /-- **The sub-block** (`mod.rs:1706-1769`). -/
 def pairingInputsPC (site : Nat) : List PCode :=
   let toData (w src : OpeningWord) : PCode :=
-    copyPt (S.adr w) "data" (S.ix w) (S.adr src) ("data", S.ix src)
+    copyPt (S.adr w) .data (S.ix w) (S.adr src) (.data, S.ix src)
   let toFrame (i : Nat) (src : PExpr) (sl : RegionName × Nat) : PCode :=
-    copyPt (S.lowAdr i) "pcs" i src sl
-  [.pre [c' "Scale z*pi - vG before the final pairing check",
-      c' "pairing inputs (LHS = pi; RHS = final_com - v*G + x3*pi)"] (toData .pairingLhs .pi),
-   toFrame 0 (S.keyAdr "G1_BASE_MPTR" 12) ("vk", 12),
-   .store (S.lowAdr 4) "pcs" 4
+    copyPt (S.lowAdr i) .pcs i src sl
+  [.pre Comments.Opening.pairingInputs (toData .pairingLhs .pi),
+   toFrame 0 (S.keyAdr "G1_BASE_MPTR" 12) (.vk, 12),
+   .store (S.lowAdr 4) .pcs 4
      (.op3 .addmod (pd 0) (.op2 .sub (pv "r") (S.ld .v)) (pv "r")),
    S.mulCall site 0,
-   toFrame 4 (S.adr .finalCom) ("data", S.ix .finalCom),
+   toFrame 4 (S.adr .finalCom) (.data, S.ix .finalCom),
    S.addCall (site + 1),
-   toFrame 4 (S.adr .pi) ("data", S.ix .pi),
-   .store (S.lowAdr 8) "pcs" 8 (S.ld .x3),
+   toFrame 4 (S.adr .pi) (.data, S.ix .pi),
+   .store (S.lowAdr 8) .pcs 8 (S.ld .x3),
    S.mulCall (site + 2) 4,
    S.addCall (site + 3),
-   copyPt (S.adr .pairingRhs) "data" (S.ix .pairingRhs) (S.lowAdr 0) ("pcs", 0)]
+   copyPt (S.adr .pairingRhs) .data (S.ix .pairingRhs) (S.lowAdr 0) (.pcs, 0)]
 
 end OpeningSchedule
 

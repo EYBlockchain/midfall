@@ -44,7 +44,7 @@ open Midfall.Proofs.Quotient (batched)
 
 /-- **The slots that the block may change**: the sums, the powers, the scratch memory of the
     arguments, the region `msm`, and word `e` of the region `data` (the result). -/
-def directW (e : Nat) (k : Slot) : Prop := bodyW k ∨ (∃ i, k = .mem "msm" i) ∨ k = .mem "data" e
+def directW (e : Nat) (k : Slot) : Prop := bodyW k ∨ (∃ i, k = .mem .msm i) ∨ k = .mem .data e
 
 /-- **All identities**: those of the gates, then those of the arguments, which have the target
     `main`. -/
@@ -75,20 +75,20 @@ theorem section_sem (hL : Linked C.F D) (fs : List (PFn × List Scal)) (hs : Sta
       D.P.gates.length fs) (hF : ∀ f ∈ fs, C.F.lookup f.1.name = some f.1.sig.2)
     (hm : D.P.gates.length + (fs.map fun f => f.2.length).sum = D.P.m)
     {V : Vars} (hr : look V "r" = some rW) {σ : Store}
-    (hρ : ∀ s, σ (.mem "data" (D.dataAt s)) = wd (ρ s))
-    (hy : σ (.mem "data" (dataIx D.A.dataBase D.A.y)) = wd y)
-    (hi : ∀ σ' : Store, (∀ i, σ' (.mem "data" i) = σ (.mem "data" i)) → In σ') :
+    (hρ : ∀ s, σ (.mem .data (D.dataAt s)) = wd (ρ s))
+    (hy : σ (.mem .data (dataIx D.A.dataBase D.A.y)) = wd y)
+    (hi : ∀ σ' : Store, (∀ i, σ' (.mem .data i) = σ (.mem .data i)) → In σ') :
     ∃ σ', (sectionPC D (fs.map (·.1))).toACode.sem C env ω V σ = .next V σ' ∧
-      σ' (.mem "data" (dataIx D.A.dataBase D.A.quotEval)) =
+      σ' (.mem .data (dataIx D.A.dataBase D.A.quotEval)) =
         wd (-(batched y .main (allVals D ρ fs))) ∧
-      (∀ s < D.P.cols.length, σ' (.mem "sel" s) = wd (batched y (.sel s) (allVals D ρ fs))) ∧
+      (∀ s < D.P.cols.length, σ' (.mem .sel s) = wd (batched y (.sel s) (allVals D ρ fs))) ∧
       ∀ k, ¬ directW (dataIx D.A.dataBase D.A.quotEval) k → σ' k = σ k := by
   -- Strategy: the lines in order. `σ₁`: the modulus is stored; `σ₂`: the sums are 0; `σ₃`: the
   -- copies; `σ₄`: the powers; `σ₅`: the gates; `σ₆`: the arguments.
   let V₁ : Vars := ("y", wd y) :: V
   let V₂ : Vars := ("q_r", rW) :: V₁
-  let σ₁ := σ.set (.mem "msm" 1) rW
-  have f₁ : ∀ k, k ≠ .mem "msm" 1 → σ₁ k = σ k := fun k hk => by simp [σ₁, Store.set, hk]
+  let σ₁ := σ.set (.mem .msm 1) rW
+  have f₁ : ∀ k, k ≠ .mem .msm 1 → σ₁ k = σ k := fun k hk => by simp [σ₁, Store.set, hk]
   obtain ⟨σ₂, e₂, h₂, f₂⟩ := zero_sem (C := C) (env := env) (ω := ω) (D := D) (y := y) V₁ σ₁
   have b₂ : Base D ρ σ₂ := ⟨fun s => by
     rw [f₂ _ (by intro t; cases t <;> simp [accSlot]), f₁ _ (by simp), hρ], by
@@ -106,7 +106,7 @@ theorem section_sem (hL : Linked C.F D) (fs : List (PFn × List Scal)) (hs : Sta
   obtain ⟨σ₅, e₅, w₅, f₅⟩ := gates_sem (C := C) (env := env) (ω := ω) hL (V := V₂) hq (by omega)
     D.P.gates [] rfl none (by simp) σ₄ hw
   rw [List.length_nil] at e₅
-  have d₅ : ∀ i, σ₅ (.mem "data" i) = σ (.mem "data" i) := fun i => by
+  have d₅ : ∀ i, σ₅ (.mem .data i) = σ (.mem .data i) := fun i => by
     rw [f₅ _ (by intro t; cases t <;> simp [accSlot]) (by simp), f₄ _ (by simp), f₃ _ (by simp),
       f₂ _ (by intro t; cases t <;> simp [accSlot]), f₁ _ (by simp)]
   have hl : (gateVals ρ D.P.gates).length = D.P.gates.length := by simp [gateVals]
@@ -119,7 +119,7 @@ theorem section_sem (hL : Linked C.F D) (fs : List (PFn × List Scal)) (hs : Sta
   have e₇ := result_sem (C := C) (env := env) (ω := ω) (D := D) (V := V₂) hq
     (h₆.sums.total ht (t := .main) (fun s hs => by cases hs))
   simp only [sectionPC, PCode.toACode]
-  refine block_rule ⟨V₂, σ₆.set (.mem "data" (dataIx D.A.dataBase D.A.quotEval))
+  refine block_rule ⟨V₂, σ₆.set (.mem .data (dataIx D.A.dataBase D.A.quotEval))
     (wd (-(batched y .main (allVals D ρ fs)))), ?_, ⟨[("q_r", rW), ("y", wd y)], rfl⟩, ?_,
     fun s hs => ?_, fun k hk => ?_⟩
   · simp only [List.cons_append, List.nil_append, toACodeL, toACodeL_append, PCode.toACode]
@@ -140,8 +140,8 @@ theorem section_sem (hL : Linked C.F D) (fs : List (PFn × List Scal)) (hs : Sta
     exact h₆.sums.total ht (t := .sel s) (fun u hu => by cases hu; exact hs)
   · simp only [directW, not_or] at hk
     have h1 : ∀ t, k ≠ accSlot t := fun t h => hk.1 (h ▸ bodyW_acc t)
-    have h2 : ∀ i, k ≠ .mem "msm" i := fun i h => hk.2.1 ⟨i, h⟩
-    have h3 : ∀ i, k ≠ .mem "spow" i := fun i h => hk.1 (.inr ⟨i, h⟩)
+    have h2 : ∀ i, k ≠ .mem .msm i := fun i h => hk.2.1 ⟨i, h⟩
+    have h3 : ∀ i, k ≠ .mem .spow i := fun i h => hk.1 (.inr ⟨i, h⟩)
     simp only [Store.set, hk.2.2, ite_false]
     rw [f₆ k fun h => hk.1 (bodyW_fam h), f₅ k h1 h2, f₄ k h3, f₃ k h2, f₂ k h1, f₁ k (h2 1)]
 

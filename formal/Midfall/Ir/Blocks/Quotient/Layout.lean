@@ -46,17 +46,17 @@ open YulSemantics YulSemantics.EVM
 
 /-- The six regions, in order from `cfg.base`, for a program of `len` bytes. -/
 def qRegion (cfg : QCfg) (len : Nat) (r : RegionName) : Region :=
-  if r = "vk" then ⟨cfg.base, cfg.nrom len⟩
-  else if r = "data" then ⟨cfg.dataAddr len, cfg.ndata⟩
-  else if r = "spow" then ⟨cfg.spowAddr len, cfg.npow⟩
-  else if r = "sel" then ⟨cfg.selAddr len, cfg.nsel⟩
-  else if r = "numer" then ⟨cfg.numerAddr len, 1⟩
-  else if r = "stack" then ⟨cfg.stackAddr len, cfg.nstack⟩
+  if r = .vk then ⟨cfg.base, cfg.nrom len⟩
+  else if r = .data then ⟨cfg.dataAddr len, cfg.ndata⟩
+  else if r = .spow then ⟨cfg.spowAddr len, cfg.npow⟩
+  else if r = .sel then ⟨cfg.selAddr len, cfg.nsel⟩
+  else if r = .numer then ⟨cfg.numerAddr len, 1⟩
+  else if r = .stack then ⟨cfg.stackAddr len, cfg.nstack⟩
   else ⟨0, 0⟩
 
 /-- **The read-only region**: the payload of a program, loaded from the code at the address the
     variable `vk` holds. -/
-def qRom (cfg : QCfg) (prog : List QInstr) : Rom := ⟨"vk", "vk", (cfg.romBytes prog).toArray⟩
+def qRom (cfg : QCfg) (prog : List QInstr) : Rom := ⟨.vk, "vk", (cfg.romBytes prog).toArray⟩
 
 /-- **The layout** of the interpreter for `prog`. When the configuration does not fit below `2^32`
     every region is empty (`Qvm.wf` excludes this case; it only makes `bounded` provable). The
@@ -79,7 +79,7 @@ def qLayout (cfg : QCfg) (prog : List QInstr) : Layout :=
 
 /-- The name of the read-only region. The proofs rewrite with this and the next two, so that the
     payload itself stays folded. -/
-theorem qRom_name (cfg : QCfg) (prog : List QInstr) : (qRom cfg prog).name = "vk" := rfl
+theorem qRom_name (cfg : QCfg) (prog : List QInstr) : (qRom cfg prog).name = .vk := rfl
 
 /-- The variable that holds the key contract's address. -/
 theorem qRom_var (cfg : QCfg) (prog : List QInstr) : (qRom cfg prog).var = "vk" := rfl

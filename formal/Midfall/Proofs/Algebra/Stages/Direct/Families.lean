@@ -66,9 +66,9 @@ theorem batched_sel (y : Scal) (s : Nat) (vs : List Scal) (l : List (Target × S
 /-- **The store after the identities `l`**: the modulus, the powers of `y`, and the sums. -/
 structure Folded (D : Placed r) (y : Scal) (l : List (Target × Scal)) (σ : Store) : Prop where
   /-- The modulus. -/
-  modulus : σ (.mem "msm" 1) = rW
+  modulus : σ (.mem .msm 1) = rW
   /-- The powers. -/
-  pow : ∀ k < D.P.m, σ (.mem "spow" k) = wd (y ^ k)
+  pow : ∀ k < D.P.m, σ (.mem .spow k) = wd (y ^ k)
   /-- The sums. -/
   sums : Sums D y l σ
 
@@ -83,8 +83,9 @@ theorem family_sem {f : PFn} {l : List (Target × Scal)} {vs : List Scal}
     ∃ σ', (callPC f).toACode.sem C env ω V σ = .next V σ' ∧
       Folded D y (l ++ vs.map (Target.main, ·)) σ' ∧ ∀ k, ¬ famW k → σ' k = σ k := by
   obtain ⟨cs, hb, hp⟩ := hf.body
-  obtain ⟨σ', e, ⟨h1, h2, h3⟩, h4⟩ := hp (batched y Target.main l) [("r", rW)] σ
+  obtain ⟨_, σ', e, ⟨hV', h1, h2, h3⟩, h4⟩ := hp (batched y Target.main l) [("r", rW)] σ
     (by simp [look_cons]) trivial hi ⟨h.sums .main (fun s hs => by cases hs), h.pow, h.modulus⟩
+  rw [hV'] at e
   refine ⟨σ', call_run hn hf.params hf.rets hr ⟨[("r", rW)], ?_⟩, ⟨h3, h2, ?_⟩, h4⟩
   · rw [hb, leave_sem _ (by simp [look_cons]), e]
   · intro t ht

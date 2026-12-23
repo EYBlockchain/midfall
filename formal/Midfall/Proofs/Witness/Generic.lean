@@ -19,7 +19,7 @@ the operations of a field.
 
 * `Models.xy_onCurve`, `Models.xy_injective`, `Models.xy_surj`: `xy` is a bijection from the
   points of the curve to the written pairs that pass the curve check.
-* `Models.xy_neg`, `Models.xy_double`, `Models.xy_add`, `Models.xy_smul`: the four operations.
+* `Models.xy_double`, `Models.xy_add`, `Models.xy_smul`: doubling, addition and multiples.
 * `exists_injective_point`: the finite points inject into pairs of an `x` and a sign.
 
 ## Proof strategy
@@ -164,14 +164,6 @@ theorem xy_surj (M : Models F val b) (x y : K) (h : affineOnCurve F (val x, val 
   rcases (M.onCurve_iff x y).1 h with ⟨rfl, rfl⟩ | h
   · exact ⟨.zero, rfl⟩
   · exact ⟨.some x y (M.nonsingular h), rfl⟩
-
-/-- Negation of the model is the opposite. Proof: both keep `x` and negate `y`. -/
-theorem xy_neg (M : Models F val b) (P : (curve b).Point) :
-    xy val (-P) = affineNeg F (xy val P) := by
-  rcases P with _ | ⟨x, y, h⟩
-  · exact (ite_eq_left M.isInfinity_zero).symm
-  · simp only [Point.neg_some, curve_negY, xy, affineNeg, M.isInfinity_some h, Bool.false_eq_true,
-      ite_false, M.neg]
 
 /-- Doubling of the model is `P + P`. Proof: a zero ordinate gives infinity on both sides;
 otherwise the two tangent slopes agree, since `3x² · (2y)⁻¹ = 3x² / (y + y)`. -/

@@ -1,0 +1,4 @@
+shape 3 (second-phase lookup) with the switch next-rotation turned over
+k 5
+seed 303
+spec ShapeFuzzSpec { next_rotation: true, second_phase: true, permutation: false, lookup: true, additive_selector: false, complex_selector: false, fixed_scale: true, tag: 3 }

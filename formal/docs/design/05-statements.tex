@@ -1,6 +1,6 @@
-\section{The ten statements}\label{sec:nine}
+\section{The eleven statements}\label{sec:nine}
 
-The claims are ten Lean propositions in one file, \code{Midfall/Statements.lean}. Nothing else is claimed.
+The claims are eleven Lean propositions in one file, \code{Midfall/Statements.lean}. Nothing else is claimed.
 
 \begin{table}[h]
 \small
@@ -17,10 +17,11 @@ The claims are ten Lean propositions in one file, \code{Midfall/Statements.lean}
 7 & \code{GuardFailsClosed} & If \code{solc} reserved too much memory, the contract accepts nothing (layout \code{raised}). & \code{gen\_guardFailsClosed} \\
 8 & \code{MemorySafe} & The main block leaves \code{solc}'s memory alone (layout \code{raised}). & \code{gen\_memorySafe} \\
 9 & \code{PrintedText} & The two printed texts say the code and the bytes that the other statements speak of. & \code{gen\_printedText} \\
-10 & \code{Coverage} & The generator succeeds on every supported key. & \code{gen\_coverage} \\
+10 & \code{CertifiedText} & The headline again, for the code and the key that a trusted reader finds in the two printed strings. & \code{gen\_certifiedText} \\
+11 & \code{Coverage} & The generator succeeds on every supported key. & \code{gen\_coverage} \\
 \bottomrule
 \end{tabularx}
-\caption{The ten statements, in the order of \code{Statements.lean}. Each is a definition with the parameter \code{gen : Generator}, and each theorem proves one for \code{Midfall.gen}.}\label{tab:nine}
+\caption{The eleven statements, in the order of \code{Statements.lean}. Each is a definition with the parameter \code{gen : Generator}, and each theorem proves one for \code{Midfall.gen}.}\label{tab:nine}
 \end{table}
 
 \begin{center}\small
@@ -34,14 +35,16 @@ The claims are ten Lean propositions in one file, \code{Midfall/Statements.lean}
 \node[top] (c) at (1.55,1.5) {\code{CertifiedGenerator}};
 \node[top] (s) at (6.6,1.5) {\code{SoundDespiteFailures}};
 \node[box] (m) at (13.9,1.5) {\code{MemorySafe}};
-\node[box] (p) at (13.9,0.75) {\code{PrintedText}};
+\node[box] (p) at (-2.6,1.5) {\code{PrintedText}};
+\node[top] (t) at (-0.6,3.0) {\code{CertifiedText}};
 \node[box] (v) at (13.9,0) {\code{Coverage}};
 \node[box] (e) at (10.6,1.5) {\code{EveryRunAgrees}};
 \draw[->] (l)--(c); \draw[->] (a)--(c); \draw[->] (c)--(s); \draw[->] (g)--(s); \draw[->] (f)--(s);
+\draw[->] (c)--(t); \draw[->] (p)--(t);
 \end{tikzpicture}
 \end{center}
 
-Two of the ten follow from others, as the arrows show. The four without arrows stand alone. Each statement gets the same treatment below: the Lean text, a translation clause by clause, then what the statement would
+Three of the eleven follow from others, as the arrows show. The three without arrows stand alone. Each statement gets the same treatment below: the Lean text, a translation clause by clause, then what the statement would
 cost us if it were false, whether it could be true for an empty reason, what it leaves out, and how it is proved.
 
 \need{11.4}
@@ -408,6 +411,46 @@ It compares every line of Solidity with a fixed text, reads the constants, and c
 
 \paragraph{How it is proved.} Section~\ref{sec:textproof}. A further theorem says that no other tree has the same tokens.
 
+\need{9.5}
+\subsection{\code{CertifiedText}: the headline for the strings}\label{sec:certtext}
+
+\code{CertifiedGenerator} speaks of the trees and the key bytes inside the generator's result. What is compiled and deployed is two strings. This statement has the strings as its subject (PLAN \S3, decision 117):
+
+\need{9.0}
+\src{Midfall/Statements.lean}
+\begin{lean}
+def CertifiedText (gen : Generator) : Prop :=
+  ∀ (S : Setting) (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
+    (P : Precompiles) (call : Call),
+    gen H I = .ok A →
+    ∀ (fr : Text.Frame) (head main : Block EVM.Op) (payload : List UInt8),
+      Text.readVerifier A.verifierSol = some fr →
+      Text.tokensOf head = fr.head → Text.tokensOf main = fr.main →
+      Text.readKey A.vkSol = some payload →
+      W.extCodeOf (W.immutable vkImmutableWord) = 0xfe :: payload →
+      (W.immutable vkImmutableWord).toNat % 2 ^ 160 ≠ 1 →
+      S.Faithful I P → ¬ S.Excluded H I call.calldata →
+      (I.render.layout = .raised → fmp.toNat ≤ I.layoutBase) →
+      ((∃ V' st', Run (evmWithExternal (Midfall.Ir.ordinaryCalls P) ExternalCreates.none
+          ExternalGas.any) (Shell.runtime fmp head main) (Shell.callState W H call) V' st' .halt ∧
+          st'.halted = some (.ret, abiTrue)) ↔
+        call.value = 0 ∧ S.RustAccepts H I call.calldata)
+\end{lean}
+
+\need{7.0}
+\begin{reading}{Midfall/Statements.lean}
+\rd{Text.readVerifier A.verifierSol = some fr →}{Read the verifier's text with the trusted reader of Section~\ref{sec:printed}.}
+\rd{Text.tokensOf head = fr.head → Text.tokensOf main = fr.main →}{Take any two Yul blocks whose tokens are the two assembly blocks that the reader found.}
+\rd{Text.readKey A.vkSol = some payload →}{Read the key's text, and}
+\rd{W.extCodeOf (W.immutable vkImmutableWord) = 0xfe :: payload →}{let the key contract hold \code{0xfe} and the bytes read from it (the clauses of \code{Linked}, for these bytes).}
+\rd{(Shell.runtime fmp head main) (Shell.callState W H call) V' st' .halt ∧}{Then the contract made of these two blocks, run on the call, returns \code{true}}
+\rd{call.value = 0 ∧ S.RustAccepts H I call.calldata)}{exactly when the call carries no value and the Rust verifier accepts, as in the headline.}
+\end{reading}
+
+\paragraph{In words.} The chain from the text that \code{solc} compiles to the verdict of the Rust verifier is one theorem. What remains outside it is that \code{solc} reads the text as the reader does.
+
+\paragraph{How it is proved.} In nine lines (\code{Midfall/Proofs/TextHeadline.lean}): no other tree has the tokens that the reader found (\code{gen\_onlyTrees}, Section~\ref{sec:textproof}), the key's text gives the generator's payload (\code{gen\_printedText}), and then it is \code{gen\_certified}.
+
 \need{8.1}
 \subsection{\code{Coverage}: the generator does answer}\label{sec:coveragestmt}
 
@@ -432,7 +475,7 @@ def Coverage (gen : Generator) : Prop :=
 Take a contract from the generator, in the layout \code{raised}. Suppose \code{solc} and the EVM are correct, the precompiles follow EIP-2537, and the key contract is deployed at the immutable address. Then:
 
 \begin{enumerate}
-\item The text that you compile contains the Yul code that the theorems speak about (\code{PrintedText}).
+\item The text that you compile contains the Yul code that the theorems speak about (\code{PrintedText}), and items 3 and 5 hold of the code that a reader finds in it (\code{CertifiedText}).
 \item \code{solc} may use its memory as it likes. Either the two uses do not meet (\code{MemorySafe}), or every call is rejected (\code{GuardFailsClosed}).
 \item Whatever the calldata and the gas, if the contract returns \code{true}, the Rust verifier accepts the proof, unless A1 or A3 has happened (\code{SoundDespiteFailures}). A3 needs Keccak to give one of two values. A1 a prover can reach, but only with a wrong evaluation, and then the contract accepts only if the multi-open check passes on it, which the binding of KZG commitments excludes (Section~\ref{sec:rare}; the counts are in Lean, the odds and the binding are not).
 \item If one run returns \code{true}, the run on chain does (\code{EveryRunAgrees}).

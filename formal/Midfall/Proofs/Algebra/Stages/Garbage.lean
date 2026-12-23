@@ -1,3 +1,4 @@
+import Midfall.Proofs.Algebra.Stages.CodeInduct
 import Midfall.Proofs.Algebra.Stages.EarlyRel
 import Midfall.Proofs.Algebra.Stages.OpeningRel
 import Midfall.Proofs.Algebra.Stages.TranscriptRel
@@ -25,8 +26,8 @@ a point of the group. Layer: algebra (SPEC §10).
 * `keepsL`: code changes only the slots of `slotsWL`. For every run, whatever its start.
 
 ## Proof strategy
-`keepsL` is a structural recursion on the code, as `ghost_noFlagL`
-(`Proofs/Lowering/Inv.lean`), for one slot at a time.
+`keepsL` is an instance of the induction over the code (`CodeInv`, `CodeInduct.lean`), for one
+slot at a time: `keeps_inv` gives its cases.
 
 ## Assumptions
 None. `LagrFits` holds for every plan: the planner refuses a key whose table does not fit
@@ -89,35 +90,6 @@ theorem Keeps.block {k : Slot} {v : U256} {V : Vars} {r : Res} (h : Keeps k v r)
     Keeps k v (blockRes V r) := by
   cases r <;> exact h
 
-/-- One round of a loop. -/
-theorem Keeps.iterStep {k : Slot} {v : U256} {bodyR postR : ℕ → Vars → Store → Res} {i : ℕ}
-    {V : Vars} {σ : Store} (hb : Keeps k v (bodyR i V σ))
-    (hp : ∀ V' σ', σ' k = v → Keeps k v (postR i V' σ')) :
-    Keeps k v (Midfall.Ir.iterStep bodyR postR i V σ) := by
-  unfold Midfall.Ir.iterStep
-  cases h : bodyR i V σ with
-  | next Vb σb => rw [h] at hb; exact hp Vb σb hb
-  | «leave» Vb σb => rw [h] at hb; exact hb
-  | reject => trivial
-  | returned w σb => trivial
-
-/-- All rounds of a loop. -/
-theorem Keeps.forIter {k : Slot} {v : U256} {step : ℕ → Vars → Store → Res} :
-    ∀ (n i : ℕ) (V : Vars) (σ : Store), σ k = v →
-      (∀ j V' σ', j < i + n → σ' k = v → Keeps k v (step j V' σ')) →
-      Keeps k v (Midfall.Ir.forIter step n i V σ)
-  | 0, _, _, _, h, _ => h
-  | n + 1, i, V, σ, h, hs => by
-      simp only [Midfall.Ir.forIter]
-      have h1 := hs i V σ (by omega) h
-      cases he : step i V σ with
-      | next V' σ' =>
-          rw [he] at h1
-          exact Keeps.forIter n (i + 1) V' σ' h1 fun j W τ hj hτ => hs j W τ (by omega) hτ
-      | «leave» V' σ' => rw [he] at h1; exact h1
-      | reject => trivial
-      | returned w σ' => trivial
-
 /-- A slot outside the output words of a call is kept. -/
 theorem setOut_other {σ : Store} {io : Midfall.Ir.CallIO} {out : List UInt8} {k : Slot}
     (h : ¬ cells io.outR io.outI io.outW k) : (Store.setOut σ io out) k = σ k := by
@@ -148,125 +120,86 @@ theorem setM_other {σ : Store} {reg reg' : RegionName} {i i' w : ℕ} {k : Slot
       refine ite_eq_right fun hc => h ⟨j - i, by omega, ?_⟩
       rw [hc.1]; congr 1; omega
 
-mutual
-/-- **A statement changes only the slots of `slotsW`** (one slot `k`, for every start). -/
-theorem keeps (C : Ctx) (env : ExecEnv) (ω : Oracle) (k : Slot) :
-    (c : ACode) → ¬ slotsW c k → ∀ V σ, Keeps k (σ k) (c.sem C env ω V σ)
-  | .letE .., _, _, _ | .let0 _, _, _, _ | .assign .., _, _, _ | .pop _, _, _, _
-  | .leave, _, _, _ => rfl
-  | .revert0, _, _, _ | .ret .., _, _, _ => trivial
-  | .store _ reg i e, h, V, σ => by
-      simp only [slotsW] at h
-      simp only [ACode.sem, Keeps, Store.set]
-      exact ite_eq_right h
-  | .copyCd _ reg i src w, h, V, σ => by
-      simp only [slotsW] at h
-      exact setCd_other h
-  | .copyM _ reg i _ reg' i' w, h, V, σ => by
-      simp only [slotsW] at h
-      exact setM_other h
-  | .block b, h, V, σ => by
-      simp only [slotsW] at h
-      exact (keepsL C env ω k b h V σ).block
-  | .ifNZ c b, h, V, σ => by
-      simp only [slotsW] at h
-      simp only [ACode.sem]
-      split
-      · exact (keepsL C env ω k b h V σ).block
-      · rfl
-  | .forN n init _ post body, h, V, σ => by
-      simp only [slotsW, not_or, not_exists, not_and] at h
-      simp only [ACode.sem]
-      have hi := keepsL C env ω k init h.1 V σ
-      split
-      · rename_i Vi σi he
-        rw [he] at hi
-        refine (Keeps.forIter n 0 Vi σi hi fun j W τ hj hτ => ?_).block
-        have hj' := h.2 j (by omega)
-        refine Keeps.iterStep ?_ fun W' τ' hτ' => ?_
-        · have := (keepsL C env ω k (body j) hj'.1 W τ).block (V := W)
-          rwa [hτ] at this
-        · have := (keepsL C env ω k (post j) hj'.2 W' τ').block (V := W')
-          rwa [hτ'] at this
-      · exact hi.block
-  | .call decl rets f args inst, h, V, σ => by
-      simp only [slotsW] at h
-      simp only [ACode.sem]
-      split
-      · trivial
-      · rename_i sig _
-        have hb := (keepsL C env ω k inst h (fnEnv sig (args.map (Midfall.Ir.AExpr.eval env V σ)))
-          σ).block (V := fnEnv sig (args.map (Midfall.Ir.AExpr.eval env V σ)))
+/-- **`Keeps` is carried by the induction over the code** (`CodeInv`), for code that does not write
+    the slot `k`: the word of `k` at the start is its word at every end that goes on or leaves. -/
+theorem keeps_inv (C : Ctx) (env : ExecEnv) (ω : Oracle) (k : Slot) :
+    CodeInv C env ω (fun c => ¬ slotsW c k) (fun cs => ¬ slotsWL cs k)
+      (fun _ σ r => Keeps k (σ k) r) where
+  -- Strategy: the fields one by one. A statement without parts writes through `Store.set`,
+  -- `setCd`, `setM` or the output of a call, and each of these keeps the other slots; a call keeps
+  -- the slot if its body does.
+  cons h := by simpa only [slotsWL, not_or] using h
+  block h := h
+  ifNZ h := h
+  forN h := by
+    simp only [slotsW, not_or, not_exists, not_and] at h
+    exact ⟨h.1, fun j hj => h.2 j hj⟩
+  arms h := by simpa only [slotsW, not_exists, not_and] using h
+  nil _ _ := rfl
+  seq h₁ h₂ := by simp only [Keeps] at h₁; rwa [h₁] at h₂
+  exit _ h _ := h.block
+  leaf c hf h V σ := match c, hf, h with
+    | .letE .., _, _ | .let0 _, _, _ | .assign .., _, _ | .pop _, _, _ | .leave, _, _ => rfl
+    | .revert0, _, _ | .ret .., _, _ => trivial
+    | .store _ reg i e, _, h => by
+        simp only [slotsW] at h
+        simp only [ACode.sem, Keeps, Store.set]
+        exact ite_eq_right h
+    | .copyCd _ reg i src w, _, h => by
+        simp only [slotsW] at h
+        exact setCd_other h
+    | .copyM _ reg i _ reg' i' w, _, h => by
+        simp only [slotsW] at h
+        exact setM_other h
+    | .callRevert s io, _, h => by
+        simp only [slotsW] at h
+        simp only [ACode.sem]
         split
-        · rename_i Ve σ' he; rw [he] at hb; exact hb
-        · rename_i Ve σ' he; rw [he] at hb; exact hb
         · trivial
-        · trivial
-  | .withCall decl x hv e f args inst, h, V, σ => by
-      simp only [slotsW] at h
-      simp only [ACode.sem]
-      split
-      · trivial
-      · rename_i sig _
-        have hb := (keepsL C env ω k inst h (fnEnv sig (args.map (Midfall.Ir.AExpr.eval env V σ)))
-          σ).block (V := fnEnv sig (args.map (Midfall.Ir.AExpr.eval env V σ)))
+        · split
+          · exact setOut_other h
+          · trivial
+    | .callFlag s x io, _, h => by
+        simp only [slotsW, not_or] at h
+        simp only [ACode.sem]
         split
-        · rename_i Ve σ' he; rw [he] at hb; exact hb
-        · rename_i Ve σ' he; rw [he] at hb; exact hb
-        · trivial
-        · trivial
-  | .callRevert s io, h, V, σ => by
-      simp only [slotsW] at h
-      simp only [ACode.sem]
+        · simp only [Keeps, Store.set]; exact ite_eq_right h.1
+        · exact setOut_other h.2
+    | .codeCopy _ _ w, _, h => by
+        simp only [slotsW, not_exists] at h
+        simp only [ACode.sem]
+        split
+        · exact setCd_other fun ⟨j, _, hj⟩ => h _ _ hj
+        · rfl
+  call {_ _ _ args _ V σ} h ih := by
+    simp only [ACode.sem]
+    split
+    · trivial
+    · rename_i sig _
+      have hb := ih h (fnEnv sig (args.map (Midfall.Ir.AExpr.eval env V σ)))
       split
+      · rename_i Ve σ' he; rw [he] at hb; exact hb
+      · rename_i Ve σ' he; rw [he] at hb; exact hb
       · trivial
-      · split
-        · exact setOut_other h
-        · trivial
-  | .callFlag s x io, h, V, σ => by
-      simp only [slotsW, not_or] at h
-      simp only [ACode.sem]
+      · trivial
+  withCall {_ _ _ _ _ args _ V σ} h ih := by
+    simp only [ACode.sem]
+    split
+    · trivial
+    · rename_i sig _
+      have hb := ih h (fnEnv sig (args.map (Midfall.Ir.AExpr.eval env V σ)))
       split
-      · simp only [Keeps, Store.set]; exact ite_eq_right h.1
-      · exact setOut_other h.2
-  | .switch e n key arm, h, V, σ => by
-      simp only [slotsW, not_exists, not_and] at h
-      simp only [ACode.sem]
-      refine (keepsL C env ω k (arm (selSw n key (e.eval env V σ))) (h _ ?_) V σ).block
-      unfold selSw
-      cases hf : (List.range n).find? fun j => decide (BitVec.ofNat 256 (key j) =
-        e.eval env V σ) with
-      | none => exact le_refl n
-      | some j =>
-          have := List.mem_of_find?_eq_some hf
-          rw [List.mem_range] at this
-          exact this.le
-  | .codeCopy _ _ w, h, V, σ => by
-      simp only [slotsW, not_exists] at h
-      simp only [ACode.sem]
-      split
-      · rename_i ro _
-        exact setCd_other fun ⟨j, _, hj⟩ => h _ _ hj
-      · rfl
+      · rename_i Ve σ' he; rw [he] at hb; exact hb
+      · rename_i Ve σ' he; rw [he] at hb; exact hb
+      · trivial
+      · trivial
+
 /-- **Code changes only the slots of `slotsWL`.** If a run of `cs` goes on, or leaves, every slot
     that the annotations of `cs` do not name as written has its old word. For every environment,
     every answer of the precompiles, and every start. -/
 theorem keepsL (C : Ctx) (env : ExecEnv) (ω : Oracle) (k : Slot) :
-    (cs : List ACode) → ¬ slotsWL cs k → ∀ V σ, Keeps k (σ k) (semL C env ω cs V σ)
-  | [], _, _, _ => rfl
-  | c :: cs, h, V, σ => by
-      simp only [slotsWL, not_or] at h
-      simp only [semL]
-      have hc := keeps C env ω k c h.1 V σ
-      cases he : c.sem C env ω V σ with
-      | next V' σ' =>
-          rw [he] at hc
-          have := keepsL C env ω k cs h.2 V' σ'
-          rwa [show σ' k = σ k from hc] at this
-      | «leave» V' σ' => rw [he] at hc; exact hc
-      | reject => trivial
-      | returned w σ' => trivial
-end
+    (cs : List ACode) → ¬ slotsWL cs k → ∀ V σ, Keeps k (σ k) (semL C env ω cs V σ) :=
+  (keeps_inv C env ω k).holdsL
 
 /-! ### The points of a proof, in the calldata and in memory -/
 
@@ -296,7 +229,7 @@ def ptCptr (p : Plan) (i : ℕ) : ℕ := slotOffset (planKinds p) (ptMsg p i)
     say that the words are a point. -/
 def PtWords (env : ExecEnv) (p : Plan) (σ : Store) : Prop :=
   ∀ i q, p.protocol.points[i]? = some q → ∀ j < 4,
-    σ (.mem "data" (ptSlot p q + j)) = wordFrom env.calldata (ptCptr p i + 32 * j)
+    σ (.mem .data (ptSlot p q + j)) = wordFrom env.calldata (ptCptr p i + 32 * j)
 
 /-- **Four slots hold some point of the group**, in the 128-byte form. -/
 def HoldsPt {G : Type} (g1 : G1Codec G) (reg : RegionName) (i : ℕ) (σ : Store) : Prop :=

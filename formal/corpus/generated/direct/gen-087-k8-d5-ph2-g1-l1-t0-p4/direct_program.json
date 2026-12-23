@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "m": 9,
+  "gates": {"base":0,"count":1},
+  "permutation": {"base":1,"count":5},
+  "lookup": {"base":6,"count":3},
+  "trash": {"base":9,"count":0},
+  "simple_selector_cols": [3],
+  "vectors": [],
+  "runs": [],
+  "tables": [],
+  "pool": [
+    {"name":"QC_0","value":"0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000000","label":"(-1)"}
+  ],
+  "small_constants": [],
+  "constant_table": {"words":1,"run_offsets":[],"pool_offset":0},
+  "helper_shapes": {"linear":[],"by_degree":[],"products":[]},
+  "layout": {
+    "state_mptr": 16384,
+    "state_words": 11,
+    "main_acc": 16384,
+    "r_mptr": 16416,
+    "y_pow_mptr": 16448,
+    "buckets": [16352],
+    "stack_mptr": 16736,
+    "stack_words": 14,
+    "views": [],
+    "shifted_views": [],
+    "tables": [],
+    "family_scratch_mptr": 16736,
+    "family_scratch_words": 14,
+    "total_words": 25,
+    "const_table_mptr": 5856,
+    "runs": [],
+    "pool": [5856],
+    "slots": [[["advice",1,-1],14208]],
+    "schedule": [["identity",0]]
+  },
+  "identities": [
+    {"j":0,"gate_index":0,"gate_name":"generated gate 0","polynomial_index":0,"constraint_name":"poly 0","target":{"bucket":0,"fixed_column":3},"y_exponent":8,"expr":["mul",["selector",3],["add",["const","0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000000"],["neg",["advice",1,-1]]]]}
+  ]
+}

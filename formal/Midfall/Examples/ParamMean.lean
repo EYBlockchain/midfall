@@ -51,8 +51,8 @@ def instSucc (env : ExecEnv) (s rv : U256) (cptr0 : Nat) : Nat → U256
 
 /-- The store after the first `common_word` call and `k` iterations. -/
 def instStore (env : ExecEnv) (σ : Store) (n cptr0 t0 : Nat) : Nat → Store
-  | 0 => σ.set (.mem "tr" t0) (BitVec.ofNat 256 n)
-  | k + 1 => (instStore env σ n cptr0 t0 k).set (.mem "tr" (t0 + 1 + k)) (instWord env cptr0 k)
+  | 0 => σ.set (.mem .tr t0) (BitVec.ofNat 256 n)
+  | k + 1 => (instStore env σ n cptr0 t0 k).set (.mem .tr (t0 + 1 + k)) (instWord env cptr0 k)
 
 /-- The variables at the head of iteration `j`. -/
 def instH (env : ExecEnv) (V : Vars) (s rv b : U256) (n cptr0 j : Nat) : Vars :=

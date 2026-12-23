@@ -105,7 +105,7 @@ theorem evalSets_only (hw : p.opening.wf = true) : OnlyInL (midIx p) (evalSetsC 
 /-- **The sections in the middle write in the window only**, but for the quotient's part, which is
     a hypothesis of `mid_slots` in this form. -/
 theorem mid_only_slots (hw : p.opening.wf = true) (hL : LagrFits p) (hQ : QuotOk p Q) (s i : ℕ)
-    (h : slotsWL (midC p Q s) (.mem "data" i)) : midIx p i := by
+    (h : slotsWL (midC p Q s) (.mem .data i)) : midIx p i := by
   obtain ⟨-, -, h3, h4, -⟩ := (openingWf_iff _).mp hw
   have hq : midIx p (slotIx p .quotientEval) := by
     rw [slotIx_word]; unfold midIx; simp only [Midfall.Gen.ThetaSlot.word]; omega
@@ -187,8 +187,8 @@ theorem ptSlot_range {q : ProofPoint} (hq : q ∈ p.protocol.points) :
     `QuotientOf.quotOk` proves). Used by `opening_takes`, with `keepsL`. -/
 theorem mid_slots (hp : Plan.of I z = .ok p) (hL : LagrFits p) (hQ : QuotOk p Q) (s s' : ℕ) :
     (∀ q ∈ p.protocol.points, ∀ j < 4,
-      ¬ slotsWL (midC p Q s) (.mem "data" (ptSlot p q + j))) ∧
-    ∀ j < 4, ¬ slotsWL (finalMsmC p s') (.mem "data" (ptSlot p .pi + j)) := by
+      ¬ slotsWL (midC p Q s) (.mem .data (ptSlot p q + j))) ∧
+    ∀ j < 4, ¬ slotsWL (finalMsmC p s') (.mem .data (ptSlot p .pi + j)) := by
   have hw := (checked_of_plan hp).opening_wf
   refine ⟨fun q hq j hj h => ?_, fun j hj h => ?_⟩
   · have hm := mid_only_slots hw hL hQ s _ h

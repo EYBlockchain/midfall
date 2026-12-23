@@ -18,8 +18,8 @@ Layer: algebra (SPEC §10), part 1, group WE of docs/STAGES.md.
 * `Entry.word_wordAt`: **word `i` of a byte string, as the generator computes it, is the word that
   the contract reads** at byte `32 i`.
 * `Entry.points_at`: word `4 i + j` of the commitments is word `j` of commitment `i`.
-* `Entry.KeyLens.header`, `.g2`, `.negSG2`, `.consts`, `.program`, `.fixed`, `.perm`: **what stands
-  at each position of the list**.
+* `Entry.KeyLens.number`, `.g1`, `.g2_at`, `.neg_at`, `.consts_at`, `.program_at`, `.fixed_at`,
+  `.perm_at`: **what stands at each position of the list**.
 
 ## Proof strategy
 The list is a chain of appended pieces. The word at position `n + j` of `A ++ (B ++ C)` is word `j`

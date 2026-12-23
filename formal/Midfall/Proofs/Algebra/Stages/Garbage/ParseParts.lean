@@ -95,7 +95,7 @@ theorem parses_phases (hF : TranscriptHelpers C tp.transcriptMptr) (c : ℕ) :
         exact (parses_squeeze hF _ _ _).mono rfl (fun _ _ h => h) fun q hq => by omega
       have h3 := parses_phases hF c us (k + 1) (if u.numChallenges = 0 then tw + 4 * u.adviceCount
         else 1) (a + 4 * u.adviceCount) (fun v hv => hu v (List.mem_cons_of_mem _ hv)) (by omega)
-      have e : toACodeL (phasesPC tp k tw a (u :: us)) = [g1LoopP "advice_walk" "data"
+      have e : toACodeL (phasesPC tp k tw a (u :: us)) = [g1LoopP "advice_walk" .data
           u.adviceCount tw a] ++ (toACodeL ((List.range u.numChallenges).map fun j =>
           userSqPC tp j (u.challengeOffset + j) (if j = 0 then tw + 4 * u.adviceCount else 1)) ++
           toACodeL (phasesPC tp (k + 1) (if u.numChallenges = 0 then tw + 4 * u.adviceCount
@@ -124,8 +124,8 @@ def LookupsCopied (env : ExecEnv) (h z o : ℕ) (ns : List ℕ) (σ : Store) : P
 /-- The lookups' points stay when their slots stay. -/
 theorem LookupsCopied.keep {h z o : ℕ} {ns : List ℕ} {σ σ' : Store}
     (hl : LookupsCopied env h z o ns σ)
-    (h1 : ∀ j < 4 * ns.sum, σ' (.mem "data" (h + j)) = σ (.mem "data" (h + j)))
-    (h2 : ∀ j < 4 * ns.length, σ' (.mem "data" (z + j)) = σ (.mem "data" (z + j))) :
+    (h1 : ∀ j < 4 * ns.sum, σ' (.mem .data (h + j)) = σ (.mem .data (h + j)))
+    (h2 : ∀ j < 4 * ns.length, σ' (.mem .data (z + j)) = σ (.mem .data (z + j))) :
     LookupsCopied env h z o ns σ' := by
   intro i hi
   have hs := take_sum_le ns i hi
@@ -146,15 +146,13 @@ theorem parses_lookups (hF : TranscriptHelpers C tp.transcriptMptr) :
       have h1 : Parses C env ω ["lookup_helper_walk", "lookup_z_walk"] _ _ _ _ :=
         parses_g1Loop hF (wk := "lookup_helper_walk") (by simp) (by decide) n tw h
       have h2 : Parses C env ω ["lookup_helper_walk", "lookup_z_walk"] _ _ _ _ :=
-        parses_g1Read hF [c' s!"Accumulator commitment for lookup {i}. This is",
-          c' "always one G1 when the lookup section is present."] [] (pv "lookup_z_walk")
+        parses_g1Read hF (Comments.Transcript.lookupAcc i) [] (pv "lookup_z_walk")
           (some "lookup_z_walk") (by simp) (tw + 4 * n) z
       have h3 := parses_lookups hF ns (i + 1) (tw + 4 * n + 4) (h + 4 * n) (z + 4) (by omega)
       have e : toACodeL (lookupsPC i tw h z (n :: ns)) =
-          [g1LoopP "lookup_helper_walk" "data" n tw h] ++ (toACodeL (g1ReadPC
-            [c' s!"Accumulator commitment for lookup {i}. This is",
-              c' "always one G1 when the lookup section is present."] [] (pv "lookup_z_walk")
-            (some "lookup_z_walk") "data" (tw + 4 * n) z) ++
+          [g1LoopP "lookup_helper_walk" .data n tw h] ++ (toACodeL (g1ReadPC
+            (Comments.Transcript.lookupAcc i) [] (pv "lookup_z_walk")
+            (some "lookup_z_walk") .data (tw + 4 * n) z) ++
           toACodeL (lookupsPC (i + 1) (tw + 4 * n + 4) (h + 4 * n) (z + 4) ns)) := by
         rw [lookupsPC, List.cons_append, ← toACodeL_append]
         rfl
@@ -213,7 +211,7 @@ theorem parses_qEvals (hF : TranscriptHelpers C tp.transcriptMptr) :
       (fun o _ => ∀ j < tp.numPointSets, (wordFrom env.calldata (o + 32 * j)).toNat < r)
       fun q => q ≠ tp.dIx tp.qEvalCptrMptr := by
   have h2 := parses_frLoop (env := env) (ω := ω) (X := []) hF [] false (by simp)
-    (rg := "evals") (by decide) tp.numPointSets 1 0
+    (rg := .evals) (by decide) tp.numPointSets 1 0
   refine ((parses_store _ _ _).append h2 fun _ _ _ _ h => h).mono (Nat.zero_add _)
     (fun o σ h => ?_) fun q hq => ⟨hq, fun h => absurd h (by decide)⟩
   simpa using h.2
@@ -243,7 +241,7 @@ theorem inst_round (hF : C.F.lookup "common_word" = some (commonWordPF 0).sig.2)
     intro q
     rw [show (32#256 : U256) = BitVec.ofNat 256 32 from rfl, BitVec.ofNat_add_ofNat]
     congr 1
-  refine ⟨σ.set (.mem "tr" (6 + j)) (wordFrom env.calldata (c + 32 * j)), ?_⟩
+  refine ⟨σ.set (.mem .tr (6 + j)) (wordFrom env.calldata (c + 32 * j)), ?_⟩
   simp [iterStep, blockRes, semL, ACode.sem, instBodyP, instPostP, cwI, hF, fnEnv, vsetMany,
     instVars, look_cons, AExpr.eval, Op2.eval, restoreV, hr, m0, vset, vset_length, PFn.sig,
     commonWordPF, e]
@@ -320,19 +318,19 @@ theorem inst_block (hF : C.F.lookup "common_word" = some (commonWordPF 0).sig.2)
     look V' "r" = some rW ∧ (look V' "buf_len").isSome ∧
       ∀ j < n, (wordFrom env.calldata (c + 32 * j)).toNat < r := by
   obtain ⟨U, τ, hl, h1, h2, h3⟩ := inst_rounds (env := env) (ω := ω) hF V
-    (σ.set (.mem "tr" 5) (BitVec.ofNat 256 n)) (b + 32) n c hr hc
+    (σ.set (.mem .tr 5) (BitVec.ofNat 256 n)) (b + 32) n c hr hc
   -- the four statements of the block
   have s1 : (ACode.call false ["buf_len"] "common_word" [av "buf_len", al n] (cwI 5)).sem C env ω
       (("buf_len", BitVec.ofNat 256 b) :: V) σ =
       .next (("buf_len", BitVec.ofNat 256 (b + 32)) :: V)
-        (σ.set (.mem "tr" 5) (BitVec.ofNat 256 n)) := by
+        (σ.set (.mem .tr 5) (BitVec.ofNat 256 n)) := by
     have e : BitVec.ofNat 256 b + 32#256 = BitVec.ofNat 256 (b + 32) := BitVec.ofNat_add_ofNat ..
     simp [semL, ACode.sem, AExpr.eval, Op2.eval, look_cons, cwI, hF, fnEnv, vsetMany, vset, PFn.sig,
       commonWordPF, blockRes, restoreV, e]
   have s2 : (ACode.forN n [.letE "instance_cptr_end" (aadd (av "instance_cptr") (al (32 * n)))]
       (.op2 .lt (av "instance_cptr") (av "instance_cptr_end")) instPostP (instBodyP 5)).sem C env ω
       (("instance_cptr", BitVec.ofNat 256 c) :: ("buf_len", BitVec.ofNat 256 (b + 32)) :: V)
-      (σ.set (.mem "tr" 5) (BitVec.ofNat 256 n)) =
+      (σ.set (.mem .tr 5) (BitVec.ofNat 256 n)) =
       .next (("instance_cptr", BitVec.ofNat 256 (c + 32 * n)) ::
         ("buf_len", BitVec.ofNat 256 (b + 32 + 32 * n)) :: U) τ := by
     have hl' := congrArg (blockRes (("instance_cptr", BitVec.ofNat 256 c) ::

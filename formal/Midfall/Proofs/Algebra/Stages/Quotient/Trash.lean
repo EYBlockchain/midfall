@@ -76,7 +76,7 @@ theorem trashTerm_adds (S : QCommon p vk pp ls ts) {V0 : Vars}
     (hr : look V0 "r" = some rW) (hy : FoldScope F rd.y V0)
     {t : TrashArgument (Fr r)} {a : Nat} {ev : Fr r} {q : QTrash}
     (hq : Midfall.Gen.Quotient.trashTerm vk.cs p.qWords t a = .ok q)
-    (ha : ∀ σ, inputs σ → σ (.mem "data" (datIx p a)) = wd ev)
+    (ha : ∀ σ, inputs σ → σ (.mem .data (datIx p a)) = wd ev)
     {n : Nat} (hn : Fits F (n + 1))
     (hh : HelpersIn C q5 [trashTermPC mapM F { q with first := n }]) :
     Folds F rd.y numerW inputs (fun _ => True) n [trashVal vals ev t]
@@ -191,7 +191,7 @@ theorem trashBody_folds (S : QCommon p vk pp ls ts) {a : Nat} {ts' : List QTrash
     | nil => rfl
     | cons a l ih => rw [List.flatMap_cons, ← ih]; rfl
   have hb : toACodeL [trashPC mapM F p.quotientMap.tau ts'] = [.block (toACodeL
-      [.letE "q_trash_tau" (.load (pn "TRASH_CHALLENGE_MPTR" p.quotientMap.tau) "data"
+      [.letE "q_trash_tau" (.load (pn "TRASH_CHALLENGE_MPTR" p.quotientMap.tau) .data
         (dataIx p.quotientMap.dataBase p.quotientMap.tau))] ++
         zs.flatMap fun z => toACodeL [trashTermPC mapM F z.2])] := by
     rw [show (zs.flatMap fun z => toACodeL [trashTermPC mapM F z.2]) =
@@ -241,8 +241,8 @@ theorem trashBody_folds (S : QCommon p vk pp ls ts) {a : Nat} {ts' : List QTrash
           h4) hk
   intro x V σ hV hin ha
   subst hV
-  obtain ⟨V', σ', e, h4, h5, h6, h7⟩ := a x _ σ rfl hin ha
-  refine ⟨V', σ', ?_, ⟨[_], h4⟩, h5, h6, h7⟩
+  obtain ⟨V', σ', e, ⟨h4, h5, h6⟩, h7⟩ := a x _ σ rfl hin ha
+  refine ⟨V', σ', ?_, ⟨⟨[_], h4⟩, h5, h6⟩, h7⟩
   exact (semL_append_next _ (semL_let (v := wd rd.trash) [] (by exact hin.trash))).trans e
 
 end Trash

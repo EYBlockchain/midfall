@@ -55,7 +55,7 @@ theorem squeezeAt_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) (V : Vars) (σ : S
     (tm w ic : ℕ) (rc : RegionName) (hF : C.F.lookup "squeeze_to" = some (sqSig tm).2) :
     (sqCallPC a tm w ic rc).toACode.sem C env ω V σ =
       .next (vset V "buf_len" (BitVec.ofNat 256 tm + 32#256))
-        ((σ.set (.mem "tr" 0) (sqHash env σ w)).set (.mem rc ic) (sqHash env σ w % rW)) := by
+        ((σ.set (.mem .tr 0) (sqHash env σ w)).set (.mem rc ic) (sqHash env σ w % rW)) := by
   have hr : (BitVec.ofNat 256 frMod = 0#256) = False := by decide
   simp [sqCallPC, PCode.toACode, PExpr.toAExpr, ACode.sem, semL, hF, squeezeI, fnEnv,
     AExpr.eval, Op2.eval, blockRes, restoreV, look_cons, vsetMany, vset, sqHash, hr,
@@ -72,7 +72,7 @@ def loopVars (wk : String) (V : Vars) (b aw : U256) (p0 j : ℕ) : Vars :=
 /-- The store after `j` iterations: `advStore` for every region. -/
 def loopStore (cd : List UInt8) (σ : Store) (rg : RegionName) (p0 t0 a0 : ℕ) : ℕ → Store
   | 0 => σ
-  | k + 1 => Store.setCd (Store.setCd (loopStore cd σ rg p0 t0 a0 k) "tr" (t0 + 4 * k) 4
+  | k + 1 => Store.setCd (Store.setCd (loopStore cd σ rg p0 t0 a0 k) .tr (t0 + 4 * k) 4
       (p0 + 128 * k) cd) rg (a0 + 4 * k) 4 (p0 + 128 * k) cd
 
 /-- One iteration of the loop, exactly: it ends normally iff point `j` passes the range checks.
@@ -147,7 +147,7 @@ theorem g1Loop_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) (V : Vars) (σ : Stor
 /-- **The store after a copy of `m` calldata words**, from byte `p0` on, to the buffer from word
     `t0` and to the region `rg` from word `a0`. -/
 def cdStore (cd : List UInt8) (σ : Store) (rg : RegionName) (p0 t0 a0 m : ℕ) : Store :=
-  Store.setCd (Store.setCd σ "tr" t0 m p0 cd) rg a0 m p0 cd
+  Store.setCd (Store.setCd σ .tr t0 m p0 cd) rg a0 m p0 cd
 
 /-- Two copies in a row to one region are one copy. Used by `loopStore_eq`. -/
 theorem setCd_setCd (cd : List UInt8) (σ : Store) (rg : RegionName) (i m w p : ℕ) :
@@ -185,7 +185,7 @@ theorem setCd_comm (cd : List UInt8) (σ : Store) {rg rg' : RegionName} (h : rg 
 
 /-- **The store of the loop in closed form**: `4 n` words are copied to each place. The region is
     not the buffer, so the order of the copies does not matter. Used by the walks. -/
-theorem loopStore_eq (cd : List UInt8) (σ : Store) {rg : RegionName} (hrg : rg ≠ "tr")
+theorem loopStore_eq (cd : List UInt8) (σ : Store) {rg : RegionName} (hrg : rg ≠ .tr)
     (p0 t0 a0 n : ℕ) : loopStore cd σ rg p0 t0 a0 n = cdStore cd σ rg p0 t0 a0 (4 * n) := by
   induction n with
   | zero =>
@@ -201,11 +201,11 @@ theorem loopStore_eq (cd : List UInt8) (σ : Store) {rg : RegionName} (hrg : rg 
 
 /-- **The store of a copy, slot by slot**: the words are in the buffer and in the region `rg`; no
     other slot changes. Used by the walks over points. -/
-theorem cdStore_at (cd : List UInt8) (σ : Store) {rg : RegionName} (hrg : rg ≠ "tr")
+theorem cdStore_at (cd : List UInt8) (σ : Store) {rg : RegionName} (hrg : rg ≠ .tr)
     (p0 t0 a0 m : ℕ) :
-    (∀ j < m, cdStore cd σ rg p0 t0 a0 m (.mem "tr" (t0 + j)) = wordFrom cd (p0 + 32 * j)) ∧
+    (∀ j < m, cdStore cd σ rg p0 t0 a0 m (.mem .tr (t0 + j)) = wordFrom cd (p0 + 32 * j)) ∧
     (∀ j < m, cdStore cd σ rg p0 t0 a0 m (.mem rg (a0 + j)) = wordFrom cd (p0 + 32 * j)) ∧
-    ∀ k, (¬ ∃ j < m, k = .mem "tr" (t0 + j)) → (¬ ∃ j < m, k = .mem rg (a0 + j)) →
+    ∀ k, (¬ ∃ j < m, k = .mem .tr (t0 + j)) → (¬ ∃ j < m, k = .mem rg (a0 + j)) →
       cdStore cd σ rg p0 t0 a0 m k = σ k := by
   refine ⟨fun j hj => ?_, fun j hj => ?_, fun k h1 h2 => ?_⟩
   · simp [cdStore, Store.setCd, Ne.symm hrg, hj]
@@ -302,7 +302,7 @@ def frStore (spill : Bool) (cd : List UInt8) (σ : Store) (rg : RegionName) (p0 
   | k + 1 =>
       let τ := frStore spill cd σ rg p0 t0 e0 k
       (if spill then τ.set (.mem rg (e0 + k)) (wordFrom cd (p0 + 32 * k)) else τ).set
-        (.mem "tr" (t0 + k)) (wordFrom cd (p0 + 32 * k))
+        (.mem .tr (t0 + k)) (wordFrom cd (p0 + 32 * k))
 
 /-- One iteration of a scalar loop, exactly: it ends normally iff scalar `j` is below `r`. Used by
     `frLoop_sem`. -/
@@ -382,11 +382,11 @@ theorem frLoop_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) (V : Vars) (σ : Stor
 /-- **The store of a scalar loop, slot by slot**: the words are in the buffer; with copies also in
     the region `rg`; no other slot changes. Used by the two walks over scalars. -/
 theorem frStore_at (spill : Bool) (cd : List UInt8) (σ : Store) {rg : RegionName}
-    (hrg : rg ≠ "tr") (p0 t0 e0 n : ℕ) :
-    (∀ j < n, frStore spill cd σ rg p0 t0 e0 n (.mem "tr" (t0 + j)) = wordFrom cd (p0 + 32 * j)) ∧
+    (hrg : rg ≠ .tr) (p0 t0 e0 n : ℕ) :
+    (∀ j < n, frStore spill cd σ rg p0 t0 e0 n (.mem .tr (t0 + j)) = wordFrom cd (p0 + 32 * j)) ∧
     (spill = true → ∀ j < n,
       frStore spill cd σ rg p0 t0 e0 n (.mem rg (e0 + j)) = wordFrom cd (p0 + 32 * j)) ∧
-    ∀ k, (¬ ∃ j < n, k = .mem "tr" (t0 + j)) → (spill = true → ¬ ∃ j < n, k = .mem rg (e0 + j)) →
+    ∀ k, (¬ ∃ j < n, k = .mem .tr (t0 + j)) → (spill = true → ¬ ∃ j < n, k = .mem rg (e0 + j)) →
       frStore spill cd σ rg p0 t0 e0 n k = σ k := by
   induction n with
   | zero =>
@@ -394,7 +394,7 @@ theorem frStore_at (spill : Bool) (cd : List UInt8) (σ : Store) {rg : RegionNam
   | succ n ih =>
     obtain ⟨h1, h2, h3⟩ := ih
     have key : ∀ k, frStore spill cd σ rg p0 t0 e0 (n + 1) k =
-        if k = .mem "tr" (t0 + n) then wordFrom cd (p0 + 32 * n) else
+        if k = .mem .tr (t0 + n) then wordFrom cd (p0 + 32 * n) else
         if spill = true ∧ k = .mem rg (e0 + n) then wordFrom cd (p0 + 32 * n) else
         frStore spill cd σ rg p0 t0 e0 n k := by
       intro k

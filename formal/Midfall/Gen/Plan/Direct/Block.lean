@@ -70,11 +70,7 @@ structure DirectBlock where
     each identity's and one before each argument's. -/
 def DirectBlock.section (B : DirectBlock) : QuotientSection where
   early :=
-    [([.blank, .spaces 4,
-       c' "===============================================================",
-       c' "Direct quotient lowering: identity functions, helpers and argument families.",
-       c' "Called by the batched identity numerator section below (see its header).",
-       c' "==============================================================="], [])] ++
+    [(Comments.Quotient.directFunctions, [])] ++
     B.ids.flatMap (fun f => [([], [f]), ([.spaces 12], [])]) ++ [([], B.helpers)] ++
     B.fams.map fun f => ([.spaces 12], [f])
   afterEarly := [.blank]

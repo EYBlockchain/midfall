@@ -6,7 +6,7 @@ halo2 verifier accepts, outside three excluded events (`Midfall/Statements.lean`
 `Midfall/Proofs/Main.lean`). That its text is the Rust generator's, byte for byte, is a test.
 The design is in `docs/`: start with `docs/ARCHITECTURE.md` (what is claimed, what is trusted,
 what is done), then `docs/PLAN.md` (phases, decisions) and `docs/SPEC.md` (statements and proof
-architecture). `docs/design.pdf` is the full account: the ten statements in Lean and in words, the design, the proofs
+architecture). `docs/design.pdf` is the full account: the eleven statements in Lean and in words, the design, the proofs
 and their techniques, with code, a critical assessment and a comparison with other projects (source:
 `docs/design.tex` and `docs/design/`; `tools/listings.py` checks its quotations). Decisions are in `docs/adr/`,
 terms in `GLOSSARY.md`, findings on the contract and the Rust generator in
@@ -55,8 +55,11 @@ checkout no longer matches.
 ## Checks
 
 `tools/gates.py` runs everything a change must pass: no `sorry` or non-standard axiom, the import
-rules, the fingerprint of the trusted files, the builds, and the test programs in parallel. With
-the two deployed Nightfall contracts it also compares and checks them:
+rules, the fingerprint of the trusted files and of each trusted definition
+(`docs/TRUSTED-DEFINITIONS.md`), the names in the docstrings (`tools/names.py`), the builds, the test
+programs in parallel, and the list of declarations that nothing uses (`tools/Reach.lean` against
+`tools/unused.txt`, which may only shrink). With the two deployed Nightfall contracts it also
+compares and checks them:
 
 ```sh
 tools/gates.py --key <Halo2VerifyingKey….sol> --verifier <Halo2Verifier….sol>
@@ -64,6 +67,11 @@ tools/gates.py --key <Halo2VerifyingKey….sol> --verifier <Halo2Verifier….sol
 
 If Nightfall's key is in `.toolchain/nightfall-key`, the generator is also run on it, and its two
 texts are compared with these files (`corpus/nightfall-key/README.md`).
+
+`--accept-statements` writes the fingerprints after a change of a trusted file that its owner has
+approved, and only then; `--definitions` runs the part about the trusted definitions alone, and
+`--write-unused` writes `tools/unused.txt` again. The Rust-against-port test on generated keys
+takes hours and is run by hand (`corpus/generated/README.md`).
 
 **The Nightfall contracts:** `docs/NIGHTFALL.md` has the result for block sizes 8 and 64, the commands to
 repeat it, and what it does not show. To write the contracts of the certified generator for any key:
@@ -145,12 +153,13 @@ corpus/pin-outputs/          34 outputs of the Rust generator at the pin (MANIFE
 corpus/accumulator-proofs/   calls whose public inputs carry an accumulator, with Rust's verdicts
 corpus/plain-proofs/         calls for circuits without an accumulator, with Rust's verdicts
 corpus/function-runs/        those inputs with Rust's results, and results of Rust with planted errors
+corpus/generated/            generated circuits with Rust's outputs, proofs and verdicts (PLAN §3, 127)
 corpus/nightfall-key/        how to rebuild the key of the deployed Nightfall contracts, and to
                              take Nightfall's own proofs from its tests
 test/text/  test/qvm/        comparisons with the deployed contract, which is read in place
 docs/                        design: ARCHITECTURE first, then PLAN, SPEC, ADRs, inventories
-prototype*/                  prototypes, kept as a record (separate Lake packages);
-                             prototype-extraction/: Rust functions translated by Aeneas; not continued
+tools/prototype-files.txt    the files of the seven prototypes, removed after commit a268dc8e
+                             (`git show a268dc8e:formal/<path>` reads one; PLAN §3, decision 118)
 ```
 
 `docs/ARCHITECTURE.md` §8 says what is proved, what is tested and what is trusted.

@@ -88,7 +88,7 @@ In words (`Refine.lean`): start the code with meaning `m` in a store that repres
 | before and after the transcript: `RepIn`, `RepReads` | `TranscriptRel.lean` |
 | before and after the quotient block: `QuotIn`, `RepQuot` | `QuotientRel.lean` |
 | inside and after the opening: `RepOpenIn`, `RepRots`, `RepX1`, `RepSetEvals`, `RepFEval`, `RepFinal`, `RepPair` | `OpeningRel.lean` |
-| the states of the chain, which are conjunctions of these: `R1` to `R7` | `Glue/Chain.lean` |
+| the relations at the cuts of the chain, structures with a field for each of these facts: `R1` to `R7`, `RepLin` | `Glue/Chain.lean` |
 
 After the transcript, the sections read the proof from the memory that the transcript wrote; only
 the evaluations at `x3` are read from the calldata again. The main block names its regions as

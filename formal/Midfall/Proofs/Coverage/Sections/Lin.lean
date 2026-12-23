@@ -3,6 +3,7 @@ import Midfall.Proofs.Coverage.Flags
 import Midfall.Proofs.Coverage.Frame
 import Midfall.Proofs.Coverage.Helpers
 import Midfall.Proofs.Coverage.Sections.Common
+import Midfall.Proofs.Coverage.Sections.Steps
 
 /-!
 # Midfall.Proofs.Coverage.Sections.Lin: the linearization section is accepted
@@ -11,23 +12,33 @@ import Midfall.Proofs.Coverage.Sections.Common
 The triple of the linearization block between its two cuts, for every plan: the field `lin` of
 `SectionsOk`. It is also the worked example for the other sections: a block with its own names,
 a counted loop whose number of iterations is the plan's, loads and stores in `data`, and the
-return to a clean cut. Layer: coverage (SPEC §3, §11).
+return to a clean cut. Its proof `lin_ok` is written as the other sections' proofs are: one step
+tactic of `Midfall.Proofs.Coverage.Sections.Steps` per statement, with comments that say what
+each step does. Layer: coverage (SPEC §3, §11).
 
 ## Main definitions
 * `LinFacts m P`: what the section needs of its record and of the memory map.
+* `linNames ns`, `linT L ns k j`: the scope of the block before its loop; the bound at the head of
+  iteration `j` of the loop.
 
 ## Main statements
 * `Acc1.keep_r_of`: a statement without flag calls that does not assign `r` keeps the value of `r`
   and a clean flag state. For the quotient's sections.
+* `lin_loop`: the squaring loop `linLoopA k` keeps the bound before it.
 * `lin_ok`: **the linearization keeps the cut with the selector sums.**
 
 ## Proof strategy
 1. Work with bounds that say nothing of flags (`lb`), and get the clean cut back at the end from
    `Acc.clean`: the block makes no call.
-2. One rule per statement (`Acc1.letE_low`, `Acc1.assign_low`, `Acc1.forN`, `Acc1.of_check` for
-   the two stores). The bound keeps the known values of `r`, `k` and `idx` only: the loop's
-   condition needs them and nothing else is read statically.
-3. The slots stay above `persD` by `persD_write`.
+2. Rewrite the block with `linearizationPC_toACode`, then take one step per statement: `sletU`
+   for a `let` whose value the bound forgets, `slet` for the one it keeps (`k`, which the loop's
+   condition reads), `step lin_loop` for the loop, `sstore` for the two stores. The tactics close
+   the side conditions from facts put in the context first: the block's names are new, every name
+   but `vk` is free, and the addresses of `X_MPTR` and `QUOTIENT_MPTR` are those of words of
+   `data`.
+3. The loop (`lin_loop`) is one `Acc1.forN`: its bound keeps the known values of `r`, `k` and
+   `idx` only, since the condition needs them and nothing else is read statically.
+4. The slots stay above `persD` by `persD_write`.
 
 ## Assumptions
 `m.ok = true` and `LinFacts`.
@@ -58,7 +69,7 @@ structure LinFacts (m : MainMap) (P : LinPlan) : Prop where
 
 /-- A bound that says nothing of flags. -/
 abbrev lb (ns : List String) (K : List (String × U256)) (D : DSet) : SState :=
-  ⟨ns, K, D, false, []⟩
+  { ns := ns, K := K, D := D, clean := false, flags := [] }
 
 /-! ### The value of `r` after a statement -/
 
@@ -67,7 +78,8 @@ abbrev lb (ns : List String) (K : List (String × U256)) (D : DSet) : SState :=
 theorem Acc1.keep_r_of {C : Ctx} {ns : List String} {D D' : DSet} {v : U256} {x : ACode}
     (q1 : x.noFlag = true) (q2 : "r" ∉ x.assigns) (hr : "r" ∈ ns)
     (h : Acc1 C none (lb ns [] D) x (lb ns [] D')) :
-    Acc1 C none ⟨ns, [("r", v)], D, true, []⟩ x ⟨ns, [("r", v)], D', true, []⟩ := by
+    Acc1 C none { ns := ns, K := [("r", v)], D := D, clean := true, flags := [] } x
+      { ns := ns, K := [("r", v)], D := D', clean := true, flags := [] } := by
   -- Strategy: the triple gives the result; its end state is clean by `check_clean` and knows `r` by
   -- `check_frame`.
   intro S hS
@@ -123,14 +135,12 @@ theorem lin_loop (h : IsMain C.L m) (k : Nat) (hk : k < 2 ^ 256) (ns : List Stri
     (hns : ∀ x ∈ ns, x ∈ allNames) (hr : "r" ∈ ns) :
     Acc1 C none (lb (linNames ns) [("k", BitVec.ofNat 256 k), ("r", BitVec.ofNat 256 frMod)]
         (persD C.L true))
-      (.forN k [.letE "idx" (.lit 0)] (.op2 .lt (.var "idx") (.var "k"))
-        (fun _ => [.assign "idx" (.op2 .add (.var "idx") (.lit 1))])
-        (fun _ =>
-          [.assign "x_pow_2i_minus1" (.op3 .mulmod (.op3 .mulmod (.var "x_pow_2i_minus1")
-            (.var "x_pow_2i_minus1") (.var "r")) (.var "x") (.var "r")),
-           .assign "x_pow_2i" (.op3 .mulmod (.var "x_pow_2i") (.var "x_pow_2i") (.var "r"))]))
+      (linLoopA k)
       (lb (linNames ns) [("k", BitVec.ofNat 256 k), ("r", BitVec.ofNat 256 frMod)]
         (persD C.L true)) := by
+  -- Strategy: `Acc1.forN` with the bound `linT j` at the head of iteration `j`; the body and the
+  -- post block are two and one `Acc1.assign_low`; the condition is known from `idx` and `k`.
+  unfold linLoopA linSquareA linStepA
   have hf : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
   have hfresh : "idx" ∉ linNames ns := by
     simp only [linNames, List.mem_cons, not_or]
@@ -184,16 +194,6 @@ theorem lin_loop (h : IsMain C.L m) (k : Nat) (hk : k < 2 ^ 256) (ns : List Stri
       · next e => subst e; simpa [linT, look_cons, linNames, hr] using hy
       · cases hy
 
-/-- **`mstore` of a variable** into `r[i]`, at an address statically that of the slot: the slot
-    becomes meaningful. As `Acc1.store_lit`, for a value that is a variable. -/
-theorem Acc1.store_var {fs : Option (List String)} {T : SState} {r : RegionName} {i : Nat}
-    {a : AExpr} {x : String} (hao : a.ok C.L T = true)
-    (ha : a.stat T.K = some (BitVec.ofNat 256 (C.L.addr r i))) (hs : slotOk C.L r i = true)
-    (hro : C.L.isRom r = false) (hx : x ∈ T.ns) :
-    Acc1 C fs T (.store a r i (.var x)) (stPost C.L r i T) :=
-  Acc1.of_check ⟨⟨some { T with D := T.D.write C.L r i 1 }, none⟩,
-    by simp [ACode.check, AExpr.ok, hao, hs, ha, hro, hx], rfl, SLe.refl _ _⟩
-
 /-- **S8. The linearization keeps the cut with the selector sums.** Reading guide:
     * Statement: from every state above the cut `cutS C.L ns true true`, the check accepts the
       linearization block and ends above the same cut.
@@ -203,88 +203,60 @@ theorem Acc1.store_var {fs : Option (List String)} {T : SState} {r : RegionName}
 theorem lin_ok (h : IsMain C.L m) (hm : m.ok = true) (P : LinPlan) (hP : LinFacts m P)
     (ns : List String) (hns : ∀ x ∈ ns, x ∈ allNames) (hr : "r" ∈ ns) :
     Acc C none (cutS C.L ns true true) [(linearizationPC P).toACode] (cutS C.L ns true true) := by
-  -- Strategy: see the module docstring. (1) the facts about the two slots; (2) the body, one
-  -- rule per statement; (3) the block's exit and the clean upgrade.
+  -- Strategy: see the module docstring. (1) the facts the step tactics read from the context;
+  -- (2) the body, one step per statement; (3) the clean cut back, as the block makes no call.
+  -- (1) The memory map's facts, for `omega`.
   obtain ⟨⟨_, _, _, _, _, _, _, _, _⟩, _, _, _, _, _, _, _, _, _⟩ := (MainMap.ok_iff m).mp hm
   obtain ⟨hx1, hx2, hx3⟩ := hP.x
   obtain ⟨hq1, hq2, hq3⟩ := hP.q
-  have hdat := h.dat
+  -- `var_ok` reads: every name but `vk` is free.
   have hf : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
+  -- `mem_ns` reads: the block's six names are not in the scope around it.
   have hnew : ∀ z, z ∉ allNames → z ∉ ns := fun z hz hx => hz (hns z hx)
-  -- (1)
-  have hax : P.xMptr = C.L.addr "data" (dataIx P.dataBase P.xMptr) := by
-    simp only [Layout.addr, hdat, dataIx, hP.base]; omega
-  have hsx : dataIx P.dataBase P.xMptr < (C.L.region "data").words := by
-    simp only [hdat, dataIx, hP.base]; omega
-  have haq : P.quotMptr = C.L.addr "data" (dataIx P.dataBase P.quotMptr) := by
-    simp only [Layout.addr, hdat, dataIx, hP.base]; omega
-  have haq1 : P.quotMptr + 32 = C.L.addr "data" (dataIx P.dataBase P.quotMptr + 1) := by
-    simp only [Layout.addr, hdat, dataIx, hP.base]; omega
-  have hsq : dataIx P.dataBase P.quotMptr + 1 < (C.L.region "data").words := by
-    simp only [hdat, dataIx, hP.base]; omega
-  have hro : C.L.isRom "data" = false := h.isRom (by decide)
-  have hcode : (linearizationPC P).toACode = ACode.block
-      [.letE "x" (.load (.lit P.xMptr) "data" (dataIx P.dataBase P.xMptr)),
-       .letE "k" (.lit P.k), .letE "x_pow_2i" (.var "x"), .letE "x_pow_2i_minus1" (.lit 1),
-       .forN P.k [.letE "idx" (.lit 0)] (.op2 .lt (.var "idx") (.var "k"))
-         (fun _ => [.assign "idx" (.op2 .add (.var "idx") (.lit 1))])
-         (fun _ =>
-           [.assign "x_pow_2i_minus1" (.op3 .mulmod (.op3 .mulmod (.var "x_pow_2i_minus1")
-             (.var "x_pow_2i_minus1") (.var "r")) (.var "x") (.var "r")),
-            .assign "x_pow_2i" (.op3 .mulmod (.var "x_pow_2i") (.var "x_pow_2i") (.var "r"))]),
-       .letE "x_split" (.var "x_pow_2i_minus1"),
-       .letE "one_minus_x_n" (.op3 .addmod (.lit 1) (.op2 .sub (.var "r") (.var "x_pow_2i"))
-         (.var "r")),
-       .store (.lit P.quotMptr) "data" (dataIx P.dataBase P.quotMptr) (.var "x_split"),
-       .store (.op2 .add (.lit P.quotMptr) (.lit 0x20)) "data"
-         (dataIx P.dataBase P.quotMptr + 1) (.var "one_minus_x_n")] := rfl
-  -- (2)
+  have n1 : "x" ∉ ns := hnew _ (by decide)
+  have n2 : "k" ∉ ns := hnew _ (by decide)
+  have n3 : "x_pow_2i" ∉ ns := hnew _ (by decide)
+  have n4 : "x_pow_2i_minus1" ∉ ns := hnew _ (by decide)
+  have n5 : "x_split" ∉ ns := hnew _ (by decide)
+  have n6 : "one_minus_x_n" ∉ ns := hnew _ (by decide)
+  -- `ev` and `omega` read: `X_MPTR` and `QUOTIENT_MPTR` are the addresses of words of `data`, and
+  -- the word after `QUOTIENT_MPTR` is one too.
+  have hax : (C.L.region .data).base + 32 * dataIx P.dataBase P.xMptr = P.xMptr := by
+    simp only [h.dat, dataIx, hP.base]; omega
+  have hsx : dataIx P.dataBase P.xMptr < (C.L.region .data).words := by
+    simp only [h.dat, dataIx, hP.base]; omega
+  have haq : (C.L.region .data).base + 32 * dataIx P.dataBase P.quotMptr = P.quotMptr := by
+    simp only [h.dat, dataIx, hP.base]; omega
+  have hsq : dataIx P.dataBase P.quotMptr + 1 < (C.L.region .data).words := by
+    simp only [h.dat, dataIx, hP.base]; omega
+  -- `sstore` takes the slot bound after the store: a word of `data` written keeps `persD`.
+  have hD : ∀ i, i < (C.L.region .data).words →
+      DLe C.L (persD C.L true) ((persD C.L true).write C.L .data i 1) := fun _ hi =>
+    persD_write h hm (DLe.refl _ _) _ _ _ (Or.inl ⟨rfl, by omega⟩)
+  -- The loop's triple, with the names of the block written out for `mem_ns`.
+  have hl := lin_loop h P.k hP.k ns hns hr
+  unfold linNames at hl
+  -- (2) The block, from the cut without its flag facts back to it.
   have body : Acc1 C none (lb ns [("r", BitVec.ofNat 256 frMod)] (persD C.L true))
       (linearizationPC P).toACode (lb ns [("r", BitVec.ofNat 256 frMod)] (persD C.L true)) := by
-    rw [hcode]
-    refine Acc1.weaken (Acc1.block (T := lb ("one_minus_x_n" :: "x_split" :: linNames ns)
-      [("k", BitVec.ofNat 256 P.k), ("r", BitVec.ofNat 256 frMod)]
-      (((persD C.L true).write C.L "data" (dataIx P.dataBase P.quotMptr) 1).write C.L "data"
-        (dataIx P.dataBase P.quotMptr + 1) 1)) ?_
-      (exitTo_cons (xs := ["one_minus_x_n", "x_split", "x_pow_2i_minus1", "x_pow_2i", "k", "x"])
-        rfl)) ?_
-    · refine Acc.cons (Acc1.letE_low (K' := [("r", BitVec.ofNat 256 frMod)])
-        (by simp [AExpr.ok, AExpr.stat, ← hax, slotOk, hsx, persD_data h hm true hsx])
-        (hnew _ (by decide)) (hf _ (by decide)) (KLe.kset_fresh _ rfl)) ?_
-      refine Acc.cons (Acc1.letE_low rfl (by simp [hnew "k" (by decide)]) (hf _ (by decide))
-        (kle_front rfl)) ?_
-      refine Acc.cons (Acc1.letE_low (K' := [("k", BitVec.ofNat 256 P.k),
-        ("r", BitVec.ofNat 256 frMod)]) (by simp [AExpr.ok])
-        (by simp [hnew "x_pow_2i" (by decide)]) (hf _ (by decide))
-        (KLe.kset_fresh _ (by simp [look_cons]))) ?_
-      refine Acc.cons (Acc1.letE_low (K' := [("k", BitVec.ofNat 256 P.k),
-        ("r", BitVec.ofNat 256 frMod)]) rfl
-        (by simp [hnew "x_pow_2i_minus1" (by decide)]) (hf _ (by decide))
-        (KLe.kset_fresh _ (by simp [look_cons]))) ?_
-      refine Acc.cons (lin_loop h P.k hP.k ns hns hr) ?_
-      refine Acc.cons (Acc1.letE_low (K' := [("k", BitVec.ofNat 256 P.k),
-        ("r", BitVec.ofNat 256 frMod)]) (by simp [AExpr.ok, linNames])
-        (by simp [linNames, hnew "x_split" (by decide)]) (hf _ (by decide))
-        (KLe.kset_fresh _ (by simp [look_cons]))) ?_
-      refine Acc.cons (Acc1.letE_low (K' := [("k", BitVec.ofNat 256 P.k),
-        ("r", BitVec.ofNat 256 frMod)]) (by simp [AExpr.ok, linNames, hr])
-        (by simp [linNames, hnew "one_minus_x_n" (by decide)]) (hf _ (by decide))
-        (KLe.kset_fresh _ (by simp [look_cons]))) ?_
-      refine Acc.cons (Acc1.store_var rfl (by simp [AExpr.stat, ← haq])
-        (by simp [slotOk]; omega) hro (by simp)) ?_
-      refine Acc.cons (Acc1.store_var rfl
-        (by simp [AExpr.stat, Op2.eval, BitVec.ofNat_add_ofNat, ← haq1])
-        (by simp [slotOk, hsq]) hro (by simp [stPost])) (Acc.nil (SLe.refl _ _))
-    · refine ⟨rfl, fun y v hy => ?_, ?_, FLe.of_bot rfl rfl⟩
-      · rw [look_scopeK]
-        simp only [look_cons, look_nil] at hy
-        split at hy
-        · next e => subst e; simpa [look_cons, hr] using hy
-        · cases hy
-      · exact persD_write h hm (persD_write h hm (DLe.refl _ _) _ _ _
-          (Or.inl ⟨rfl, by omega⟩)) _ _ _ (Or.inl ⟨rfl, by omega⟩)
-  -- (3)
-  exact (Acc.cons body (Acc.nil (SLe.refl _ _))).clean
-    (by rw [hcode]; simp [noFlagL, ACode.noFlag])
+    rw [linearizationPC_toACode]
+    -- The block declares six names; at its end they go, and of the known values only `r`'s stays.
+    apply Acc1.blockS ["one_minus_x_n", "x_split", "x_pow_2i_minus1", "x_pow_2i", "k", "x"]
+    · sletU                     -- `let x := mload(X_MPTR)`: a slot of `persD`, its value unknown
+      slet P.k                  -- `let k := <k>`: known, for the condition of the loop
+      sletU                     -- `let x_pow_2i := x`
+      sletU                     -- `let x_pow_2i_minus1 := 1`: the bound forgets the value
+      step hl                   -- the loop: back to the same bound (`lin_loop`)
+      sletU                     -- `let x_split := x_pow_2i_minus1`
+      sletU                     -- `let one_minus_x_n := addmod(1, sub(r, x_pow_2i), r)`
+      sstore (hD _ (by omega))  -- `mstore(QUOTIENT_MPTR, x_split)`
+      sstore (hD _ (by omega))  -- `mstore(add(QUOTIENT_MPTR, 0x20), one_minus_x_n)`
+      exact Acc.nil (SLe.refl _ _)
+    · kle [hr]                  -- after the block, `r` has its value still
+    · simp                      -- and no flag is asked for
+  -- (3) No statement of the block calls, so the clean flag state of the cut stays.
+  exact (Acc.cons body (Acc.nil (SLe.refl _ _))).clean (by
+    rw [linearizationPC_toACode]
+    simp [noFlagL, ACode.noFlag, linLoopA, linSquareA, linStepA])
 
 end Midfall.Proofs.Coverage

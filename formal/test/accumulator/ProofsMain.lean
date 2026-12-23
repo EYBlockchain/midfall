@@ -31,7 +31,9 @@ recorded answer serves for both.
 
 `--refused` is for a key that the generator refuses because of its accumulator (scalars of fixed bases,
 which version 1 leaves out): then the port is compared with Rust, and there is no contract of ours. The
-flag is an error for a key that the generator accepts.
+flag is an error for a key that the generator accepts in both ways. A key that it refuses in one way
+only (in `corpus/generated`, an interpreter program with an instruction that version 1 leaves out)
+has the contract of the other way, which is run.
 
 ## Main definitions
 * `port`: what the port answers, in the words of `calls.rs`.
@@ -287,10 +289,11 @@ def main (args : List String) : IO UInt32 := do
   let mut As := []
   for (name, lowering) in [("interpreter", Spec.QuotientLowering.vm), ("direct quotient", .direct)] do
     match gen keccak256 { I with render := { I.render with quotientLowering := lowering } }, refused with
-    | .ok A, false => As := As ++ [(name, A)]
-    | .error _, true => pure ()
-    | .ok _, true => IO.println s!"FAIL: the generator accepts this key, {name}"; return 1
+    | .ok A, _ => As := As ++ [(name, A)]
+    | .error e, true => IO.println s!"the generator refuses the key, {name}: {e.reason.take 200}"
     | .error e, false => IO.println s!"FAIL: the generator refuses the key, {name}: {e.reason}"; return 1
+  if refused && As.length == 2 then
+    IO.println "FAIL: the generator accepts this key, in both ways"; return 1
   unless undecoded I = 0 do IO.println "FAIL: the key has encodings that are not points"; return 1
   let S := curves I
   let tasks := calls.map fun c => (c, Task.spawn fun _ => judge S I As c)
@@ -302,7 +305,10 @@ def main (args : List String) : IO UInt32 := do
     unless diffs.isEmpty do
       bad := bad + 1
       IO.println s!"FAIL: {c.name}: {"; ".intercalate diffs}"
-  let who := if refused then "the port and Rust" else "the port, both contracts and Rust"
+  let who := match As with
+    | [] => "the port and Rust"
+    | [(name, _)] => s!"the port, the contract with the {name} and Rust"
+    | _ => "the port, both contracts and Rust"
   -- a file without an accepted call would test little; a refused key may have none (finding A5)
   let fine := bad == 0 && calls.size > 0 && (yes > 0 || refused)
   IO.println s!"{if fine then "ok" else "FAIL"}: {calls.size} calls: {who} differ on {bad}; \

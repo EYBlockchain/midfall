@@ -77,8 +77,8 @@ theorem romPX_ok {a : String} {A i w : Nat} (ha : a ∈ ns)
   h.ok (at_ok (i := i) ha hK).1 (at_ok (L := L) (S := S) ha hK).2
 
 /-- The modulus from the word where the section has put it. -/
-theorem loadR_ok {p : ℕ} {D : Placed p} (h : Readable L S (D.msmAddr 1) ("msm", 1)) :
-    (PExpr.load (pn "Q_R_MPTR" (D.msmAddr 1)) "msm" 1).toAExpr.ok L (lb ns K S) = true :=
+theorem loadR_ok {p : ℕ} {D : Placed p} (h : Readable L S (D.msmAddr 1) (.msm, 1)) :
+    (PExpr.load (pn "Q_R_MPTR" (D.msmAddr 1)) .msm 1).toAExpr.ok L (lb ns K S) = true :=
   h.ok (by rfl) (by simp [PExpr.toAExpr, AExpr.stat])
 
 /-! ### `s := ∑ c_i · x_i` -/
@@ -143,7 +143,7 @@ theorem barrier_stat {x : String} {A : Nat} {K : List (String × U256)}
 theorem sums_ok {q : String} {rets args : List String} {f : String} {A B : Nat} {cs : List (Fr p)}
     {at' : Nat → RegionName × Nat} (hq : q ∉ ["coeffs", "s", "r"]) (hv : ∀ x, x ≠ "vk" →
       L.varFree x = true) (h0 : 0 < A) (hA : A < 2 ^ 256)
-    (hr : Readable L S (D.msmAddr 1) ("msm", 1))
+    (hr : Readable L S (D.msmAddr 1) (.msm, 1))
     (h1 : ∀ i (h : i < cs.length), RomAt L S (A + 32 * i) (cs[i]).val)
     (h2 : ∀ i < cs.length, Readable L S (B + 32 * i) (at' i)) :
     pureOk L (lb ["coeffs", q, "s"] [("coeffs", BitVec.ofNat 256 A), (q, BitVec.ofNat 256 B)] S)
@@ -182,7 +182,7 @@ theorem sums_ok {q : String} {rets args : List String} {f : String} {A B : Nat} 
     vector. -/
 theorem sumBody_ok {A B : Nat} {cs : List (Fr p)} {at' : Nat → RegionName × Nat}
     (hv : ∀ x, x ≠ "vk" → L.varFree x = true) (h0 : 0 < A) (hA : A < 2 ^ 256)
-    (hr : Readable L S (D.msmAddr 1) ("msm", 1))
+    (hr : Readable L S (D.msmAddr 1) (.msm, 1))
     (h1 : ∀ i (h : i < cs.length), RomAt L S (A + 32 * i) (cs[i]).val)
     (h2 : ∀ i < cs.length, Readable L S (B + 32 * i) (at' i)) :
     pureOk L (lb ["coeffs", "exprs", "s"]
@@ -194,13 +194,13 @@ theorem sumBody_ok {A B : Nat} {cs : List (Fr p)} {at' : Nat → RegionName × N
     one of the table. -/
 theorem degreeBody_ok {A B : Nat} {cs : List (Fr p)} {at' : Nat → Nat}
     (hv : ∀ x, x ≠ "vk" → L.varFree x = true) (h0 : 0 < A) (hA : A < 2 ^ 256)
-    (hr : Readable L S (D.msmAddr 1) ("msm", 1))
+    (hr : Readable L S (D.msmAddr 1) (.msm, 1))
     (h1 : ∀ i (h : i < cs.length), RomAt L S (A + 32 * i) (cs[i]).val)
-    (h2 : ∀ i < cs.length, Readable L S (B + 32 * i) ("msm", at' i)) :
+    (h2 : ∀ i < cs.length, Readable L S (B + 32 * i) (.msm, at' i)) :
     pureOk L (lb ["coeffs", "t", "s"]
       [("coeffs", BitVec.ofNat 256 A), ("t", BitVec.ofNat 256 B)] S)
       (toACodeL (degreeBody D cs at')) = true :=
-  sums_ok (at' := fun i => ("msm", at' i)) (by decide) hv h0 hA hr h1 h2
+  sums_ok (at' := fun i => (.msm, at' i)) (by decide) hv h0 hA hr h1 h2
 
 /-- **`pair_wise_prod_by_degree` fills the table `t`.** `X` and `Y` are the addresses of the two
     vectors, `xs i` and `ys j` their words, which can be read whatever is written of the table. -/
@@ -240,14 +240,14 @@ theorem productBody_ok {C : Ctx} {z y : Nat} {As : List (Area (Fr p))} (h : Fits
         prePC [c' s!"T[{k}] = {" + ".intercalate ((pairsAt nx ny k).map fun q =>
           s!"xs[{q.1}]*ys[{q.2}]")}"] (dotPC ((pairsAt nx ny k).map fun q =>
             (wordPX "xs" q.1 (xs q.1).1 (xs q.1).2, wordPX "ys" q.2 (ys q.2).1 (ys q.2).2))) ++
-        [.store (if k = 0 then pv "t" else padd (pv "t") (pm (32 * k))) "msm" (D.tableAt t k)
+        [.store (if k = 0 then pv "t" else padd (pv "t") (pm (32 * k))) .msm (D.tableAt t k)
           (pv "s")])) (["s", "r"] ++ ["t", "xs", "ys"]) K0
       (fun S' => Mem C.L D z y As S' ∧ Part C.L D (.tab t) k S')
       (fun S' => Mem C.L D z y As S' ∧ Part C.L D (.tab t) (k + 1) S') := by
     intro k hk S' hS'
     have a := at_ok (L := C.L) (S := S') (i := k) (ns := ["s", "r"] ++ ["t", "xs", "ys"])
       (by simp) kt
-    refine ⟨S'.write C.L "msm" (D.areaAt (.tab t) + k) 1, ?_,
+    refine ⟨S'.write C.L .msm (D.areaAt (.tab t) + k) 1, ?_,
       hS'.1.write_area h hy ht (by omega), hS'.2.write h⟩
     rw [toACodeL_append, toACodeL_prePC]
     refine Acc.append (dot_ok (by simp) (by simp) (h.free (by decide)) ks fun u hu => ?_)
@@ -327,7 +327,7 @@ theorem terms_yul (q : String) (cs : List (Fr p)) (at' at'' : Nat → RegionName
 theorem sumBody_erase (cs : List (Fr p)) (at' : Nat → RegionName × Nat) :
     SyntaxEq.stmtsBeq (emitL (toACodeL (sumBody D cs at'))) (sumPF D cs.length).sig.2.body =
       true := by
-  have h := dot_yul (terms_yul "exprs" cs at' fun i => ("msm", i))
+  have h := dot_yul (terms_yul "exprs" cs at' fun i => (.msm, i))
   have e : emitL (toACodeL (sumBody D cs at')) = (sumPF D cs.length).sig.2.body := by
     simp only [sumPF, PFn.sig, sumBody, toACodeL, emitL, h, List.length_replicate]
   rw [e]; exact stmtsBeq_refl _
@@ -336,7 +336,7 @@ theorem sumBody_erase (cs : List (Fr p)) (at' : Nat → RegionName × Nat) :
 theorem degreeBody_erase (cs : List (Fr p)) (at' : Nat → Nat) :
     SyntaxEq.stmtsBeq (emitL (toACodeL (degreeBody D cs at'))) (degreePF D cs.length).sig.2.body =
       true := by
-  have h := dot_yul (terms_yul "t" cs (fun i => ("msm", at' i)) fun i => ("msm", i))
+  have h := dot_yul (terms_yul "t" cs (fun i => (.msm, at' i)) fun i => (.msm, i))
   have e : emitL (toACodeL (degreeBody D cs at')) = (degreePF D cs.length).sig.2.body := by
     simp only [degreePF, PFn.sig, degreeBody, toACodeL, emitL, h, List.length_replicate, id]
   rw [e]; exact stmtsBeq_refl _

@@ -46,13 +46,13 @@ variable {S : ℕ → Prop}
 /-! ### The Lagrange block -/
 
 /-- The frame of a modular exponentiation is not in `data` when its region is not. -/
-theorem modexpFrame_only {rs : RegionName} (hs : rs ≠ "data") (t : List Trivia) (q x : String)
+theorem modexpFrame_only {rs : RegionName} (hs : rs ≠ .data) (t : List Trivia) (q x : String)
     (j s : ℕ) : Only S (modexpFramePC t q x rs j s) := by
   simp only [modexpFramePC]; only_in
 
 /-- **`batch_invert` writes its inputs**, and its scratch, which is in another region: for inputs in
     `data`, the `n` words from `b.i` on. -/
-theorem batchInvert_only (b : BatchAt) (hs : b.rs ≠ "data") (hn : 2 ≤ b.n)
+theorem batchInvert_only (b : BatchAt) (hs : b.rs ≠ .data) (hn : 2 ≤ b.n)
     (h : ∀ j < b.n, S (b.i + j)) : OnlyInL S (batchInvertI b) := by
   have hf := fun t q x j s => modexpFrame_only (S := S) hs t q x j s
   have h0 : S b.i := h 0 (by omega)
@@ -188,12 +188,12 @@ theorem fEval_only (P : FEvalPlan) (site : ℕ) (h : S (dataIx P.dataA P.fEvalA)
   only_in
 
 /-- A pair of the last multiplication is in its frame. -/
-theorem pair_only (fr : MsmFrame) (hf : fr.reg ≠ "data") (k : ℕ) (e : PExpr)
+theorem pair_only (fr : MsmFrame) (hf : fr.reg ≠ .data) (k : ℕ) (e : PExpr)
     (sl : RegionName × ℕ) (v : PExpr) : Only S (pairPC fr k e sl v) := by
   simp only [pairPC, copyPt]; only_in
 
 /-- The pairs of all commitments are in the frame. -/
-theorem pairs_only (fr : MsmFrame) (hf : fr.reg ≠ "data") :
+theorem pairs_only (fr : MsmFrame) (hf : fr.reg ≠ .data) :
     ∀ (es : List (ℕ × ℕ × ComRef)) (k : ℕ), Only S (O.pairsPC fr k es)
   | [], _ => only_nil
   | (s, i, c) :: es, k => by

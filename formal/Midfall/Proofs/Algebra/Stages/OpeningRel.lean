@@ -68,7 +68,7 @@ abbrev OpenArg (G : Type) : Type := Reads (Fr r) G × Quot (Fr r) × (Fr r × Fr
 
 /-- `n` words of `data` from the named word `w` on. -/
 def dataW (p : Plan) (w : OpeningWord) (n : ℕ) (k : Slot) : Prop :=
-  ∃ i < n, k = .mem "data" (p.opening.ix w + i)
+  ∃ i < n, k = .mem .data (p.opening.ix w + i)
 
 /-- `n` words of the region `reg` from word `b` on. -/
 def regionW (reg : RegionName) (b n : ℕ) (k : Slot) : Prop := ∃ i < n, k = .mem reg (b + i)
@@ -89,17 +89,17 @@ variable {G : Type}
 structure RepOpenKey [One G] (g1 : G1Codec G) (p : Plan) (vk : VerifyingKey (Fr r) G) (g : G)
     (σ : Store) : Prop where
   /-- The root of unity. -/
-  omega : σ (.mem "vk" (VkSlot.word .omega)) = wd vk.domain.omega
+  omega : σ (.mem .vk (VkSlot.word .omega)) = wd vk.domain.omega
   /-- Its inverse. -/
-  omegaInv : σ (.mem "vk" (VkSlot.word .omegaInv)) = wd vk.domain.omegaInv
+  omegaInv : σ (.mem .vk (VkSlot.word .omegaInv)) = wd vk.domain.omegaInv
   /-- The generator. -/
-  g1Base : RepPt g1 "vk" (VkSlot.word .g1) g σ
+  g1Base : RepPt g1 .vk (VkSlot.word .g1) g σ
   /-- The commitments of the fixed columns. -/
   fixed : ∀ i < p.protocol.fixedColumns,
-    RepPt g1 "vk" (vkIx p (p.fixedCom i)) (vk.fixedCommitments.getD i 1) σ
+    RepPt g1 .vk (vkIx p (p.fixedCom i)) (vk.fixedCommitments.getD i 1) σ
   /-- The commitments of the permutation's columns. -/
   perm : ∀ i < p.protocol.permColumns,
-    RepPt g1 "vk" (vkIx p (p.layout.permCommsBase p.protocol.permColumns + g1Bytes * i))
+    RepPt g1 .vk (vkIx p (p.layout.permCommsBase p.protocol.permColumns + g1Bytes * i))
       (vk.permutation.commitments.getD i 1) σ
 
 /-- **The entry of the opening section**, for the typed input `a`.
@@ -118,13 +118,13 @@ structure RepOpenIn [One G] (g1 : G1Codec G) (env : ExecEnv) (p : Plan)
   /-- The key. -/
   key : RepOpenKey g1 p vk g σ
   /-- `QUOTIENT_EVAL_MPTR`: the value of the linearized polynomial. -/
-  quotEval : σ (.mem "data" (slotIx p .quotientEval)) = wd a.2.1.eval
+  quotEval : σ (.mem .data (slotIx p .quotientEval)) = wd a.2.1.eval
   /-- `SELECTOR_ACC_MPTR`: the buckets. -/
-  buckets : ∀ j < p.protocol.selectors.length, σ (.mem "sel" j) = wd (a.2.1.buckets.getD j 0)
+  buckets : ∀ j < p.protocol.selectors.length, σ (.mem .sel j) = wd (a.2.1.buckets.getD j 0)
   /-- `QUOTIENT_MPTR`: the step from limb to limb, `x^(n-1)`. -/
-  split : σ (.mem "data" (slotIx p .quotient)) = wd a.2.2.1
+  split : σ (.mem .data (slotIx p .quotient)) = wd a.2.2.1
   /-- The word after it: `1 - x^n`. -/
-  oneMinus : σ (.mem "data" (slotIx p .quotient + 1)) = wd a.2.2.2
+  oneMinus : σ (.mem .data (slotIx p .quotient + 1)) = wd a.2.2.2
   /-- One evaluation at `x3` for each point set. -/
   qEvalsLength : a.1.qEvals.length = p.sets.length
 
@@ -159,7 +159,7 @@ variable {G : Type} [Group G] [PrimeOrderWith G r] [Module (ZMod r) (Additive G)
     each rotation of the set, the word at the address of `evalRef` is that of the value `evalT`. -/
 def EvalsAt (p : Plan) (rd : Reads (Fr r) G) (q : Quot (Fr r)) (σ : Store) : Prop :=
   ∀ S ∈ p.sets, ∀ c ∈ S.coms, ∀ rot ∈ S.rots,
-    σ (.mem "data" (dataIx p.opening.challengeMptr
+    σ (.mem .data (dataIx p.opening.challengeMptr
       (p.opening.evalAt (evalRef p.addresses p.protocol c rot)))) = wd (evalT p rd q c rot)
 
 /-- **Every point that the last multiplication reads is there**: the commitments of the point sets
@@ -181,7 +181,7 @@ structure ComsAt (g1 : G1Codec G) (p : Plan) (vk : VerifyingKey (Fr r) G) (a : O
     RepPt g1 (p.opening.slot (p.fixedCom c)).1 (p.opening.slot (p.fixedCom c)).2
       (vk.fixedCommitments.getD c 1) σ
   /-- `F_COM_MPTR`. -/
-  fCom : RepPt g1 "data" (p.opening.ix .fCom) (a.1.ptNamed p.protocol .fCom) σ
+  fCom : RepPt g1 .data (p.opening.ix .fCom) (a.1.ptNamed p.protocol .fCom) σ
 
 end Sources
 
@@ -193,18 +193,18 @@ variable {G : Type}
 /-- **The rotation points** (sub-block 1): word `k` of `ROT_POINTS_MPTR` is the opening point of the
     `k`-th distinct rotation, in increasing order. -/
 def RepRots (p : Plan) (vk : VerifyingKey (Fr r) G) (x : Fr r) (σ : Store) : Prop :=
-  ∀ k < p.opening.distinctRots.length, σ (.mem "data" (p.opening.ix .rotPoints + k)) =
+  ∀ k < p.opening.distinctRots.length, σ (.mem .data (p.opening.ix .rotPoints + k)) =
     wd (rotPoint vk x (p.opening.distinctRots.getD k 0))
 
 /-- **The powers of `x1`** (sub-block 2): word `i` of `X1_POWERS_MPTR` is `x1^i`, or its low 128
     bits when challenges are truncated. -/
 def RepX1 (p : Plan) (x1 : Fr r) (σ : Store) : Prop :=
-  ∀ i < p.opening.x1Count, σ (.mem "data" (p.opening.ix .x1Powers + i)) = wd (powT (cutT p) x1 i)
+  ∀ i < p.opening.x1Count, σ (.mem .data (p.opening.ix .x1Powers + i)) = wd (powT (cutT p) x1 i)
 
 /-- **The batched evaluations of one point set**, number `s`: the values `v`, in the order of the
     set's rotations, after those of the sets before it. -/
 def RepSetEval (p : Plan) (s : ℕ) (v : List (Fr r)) (σ : Store) : Prop :=
-  ∀ k < v.length, σ (.mem "data" (p.opening.ix .qEvalSet + p.opening.evalOff s + k)) =
+  ∀ k < v.length, σ (.mem .data (p.opening.ix .qEvalSet + p.opening.evalOff s + k)) =
     wd (v.getD k 0)
 
 /-- **The batched evaluations of all point sets** (sub-blocks 3): from `Q_EVAL_SET_MPTR` on, set
@@ -214,29 +214,29 @@ def RepSetEvals (p : Plan) (rd : Reads (Fr r) G) (q : Quot (Fr r)) (σ : Store) 
 
 /-- **`f_eval`** (sub-block 4), at `F_EVAL_MPTR`. -/
 def RepFEval (p : Plan) (fe : Fr r) (σ : Store) : Prop :=
-  σ (.mem "data" (p.opening.ix .fEval)) = wd fe
+  σ (.mem .data (p.opening.ix .fEval)) = wd fe
 
 /-- **The final commitment and the final value** (sub-block 5): the point at `FINAL_COM_MPTR` and
     the word at `V_MPTR`. -/
 def RepFinal (g1 : G1Codec G) (p : Plan) (b : G × Fr r) (σ : Store) : Prop :=
-  RepPt g1 "data" (p.opening.ix .finalCom) b.1 σ ∧ σ (.mem "data" (p.opening.ix .v)) = wd b.2
+  RepPt g1 .data (p.opening.ix .finalCom) b.1 σ ∧ σ (.mem .data (p.opening.ix .v)) = wd b.2
 
 /-- **The two points of the pairing** (sub-block 6, and again after the batching): `lhs` at
     `PAIRING_LHS_MPTR`, `rhs` at `PAIRING_RHS_MPTR`, four words each. -/
 def RepPair (g1 : G1Codec G) (p : Plan) (k : PairIn G) (σ : Store) : Prop :=
-  RepPt g1 "data" (p.opening.ix .pairingLhs) k.lhs σ ∧
-    RepPt g1 "data" (p.opening.ix .pairingRhs) k.rhs σ
+  RepPt g1 .data (p.opening.ix .pairingLhs) k.lhs σ ∧
+    RepPt g1 .data (p.opening.ix .pairingRhs) k.rhs σ
 
 /-- **What the evaluation of `f` reads**: the challenges, the rotation points, the batched
     evaluations, and the evaluations at `x3`, which are in the calldata. -/
 structure RepFEvalIn (env : ExecEnv) (p : Plan) (vk : VerifyingKey (Fr r) G)
     (a : Reads (Fr r) G × Quot (Fr r)) (σ : Store) : Prop where
   /-- `X2_MPTR`. -/
-  x2 : σ (.mem "data" (p.opening.ix .x2)) = wd a.1.x2
+  x2 : σ (.mem .data (p.opening.ix .x2)) = wd a.1.x2
   /-- `X3_MPTR`. -/
-  x3 : σ (.mem "data" (p.opening.ix .x3)) = wd a.1.x3
+  x3 : σ (.mem .data (p.opening.ix .x3)) = wd a.1.x3
   /-- `Q_EVAL_CPTR_MPTR`. -/
-  qCptr : σ (.mem "data" (p.opening.ix .qEvalCptr)) = BitVec.ofNat 256 p.layout.qEvalsCptr
+  qCptr : σ (.mem .data (p.opening.ix .qEvalCptr)) = BitVec.ofNat 256 p.layout.qEvalsCptr
   /-- The evaluations at `x3`. -/
   qEvals : ∀ i < p.sets.length,
     wordFrom env.calldata (p.layout.qEvalsCptr + 32 * i) = wd (a.1.qEvals.getD i 0)
@@ -252,22 +252,22 @@ structure RepMsmIn [Group G] [PrimeOrderWith G r] [Module (ZMod r) (Additive G)]
     (g1 : G1Codec G) (env : ExecEnv) (p : Plan) (vk : VerifyingKey (Fr r) G)
     (a : OpenArg G × Fr r) (σ : Store) : Prop where
   /-- `X4_MPTR`. -/
-  x4 : σ (.mem "data" (p.opening.ix .x4)) = wd a.1.1.x4
+  x4 : σ (.mem .data (p.opening.ix .x4)) = wd a.1.1.x4
   /-- `Q_EVAL_CPTR_MPTR`. -/
-  qCptr : σ (.mem "data" (p.opening.ix .qEvalCptr)) = BitVec.ofNat 256 p.layout.qEvalsCptr
+  qCptr : σ (.mem .data (p.opening.ix .qEvalCptr)) = BitVec.ofNat 256 p.layout.qEvalsCptr
   /-- The evaluations at `x3`, in the calldata. -/
   qEvals : ∀ i < p.sets.length,
     wordFrom env.calldata (p.layout.qEvalsCptr + 32 * i) = wd (a.1.1.qEvals.getD i 0)
   /-- `F_EVAL_MPTR`. -/
   fEval : RepFEval p a.2 σ
   /-- `QUOTIENT_MPTR`. -/
-  split : σ (.mem "data" (p.opening.ix .quotient)) = wd a.1.2.2.1
+  split : σ (.mem .data (p.opening.ix .quotient)) = wd a.1.2.2.1
   /-- The word after it. -/
-  oneMinus : σ (.mem "data" (p.opening.ix .quotient + 1)) = wd a.1.2.2.2
+  oneMinus : σ (.mem .data (p.opening.ix .quotient + 1)) = wd a.1.2.2.2
   /-- The powers of `x1`. -/
   x1 : RepX1 p a.1.1.x1 σ
   /-- The buckets. -/
-  buckets : ∀ j < p.protocol.selectors.length, σ (.mem "sel" j) = wd (a.1.2.1.buckets.getD j 0)
+  buckets : ∀ j < p.protocol.selectors.length, σ (.mem .sel j) = wd (a.1.2.1.buckets.getD j 0)
   /-- The points. -/
   coms : ComsAt g1 p vk a.1 σ
 
@@ -277,11 +277,11 @@ structure RepPairIn (g1 : G1Codec G) (p : Plan) (g : G) (b : (G × Fr r) × (G �
   /-- `FINAL_COM_MPTR`, `V_MPTR`. -/
   final : RepFinal g1 p b.1 σ
   /-- `PI_MPTR`. -/
-  pi : RepPt g1 "data" (p.opening.ix .pi) b.2.1 σ
+  pi : RepPt g1 .data (p.opening.ix .pi) b.2.1 σ
   /-- `X3_MPTR`. -/
-  x3 : σ (.mem "data" (p.opening.ix .x3)) = wd b.2.2
+  x3 : σ (.mem .data (p.opening.ix .x3)) = wd b.2.2
   /-- The generator, in the key. -/
-  g1Base : RepPt g1 "vk" (VkSlot.word .g1) g σ
+  g1Base : RepPt g1 .vk (VkSlot.word .g1) g σ
 
 end Cuts
 
@@ -414,17 +414,8 @@ theorem openingC_eq (site : ℕ) : openingC p site =
     [.block (rotationsC p ++ (x1PowersC p ++ (evalSetsC p ++ (fEvalC p site ++
       (finalMsmC p (site + p.fEval.sets.length) ++
         pairingInputsC p (site + p.fEval.sets.length + 1))))))] := by
-  -- Every body becomes `.block (toACodeL body)`, whatever its number; then the list is split.
-  have h : ∀ (l : List (List Midfall.Ir.PCode)) (n : ℕ),
-      toACodeL ((l.zipIdx n).map fun (b, i) => Midfall.Ir.subBlockPC (i + 1) b) =
-        l.map fun b => ACode.block (toACodeL b) := by
-    intro l
-    induction l with
-    | nil => intro n; rfl
-    | cons b l ih =>
-        intro n
-        rw [List.zipIdx_cons, List.map_cons, toACodeL, ih]
-        rfl
+  -- Every body becomes `.block (toACodeL body)`, whatever its number (`openingPC_toACode`); then
+  -- the list is split.
   have hs : ∀ l : List (OpeningSet × ℕ),
       l.flatMap (fun (S, s) => evalSetC p s S) =
         l.map fun (S, s) => ACode.block (toACodeL (p.opening.evalSetPC s S)) := by
@@ -432,8 +423,8 @@ theorem openingC_eq (site : ℕ) : openingC p site =
     induction l with
     | nil => rfl
     | cons a l ih => rw [List.flatMap_cons, ih]; rfl
-  unfold openingC evalSetsC Midfall.Ir.OpeningSchedule.openingPC
-  rw [Midfall.Ir.PCode.toACode, Midfall.Ir.PCode.toACode, h, hs]
+  unfold openingC evalSetsC
+  rw [Midfall.Ir.OpeningSchedule.openingPC_toACode, hs]
   simp only [Midfall.Ir.OpeningSchedule.openingBodies, List.map_append, List.map_cons,
     List.map_nil, List.map_map, rotationsC, x1PowersC, fEvalC, finalMsmC, pairingInputsC,
     List.cons_append, List.nil_append]
@@ -461,7 +452,7 @@ def x1PowersW : Slot → Prop := dataW p .x1Powers (max 1 p.opening.x1Count)
 
 /-- The sub-block of one point set: the sums, and the table of addresses of its loop form. -/
 def evalSetW (s : ℕ) (S : OpeningSet) (k : Slot) : Prop :=
-  regionW "data" (p.opening.ix .qEvalSet + p.opening.evalOff s) S.rots.length k ∨
+  regionW .data (p.opening.ix .qEvalSet + p.opening.evalOff s) S.rots.length k ∨
     S.rolled = true ∧ regionW (evalTab s) 0 S.refs.length k
 
 /-- Sub-blocks 3. -/
@@ -469,15 +460,15 @@ def evalSetsW (k : Slot) : Prop := ∃ s S, p.opening.sets[s]? = some S ∧ eval
 
 /-- Sub-block 4: the result, and the frame of `scalar_inv` (six words, `scalarInvPF`; the region
     `fr` is scratch, no other section reads it). -/
-def fEvalW (k : Slot) : Prop := k = .mem "data" (p.opening.ix .fEval) ∨ ∃ i, k = .mem "fr" i
+def fEvalW (k : Slot) : Prop := k = .mem .data (p.opening.ix .fEval) ∨ ∃ i, k = .mem .fr i
 
 /-- Sub-block 5: the pairs, five words each, the point and the value. -/
 def finalMsmW (k : Slot) : Prop :=
-  regionW "msm" 0 (5 * p.opening.msmTerms) k ∨ dataW p .finalCom 4 k ∨ dataW p .v 1 k
+  regionW .msm 0 (5 * p.opening.msmTerms) k ∨ dataW p .finalCom 4 k ∨ dataW p .v 1 k
 
 /-- Sub-block 6: the frame, and the two points. -/
 def pairingInputsW (k : Slot) : Prop :=
-  regionW "pcs" 0 9 k ∨ dataW p .pairingLhs 4 k ∨ dataW p .pairingRhs 4 k
+  regionW .pcs 0 9 k ∨ dataW p .pairingLhs 4 k ∨ dataW p .pairingRhs 4 k
 
 /-- **The slots that the opening section may change.** -/
 def openingW (k : Slot) : Prop :=
@@ -486,7 +477,7 @@ def openingW (k : Slot) : Prop :=
 /-- **The slots that the batching may change**: its frame of 17 words, and the two points. None
     without an accumulator. -/
 def batchW (k : Slot) : Prop :=
-  p.acc.isSome = true ∧ (regionW "bat" (lowIx p.layout.low p.layout.pairingBatchStart) 17 k ∨
+  p.acc.isSome = true ∧ (regionW .bat (lowIx p.layout.low p.layout.pairingBatchStart) 17 k ∨
     dataW p .pairingLhs 4 k ∨ dataW p .pairingRhs 4 k)
 
 end Writes

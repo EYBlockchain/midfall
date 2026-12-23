@@ -27,6 +27,8 @@ once for a symbolic iteration `j`), and the sequencing lemma for the check of `x
   load.
 * `checkL_append`: **the sequencing lemma** for the check of `xs ++ ys`, with `joinO_assoc`.
 * `check_letE_ok`, `check_assign_ok`, …: the check of one statement as a rewrite rule.
+* `Acc1.letE_le`, `Acc1.assign_le`, `Acc1.store_le`, `Acc1.callFlag_le`: **one rule per form of
+  one-line statement**, into any bound below the state that the check computes.
 * `look_keepK`, `look_scopeK`, `addr_succ`: reading lower bounds (the first two, with `botF`, are
   in the state simp set `st_simp`). Slot sets are compared with the
   propositional closed forms of `Midfall.Ir.Layout` (`DSet.has_write_iff`, …) and the tactic
@@ -65,7 +67,8 @@ Lower bounds in coverage proofs usually say nothing about flags: they are "not c
 bottom of the flag order, which is below every state's flag information. -/
 
 /-- `S` with no flag information: not clean, no flags. -/
-@[st_simp] def botF (S : SState) : SState := ⟨S.ns, S.K, S.D, false, []⟩
+@[st_simp] def botF (S : SState) : SState :=
+  { ns := S.ns, K := S.K, D := S.D, clean := false, flags := [] }
 
 /-- A state with no flag information is below every state on the flag side. -/
 theorem FLe.of_bot {S S' : SState} (hc : S.clean = false) (hf : S.flags = []) : FLe S S' :=
@@ -306,16 +309,20 @@ membership, static values) by `simp` itself. -/
 /-- `let x := e` from any state where it is accepted. -/
 theorem check_letE_ok {C : Ctx} {fs : Option (List String)} {S : SState} {x : String} {e : AExpr}
     (he : e.ok C.L S = true) (hx : x ∉ S.ns) (hf : C.L.varFree x = true) :
-    (ACode.letE x e).check C fs S = .ok ⟨some ⟨x :: S.ns, kset S.K x (e.stat S.K), S.D, S.clean,
-      setFlag S x (isFlagE S e)⟩, none⟩ := by
+    (ACode.letE x e).check C fs S = .ok
+      ⟨some
+        { ns := x :: S.ns, K := kset S.K x (e.stat S.K), D := S.D, clean := S.clean,
+          flags := setFlag S x (isFlagE S e) }, none⟩ := by
   simp only [ACode.check]
   rw [ite_eq_left (by simp [he, hx, hf])]
 
 /-- `x := e` from any state where it is accepted. -/
 theorem check_assign_ok {C : Ctx} {fs : Option (List String)} {S : SState} {x : String} {e : AExpr}
     (he : e.ok C.L S = true) (hx : x ∈ S.ns) (hf : C.L.varFree x = true) :
-    (ACode.assign x e).check C fs S = .ok ⟨some ⟨S.ns, kset S.K x (e.stat S.K), S.D, S.clean,
-      setFlag S x (isFlagE S e)⟩, none⟩ := by
+    (ACode.assign x e).check C fs S = .ok
+      ⟨some
+        { ns := S.ns, K := kset S.K x (e.stat S.K), D := S.D, clean := S.clean,
+          flags := setFlag S x (isFlagE S e) }, none⟩ := by
   simp only [ACode.check]
   rw [ite_eq_left (by simp [he, hx, hf])]
 
@@ -324,8 +331,9 @@ theorem check_copyCd_ok {C : Ctx} {fs : Option (List String)} {S : SState} {dst 
     {r : RegionName} {i w : Nat} (hd : dst.ok C.L S = true) (hs : src.ok C.L S = true)
     (hw : i + w ≤ (C.L.region r).words) (hro : C.L.isRom r = false)
     (ha : dst.stat S.K = some (BitVec.ofNat 256 (C.L.addr r i))) :
-    (ACode.copyCd dst r i src w).check C fs S = .ok ⟨some ⟨S.ns, S.K,
-      S.D.write C.L r i w, S.clean, S.flags⟩, none⟩ := by
+    (ACode.copyCd dst r i src w).check C fs S = .ok
+      ⟨some { ns := S.ns, K := S.K, D := S.D.write C.L r i w, clean := S.clean, flags := S.flags },
+        none⟩ := by
   simp only [ACode.check]
   rw [ite_eq_right (by simp [hd, hs]), ite_eq_right (by simp [hw, hro]), ite_eq_left ha]
 
@@ -337,6 +345,72 @@ theorem check_guard_unknown {C : Ctx} {fs : Option (List String)} {S : SState} {
     (ACode.guard c).check C fs S = .ok ⟨some (skipS S c), none⟩ := by
   simp only [ACode.check, checkL, atE, bindE, exitBlock, joinO]
   rw [ite_eq_right (by simp [hc]), hs]
+
+/-- `mstore` into `r[i]` from any state where it is accepted: the slot becomes meaningful. -/
+theorem check_store_ok {C : Ctx} {fs : Option (List String)} {S : SState} {a e : AExpr}
+    {r : RegionName} {i : Nat} (ha : a.ok C.L S = true) (he : e.ok C.L S = true)
+    (hs : slotOk C.L r i = true) (hro : C.L.isRom r = false)
+    (hv : a.stat S.K = some (BitVec.ofNat 256 (C.L.addr r i))) :
+    (ACode.store a r i e).check C fs S = .ok ⟨some { S with D := S.D.write C.L r i 1 }, none⟩ := by
+  simp [ACode.check, ha, he, hs, hro, hv]
+
+/-- A flag call `x := staticcall(…)` from a clean state where it is accepted: `x` is the only flag,
+    its value is not known, and the output words become meaningful. -/
+theorem check_callFlag_ok {C : Ctx} {fs : Option (List String)} {S : SState} {n : Nat} {x : String}
+    {io : CallIO} (hc : S.clean = true) (hx : x ∈ S.ns) (hf : C.L.varFree x = true)
+    (hio : ioOk C.L S io = true) :
+    (ACode.callFlag n x io).check C fs S = .ok
+      ⟨some
+        { ns := S.ns, K := kset S.K x none, D := io.after C.L S.D, clean := false,
+          flags := [x] }, none⟩ := by
+  simp [ACode.check, hc, hx, hf, hio]
+
+/-! ### One rule per form of one-line statement
+
+Each rule says: the check accepts the statement from every state above `S`, and ends above every
+bound `T` that is below the state that it computes from `S`. The rules of `Seq`, of
+`Sections/Rules` and of the sections are corollaries: each writes `T` in the shape its proofs use,
+and proves the one comparison `hT`. -/
+
+/-- **The rule for `let x := e`.** In words: if `e` passes the check at `S`, `x` is a new name and
+    not the key's address variable, then from every state above `S` the check accepts `let x := e`,
+    and ends above every `T` below the state that it computes. -/
+theorem Acc1.letE_le {C : Ctx} {fs : Option (List String)} {S T : SState} {x : String}
+    {e : AExpr} (he : e.ok C.L S = true) (hx : x ∉ S.ns) (hf : C.L.varFree x = true)
+    (hT : SLe C.L T
+      { ns := x :: S.ns, K := kset S.K x (e.stat S.K), D := S.D, clean := S.clean,
+        flags := setFlag S x (isFlagE S e) }) : Acc1 C fs S (.letE x e) T :=
+  Acc1.of_check ⟨_, check_letE_ok he hx hf, rfl, hT⟩
+
+/-- **The rule for `x := e`**, as `Acc1.letE_le`, for a name `x` in scope. -/
+theorem Acc1.assign_le {C : Ctx} {fs : Option (List String)} {S T : SState} {x : String}
+    {e : AExpr} (he : e.ok C.L S = true) (hx : x ∈ S.ns) (hf : C.L.varFree x = true)
+    (hT : SLe C.L T
+      { ns := S.ns, K := kset S.K x (e.stat S.K), D := S.D, clean := S.clean,
+        flags := setFlag S x (isFlagE S e) }) : Acc1 C fs S (.assign x e) T :=
+  Acc1.of_check ⟨_, check_assign_ok he hx hf, rfl, hT⟩
+
+/-- **The rule for `mstore`** into `r[i]`. In words: if the address and the value pass the check
+    at `S`, the address is statically that of `r[i]`, and `r[i]` is a slot of a region that code
+    may write, then from every state above `S` the check accepts the store, and ends above every
+    `T` below `S` with the slot made meaningful. -/
+theorem Acc1.store_le {C : Ctx} {fs : Option (List String)} {S T : SState} {a e : AExpr}
+    {r : RegionName} {i : Nat} (ha : a.ok C.L S = true) (he : e.ok C.L S = true)
+    (hs : slotOk C.L r i = true) (hro : C.L.isRom r = false)
+    (hv : a.stat S.K = some (BitVec.ofNat 256 (C.L.addr r i)))
+    (hT : SLe C.L T { S with D := S.D.write C.L r i 1 }) : Acc1 C fs S (.store a r i e) T :=
+  Acc1.of_check ⟨_, check_store_ok ha he hs hro hv, rfl, hT⟩
+
+/-- **The rule for a flag call** `x := staticcall(…)`. In words: from a clean state in which `x`
+    is in scope and the call's memory passes (`ioOk`), the check accepts the call from every state
+    above, and ends above every `T` below the state with the one flag `x`. -/
+theorem Acc1.callFlag_le {C : Ctx} {fs : Option (List String)} {S T : SState} {n : Nat}
+    {x : String} {io : CallIO} (hc : S.clean = true) (hx : x ∈ S.ns) (hf : C.L.varFree x = true)
+    (hio : ioOk C.L S io = true)
+    (hT : SLe C.L T
+      { ns := S.ns, K := kset S.K x none, D := io.after C.L S.D, clean := false,
+        flags := [x] }) : Acc1 C fs S (.callFlag n x io) T :=
+  Acc1.of_check ⟨_, check_callFlag_ok hc hx hf hio, rfl, hT⟩
 
 /-- A statement with a normal exit and no leave exit, followed by a list. -/
 theorem checkL_cons_ok {C : Ctx} {fs : Option (List String)} {S S1 : SState} {k : Nat} {x : ACode}
@@ -367,19 +441,22 @@ def scopeF (ns : List String) (F : List String) : List String :=
 
 /-- Leaving a scope whose names are a suffix. -/
 theorem exitTo_cons {ns : List String} {S : SState} {xs : List String} (h : S.ns = xs ++ ns) :
-    exitTo ns S = .ok ⟨ns, scopeK ns S.K, S.D, S.clean, scopeF ns S.flags⟩ := by
+    exitTo ns S = .ok
+      { ns := ns, K := scopeK ns S.K, D := S.D, clean := S.clean, flags := scopeF ns S.flags } := by
   simp only [exitTo]
   rw [ite_eq_left (by rw [h]; simp)]
   rfl
 
 /-- Leaving to the same scope. -/
 theorem exitTo_same {ns : List String} {S : SState} (h : S.ns = ns) :
-    exitTo ns S = .ok ⟨ns, scopeK ns S.K, S.D, S.clean, scopeF ns S.flags⟩ :=
+    exitTo ns S = .ok
+      { ns := ns, K := scopeK ns S.K, D := S.D, clean := S.clean, flags := scopeF ns S.flags } :=
   exitTo_cons (xs := []) (by simpa using h)
 
 /-- Leaving to the same scope (a state given by its fields). -/
 theorem exitTo_mk (ns : List String) (K : List (String × U256)) (D : DSet) (cl : Bool)
-    (F : List String) : exitTo ns ⟨ns, K, D, cl, F⟩ = .ok ⟨ns, scopeK ns K, D, cl, scopeF ns F⟩ :=
+    (F : List String) : exitTo ns { ns := ns, K := K, D := D, clean := cl, flags := F } = .ok
+      { ns := ns, K := scopeK ns K, D := D, clean := cl, flags := scopeF ns F } :=
   exitTo_same rfl
 
 /-- Lookup in the empty list. -/

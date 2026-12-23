@@ -122,7 +122,7 @@ def msmAddr (i : Nat) : Nat := D.A.numer + 32 * i
 
 /-- **The memory word of limb `i`**: its region and its number there. -/
 def limbAt (v : Limbs (Fr p)) (i : Nat) : RegionName × Nat :=
-  if D.adjacent v then ("data", D.dataAt (v.read i)) else ("msm", D.areaAt (.vec v) + i)
+  if D.adjacent v then (.data, D.dataAt (v.read i)) else (.msm, D.areaAt (.vec v) + i)
 
 /-- The address of a vector, the value of the constant with its name. -/
 def vecAddr (v : Limbs (Fr p)) : Nat :=

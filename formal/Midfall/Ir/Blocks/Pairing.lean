@@ -1,5 +1,6 @@
 import Midfall.Ir.Blocks.Regions
 import Midfall.Ir.Blocks.VkLoad
+import Midfall.Ir.Blocks.Comments.Pairing
 
 /-!
 # Midfall.Ir.Blocks.Pairing: the final pairing and the accumulator's batching
@@ -33,6 +34,9 @@ field's order.
 
 `b = lowIx TRANSCRIPT_MPTR batch_ptr` (4 in the deployed contract), `f = lowIx TRANSCRIPT_MPTR
 scratch` (20).
+
+The comment lines it prints are data, in `Midfall.Ir.Blocks.Comments.Pairing`; the code
+refers to them by name.
 
 ## Main definitions
 * `G1Slot`: a named slot of four words that holds a point; `accLhsSlot`, `accRhsSlot`,
@@ -98,7 +102,7 @@ def G1Slot.e (g : G1Slot) : PExpr := pn g.name g.addr
 /-- `mcopy(dst, slot, 0x80)`: the point to the words `r[i … i+3]`. `k` and `f` are the extra spaces
     before the second argument and before the length, for the copies printed in columns. -/
 def G1Slot.copyTo (g : G1Slot) (dst : PExpr) (r : RegionName) (i : Nat) (k f : Nat := 0) : PCode :=
-  .copyM dst r i (if k = 0 then g.e else .pad k g.e) "data" g.ix 4
+  .copyM dst r i (if k = 0 then g.e else .pad k g.e) .data g.ix 4
     (if f = 0 then .hexEven else .pad f .hexEven)
 
 /-! ### The plan -/
@@ -128,8 +132,7 @@ structure PairingPlan where
     `s`: it uses one number. The names `lhs`, `rhs` are the helper's; the caller passes the right
     side first (see the comment printed at the call). -/
 def ecPairingPF (P : PairingPlan) (il ir s : Nat) : PFn where
-  pre := [.blank, c' "Final EIP-2537 pairing wrapper. `lhs_mptr` and `rhs_mptr` are",
-          c' "4-word G1 slots; G2 bases are loaded from the pinned VK payload."]
+  pre := Comments.Pairing.wrapper
   name := "ec_pairing"
   params := ["success", "lhs_mptr", "rhs_mptr"]
   rets := ["ret"]
@@ -138,22 +141,16 @@ def ecPairingPF (P : PairingPlan) (il ir s : Nat) : PFn where
     let at' (k : Nat) : PExpr := padd (pv "scratch") (pm k)
     [.assign "ret" (pv "success"),
      .ifNZ (.op1 .iszero (pv "ret")) [.leave] true,
-     .pre [c' "Lay out two (G1, G2) pairs at scratch..scratch+0x300:",
-           c' "  [lhs_g1 (0x80) | G2_BASE (0x100) | rhs_g1 (0x80) | NEG_S_G2_BASE (0x100)]",
-           c' "Cancun MCOPY (3 + 3·words gas) replaces what used to",
-           c' "be a 4-step mstore chain for each G1 (~60 gas) and an",
-           c' "8-iter mstore loop for each G2 (~240 gas). Net saving",
-           c' "here is ~500 gas per ec_pairing call."]
-       (.letE "scratch" (ph P.framePtr)),
-     .copyM (pv "scratch") "pair" f (.pad 13 (pv "lhs_mptr")) "data" il 4 (.pad 16 .hexMin),
-     .copyM (at' 0x80) "pair" (f + 4) (.pad 2 (pn "G2_BASE_MPTR" (P.vkMptr + 32 * 16))) "vk" 16 8
+     .pre Comments.Pairing.layout (.letE "scratch" (ph P.framePtr)),
+     .copyM (pv "scratch") .pair f (.pad 13 (pv "lhs_mptr")) .data il 4 (.pad 16 .hexMin),
+     .copyM (at' 0x80) .pair (f + 4) (.pad 2 (pn "G2_BASE_MPTR" (P.vkMptr + 32 * 16))) .vk 16 8
        (.pad 12 .hexMin),
-     .copyM (at' 0x180) "pair" (f + 12) (.pad 1 (pv "rhs_mptr")) "data" ir 4 (.pad 16 .hexMin),
-     .copyM (at' 0x200) "pair" (f + 16) (.pad 1 (pn "NEG_S_G2_BASE_MPTR" (P.vkMptr + 32 * 24)))
-       "vk" 24 8 (.pad 6 .hexMin),
-     .callFlag s "ret" { addr := 0x0f, inE := pv "scratch", inR := "pair", inI := f, inW := 24,
-                         outE := pv "scratch", outR := "pair", outI := f, outW := 1 },
-     .assign "ret" (.op2 .and (pv "ret") (.load (pv "scratch") "pair" f)),
+     .copyM (at' 0x180) .pair (f + 12) (.pad 1 (pv "rhs_mptr")) .data ir 4 (.pad 16 .hexMin),
+     .copyM (at' 0x200) .pair (f + 16) (.pad 1 (pn "NEG_S_G2_BASE_MPTR" (P.vkMptr + 32 * 24)))
+       .vk 24 8 (.pad 6 .hexMin),
+     .callFlag s "ret" { addr := 0x0f, inE := pv "scratch", inR := .pair, inI := f, inW := 24,
+                         outE := pv "scratch", outR := .pair, outI := f, outW := 1 },
+     .assign "ret" (.op2 .and (pv "ret") (.load (pv "scratch") .pair f)),
      .ifNZ (.op1 .iszero (pv "ret")) [.revert0] true,
      .assign "ret" (pd 1)]
 
@@ -181,13 +178,13 @@ def pairingBatchTag : Nat := 0x70616972696e672d62617463682d6163632d6b7a670000000
 def foldAccPC (b : Nat) (kzg acc : G1Slot) (t : List Trivia) (s : Nat) : List PCode :=
   let p := pv "batch_ptr"
   let mid := padd p (ph 0x80)
-  [.pre t (acc.copyTo p "bat" b),
-   .store mid "bat" (b + 4) (pv "acc_pair_alpha"),
-   flagCallIfPC "success" s { addr := 0x0c, inE := p, inR := "bat", inI := b, inW := 5,
-                              outE := p, outR := "bat", outI := b, outW := 4 },
-   kzg.copyTo mid "bat" (b + 4),
-   flagCallIfPC "success" (s + 1) { addr := 0x0b, inE := p, inR := "bat", inI := b, inW := 8,
-                                    outE := kzg.e, outR := "data", outI := kzg.ix, outW := 4 }]
+  [.pre t (acc.copyTo p .bat b),
+   .store mid .bat (b + 4) (pv "acc_pair_alpha"),
+   flagCallIfPC "success" s { addr := 0x0c, inE := p, inR := .bat, inI := b, inW := 5,
+                              outE := p, outR := .bat, outI := b, outW := 4 },
+   kzg.copyTo mid .bat (b + 4),
+   flagCallIfPC "success" (s + 1) { addr := 0x0b, inE := p, inR := .bat, inI := b, inW := 8,
+                                    outE := kzg.e, outR := .data, outI := kzg.ix, outW := 4 }]
 
 /-- **The batching block** (template lines 15–58). It uses four call numbers, from `s`. -/
 def accBatchPC (P : PairingPlan) (s : Nat) : PCode :=
@@ -199,55 +196,19 @@ def accBatchPC (P : PairingPlan) (s : Nat) : PCode :=
   let at' (k : Nat) : PExpr := padd (pv "batch_ptr") (ph k)
   .block <|
     [.letE "batch_ptr" (ph P.batchPtr),
-     .pre [.blank, c' "Domain || KZG rhs/lhs || accumulator rhs/lhs."]
-       (.store (pv "batch_ptr") "bat" b (ph pairingBatchTag)),
-     kzgR.copyTo (at' 0x20) "bat" (b + 1) 1,
-     kzgL.copyTo (at' 0xa0) "bat" (b + 5) 1,
-     accR.copyTo (at' 0x120) "bat" (b + 9) 0 4,
-     accL.copyTo (at' 0x1a0) "bat" (b + 13) 0 4,
-     .pre [c' "alpha is Fiat-Shamir over the fully materialized pairing",
-           c' "inputs. Replace the negligible zero draw with one so the",
-           c' "accumulator equation cannot be accidentally dropped."]
+     .pre Comments.Pairing.batchInputs (.store (pv "batch_ptr") .bat b (ph pairingBatchTag)),
+     kzgR.copyTo (at' 0x20) .bat (b + 1) 1,
+     kzgL.copyTo (at' 0xa0) .bat (b + 5) 1,
+     accR.copyTo (at' 0x120) .bat (b + 9) 0 4,
+     accL.copyTo (at' 0x1a0) .bat (b + 13) 0 4,
+     .pre Comments.Pairing.batchAlpha
        (.letE "acc_pair_alpha"
-         (.op2 .mod (.keccak (pv "batch_ptr") (ph 0x220) "bat" b 17) (pv "r"))),
+         (.op2 .mod (.keccak (pv "batch_ptr") (ph 0x220) .bat b 17) (pv "r"))),
      .ifNZ (.op1 .iszero (pv "acc_pair_alpha")) [.assign "acc_pair_alpha" (pd 1)] true] ++
-    foldAccPC b kzgR accR
-      [.blank, c' "PAIRING_RHS_MPTR += alpha * ACC_RHS_MPTR.",
-       c' "First compute alpha * ACC_RHS with a one-pair G1MSM, then",
-       c' "add it into the KZG RHS point."] s ++
-    foldAccPC b kzgL accL
-      [.blank, c' "PAIRING_LHS_MPTR += alpha * ACC_LHS_MPTR.",
-       c' "Mirror the same randomized batching on the KZG LHS point."] (s + 2)
+    foldAccPC b kzgR accR Comments.Pairing.foldRhs s ++
+    foldAccPC b kzgL accL Comments.Pairing.foldLhs (s + 2)
 
 /-! ### The final pairing -/
-
-/-- The comment on the batching. The template prints it with or without an accumulator. -/
-def accBatchNote : List Trivia :=
-  [.blank, .shifted 4 "Batch the prevalidated public IVC accumulator pairing equation",
-   c' "into the final KZG pairing.", c' "",
-   c' "We do not simply multiply the two pairing equations together:",
-   c' "two bad equations could cancel. Instead, after all four G1",
-   c' "pairing inputs are fixed, derive a verifier-local randomizer",
-   c' "alpha and check:", c' "",
-   c' "  e(kzg_rhs + alpha * acc_rhs, G2_BASE)",
-   c' "* e(kzg_lhs + alpha * acc_lhs, NEG_S_G2_BASE) == 1", c' "",
-   c' "If either original equation is bad, this combined equation",
-   c' "holds for at most one alpha in Fr."]
-
-/-- The comment on the final call. -/
-def finalPairingNote : List Trivia :=
-  [.blank, c' "The Yul `ec_pairing` helper checks",
-   c' "  e(arg0, G2_BASE) * e(arg1, NEG_S_G2_BASE) == 1",
-   c' "i.e.  e(arg0, [1]_2) = e(arg1, [s]_2).", c' "",
-   c' "The KZG pairing identity is",
-   c' "  e(final_com - v*G + x3*pi, [1]_2) = e(pi, [s]_2),",
-   c' "so arg0 must be (final_com - v*G + x3*pi) and arg1 must be",
-   c' "pi. The PAIRING_*_MPTR slots store",
-   c' "  PAIRING_LHS_MPTR := pi",
-   c' "  PAIRING_RHS_MPTR := final_com - v*G + x3*pi",
-   c' "-- the historical \"LHS\"/\"RHS\" naming follows the dual MSM",
-   c' "accumulator (left = pi, right = combined) and *not* the",
-   c' "pairing argument order. Pass them swapped to ec_pairing."]
 
 /-- **The final pairing**: with an accumulator (Rust `expected_has_accumulator`), the batching; then
     the test of `success`, and `success := ec_pairing(success, PAIRING_RHS_MPTR, PAIRING_LHS_MPTR)`
@@ -259,8 +220,9 @@ def finalPairingPC (P : PairingPlan) (hasAcc : Bool) (s : Nat) : List PCode :=
   let call (n : Nat) : PCode :=
     .call false ["success"] "ec_pairing" [pv "success", rhs.e, lhs.e] (ecPairingI P rhs.ix lhs.ix n)
   if hasAcc then
-    [.pre accBatchNote (accBatchPC P s), .pre finalPairingNote requireSuccess, call (s + 4)]
-  else [.pre (accBatchNote ++ finalPairingNote) requireSuccess, call s]
+    [.pre Comments.Pairing.accBatch (accBatchPC P s),
+     .pre Comments.Pairing.finalCall requireSuccess, call (s + 4)]
+  else [.pre (Comments.Pairing.accBatch ++ Comments.Pairing.finalCall) requireSuccess, call s]
 
 /-- The lines between the final call and the return (deployed lines 3486–3488): the blank lines
     around the next include tag, which has four spaces before it and whose partial prints its first

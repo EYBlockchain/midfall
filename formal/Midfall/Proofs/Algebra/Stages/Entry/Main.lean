@@ -93,7 +93,7 @@ theorem entry (hA : Assembled H I z p c Q codehash A) {W : ExecEnv} (hl : Linked
     (entry_run hA hl Pc fmp v _ hsz).1 hsh hfmp⟩
   obtain ⟨name, K, hK, hpl⟩ := hA.key
   refine repKey_of_payload hA.plan hd hK _ fun i hi => ?_
-  show (if "vk" = "vk" ∧ 0 ≤ i ∧ i < 0 + p.layout.payloadWords then
+  show (if RegionName.vk = .vk ∧ 0 ≤ i ∧ i < 0 + p.layout.payloadWords then
     wordFrom A.payload (0 + 32 * (i - 0)) else _) = _
   rw [ite_eq_left ⟨rfl, Nat.zero_le _, by omega⟩, hpl, Nat.zero_add, Nat.sub_zero]
 

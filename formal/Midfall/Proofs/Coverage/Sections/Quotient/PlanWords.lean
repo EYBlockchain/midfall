@@ -144,7 +144,7 @@ theorem namedWf_plan {R : Room} (hm : DataFits p.quotientMap.toMainMap R) :
 theorem all_plan {P : ℕ} [Fact (Nat.Prime P)] (hP : P = frMod) {cs : ConstraintSystem (Fr P)}
     {e : Expression (Fr P)} {x : NExpr} (h : lowerN cs p.qWords.toQLayout e = .ok x) :
     x.All fun k i rot w => EvalName cs p.qWords.toQLayout (colVar k i rot) w := by
-  have h1 := (Midfall.Proofs.Quotient.lowerN_lower hP h).2
+  have h1 := Midfall.Proofs.Quotient.lowerN_named hP h
   clear h
   induction x with
   | col k i rot w => exact ⟨k, i, rot, rfl, h1.1⟩

@@ -112,7 +112,7 @@ theorem permBody_folds (S : QCommon p vk pp ls ts) {a : Nat}
     (W := fun k => stackPW (qq.kDelta + 1) k ∨ numerW k) C env ω
     (fun k h => h.elim famW_stack .inl) fun V0 hr hy => ?_
   -- what each part writes is not what the later ones read
-  have hd : ∀ {W : Slot → Prop}, (∀ i, ¬ W (.mem "data" i)) → Stable W inputs :=
+  have hd : ∀ {W : Slot → Prop}, (∀ i, ¬ W (.mem .data i)) → Stable W inputs :=
     fun h => quotIn_stable' p _ h
   have hN : Stable numerW (fun σ => inputs σ ∧ PermTabs qq permA σ) := fun σ σ' e t =>
     ⟨hd (fun i h => by simp [numerW] at h) σ σ' e t.1,
@@ -149,8 +149,8 @@ theorem permBody_folds (S : QCommon p vk pp ls ts) {a : Nat}
         exact ⟨("q_perm_zn", z) :: ("q_perm_eval", v) :: permHead natP qq, rfl⟩) fun _ h => h
   intro x V σ hV hin ha
   subst hV
-  obtain ⟨V', σ', e, h1, h2, h3, h4⟩ := a0 x _ σ rfl hin (hf ▸ ha)
-  refine ⟨V', σ', ?_, h1, h2, ?_, h4⟩
+  obtain ⟨V', σ', e, ⟨h1, h2, h3⟩, h4⟩ := a0 x _ σ rfl hin (hf ▸ ha)
+  refine ⟨V', σ', ?_, ⟨h1, h2, ?_⟩, h4⟩
   · rw [semL_seqM, seqM, permHead_sem]
     simpa only [← semL_seqM] using e
   · rw [hf] at h3
@@ -256,8 +256,8 @@ theorem lookupBody_folds (S : QCommon p vk pp ls ts) {a : Nat} {ls' : List Looku
           (hh.single (List.mem_map_of_mem hz1))) hk
   intro x V σ hV hin ha
   subst hV
-  obtain ⟨V', σ', e, h4, h5, h6, h7⟩ := b x _ σ rfl hin ha
-  refine ⟨V', σ', ?_, ⟨_, h4⟩, h5, h6, h7⟩
+  obtain ⟨V', σ', e, ⟨h4, h5, h6⟩, h7⟩ := b x _ σ rfl hin ha
+  refine ⟨V', σ', ?_, ⟨⟨_, h4⟩, h5, h6⟩, h7⟩
   exact (semL_append_next _ (lkHead_sem C env ω (vk := vk) F M hr hin)).trans e
 
 /-- **The three families have as many identities as the compiler counted.** The compiler does not

@@ -1,4 +1,5 @@
 import Midfall.Proofs.Coverage.Sections.QuotientPlan.Code
+import Midfall.Proofs.Coverage.Sections.QuotientPlan.Names
 import Midfall.Proofs.Quotient.Total
 
 /-!
@@ -10,17 +11,20 @@ in it `d` bytes higher. So the program has the same number of bytes and constant
 power and the same stack. Layer: coverage (SPEC §3, §11).
 
 ## Main definitions
-* `MovedL d L L'`: the addresses of the table `L'` are those of `L`, `d` bytes higher.
+* `MovedQ d L L'`: the addresses of the table `L'` are those of `L`, `d` bytes higher, the named
+  word of the public inputs' evaluation included.
 * `GateId.up`, `Program.up`: an identity and a program, moved.
 
 ## Main statements
 * `compact_up`, `maxDepth_up`, `length_encodeC_up`.
+* `evalWord_up`, `queryN_up`, `lowerN_up`: a polynomial read with the moved table is the moved
+  polynomial. `toQ_up`, `lower_up`: also with its columns forgotten.
 * `compile_up`: **`compile` with `L'` is `compile` with `L`, moved.**
 
 ## Proof strategy
-One stage of `compile` after the other: reading the polynomials, the gates' code (`emitC_up`), the
-compaction, the refusals, the stack. The format writes every address with two bytes, so the number
-of bytes stays.
+One stage of `compile` after the other: reading the polynomials (`lowerN_up`, then the columns are
+forgotten), the gates' code (`emitC_up`), the compaction, the refusals, the stack. The format
+writes every address with two bytes, so the number of bytes stays.
 
 ## Assumptions
 The addresses of the gates fit (`H` of `compile_up`).
@@ -224,9 +228,8 @@ end
 
 /-! ### The gates -/
 
-/-- **The addresses `L'` are those of `L`, all `d` bytes higher.** The symbol's address is not
-    compared: no expression of the compiler has it. -/
-structure MovedL (d : Nat) (L L' : QLayout) : Prop where
+/-- **The addresses `L'` are those of `L`, all `d` bytes higher**, the named word included. -/
+structure MovedQ (d : Nat) (L L' : QLayout) : Prop where
   /-- Fixed columns. -/
   fixed : ∀ c r, L'.fixed c r = (L.fixed c r).map (· + d)
   /-- Advice columns. -/
@@ -237,6 +240,8 @@ structure MovedL (d : Nat) (L L' : QLayout) : Prop where
   challenge : ∀ i, L'.challenge i = (L.challenge i).map (· + d)
   /-- The number of committed columns. -/
   numCommitted : L'.numCommitted = L.numCommitted
+  /-- The evaluation of the public instances. -/
+  token : L'.token instanceEvalToken = L.token instanceEvalToken + d
 
 section
 variable {p : ℕ} {d : Nat} {cs : ConstraintSystem (Fr p)} {L L' : QLayout}
@@ -249,32 +254,58 @@ def _root_.Midfall.Gen.Quotient.GateId.up (d : Nat) (g : GateId p) : GateId p :=
 def _root_.Midfall.Gen.Quotient.Program.up (d : Nat) (P : Program p) : Program p :=
   { P with code := P.code.map (CInstr.up d), gates := P.gates.map (GateId.up d) }
 
-/-- A polynomial read with the moved table is the moved polynomial. -/
-theorem lower_up (h : MovedL d L L') (e : Expression (Fr p)) :
-    lower cs L' e = (lower cs L e).map (QExpr.up d) := by
-  have hm : ∀ (e : QError) (o : Option Nat), memAt (F := Fr p) e (o.map (· + d)) =
-      (memAt e o).map (QExpr.up d) := fun e o => by cases o <;> rfl
+/-- The word of an evaluation in the moved table is the moved word, and it is missing in both or in
+    none. -/
+theorem evalWord_up (h : MovedQ d L L') (k : ColKind) (c : Nat) (rot : Int) :
+    evalWord cs L' k c rot = (evalWord cs L k c rot).map (Option.map (EvalWord.up d)) := by
+  cases k with
+  | advice => simp only [evalWord, h.advice]; cases L.advice c rot <;> rfl
+  | fixed => simp only [evalWord, h.fixed]; split <;> [rfl; (cases L.fixed c rot <;> rfl)]
+  | «instance» =>
+    simp only [evalWord, h.committed, h.numCommitted, h.token]
+    split
+    · cases L.committed c rot <;> rfl
+    · rfl
+  | challenge => simp only [evalWord, h.challenge]; cases L.challenge c <;> rfl
+
+/-- A query with the moved table is the moved query, and it is refused in both or in none. -/
+theorem queryN_up (h : MovedQ d L L') (b : Bool) (k : ColKind) (c : Nat) (rot : Int) :
+    queryN cs L' b k c rot = (queryN cs L b k c rot).map (NExpr.up d) := by
+  unfold queryN
+  split
+  · rw [evalWord_up h]
+    cases evalWord cs L k c rot with
+    | error e => rfl
+    | ok w => cases w <;> rfl
+  · rfl
+
+/-- **A polynomial**, read with the moved table, is the moved polynomial. -/
+theorem lowerN_up (h : MovedQ d L L') (e : Expression (Fr p)) :
+    lowerN cs L' e = (lowerN cs L e).map (NExpr.up d) := by
   induction e with
   | constant c => rfl
   | selector s => rfl
-  | fixed q =>
-    simp only [lower, h.fixed, hm]
-    split
-    · split <;> rfl
-    · rfl
-  | advice q => simp only [lower, h.advice, hm]; split <;> rfl
-  | «instance» q =>
-    simp only [lower, h.committed, h.numCommitted, hm]
-    split
-    · split <;> rfl
-    · rfl
-  | challenge c => simp only [lower, h.challenge, hm]
-  | negated a ih => simp only [lower, ih]; cases lower cs L a <;> rfl
-  | sum a b iha ihb =>
-    simp only [lower, iha, ihb]; cases lower cs L a <;> cases lower cs L b <;> rfl
-  | product a b iha ihb =>
-    simp only [lower, iha, ihb]; cases lower cs L a <;> cases lower cs L b <;> rfl
-  | scaled a c ih => simp only [lower, ih]; cases lower cs L a <;> rfl
+  | fixed q | advice q | «instance» q => exact queryN_up h _ _ _ _
+  | challenge c => exact queryN_up h _ _ _ _
+  | negated a ih | scaled a c ih => simp only [lowerN, ih]; cases lowerN cs L a <;> rfl
+  | sum a b iha ihb | product a b iha ihb =>
+    simp only [lowerN, iha, ihb]; cases lowerN cs L a <;> cases lowerN cs L b <;> rfl
+
+/-- Forgetting the columns and moving commute: the named word is a token, which does not move. -/
+theorem toQ_up (n : NExpr) : (n.up d).toQ p = (n.toQ p).up d := by
+  induction n with
+  | const | selector => rfl
+  | col k i rot w => cases w <;> rfl
+  | neg a ih => simp only [NExpr.up, NExpr.toQ, QExpr.up, ih]
+  | scaled a c ih => simp only [NExpr.up, NExpr.toQ, QExpr.up, ih]
+  | sum a b iha ihb | prod a b iha ihb => simp only [NExpr.up, NExpr.toQ, QExpr.up, iha, ihb]
+
+/-- **A polynomial read for the bytecode compiler with the moved table is the moved polynomial**:
+    `lowerN_up`, with the columns forgotten. -/
+theorem lower_up (h : MovedQ d L L') (e : Expression (Fr p)) :
+    lower cs L' e = (lower cs L e).map (QExpr.up d) := by
+  simp only [lower, lowerN_up h]
+  cases lowerN cs L e <;> simp [Except.map, toQ_up]
 
 /-- A pass over a list whose steps move, moves. -/
 theorem mapM_up {ε α β β' : Type} {f : α → Except ε β} {f' : α → Except ε β'} (u : β → β')
@@ -286,7 +317,7 @@ theorem mapM_up {ε α β β' : Type} {f : α → Except ε β} {f' : α → Exc
     cases f a <;> cases l.mapM f <;> rfl
 
 /-- The gates' identities with the moved table are the moved identities. -/
-theorem gateIds_up (h : MovedL d L L') :
+theorem gateIds_up (h : MovedQ d L L') :
     gateIds cs L' = (gateIds cs L).map (List.map (GateId.up d)) := by
   have h1 : ∀ g, gateIdsOf cs L' g = (gateIdsOf cs L g).map (List.map (GateId.up d)) := fun g => by
     unfold gateIdsOf
@@ -342,7 +373,7 @@ theorem gatesC_up : ∀ {gs : List (Form × GateId p × Option Nat)} (k : Nat),
 /-- **The compiler at moved addresses gives the moved program.** `H`: each address of a gate has two
     bytes also after moving. The constants, the distances, the largest power and the largest stack
     are the same. -/
-theorem compile_up (h : MovedL d L L') (deg : Nat) (forms : List Form)
+theorem compile_up (h : MovedQ d L L') (deg : Nat) (forms : List Form)
     (H : ∀ gs, gateIds cs L = .ok gs → ∀ g ∈ gs, g.expr.AllMem (Fits d)) :
     compile cs deg L' forms = (compile cs deg L forms).map (Program.up d) := by
   unfold compile

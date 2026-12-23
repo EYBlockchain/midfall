@@ -95,17 +95,17 @@ theorem block_rule {cs : List ACode} {V : Vars} {σ : Store} {P : Store → Prop
 /-- **The buckets are set to 0**, and nothing else changes. Without a bucket there is no line. -/
 theorem buckets_sem (cfg : QCfg) (len : ℕ) (V : Vars) (σ : Store) :
     ∃ σ', semL C env ω (toACodeL (qBucketsPC cfg len)) V σ = .next V σ' ∧
-      (∀ s < cfg.nsel, σ' (.mem "sel" s) = 0) ∧ ∀ k, (∀ i, k ≠ .mem "sel" i) → σ' k = σ k := by
+      (∀ s < cfg.nsel, σ' (.mem .sel s) = 0) ∧ ∀ k, (∀ i, k ≠ .mem .sel i) → σ' k = σ k := by
   by_cases h0 : cfg.nsel = 0
   · exact ⟨σ, by simp [qBucketsPC, h0, toACodeL, semL], fun s hs => by omega, fun _ _ => rfl⟩
   simp only [qBucketsPC, h0, ite_false, toACodeL, PCode.toACode, semL_single]
   refine forN_keep
-    (fun j V' σ' => (∃ w, V' = ("q_sel_zero_off", w) :: V) ∧ (∀ s < j, σ' (.mem "sel" s) = 0) ∧
-      ∀ k, (∀ i, k ≠ .mem "sel" i) → σ' k = σ k)
+    (fun j V' σ' => (∃ w, V' = ("q_sel_zero_off", w) :: V) ∧ (∀ s < j, σ' (.mem .sel s) = 0) ∧
+      ∀ k, (∀ i, k ≠ .mem .sel i) → σ' k = σ k)
     (by simp only [semL, ACode.sem]; rfl) ⟨⟨_, rfl⟩, by simp, fun _ _ => rfl⟩
     (fun j _ V' σ' ⟨⟨w, hV⟩, h1, h2⟩ => ?_) fun W τ ⟨⟨w, hW⟩, h⟩ => ⟨by simp [hW, restoreV], h⟩
   subst hV
-  refine ⟨("q_sel_zero_off", Op2.add.eval w 32) :: V, σ'.set (.mem "sel" j) 0, ?_, ⟨_, rfl⟩,
+  refine ⟨("q_sel_zero_off", Op2.add.eval w 32) :: V, σ'.set (.mem .sel j) 0, ?_, ⟨_, rfl⟩,
     fun s hs => ?_, fun k hk => ?_⟩
   · simp [iterStep, semL, ACode.sem, PExpr.toAExpr, AExpr.eval, look_cons, vset, restoreV]
   · by_cases h : s = j
@@ -122,8 +122,8 @@ theorem buckets_sem (cfg : QCfg) (len : ℕ) (V : Vars) (σ : Store) :
 theorem powers_sem (cfg : QCfg) (len : ℕ) {V : Vars} (y : Fr r) (hr : look V "r" = some rW)
     (hy : look V "y" = some (wd y)) (h0 : cfg.nsel = 0 → cfg.npow = 0) (σ : Store) :
     ∃ σ', semL C env ω (toACodeL (qPowersPC cfg len)) V σ = .next V σ' ∧
-      (∀ i, 1 ≤ i → i < cfg.npow → σ' (.mem "spow" i) = wd (y ^ i)) ∧
-      ∀ k, (∀ i, k ≠ .mem "spow" i) → σ' k = σ k := by
+      (∀ i, 1 ≤ i → i < cfg.npow → σ' (.mem .spow i) = wd (y ^ i)) ∧
+      ∀ k, (∀ i, k ≠ .mem .spow i) → σ' k = σ k := by
   by_cases hc : cfg.nsel = 0 ∨ cfg.npow ≤ 1
   · exact ⟨σ, by simp only [qPowersPC, hc, ite_true, toACodeL, semL],
       fun i h1 h2 => by rcases hc with hc | hc <;> [have := h0 hc; skip] <;> omega,
@@ -134,15 +134,15 @@ theorem powers_sem (cfg : QCfg) (len : ℕ) {V : Vars} (y : Fr r) (hr : look V "
     (by rw [pow_zero, wd_one]; rfl), semL_single]
   refine forN_rule (fun j V' σ' =>
       (∃ w, V' = ("q_y_power_i", w) :: ("q_y_power", wd (y ^ j)) :: V) ∧
-      (∀ i, 1 ≤ i → i ≤ j → σ' (.mem "spow" i) = wd (y ^ i)) ∧
-      ∀ k, (∀ i, k ≠ .mem "spow" i) → σ' k = σ k)
+      (∀ i, 1 ≤ i → i ≤ j → σ' (.mem .spow i) = wd (y ^ i)) ∧
+      ∀ k, (∀ i, k ≠ .mem .spow i) → σ' k = σ k)
     (by simp only [semL, ACode.sem]; rfl) ⟨⟨_, rfl⟩, fun i hi hi' => by omega, fun _ _ => rfl⟩
     (fun j _ V' σ' ⟨⟨w, hV⟩, h1, h2⟩ => ?_)
     fun W τ ⟨⟨w, hW⟩, h1, h2⟩ => ⟨⟨[("q_y_power", _)], by simp [hW, restoreV]; rfl⟩,
       fun i hi hi' => h1 i hi (by omega), h2⟩
   subst hV
   refine ⟨("q_y_power_i", Op2.add.eval w 1) :: ("q_y_power", wd (y ^ (j + 1))) :: V,
-    σ'.set (.mem "spow" (j + 1)) (wd (y ^ (j + 1))), ?_, ⟨_, rfl⟩, fun i hi hi' => ?_,
+    σ'.set (.mem .spow (j + 1)) (wd (y ^ (j + 1))), ?_, ⟨_, rfl⟩, fun i hi hi' => ?_,
     fun k hk => ?_⟩
   · simp [iterStep, semL, ACode.sem, PExpr.toAExpr, AExpr.eval, look_cons, vset, restoreV, hr,
       hy, wd_mul, ← pow_succ]
@@ -173,13 +173,13 @@ theorem prologue_sem (S : QSetting C p vk Q D) {V0 : Vars}
         qPowersPC Q.cfg (qLen Q))) V0 σ = .next (regVars Q.cfg (wd rd.y) V0) σ' ∧
       AccRep Q.cfg rd.y .zero σ' ∧ ∀ k, ¬ bodyW k → σ' k = σ k := by
   have F := quotFacts S.toQPlanned
-  have hy : σ (.mem "data" Q.cfg.yIdx) = wd rd.y := by rw [F.yIdx]; exact h.y
+  have hy : σ (.mem .data Q.cfg.yIdx) = wd rd.y := by rw [F.yIdx]; exact h.y
   -- the registers
   have e1 : semL C env ω (toACodeL (qRegsPC Q.cfg (qLen Q))) V0 σ =
-      .next (regVars Q.cfg (wd rd.y) V0) (σ.set (.mem "numer" 0) 0) := by
+      .next (regVars Q.cfg (wd rd.y) V0) (σ.set (.mem .numer 0) 0) := by
     simp only [qRegsPC_toACode, semL, ACode.sem, AExpr.eval, hy, al]; rfl
   obtain ⟨σ₂, e2, b2, f2⟩ := buckets_sem (C := C) (env := env) (ω := ω) Q.cfg (qLen Q)
-    (regVars Q.cfg (wd rd.y) V0) (σ.set (.mem "numer" 0) 0)
+    (regVars Q.cfg (wd rd.y) V0) (σ.set (.mem .numer 0) 0)
   obtain ⟨σ₃, e3, b3, f3⟩ := powers_sem (C := C) (env := env) (ω := ω) Q.cfg (qLen Q) rd.y
     (V := regVars Q.cfg (wd rd.y) V0) (by simpa [regVars, look_cons] using hr)
     (by simp [regVars, look_cons]) F.nopow σ₂
@@ -189,9 +189,9 @@ theorem prologue_sem (S : QSetting C p vk Q D) {V0 : Vars}
       e3]
   · rw [f3 _ (by simp), f2 _ (by simp)]; simp only [Store.set, ite_true]; exact h0
   · rw [f3 _ (by simp), b2 s hs, h0]; rfl
-  · have h1 : ∀ i, k ≠ .mem "spow" i := fun i e => hk (.inr ⟨i, e⟩)
-    have h2 : ∀ i, k ≠ .mem "sel" i := fun i e => hk (.inl ⟨i, .inr (.inl e)⟩)
-    have h3 : k ≠ .mem "numer" 0 := fun e => hk (.inl ⟨0, .inl e⟩)
+  · have h1 : ∀ i, k ≠ .mem .spow i := fun i e => hk (.inr ⟨i, e⟩)
+    have h2 : ∀ i, k ≠ .mem .sel i := fun i e => hk (.inl ⟨i, .inr (.inl e)⟩)
+    have h3 : k ≠ .mem .numer 0 := fun e => hk (.inl ⟨0, .inl e⟩)
     rw [f3 k h1, f2 k h2]; simp [Store.set, h3]
 
 end

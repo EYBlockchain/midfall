@@ -3,6 +3,7 @@ import Midfall.Proofs.Lowering.Window
 import Midfall.Proofs.Lowering.Assemble
 import Midfall.Proofs.Main
 import Midfall.Proofs.Rarity
+import Midfall.Proofs.TextHeadline
 import Midfall.Proofs.Witness.Headline
 import Midfall.Proofs.Coverage.Cursor
 import Midfall.Proofs.Algebra.Rules
@@ -269,6 +270,20 @@ open Midfall.Examples
 #print axioms vkAbiPC_toACode
 #print axioms vkLoadPC_toACode
 #print axioms accPrecheckPC_toACode
+#print axioms linearizationPC_toACode
+#print axioms pairPC_toACode
+#print axioms subBlocks_toACode
+#print axioms OpeningSchedule.openingPC_toACode
+#print axioms OpeningSchedule.rolledPC_eq
+#print axioms denominatorsPC_toACode
+#print axioms accPointPF_pointPair_toACode
+#print axioms accPointPF_pointAndScalar_toACode
+-- IR: the reasons of a failed check come from the check
+#print axioms ask_isOk
+#print axioms bind_isOk
+#print axioms AExpr.chk_eq
+#print axioms ioChk_eq
+#print axioms aroundChk_eq
 -- Text: the printed tree erases to the code's Yul
 #print axioms toAstL_toCstL
 #print axioms PFn.toAst_toCst
@@ -350,6 +365,15 @@ open Midfall.Examples
 #print axioms Midfall.Proofs.Coverage.QuotientPlan.keyPlan_total
 #print axioms Midfall.Proofs.Coverage.QuotientPlan.certificateHash_total
 #print axioms Midfall.Gen.quotientSupportedCheck_iff
+-- The readable conditions on the quotient and the compiler's tests give the planner's condition
+#print axioms Midfall.Gen.compilerAcceptsCheck_iff
+#print axioms Midfall.Proofs.Coverage.QuotientInput.keyFits_iff
+#print axioms Midfall.Proofs.Coverage.QuotientInput.firstRun_of
+#print axioms Midfall.Proofs.Coverage.QuotientInput.lower_ok
+#print axioms Midfall.Proofs.Coverage.QuotientInput.compilable_ok
+#print axioms Midfall.Proofs.Coverage.QuotientInput.quotientOk_of
+#print axioms Midfall.Proofs.Coverage.QuotientInput.directOk_of
+#print axioms Midfall.Proofs.Coverage.QuotientInput.quotientSupported_of
 #print axioms Midfall.Proofs.Coverage.QuotientPlan.compilable_not_enough
 -- The quotient interpreter: meaning
 #print axioms Midfall.Proofs.Algebra.Qvm.ma7_sem
@@ -358,6 +382,9 @@ open Midfall.Examples
 #print axioms Midfall.Proofs.Algebra.Qvm.iter_sem
 #print axioms Midfall.Proofs.Algebra.Qvm.loop_sem
 #print axioms Midfall.Proofs.Algebra.Qvm.block_sem
+-- The quotient compiler: its lowering is the emitter's, with the columns forgotten, and has the
+-- equations of the recursion it replaced
+#print axioms Midfall.Proofs.Quotient.lower_eqns
 -- The quotient compiler: the program computes the folds, is well-formed, and exists
 #print axioms Midfall.Proofs.Quotient.gateIds_ref
 #print axioms Midfall.Proofs.Quotient.compile_run
@@ -400,6 +427,7 @@ open Midfall.Examples
 #print axioms Midfall.Proofs.gen_guardFailsClosed
 #print axioms Midfall.Proofs.gen_memorySafe
 #print axioms Midfall.Proofs.gen_certified
+#print axioms Midfall.Proofs.gen_certifiedText
 #print axioms Midfall.Proofs.gen_soundDespiteFailures
 #print axioms Midfall.Proofs.Algebra.gen_algebra
 #print axioms Midfall.Proofs.Algebra.linearize_panics_iff_gen
@@ -421,6 +449,7 @@ open Midfall.Examples
 #print axioms Midfall.Proofs.Text.Unique.tree_unique
 #print axioms Midfall.Proofs.Text.Unique.gen_onlyTrees
 -- Coverage, section by section
+#print axioms Midfall.Proofs.Coverage.lin_loop
 #print axioms Midfall.Proofs.Coverage.lin_ok
 #print axioms Midfall.Proofs.Coverage.main_accepted
 #print axioms Midfall.Proofs.Coverage.assemble_ok

@@ -15,8 +15,11 @@ design: ADR 0009.
 * `powersPC`: the table of the powers of `y`.
 * `shiftPC`, `tablePC`: a shifted vector, a table of products.
 * `gatesPC`: the calls of the gates, with what each gate needs before its first one.
-* `Families`: the functions of the other identities.
-* `sectionPC`: **the section**.
+* `resultPC`: the value that the linearized commitment opens to.
+* `sectionPC`: **the section**. The functions of the other identities are its argument.
+
+The comment lines are data, in `Midfall.Gen.Plan.Direct.Comment` (`sectionNote` and the others
+of its last section); the code refers to them by name.
 
 ## The order
 The powers of `y` and the copied vectors come first. A shifted vector or a table of products is made
@@ -78,10 +81,10 @@ variable {p : ℕ} (D : Placed p)
     in one loop. -/
 def zeroPC : PCode :=
   let n := D.P.cols.length
-  if n = 0 then .store (pn "Q_MAIN_ACC" D.A.numer) "numer" 0 (pd 0)
-  else .pre [c' s!"Selector buckets Q_BUCKET_0..{n - 1} and Q_MAIN_ACC (adjacent) start at zero."]
+  if n = 0 then .store (pn "Q_MAIN_ACC" D.A.numer) .numer 0 (pd 0)
+  else .pre (zeroNote n)
     (wordLoop "q_o" (n + 1) (fun i =>
-      [.store (padd (pn "Q_BUCKET_0" D.A.sel) (pv "q_o")) (if i < n then "sel" else "numer")
+      [.store (padd (pn "Q_BUCKET_0" D.A.sel) (pv "q_o")) (if i < n then .sel else .numer)
         (if i < n then i else 0) (pd 0)]) .flat)
 
 /-- The name of a vector as an address. -/
@@ -96,9 +99,9 @@ def copyRunPC (v : Limbs (Fr p)) (i n : Nat) : PCode :=
   let k := D.areaAt (.vec v) + i
   let src := v.read i
   if n = 1 then .post 3 s!"{x}[{i}] = {src.sym}"
-    (.store (plusWords (vecPX D v) i) "msm" k (.load (readPX D src) "data" (D.dataAt src)))
+    (.store (plusWords (vecPX D v) i) .msm k (.load (readPX D src) .data (D.dataAt src)))
   else .post 3 s!"{x}[{i}..{i + n - 1}] = {src.sym}..{(v.read (i + n - 1)).sym}"
-    (.copyM (plusWords (vecPX D v) i) "msm" k (readPX D src) "data" (D.dataAt src) n .hexMin)
+    (.copyM (plusWords (vecPX D v) i) .msm k (readPX D src) .data (D.dataAt src) n .hexMin)
 
 /-- **The copy of a vector**: limbs that are neighbours in the evaluation table are copied
     together (Rust `copy_runs`). -/
@@ -108,19 +111,16 @@ def copyPC (v : Limbs (Fr p)) : List PCode :=
 
 /-- All copies. -/
 def copiesPC : List PCode :=
-  prePC [c' "Limb views: these vectors' limbs are not adjacent in the evaluation table, so they \
-       are",
-    c' "copied once into adjacent words (the other vectors are read in place)."]
-    (D.copied.flatMap (copyPC D))
+  prePC copiesNote (D.copied.flatMap (copyPC D))
 
 /-- **The powers of `y`**: `Y_POW[k] := y^k` for all `k < m`. -/
 def powersPC : PCode :=
   let q := pv "q_p"
-  .pre [c' "Y_POW[k] = y^k for k in [0, m)   (Rust: y_pow = ONE; ...; y_pow *= y)."]
+  .pre powersNote
     (.block [.letE "q_y_pow" (pd 1),
       .forN D.P.m [.letE "q_p" (pn "Y_POW_MPTR" D.A.spow)]
         (.op2 .lt q (pm (D.A.spow + 32 * D.P.m))) (fun _ => [.assign "q_p" (padd q (pm 0x20))])
-        (fun k => [.store q "spow" k (pv "q_y_pow"),
+        (fun k => [.store q .spow k (pv "q_y_pow"),
           .assign "q_y_pow" (pmulmod (pv "q_y_pow") (pv "y") (pv "q_r"))]) .line])
 
 /-! ### The gates -/
@@ -129,18 +129,16 @@ def powersPC : PCode :=
 def shiftPC (v : Limbs (Fr p)) : PCode :=
   let c := v.shift.getD 0
   let i := pv "q_i"
-  .pre [c' (note s!"{D.P.vecName v} = {v.describe}: shifted limbs x_i + shift (as norm.rs \
-      `shifted_x`), shift = {symConst c}")]
+  .pre (shiftNote D v c)
     (wordLoop "q_i" v.len fun k =>
-      [.store (padd (vecPX D v) i) "msm" (D.areaAt (.vec v) + k)
+      [.store (padd (vecPX D v) i) .msm (D.areaAt (.vec v) + k)
         (paddmod (.load (padd (vecPX D v.base) i) (D.limbAt v.base k).1 (D.limbAt v.base k).2)
           (constPX D c) (pv "q_r"))])
 
 /-- **A table of products**: a call of the helper. -/
 def tablePC (t : Nat × Limbs (Fr p) × Limbs (Fr p)) : PCode :=
   let (g, x, y) := t
-  .pre [c' (note s!"{tableName t} = pair_wise_prod({D.P.vecName x}, {D.P.vecName y}) summed by \
-      i+j, shared by the polynomials of gate {g}")]
+  .pre (tableNote D t g x y)
     (.call false [] (productName D x.len y.len)
       [pn (tableName t) (D.tableAddr t), vecPX D x, vecPX D y]
       (toACodeL (productBody D x.len y.len (D.tableAt t) (D.limbAt x) (D.limbAt y))))
@@ -162,56 +160,29 @@ def gatesPC (last : Option Nat) : List (GateFn (Fr p) × Nat) → List PCode
   | (g, j) :: gs =>
       let call := callPC (identityPF D j g)
       (if last = some g.gate then [call]
-        else prePC [c' (note s!"cs.gates()[{g.gate}] \"{g.gateName}\"")]
+        else prePC (gateNote g.gate g.gateName)
           (beforeGate D g.gate ++ [call])) ++ gatesPC (some g.gate) gs
 
 /-! ### The section -/
 
-/-- The comment before the section. The numbers are those of the identities. -/
-def sectionTrivia : List Trivia :=
-  let n := D.P.counts
-  [c' "===============================================================",
-   c' "Batched identity numerator / linearization target (QuotientLowering::Direct).",
-   c' "",
-   c' "Rust source of truth:",
-   c' "  proofs/src/plonk/mod.rs::partially_evaluate_identities: identity stream in the order",
-   c' s!"    gates -> permutation -> lookups -> trash, m = {D.P.m} identities ({D.P.gates.length} \
-      gate, {n.perm} permutation, {n.lookup} lookup, {n.trash} trash)",
-   c' "  proofs/src/plonk/linearization/verifier.rs::compute_linearization_commitment:",
-   c' "    identity j carries y^(m-1-j); Some(col) identities go to the selector bucket of col, \
-        None",
-   c' "    identities are summed and negated into expected_eval (QUOTIENT_EVAL_MPTR).",
-   c' "Every gate identity is one function q_identity_<j> (header: j, source gate/polynomial, \
-        bucket,",
-   c' "weight) whose body is the gate's Expression tree written node by node; sub-trees \
-        recognised as",
-   c' "sum_exprs / pair_wise_prod sums are helper calls, each preceded by its terms. At code",
-   c' "generation, the lowered gate IR was checked against Expression::evaluate at random points",
-   c' "(IR translation validation, not this Yul), and every fold below (gate functions and family",
-   c' "loops) was checked against the identity manifest: each j once, weight Y_POW[m-1-j], its \
-        bucket.",
-   c' "==============================================================="]
-
 /-- **The value the linearized commitment opens to**: minus the main sum. -/
 def resultPC : PCode :=
-  .pre [c' "Rust: `None => expected_eval -= eval`."]
-    (.store (pn "QUOTIENT_EVAL_MPTR" D.A.quotEval) "data" (dataIx D.A.dataBase D.A.quotEval)
-      (paddmod (pd 0) (.op2 .sub (pv "q_r") (.load (pn "Q_MAIN_ACC" D.A.numer) "numer" 0))
+  .pre resultNote
+    (.store (pn "QUOTIENT_EVAL_MPTR" D.A.quotEval) .data (dataIx D.A.dataBase D.A.quotEval)
+      (paddmod (pd 0) (.op2 .sub (pv "q_r") (.load (pn "Q_MAIN_ACC" D.A.numer) .numer 0))
         (pv "q_r")))
 
 /-- **The section** (Rust `quotient_block`). `fams` are the functions of the permutation argument,
     the lookups and the trash arguments, those that the circuit has. -/
 def sectionPC (fams : List PFn) : PCode :=
-  .pre (sectionTrivia D) (.block (
-    [.letE "y" (.load (pn "Y_MPTR" D.A.y) "data" (dataIx D.A.dataBase D.A.y)),
-     .pre [c' "r is stored once and read back below, so that it is a run-time value inside the \
-         section",
-       c' "(a DUP / one mload) rather than a 32-byte literal re-materialised at every use."]
-       (.store (pn "Q_R_MPTR" (D.msmAddr 1)) "msm" 1 (pv "r")),
+  .pre (sectionNote D) (.block (
+    [.letE "y" (.load (pn "Y_MPTR" D.A.y) .data (dataIx D.A.dataBase D.A.y)),
+     .pre rNote
+       (.store (pn "Q_R_MPTR" (D.msmAddr 1)) .msm 1 (pv "r")),
      zeroPC D] ++
     copiesPC D ++
     [loadR D "q_r", powersPC D] ++
-    prePC [c' "Identities in Rust stream order."] 
+    prePC streamNote
       (gatesPC D none D.P.gates.zipIdx ++ fams.map callPC ++ [resultPC D])))
 
 end

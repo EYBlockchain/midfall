@@ -31,7 +31,7 @@ The accumulators and the identities are those of the quotient's compiler: `Accs`
   `pieceW`: those that one piece may change.
 * `AccRep`: the accumulators and the table of powers.
 * `AddsTerms`: **a piece of generated code adds the identities `ts`.** `AddsBetween`: a part of such
-  a piece does, which may declare variables.
+  a piece does, which may declare variables. Both are runs (`RunsTo`, `Runs.lean`).
 * `natOf`: the store that a native body leaves.
 
 ## Main statements
@@ -47,9 +47,9 @@ The accumulators and the identities are those of the quotient's compiler: `Accs`
 * `quotW_data`, `quotW_vk`: the block writes one word of the region `data`, and none of the key.
 
 ## Proof strategy
-The composition rules follow from the definitions: a piece ends normally with the same variables, so
-the next one starts from the store it leaves; the inputs are in the region `data`, which no piece
-writes.
+The composition rules are those of `RunsTo` (`Runs.lean`): a piece ends normally with the same
+variables, so the next one starts from the store it leaves; the inputs are in the region `data`,
+which no piece writes.
 
 ## Assumptions
 None.
@@ -92,29 +92,29 @@ variable {G : Type}
 structure QuotIn (p : Plan) (a : Reads (Fr r) G × Lagr (Fr r)) (σ : Store) : Prop where
   /-- The evaluations at `x`. -/
   evals : ∀ i < p.protocol.evals.length,
-    σ (.mem "data" (datIx p (p.evalPtr i))) = wd (a.1.evals.getD i 0)
+    σ (.mem .data (datIx p (p.evalPtr i))) = wd (a.1.evals.getD i 0)
   /-- The challenges of the user phases, in the order of the squeezes. -/
-  user : ∀ i < p.layout.userChallenges, σ (.mem "data" i) = wd (a.1.user.getD i 0)
+  user : ∀ i < p.layout.userChallenges, σ (.mem .data i) = wd (a.1.user.getD i 0)
   /-- `THETA_MPTR`. -/
-  theta : σ (.mem "data" (slotIx p .theta)) = wd a.1.theta
+  theta : σ (.mem .data (slotIx p .theta)) = wd a.1.theta
   /-- `BETA_MPTR`. -/
-  beta : σ (.mem "data" (slotIx p .beta)) = wd a.1.beta
+  beta : σ (.mem .data (slotIx p .beta)) = wd a.1.beta
   /-- `GAMMA_MPTR`. -/
-  gamma : σ (.mem "data" (slotIx p .gamma)) = wd a.1.gamma
+  gamma : σ (.mem .data (slotIx p .gamma)) = wd a.1.gamma
   /-- `TRASH_CHALLENGE_MPTR`. -/
-  trash : σ (.mem "data" (slotIx p .trash)) = wd a.1.trash
+  trash : σ (.mem .data (slotIx p .trash)) = wd a.1.trash
   /-- `Y_MPTR`. -/
-  y : σ (.mem "data" (slotIx p .y)) = wd a.1.y
+  y : σ (.mem .data (slotIx p .y)) = wd a.1.y
   /-- `X_MPTR`. -/
-  x : σ (.mem "data" (slotIx p .x)) = wd a.1.x
+  x : σ (.mem .data (slotIx p .x)) = wd a.1.x
   /-- `L_0_MPTR`. -/
-  l0 : σ (.mem "data" (slotIx p .l0)) = wd a.2.l0
+  l0 : σ (.mem .data (slotIx p .l0)) = wd a.2.l0
   /-- `L_LAST_MPTR`. -/
-  lLast : σ (.mem "data" (slotIx p .lLast)) = wd a.2.lLast
+  lLast : σ (.mem .data (slotIx p .lLast)) = wd a.2.lLast
   /-- `L_BLIND_MPTR`. -/
-  lBlind : σ (.mem "data" (slotIx p .lBlind)) = wd a.2.lBlind
+  lBlind : σ (.mem .data (slotIx p .lBlind)) = wd a.2.lBlind
   /-- `INSTANCE_EVAL_MPTR`. -/
-  instEval : σ (.mem "data" (slotIx p .instanceEval)) = wd a.2.instEval
+  instEval : σ (.mem .data (slotIx p .instanceEval)) = wd a.2.instEval
 
 /-- **The inputs come from the two sections before**: the transcript section's relation and the
     Lagrange block's give `QuotIn`. Used by the composition of the chain (`chain_refines`). -/
@@ -129,9 +129,9 @@ theorem QuotIn.of [One G] {g1 : G1Codec G} {env : ExecEnv} {p : Plan} {rd : Read
     of the selectors' columns. -/
 structure RepQuot (p : Plan) (b : Quot (Fr r)) (σ : Store) : Prop where
   /-- `QUOTIENT_EVAL_MPTR`. -/
-  eval : σ (.mem "data" (slotIx p .quotientEval)) = wd b.eval
+  eval : σ (.mem .data (slotIx p .quotientEval)) = wd b.eval
   /-- The buckets. -/
-  buckets : ∀ s < p.protocol.selectors.length, σ (.mem "sel" s) = wd (b.buckets.getD s 0)
+  buckets : ∀ s < p.protocol.selectors.length, σ (.mem .sel s) = wd (b.buckets.getD s 0)
 
 end Rel
 
@@ -142,34 +142,34 @@ them, except the buckets, which `RepQuot` gives. -/
 
 /-- **The slots that one piece may change**: the main accumulator, the buckets, the stack. -/
 def pieceW (k : Slot) : Prop :=
-  ∃ i, k = .mem "numer" i ∨ k = .mem "sel" i ∨ k = .mem "stack" i
+  ∃ i, k = .mem .numer i ∨ k = .mem .sel i ∨ k = .mem .stack i
 
 /-- **The slots that everything but the last lines may change**: those of the pieces, and the powers
     of `y`. -/
-def bodyW (k : Slot) : Prop := pieceW k ∨ ∃ i, k = .mem "spow" i
+def bodyW (k : Slot) : Prop := pieceW k ∨ ∃ i, k = .mem .spow i
 
 /-- **The slots that the quotient block may change**: those of `bodyW`, the region `msm`, and
     `QUOTIENT_EVAL_MPTR`. The interpreter's block does not write `msm`; the direct quotient has
     copies and tables there. The later sections overwrite the region before they read it. -/
 def quotW (p : Plan) (k : Slot) : Prop :=
-  bodyW k ∨ (∃ i, k = .mem "msm" i) ∨ k = .mem "data" (slotIx p .quotientEval)
+  bodyW k ∨ (∃ i, k = .mem .msm i) ∨ k = .mem .data (slotIx p .quotientEval)
 
 /-- **The block writes one word of the region `data`**, `QUOTIENT_EVAL_MPTR`. Used by
     `chainFrames` (`Stages/Glue/ChainFrames.lean`): the block keeps what the sections before it have
     left. -/
 theorem quotW_data {p : Plan} {i : ℕ} (h : i ≠ slotIx p .quotientEval) :
-    ¬ quotW p (.mem "data" i) := by
+    ¬ quotW p (.mem .data i) := by
   simpa [quotW, bodyW, pieceW] using h
 
 /-- The block does not write the key. -/
-theorem quotW_vk {p : Plan} (i : ℕ) : ¬ quotW p (.mem "vk" i) := by
+theorem quotW_vk {p : Plan} (i : ℕ) : ¬ quotW p (.mem .vk i) := by
   simp [quotW, bodyW, pieceW]
 
 /-- No piece writes the region `data`. -/
-theorem pieceW_data (i : Nat) : ¬ pieceW (.mem "data" i) := by simp [pieceW]
+theorem pieceW_data (i : Nat) : ¬ pieceW (.mem .data i) := by simp [pieceW]
 
 /-- No piece writes the table of powers. -/
-theorem pieceW_spow (i : Nat) : ¬ pieceW (.mem "spow" i) := by simp [pieceW]
+theorem pieceW_spow (i : Nat) : ¬ pieceW (.mem .spow i) := by simp [pieceW]
 
 /-- **The slots that no piece writes are kept slots** for the compiler's theorem
     (`compile_correct`). -/
@@ -182,9 +182,9 @@ theorem pieceW_scratch : Scratch fun k => ¬ pieceW k where
 
 /-- **The inputs survive every write outside the region `data`.** -/
 theorem quotIn_stable' {G : Type} (p : Plan) (a : Reads (Fr r) G × Lagr (Fr r)) {W : Slot → Prop}
-    (hW : ∀ i, ¬ W (.mem "data" i)) : Stable W (QuotIn p a) := by
+    (hW : ∀ i, ¬ W (.mem .data i)) : Stable W (QuotIn p a) := by
   intro σ σ' h i
-  have e : ∀ k, σ' (.mem "data" k) = σ (.mem "data" k) := fun k => h _ (hW k)
+  have e : ∀ k, σ' (.mem .data k) = σ (.mem .data k) := fun k => h _ (hW k)
   constructor
   · exact fun k hk => (e _).trans (i.evals k hk)
   · exact fun k hk => (e _).trans (i.user k hk)
@@ -213,7 +213,7 @@ theorem quotIn_stable_body {G : Type} (p : Plan) (a : Reads (Fr r) G × Lagr (Fr
     words by position, and a name that the plan lists has one. -/
 theorem evalAt_read {G : Type} {p : Plan} {rd : Reads (Fr r) G} {lg : Lagr (Fr r)} {σ : Store}
     (hi : QuotIn p (rd, lg) σ) {s : CommitSlot} {rot : Int} (h : (s, rot) ∈ p.protocol.evals) :
-    σ (.mem "data" (datIx p (p.evalAt s rot))) = wd (rd.evalNamed p.protocol s rot) :=
+    σ (.mem .data (datIx p (p.evalAt s rot))) = wd (rd.evalNamed p.protocol s rot) :=
   hi.evals _ (List.idxOf_lt_length_of_mem h)
 
 /-! ### The accumulators and the common form -/
@@ -223,7 +223,7 @@ theorem evalAt_read {G : Type} {p : Plan} {rd : Reads (Fr r) G} {lg : Lagr (Fr r
 structure AccRep (cfg : QCfg) (y : Fr r) (a : Accs r) (σ : Store) : Prop
     extends HoldsAccs cfg σ a where
   /-- The powers of `y`. -/
-  pow : ∀ i, 1 ≤ i → i < cfg.npow → σ (.mem "spow" i) = wd (y ^ i)
+  pow : ∀ i, 1 ≤ i → i < cfg.npow → σ (.mem .spow i) = wd (y ^ i)
 
 /-- **The common form of every piece of generated code**: the piece adds the identities `ts`.
 
@@ -237,8 +237,7 @@ structure AccRep (cfg : QCfg) (y : Fr r) (a : Accs r) (σ : Store) : Prop
 def AddsTerms (cfg : QCfg) (In : Store → Prop) (y : Fr r) (ts : List (Item r)) (m : Meaning) :
     Prop :=
   ∀ (a : Accs r) V σ, look V "r" = some rW → look V "y" = some (wd y) → In σ →
-    AccRep cfg y a σ →
-    ∃ σ', m V σ = .next V σ' ∧ AccRep cfg y (a.foldAll y ts) σ' ∧ ∀ k, ¬ pieceW k → σ' k = σ k
+    AccRep cfg y a σ → RunsTo m pieceW (fun V' σ' => V' = V ∧ AccRep cfg y (a.foldAll y ts) σ') V σ
 
 /-- **The fold into the main accumulator** (`mainFoldPC`), for any piece: it adds one identity with
     the value `v`.
@@ -249,9 +248,9 @@ def AddsTerms (cfg : QCfg) (In : Store → Prop) (y : Fr r) (ts : List (Item r))
 theorem mainFold_adds (C : Ctx) (env : ExecEnv) (ω : Oracle) {cfg : QCfg} (M : MainMap) {e : PExpr}
     {y v : Fr r} {a : Accs r} {V : Vars} {σ : Store} (hr : look V "r" = some rW)
     (hy : look V "y" = some (wd y)) (ha : AccRep cfg y a σ)
-    (he : ∀ w, e.toAExpr.eval env V (σ.set (.mem "numer" 0) w) = wd v) :
+    (he : ∀ w, e.toAExpr.eval env V (σ.set (.mem .numer 0) w) = wd v) :
     ∃ σ', semL C env ω (toACodeL (mainFoldPC M e)) V σ = .next V σ' ∧
-      AccRep cfg y (a.foldAll y (onMain [v])) σ' ∧ ∀ k, k ≠ .mem "numer" 0 → σ' k = σ k := by
+      AccRep cfg y (a.foldAll y (onMain [v])) σ' ∧ ∀ k, k ≠ .mem .numer 0 → σ' k = σ k := by
   refine ⟨_, mainFold_sem C env ω M (v := v) hr hy ha.main he, ⟨⟨?_, fun s hs => ?_⟩,
     fun i h1 h2 => ?_⟩, fun k hk => ?_⟩
   · simp only [Store.set, ite_true]; rfl
@@ -272,14 +271,14 @@ theorem FoldsPiece.onAccs {cfg : QCfg} {In : Store → Prop}
   -- Strategy: identities of the main accumulator change no bucket (`hf`); the frame `famW` gives
   -- that the words of the buckets and of the powers are the old ones.
   intro a V σ hr hy hi ha
-  obtain ⟨σ', e, h1, h2⟩ := h a.main V σ hr hy hi ha.main
+  obtain ⟨_, σ', e, ⟨rfl, h1⟩, h2⟩ := h a.main V σ hr hy hi ha.main
   have hf : ∀ (l : List (Fr r)) (b : Accs r), b.foldAll y (onMain l) =
       { b with main := l.foldl (fun x v => x * y + v) b.main } := by
     intro l
     induction l with
     | nil => intro b; rfl
     | cons v l ih => intro b; exact ih (b.fold y .main none v)
-  refine ⟨σ', e, ?_, fun k hk => h2 k ?_⟩
+  refine ⟨_, σ', e, ⟨rfl, ?_⟩, fun k hk => h2 k ?_⟩
   · rw [hf]
     exact ⟨⟨h1, fun s hs => (h2 _ (by simp [famW, numerW])).trans (ha.bucket s hs)⟩,
       fun i h3 h4 => (h2 _ (by simp [famW, numerW])).trans (ha.pow i h3 h4)⟩
@@ -323,8 +322,7 @@ is `AddsTerms` with a condition on the variables before and after. -/
 def AddsBetween (cfg : QCfg) (W : Slot → Prop) (In Out : Store → Prop) (y : Fr r)
     (ts : List (Item r)) (I O : Vars → Prop) (m : Meaning) : Prop :=
   ∀ (a : Accs r) V σ, I V → In σ → AccRep cfg y a σ →
-    ∃ V' σ', m V σ = .next V' σ' ∧ O V' ∧ Out σ' ∧ AccRep cfg y (a.foldAll y ts) σ' ∧
-      ∀ k, ¬ W k → σ' k = σ k
+    RunsTo m W (fun V' σ' => O V' ∧ Out σ' ∧ AccRep cfg y (a.foldAll y ts) σ') V σ
 
 /-- **The variables inside the block**: new ones in front of `V0`, and still `r` is the modulus and
     `y` the challenge, whose word is `y`. -/
@@ -356,15 +354,13 @@ theorem AddsTerms.at (h : AddsTerms cfg In y ts m) {V1 : Vars} (hr : look V1 "r"
     AddsBetween cfg pieceW In (fun _ => True) y ts (· = V1) (· = V1) m := by
   intro a V σ hV hin ha
   subst hV
-  obtain ⟨σ', e, h1, h2⟩ := h a _ σ hr hy hin ha
-  exact ⟨_, σ', e, rfl, trivial, h1, h2⟩
+  exact (h a _ σ hr hy hin ha).mono (fun _ h => h) fun _ _ ⟨e, h1⟩ => ⟨e, trivial, h1⟩
 
 /-- **A piece that keeps the variables**, inside the block. -/
 theorem AddsTerms.inner (h : AddsTerms cfg In y ts m) (V0 : Vars) :
     AddsBetween cfg pieceW In (fun _ => True) y ts (Inner V0 (wd y)) (Inner V0 (wd y)) m := by
   intro a V σ hV hin ha
-  obtain ⟨σ', e, h1, h2⟩ := h a V σ hV.2.1 hV.2.2 hin ha
-  exact ⟨V, σ', e, hV, trivial, h1, h2⟩
+  exact (h a V σ hV.2.1 hV.2.2 hin ha).mono (fun _ h => h) fun _ _ ⟨e, h1⟩ => ⟨e ▸ hV, trivial, h1⟩
 
 end Between
 

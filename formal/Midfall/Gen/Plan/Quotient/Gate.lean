@@ -7,14 +7,20 @@ import Midfall.Ir.Blocks.Quotient.Emit
 ## Purpose
 A gate that is computed by generated Yul (the first gates of the circuit, and the native ones) is a
 list of `let` lines, given to the builders as steps (`QStep`). This file computes the steps from the
-polynomial: every query gets the memory word of its evaluation, the emitter of
+polynomial: every query gets the memory word of its evaluation (`lowerN`), the emitter of
 `Midfall.Ir.Blocks.Quotient.Emit` gives the lines, and chains of seven limbs become one call of a
-helper. Layer 3 (`Gen`) of SPEC §5.3.
+helper. A gate that the interpreter computes is lowered by the same function, and the names of the
+columns are forgotten (`lower`): Rust has two functions for the two (`evaluate_basic` and
+`quotient_expr_from_expression`), with the same tests; here the tests and the errors are written
+once. Layer 3 (`Gen`) of SPEC §5.3.
 
 ## Main definitions
 * `evalWord`: the memory word that holds a column's evaluation.
-* `lowerN`: a constraint-system expression, each query with its word. It is `lower` for the
-  emitter: the same tests, the same errors, and the names of the columns are kept.
+* `lowerN`: **the lowering of a gate**: a constraint-system expression, each query with its word
+  and its column. It is the only one: the emitter reads it, and the bytecode compiler reads it with
+  the columns forgotten.
+* `EvalWord.toQ`, `NExpr.toQ`, `lower`: the names forgotten; `lower` is `lowerN` followed by
+  `NExpr.toQ`, the bytecode compiler's lowering.
 * `mulBy`, `nextMul`, `summand`, `chain`, `fuseChain`, `fuseLimb7`: the fusion of seven-limb chains.
 * `QStep.reads`, `unbound`: the names a step reads; the first one that no step before binds.
 * `gateIdent`: **the identity of a gate**, its steps, its result and its target. `boundIdent`: the
@@ -53,7 +59,8 @@ Rust does not test that the names the fusion removes are not read later
 ## References
 `src/lowering/quotient.rs` of `proofs/solidity-verifier` at the pin `33281c58`: 932-948,
 1146-1274; `src/lowering/quotient_numerator/yul_emit.rs`: 830-852, 1024-1066, 1095-1110;
-`src/lowering/quotient_numerator/vm/mod.rs`: 509-533, 3659-3694. SPEC §7.4; PLAN §3 decision 65.
+`src/lowering/quotient_numerator/vm/mod.rs`: 509-533, 2338-2455, 3659-3694. SPEC §7.4; PLAN §3
+decisions 55 and 65.
 -/
 set_option autoImplicit false
 
@@ -83,16 +90,25 @@ def evalWord (k : ColKind) (c : Nat) (rot : Int) : Except QError (Option EvalWor
       | some a => .ok (some (.at a))
       | none => .error (.missingChallenge c)
 
-/-- **A query**, with its word; the error `queryIndex` when its index is not the key's (`ok`), as in
-    `lower`. -/
+/-- **A query**, with its word; the error `queryIndex` when its index is not the key's (`ok`). -/
 def queryN (ok : Bool) (k : ColKind) (c : Nat) (rot : Int) : Except QError NExpr :=
   if ok then (evalWord cs L k c rot).map fun
     | some w => .col k c rot w
     | none => .selector c
   else .error (.queryIndex c rot)
 
-/-- **The expression the emitter gets** from a polynomial of the constraint system: `lower`, with
-    the column of each query kept, because the emitter names the variables after them. -/
+/-- **The lowering of a gate expression**: the expression the emitter gets from a polynomial of
+    the constraint system (Rust `evaluate_basic`, `yul_emit.rs:1024-1066`), and, with the columns
+    forgotten, the one the bytecode compiler gets (`lower`). `cs` is the key's constraint system.
+
+    * A query keeps its column and rotation, because the emitter names the variables after them,
+      and gets the word that holds its evaluation (`evalWord`); a query of a simple selector's
+      column is `.selector`, whose value is 1; a query of a public (not committed) instance column
+      is the word `INSTANCE_EVAL_MPTR`.
+    * A constant is given as its number below the modulus.
+    * Nothing is simplified: Rust does not either.
+
+    Difference from Rust: the test `isQuery`, see `QError.queryIndex`. -/
 def lowerN : Expression (Fr p) → Except QError NExpr
   | .constant c => .ok (.const c.val)
   | .selector _ => .error .virtualSelector
@@ -119,6 +135,36 @@ def lowerN : Expression (Fr p) → Except QError NExpr
       .ok (.scaled x c.val)
 
 end
+
+/-! ### The bytecode compiler's form -/
+
+/-- **A word as an operand of the bytecode compiler**: by its address; the word `INSTANCE_EVAL_MPTR`
+    is a token there (Rust `ptr_to_quotient_mem`, `vm/mod.rs:2433-2455`). -/
+def _root_.Midfall.Ir.Qvm.EvalWord.toQ : EvalWord → QMem
+  | .at a => .lit a
+  | .sym _ _ => .token instanceEvalToken
+
+/-- **An expression of the emitter, its columns forgotten**: the bytecode compiler's expression with
+    the same words. A constant is the scalar of its number. A simple selector is the constant 1,
+    because the linearization takes the selector out of the gate and the Reference verifier puts 1
+    in its place (`Verifier.readFixedEvals`); `scaled a c` is the product of `a` and the constant
+    `c`, in this order (Rust `vm/mod.rs:2338-2359`). -/
+def _root_.Midfall.Ir.Qvm.NExpr.toQ (p : ℕ) : NExpr → QExpr (Fr p)
+  | .const c => .const c
+  | .selector _ => .const 1
+  | .col _ _ _ w => .mem w.toQ
+  | .neg a => .neg (a.toQ p)
+  | .sum a b => .add (a.toQ p) (b.toQ p)
+  | .prod a b => .mul (a.toQ p) (b.toQ p)
+  | .scaled a c => .mul (a.toQ p) (.const c)
+
+/-- **The lowering of a gate for the bytecode compiler** (Rust `quotient_expr_from_expression` with
+    the closures of `DataQuotientExpressionEnv`, `vm/mod.rs:2338-2420`): `lowerN`, with the columns
+    forgotten. Its tests and its errors are those of `lowerN`; its equations, case by case, are
+    those of Rust's function (`lower_eqns`, `Midfall/Proofs/Quotient/Lower.lean`). -/
+def lower {p : ℕ} (cs : ConstraintSystem (Fr p)) (L : QLayout) (e : Expression (Fr p)) :
+    Except QError (QExpr (Fr p)) :=
+  (lowerN cs L e).map (NExpr.toQ p)
 
 /-! ### Seven-limb chains -/
 

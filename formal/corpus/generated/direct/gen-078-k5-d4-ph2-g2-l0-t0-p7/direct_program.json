@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "m": 11,
+  "gates": {"base":0,"count":2},
+  "permutation": {"base":2,"count":9},
+  "lookup": {"base":11,"count":0},
+  "trash": {"base":11,"count":0},
+  "simple_selector_cols": [],
+  "vectors": [],
+  "runs": [],
+  "tables": [],
+  "pool": [
+    {"name":"QC_0","value":"0x8142f2d726470591a12234e595ca669b5f2bcaa073ed672609ffb4d58d9b235","label":"0x8142f2d726470591a12234e595ca669b5f2bcaa073ed672609ffb4d58d9b235"},
+    {"name":"QC_1","value":"0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000000","label":"(-1)"}
+  ],
+  "small_constants": [],
+  "constant_table": {"words":2,"run_offsets":[],"pool_offset":0},
+  "helper_shapes": {"linear":[],"by_degree":[],"products":[]},
+  "layout": {
+    "state_mptr": 17440,
+    "state_words": 13,
+    "main_acc": 17440,
+    "r_mptr": 17472,
+    "y_pow_mptr": 17504,
+    "buckets": [],
+    "stack_mptr": 17856,
+    "stack_words": 26,
+    "views": [],
+    "shifted_views": [],
+    "tables": [],
+    "family_scratch_mptr": 17856,
+    "family_scratch_words": 26,
+    "total_words": 39,
+    "const_table_mptr": 6400,
+    "runs": [],
+    "pool": [6400,6432],
+    "slots": [[["advice",0,0],14688],[["advice",1,-2],14976],[["advice",1,-1],14944],[["advice",2,1],14912],[["advice",3,0],14880],[["advice",4,0],14816],[["fixed",0,1],15008],[["fixed",1,1],15040]],
+    "schedule": [["identity",0],["identity",1]]
+  },
+  "identities": [
+    {"j":0,"gate_index":0,"gate_name":"generated gate 0","polynomial_index":0,"constraint_name":"poly 0","target":"main","y_exponent":10,"expr":["mul",["fixed",0,1],["add",["mul",["advice",2,1],["const","0x8142f2d726470591a12234e595ca669b5f2bcaa073ed672609ffb4d58d9b235"]],["neg",["advice",3,0]]]]},
+    {"j":1,"gate_index":1,"gate_name":"generated gate 1","polynomial_index":0,"constraint_name":"poly 0","target":"main","y_exponent":9,"expr":["mul",["fixed",1,1],["add",["mul",["const","0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000000"],["mul",["mul",["advice",1,-1],["advice",0,0]],["advice",1,-2]]],["neg",["advice",4,0]]]]}
+  ]
+}

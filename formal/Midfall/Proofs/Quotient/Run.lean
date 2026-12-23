@@ -104,32 +104,32 @@ theorem add_w (hp : p = frMod) (a b : Fr p) :
     native calls have more scratch memory, so the set is a parameter. -/
 structure Scratch (K : Slot → Prop) : Prop where
   /-- The words the program reads. -/
-  words : ∀ i, K (.mem "data" i)
+  words : ∀ i, K (.mem .data i)
   /-- The powers of `y`. -/
-  spow : ∀ i, K (.mem "spow" i)
+  spow : ∀ i, K (.mem .spow i)
   /-- The main accumulator changes. -/
-  numer : ∀ i, ¬ K (.mem "numer" i)
+  numer : ∀ i, ¬ K (.mem .numer i)
   /-- The buckets change. -/
-  sel : ∀ i, ¬ K (.mem "sel" i)
+  sel : ∀ i, ¬ K (.mem .sel i)
   /-- The stack changes. -/
-  stack : ∀ i, ¬ K (.mem "stack" i)
+  stack : ∀ i, ¬ K (.mem .stack i)
 
 /-- **The accumulators are in memory**: the main one, and the buckets the layout has. -/
 structure HoldsAccs (cfg : QCfg) (σ : Store) (A : Accs p) : Prop where
   /-- The main accumulator. -/
-  main : σ (.mem "numer" 0) = frWord A.main
+  main : σ (.mem .numer 0) = frWord A.main
   /-- The buckets. -/
-  bucket : ∀ s < cfg.nsel, σ (.mem "sel" s) = frWord (A.bucket s)
+  bucket : ∀ s < cfg.nsel, σ (.mem .sel s) = frWord (A.bucket s)
 
 /-- The spilled words, the topmost first: the last of the list is in word 0 of the stack. -/
 def Spilled (σ : Store) : List (Fr p) → Prop
   | [] => True
-  | x :: l => σ (.mem "stack" l.length) = frWord x ∧ Spilled σ l
+  | x :: l => σ (.mem .stack l.length) = frWord x ∧ Spilled σ l
 
 omit [Fact (Nat.Prime p)] in
 /-- The spilled words do not change when only higher stack words or other regions do. -/
 theorem Spilled.congr {σ τ : Store} : ∀ {l : List (Fr p)}, Spilled σ l →
-    (∀ i < l.length, τ (.mem "stack" i) = σ (.mem "stack" i)) → Spilled τ l := by
+    (∀ i < l.length, τ (.mem .stack i) = σ (.mem .stack i)) → Spilled τ l := by
   intro l
   induction l with
   | nil => intros; trivial
@@ -154,9 +154,9 @@ structure Linked (cfg : QCfg) (len : Nat) (K : Slot → Prop) (σ0 : Store)
   /-- An allowed position of the constant table has the canonical word of its value. -/
   const : ∀ c, O.const c → cfg.const c = frWord (M.const c)
   /-- An allowed address holds the canonical word of its value. -/
-  word : ∀ q, O.addr q → σ0 (.mem "data" (dIdx cfg len q)) = frWord (wordV M.mem q)
+  word : ∀ q, O.addr q → σ0 (.mem .data (dIdx cfg len q)) = frWord (wordV M.mem q)
   /-- An allowed bucket exists, and its power is in the table. -/
-  fold : ∀ s g, O.fold s g → s < cfg.nsel ∧ (g ≠ 0 → σ0 (.mem "spow" g) = frWord (M.y ^ g))
+  fold : ∀ s g, O.fold s g → s < cfg.nsel ∧ (g ≠ 0 → σ0 (.mem .spow g) = frWord (M.y ^ g))
   /-- The native calls. -/
   native : ∀ n off, O.native n → Adds cfg K σ0 (nat n off) (M.nat n)
 
@@ -209,7 +209,7 @@ theorem zero_w (hp : p = frMod) : (0 : U256) = frWord (0 : Fr p) := by
 
 /-- An allowed address, read in a store with the kept slots of the start. -/
 theorem Linked.read (H : Linked cfg len K σ0 nat M O) {σ : Store} (hσ : ∀ x, K x → σ x = σ0 x)
-    {q : Nat} (h : O.addr q) : σ (.mem "data" (dIdx cfg len q)) = frWord (wordV M.mem q) :=
+    {q : Nat} (h : O.addr q) : σ (.mem .data (dIdx cfg len q)) = frWord (wordV M.mem q) :=
   (hσ _ (H.scratch.words _)).trans (H.word q h)
 
 /-- An allowed position, as the arms read it. -/
@@ -279,8 +279,8 @@ theorem ma7_word (H : Linked cfg len K σ0 nat M O) {σ : Store} (hσ : ∀ x, K
 
 /-- What a spill leaves: every slot outside the stack, and the stack words below. -/
 theorem spillS_eq (a : QAbs) (top : U256) (σ : Store) :
-    (∀ x, (∀ i, x ≠ .mem "stack" i) → spillS a top σ x = σ x) ∧
-    ∀ i < a.depth, spillS a top σ (.mem "stack" i) = σ (.mem "stack" i) := by
+    (∀ x, (∀ i, x ≠ .mem .stack i) → spillS a top σ x = σ x) ∧
+    ∀ i < a.depth, spillS a top σ (.mem .stack i) = σ (.mem .stack i) := by
   unfold spillS
   refine ⟨fun x hx => ?_, fun i hi => ?_⟩ <;> split <;> try rfl
   · exact ite_eq_right (hx _)
@@ -323,7 +323,7 @@ omit [Fact (Nat.Prime p)] in
 /-- **An instruction that replaces the two topmost words** by the word of `x`. -/
 theorem sim_binary {A : Accs p} {l : List (Fr p)} {b c : Fr p} {a : QAbs} {top : U256} {σ : Store}
     (h : Sim cfg K σ0 ⟨b :: c :: l, A⟩ a top σ) (x : Fr p) (o : Nat) :
-    σ (.mem "stack" (a.depth - 1)) = frWord c ∧
+    σ (.mem .stack (a.depth - 1)) = frWord c ∧
     Sim cfg K σ0 ⟨x :: l, A⟩ ⟨o, a.depth - 1, true⟩ (frWord x) σ := by
   have hd : a.depth = l.length + 1 := h.depth
   obtain ⟨-, w1, w2⟩ := h.words b (c :: l) rfl
@@ -338,8 +338,8 @@ theorem sim_fold (H : Linked cfg len K σ0 nat M O) {A : Accs p} {b : Fr p} {a :
   have hp := H.field
   obtain ⟨hs, hg⟩ := H.fold s g hf
   obtain ⟨rfl, -⟩ := h.words b [] rfl
-  have hv : (if g = 0 then σ (.mem "sel" s) else
-      Op3.mulmod.eval (σ (.mem "sel" s)) (σ (.mem "spow" g)) rW) =
+  have hv : (if g = 0 then σ (.mem .sel s) else
+      Op3.mulmod.eval (σ (.mem .sel s)) (σ (.mem .spow g)) rW) =
       frWord (A.bucket s * M.y ^ g) := by
     split
     · next h0 => rw [h.accs.bucket s hs, h0, pow_zero, mul_one]
@@ -349,11 +349,11 @@ theorem sim_fold (H : Linked cfg len K σ0 nat M O) {A : Accs p} {b : Fr p} {a :
   · simp [foldS, Store.set, Accs.fold, h.accs.main, mul_w hp]
   · by_cases hi' : i = s
     · subst hi'
-      simp only [foldS, Store.set, Slot.mem.injEq, String.reduceEq, false_and, ite_true, ite_false]
+      simp only [foldS, Store.set, Slot.mem.injEq, reduceCtorEq, false_and, ite_true, ite_false]
       rw [hv, add_w hp, Accs.fold]; simp
     · simp [foldS, Store.set, Accs.fold, hi', h.accs.bucket i hi]
-  · have h1 : x ≠ .mem "sel" s := fun e => H.scratch.sel s (e ▸ hx)
-    have h2 : x ≠ .mem "numer" 0 := fun e => H.scratch.numer 0 (e ▸ hx)
+  · have h1 : x ≠ .mem .sel s := fun e => H.scratch.sel s (e ▸ hx)
+    have h2 : x ≠ .mem .numer 0 := fun e => H.scratch.numer 0 (e ▸ hx)
     simp only [foldS, Store.set, h1, h2, ite_false]
     exact h.kept x hx
 

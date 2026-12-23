@@ -40,7 +40,7 @@ variable {C : Ctx} {m : MainMap} {S : OpeningSchedule} {fs : Option (List String
 /-! ### The frame below the payload -/
 
 /-- The slots after the first `a` words of the frame are written. -/
-abbrev pcsD (L : Layout) (a : Nat) : DSet := (persD L true).write L "pcs" 0 a
+abbrev pcsD (L : Layout) (a : Nat) : DSet := (persD L true).write L .pcs 0 a
 
 /-- Writing words that overlap or touch the first `a` ones makes a longer beginning. -/
 theorem dle_extend {L : Layout} {D : DSet} {r : RegionName} {a i w b : Nat} (h1 : i ≤ a)
@@ -56,17 +56,17 @@ theorem dle_extend {L : Layout} {D : DSet} {r : RegionName} {a i w b : Nat} (h1 
 
 /-- The frame's nine words: their addresses, and that they are inside the region. -/
 theorem pcs_at (hS : Sched C m S) {i : Nat} (hi : i < 9) :
-    S.lowMptr + 32 * i = C.L.addr "pcs" i ∧ i < (C.L.region "pcs").words := by
+    S.lowMptr + 32 * i = C.L.addr .pcs i ∧ i < (C.L.region .pcs).words := by
   have h1 := hS.room.low
-  simp only [Layout.addr, hS.main.low "pcs" (by decide), hS.lowA, true_and]
+  simp only [Layout.addr, hS.main.low .pcs (by decide), hS.lowA, true_and]
   omega
 
 /-- The frame is below the payload: `persD` stays. -/
 theorem pcs_pers (hS : Sched C m S) {D : DSet} (hD : DLe C.L (persD C.L true) D) {i w : Nat}
-    (h : i + w ≤ 9) : DLe C.L (persD C.L true) (D.write C.L "pcs" i w) := by
+    (h : i + w ≤ 9) : DLe C.L (persD C.L true) (D.write C.L .pcs i w) := by
   have h1 := hS.room.low
   refine persD_write hS.main hS.ok hD _ _ _ (Or.inr (Or.inr (Or.inl ?_)))
-  simp only [Layout.addr, hS.main.low "pcs" (by decide), hS.main.vk]
+  simp only [Layout.addr, hS.main.low .pcs (by decide), hS.main.vk]
   omega
 
 section Steps
@@ -79,7 +79,7 @@ theorem toFrame_ok (hS : Sched C m S) {a b i j : Nat} {r : RegionName} {src : PE
     (hss : src.toAExpr.stat rK = some (BitVec.ofNat 256 (C.L.addr r j)))
     (hw : j + 4 ≤ (C.L.region r).words)
     (hD : ∀ k < 4, (persD C.L true).has C.L r (j + k) = true) :
-    Acc1 C fs (fst' ns rK (pcsD C.L a)) (copyPt (S.lowAdr i) "pcs" i src (r, j)).toACode
+    Acc1 C fs (fst' ns rK (pcsD C.L a)) (copyPt (S.lowAdr i) .pcs i src (r, j)).toACode
       (fst' ns rK (pcsD C.L b)) := by
   have hp := pcs_at hS (i := i) (by omega)
   have hp3 := pcs_at hS (i := i + 3) (by omega)
@@ -91,7 +91,7 @@ theorem toFrame_ok (hS : Sched C m S) {a b i j : Nat} {r : RegionName} {src : PE
 /-- **A scalar is stored after the point**: word `i` of the frame. -/
 theorem scalar_ok (hS : Sched C m S) {i : Nat} (hi : i < 9) {e : PExpr}
     (he : ∀ D, DLe C.L (persD C.L true) D → e.toAExpr.ok C.L (fst' ns rK D) = true) :
-    Acc1 C fs (fst' ns rK (pcsD C.L i)) (PCode.store (S.lowAdr i) "pcs" i e).toACode
+    Acc1 C fs (fst' ns rK (pcsD C.L i)) (PCode.store (S.lowAdr i) .pcs i e).toACode
       (fst' ns rK (pcsD C.L (i + 1))) := by
   have hp := pcs_at hS hi
   exact Acc1.weaken (storeE rfl (by rw [← hp.1]; rfl) hp.2 (hS.main.isRom (by decide))
@@ -103,21 +103,21 @@ theorem scalar_ok (hS : Sched C m S) {i : Nat} (hi : i < 9) {e : PExpr}
 theorem frameCall_ok (hS : Sched C m S) (hr : "r" ∈ ns) (hs : "success" ∈ ns)
     {site p i a w : Nat} (hw : i + w ≤ a) (h4 : 4 ≤ w) (ha : a ≤ 9) :
     Acc1 C fs (fst' ns rK (pcsD C.L a)) (flagCallIfPC "success" site
-        { addr := p, inE := S.lowAdr i, inR := "pcs", inI := i, inW := w,
-          outE := S.lowAdr i, outR := "pcs", outI := i, outW := 4,
+        { addr := p, inE := S.lowAdr i, inR := .pcs, inI := i, inW := w,
+          outE := S.lowAdr i, outR := .pcs, outI := i, outW := 4,
           inF := .hexMin, outF := .hexMin }).toACode
       (fst' ns rK (pcsD C.L a)) := by
   have hp := pcs_at hS (i := i) (by omega)
   have hp' := pcs_at hS (i := i + w - 1) (by omega)
-  have hA : (S.lowAdr i).toAExpr.stat rK = some (BitVec.ofNat 256 (C.L.addr "pcs" i)) := by
+  have hA : (S.lowAdr i).toAExpr.stat rK = some (BitVec.ofNat 256 (C.L.addr .pcs i)) := by
     rw [← hp.1]; rfl
-  have hro : C.L.isRom "pcs" = false := hS.main.isRom (by decide)
-  have hD : ∀ j < w, (pcsD C.L a).has C.L "pcs" (i + j) = true := fun j hj => by
+  have hro : C.L.isRom .pcs = false := hS.main.isRom (by decide)
+  have hD : ∀ j < w, (pcsD C.L a).has C.L .pcs (i + j) = true := fun j hj => by
     rw [DSet.has_write_iff]; exact Or.inl ⟨rfl, by omega, by omega⟩
-  have hD4 : ∀ j < 4, (pcsD C.L a).has C.L "pcs" (i + j) = true := fun j hj => hD j (by omega)
-  have hW : i + w ≤ (C.L.region "pcs").words := by omega
-  have hW4 : i + 4 ≤ (C.L.region "pcs").words := by omega
-  have hk : DLe C.L (pcsD C.L a) ((pcsD C.L a).write C.L "pcs" i 4) :=
+  have hD4 : ∀ j < 4, (pcsD C.L a).has C.L .pcs (i + j) = true := fun j hj => hD j (by omega)
+  have hW : i + w ≤ (C.L.region .pcs).words := by omega
+  have hW4 : i + 4 ≤ (C.L.region .pcs).words := by omega
+  have hk : DLe C.L (pcsD C.L a) ((pcsD C.L a).write C.L .pcs i 4) :=
     dle_extend (by omega) (by omega)
   exact flagR hS.main (Or.inr (by simp)) hs hr (io_ok rfl rfl rfl hA hA hW hW4 hD hD4 hro)
     (DLe.refl _ _) hk
@@ -128,7 +128,7 @@ theorem toData_ok (hS : Sched C m S) (w : OpeningWord) (hw : w.entry.2 + 4 ≤ 2
     (hso : ∀ T, src.toAExpr.ok C.L T = true)
     (hss : src.toAExpr.stat rK = some (BitVec.ofNat 256 (C.L.addr r j)))
     (hw' : j + 4 ≤ (C.L.region r).words) (hr : ∀ k < 4, D.has C.L r (j + k) = true) :
-    Acc1 C fs (fst' ns rK D) (copyPt (S.adr w) "data" (S.ix w) src (r, j)).toACode
+    Acc1 C fs (fst' ns rK D) (copyPt (S.adr w) .data (S.ix w) src (r, j)).toACode
       (fst' ns rK (persD C.L true)) := by
   have hn := hS.namedRange w (k := 0) (n := 4) (by omega)
   exact Acc1.weaken (copyE rfl (hS.adr_ok w (by omega) _) (hso _) hss hn hw'
@@ -144,11 +144,11 @@ theorem pairingInputs_ok (hS : Sched C m S) {ns : List String} (hns : Scope ns) 
       (fst' ns rK (persD C.L true)) := by
   have h := hS.main
   have dat : ∀ (w : OpeningWord), w.entry.2 + 4 ≤ 220 → ∀ k < 4,
-      (persD C.L true).has C.L "data" (S.ix w + k) = true := fun w hw k hk =>
+      (persD C.L true).has C.L .data (S.ix w + k) = true := fun w hw k hk =>
     persD_data h hS.ok true (hS.named w (k := k) (by omega)).2
   have k12 := hS.key (i := 12) (by decide)
   have k15 := hS.key (i := 15) (by decide)
-  have rng : ∀ (w : OpeningWord), w.entry.2 + 4 ≤ 220 → S.ix w + 4 ≤ (C.L.region "data").words :=
+  have rng : ∀ (w : OpeningWord), w.entry.2 + 4 ≤ 220 → S.ix w + 4 ≤ (C.L.region .data).words :=
     fun w hw => hS.namedRange w (k := 0) (n := 4) (by omega)
   have sub : ∀ a ≤ 9, DLe C.L (persD C.L true) (pcsD C.L a) := fun a ha =>
     pcs_pers hS (DLe.refl _ _) (by omega)

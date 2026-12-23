@@ -96,7 +96,7 @@ def EvalWord.fmt : EvalWord → NumFmt
 
 /-- The load of the word. `d` is `CHALLENGE_MPTR`, where the region `data` starts. -/
 def EvalWord.loadPE (d : Nat) (w : EvalWord) : PExpr :=
-  .load (.lit w.addr w.fmt) "data" (dataIx d w.addr)
+  .load (.lit w.addr w.fmt) .data (dataIx d w.addr)
 
 /-- **What every native body needs to know of the memory map**: the map of the main block, and the
     addresses of seven words that Solidity constants name (Rust `VerifierMemoryLayout`,
@@ -125,7 +125,7 @@ structure NativePlan extends MainMap where
 
 /-- `mload(NAME)`, for a constant `NAME` of value `a` in the region `data`. -/
 def NativePlan.named (P : NativePlan) (s : String) (a : Nat) : PExpr :=
-  .load (pn s a) "data" (dataIx P.dataBase a)
+  .load (pn s a) .data (dataIx P.dataBase a)
 
 /-- **One identity into the main accumulator** `A`, for the value of the variable `v`: `A := A · y`,
     then `A := A + v`, both modulo `r` (`push_structured_main_fold`, `quotient.rs:1277-1286`); or

@@ -1,0 +1,12 @@
+00000 05 push_mem_u16 0x34a0
+00003 08 neg
+00004 10 add_mem_u16 0x33e0
+00007 05 push_mem_u16 0x34a0
+00010 08 neg
+00011 06 add
+00012 05 push_mem_u16 0x3480
+00015 08 neg
+00016 06 add
+00017 11 mul_mem_u16 0x3540
+00020 0a fold_main
+00021 1b native_identity 0x0

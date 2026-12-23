@@ -159,7 +159,7 @@ theorem expected_ok {S0 : SState} {K : List (String × U256)} {ns : List String}
     (hx : "linearization_expected_eval" ∉ ns) (hq : DataAt (room cfg prog) qe) :
     Acc (qC L F) none (GS L (room cfg prog) (Xq L cfg prog S0) ns K 0)
       (toACodeL (qExpectedPC cfg (qlen prog) qe))
-      (lb ("linearization_expected_eval" :: ns) K ((Dh L cfg prog S0 0).write L "data"
+      (lb ("linearization_expected_eval" :: ns) K ((Dh L cfg prog S0 0).write L .data
         (dataIx (cfg.dataAddr (qlen prog)) qe) 1)) := by
   have hS' := hS.cons "linearization_expected_eval"
   refine Acc.cons (Acc1.letE_new hS ?_ hx (h.varFree (by decide)))
@@ -179,7 +179,7 @@ theorem finish_ok {S0 : SState} {K : List (String × U256)} {ns : List String} (
     (hq : PartsWf cfg prog m hs q) :
     Acc (qC L F) none (GS L (room cfg prog) (Xq L cfg prog S0) ns K 0)
       (toACodeL (qSuffixPC cfg (qlen prog) (q.trash.map .flush) q.tails q.quotEval))
-      (lb ("linearization_expected_eval" :: ns) K ((Dh L cfg prog S0 0).write L "data"
+      (lb ("linearization_expected_eval" :: ns) K ((Dh L cfg prog S0 0).write L .data
         (dataIx (cfg.dataAddr (qlen prog)) q.quotEval) 1)) := by
   have hfr : ∀ x, x ∉ inNames → x ∉ ns := fun x hx hc => hx (hin x hc)
   have hno : ∀ x ∈ ns, stepName x = false := fun x hx => by

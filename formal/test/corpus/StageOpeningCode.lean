@@ -67,12 +67,12 @@ def comsF : Facts :=
   ((List.range p.protocol.limbs).flatMap fun j =>
     at' (p.opening.limbMptr + 128 * j) (a.1.ptNamed p.protocol (.limb j))) ++
   (p.protocol.selectors.flatMap fun c => at' (p.fixedCom c) (vk.fixedCommitments.getD c 1)) ++
-  ptF toyCodec "data" (p.opening.ix .fCom) (a.1.ptNamed p.protocol .fCom)
+  ptF toyCodec .data (p.opening.ix .fCom) (a.1.ptNamed p.protocol .fCom)
 
 /-- `RepMsmIn`, without the calldata. -/
 def msmInF (fe : Fr r) : Facts :=
   dF (p.opening.ix .x4) a.1.x4 ++
-    [(("data", p.opening.ix .qEvalCptr), BitVec.ofNat 256 p.layout.qEvalsCptr)] ++
+    [((.data, p.opening.ix .qEvalCptr), BitVec.ofNat 256 p.layout.qEvalsCptr)] ++
     dF (p.opening.ix .fEval) fe ++ dF (p.opening.ix .quotient) a.2.2.1 ++
     dF (p.opening.ix .quotient + 1) a.2.2.2 ++ x1F p a ++ bucketsF p a ++ comsF p vk a
 
@@ -145,18 +145,18 @@ def pairsWritten : List String :=
     [("lin_x_split", wd a.2.2.1), ("lin_one_minus_x_n", wd a.2.2.2), ("r", rW)]
   let σ := storeOf (x1F p a ++ bucketsF p a ++ comsF p vk a)
   let code := Midfall.Ir.toACodeL (S.pairsPC S.msmFrame 0 S.entries ++
-    Midfall.Ir.pairPC S.msmFrame (S.msmTerms - 1) (S.adr .fCom) ("data", S.ix .fCom)
+    Midfall.Ir.pairPC S.msmFrame (S.msmTerms - 1) (S.adr .fCom) (.data, S.ix .fCom)
       (Midfall.Ir.pv (Midfall.Ir.idxName "x4_pow_" n)))
   match semL (ctx p) {} (Oracle.ordinary fun _ _ => none) code V σ with
   | .next V' σ' =>
       let out : Facts := (msmPairsT p vk a).zipIdx.flatMap fun (q, i) =>
-        ptF toyCodec "msm" (5 * i) q.1 ++ [(("msm", 5 * i + 4), wd q.2)]
+        ptF toyCodec .msm (5 * i) q.1 ++ [((.msm, 5 * i + 4), wd q.2)]
       let new := V'.take (V'.length - V.length)
       (if V'.drop new.length == V then [] else ["pairs: variables"]) ++
       (if new.all fun b => (List.range 200).any fun k => b.1 == Midfall.Ir.OpeningSchedule.linQ k ||
         b.1 == Midfall.Ir.OpeningSchedule.linC k then [] else ["pairs: names"]) ++
       (if holds out σ' then [] else ["pairs: the words"]) ++
-      (if (watched p).all fun (q, i) => inZ [("msm", 0, 5 * S.msmTerms)] q i ||
+      (if (watched p).all fun (q, i) => inZ [(.msm, 0, 5 * S.msmTerms)] q i ||
         σ' (.mem q i) == σ (.mem q i) then [] else ["pairs: frame"])
   | _ => ["pairs: the end"]
 
@@ -168,14 +168,15 @@ def circuit (H : Hash) (acc : Toy × Toy) : List String :=
   let fe := (fEvalT p vk a.1 a.2.1).toOption
   let k := openingT p vk g a.1 a.2.1 a.2.2
   let run := fun n i o z c => runBlock p a H n i o z c toyPc
-  let xin := dF (p.opening.ix .x) a.1.x ++ [(("vk", 4), wd vk.domain.omega), (("vk", 5), wd vk.domain.omegaInv)]
+  let xin := dF (p.opening.ix .x) a.1.x ++
+    [((.vk, 4), wd vk.domain.omega), ((.vk, 5), wd vk.domain.omegaInv)]
   shape p ++
   (if holds (evalsF p a ++ comsF p vk a) (storeOf inp) then [] else ["W6i"]) ++
   -- W6s
   stable "entry" inp (openingZ p) ++ stable "rotations" (rotsF p vk a) (x1PowersZ p ++ evalSetsZ p) ++
   stable "x1 powers" (x1F p a) (evalSetsZ p ++ fEvalZ p) ++
   stable "accumulator" (accF toyCodec p (some acc)) (openingZ p) ++
-  stable "vk" ((List.range 200).map fun j => (("vk", j), 0)) (openingZ p ++ batchZ p) ++
+  stable "vk" ((List.range 200).map fun j => ((.vk, j), 0)) (openingZ p ++ batchZ p) ++
   -- W6.1 to W6.6, each from its own relation
   run "rotations" xin (some (rotsF p vk a)) (rotationsZ p) (rotationsC p) ++
   run "x1 powers" (dF (p.opening.ix .x1) a.1.x1) (some (x1F p a)) (x1PowersZ p) (x1PowersC p) ++
@@ -206,7 +207,7 @@ def circuit (H : Hash) (acc : Toy × Toy) : List String :=
 /-- **WV on one pair**: the verdict against the pairing equation, for the secret `τ`. -/
 def verdict (τ : Fr r) (k : PairIn Toy) : List String :=
   let g2w (i : Nat) (Q : Toy) : Facts := (List.range 8).map fun j =>
-    (("vk", i + j), wordFrom (toyG2.toEip Q).data.toList (32 * j))
+    ((.vk, i + j), wordFrom (toyG2.toEip Q).data.toList (32 * j))
   let σ := storeOf (pairF toyCodec p k ++ g2w 16 (.ofAdd 1) ++ g2w 24 (Multiplicative.ofAdd (-τ)))
   let good : Bool := (show Fr r from Multiplicative.toAdd k.lhs) * τ = Multiplicative.toAdd k.rhs
   match semL (ctx p) {} (Oracle.ordinary toyPc) (verdictC p 40) V₀ σ, good with
@@ -234,19 +235,19 @@ def controls (H : Hash) : List String :=
     runBlock p a H "pairing inputs" pin (some out) z (pairingInputsC p 40) Pc
   (if (msm inp (finalMsmZ p) toyPc).isEmpty ∧ (pr (pairingInputsZ p) toyPc pout).isEmpty then []
     else ["the true statements"]) ++
-  found "x4 left out" (msm (without "data" (p.opening.ix .x4) inp) (finalMsmZ p) toyPc) ++
+  found "x4 left out" (msm (without .data (p.opening.ix .x4) inp) (finalMsmZ p) toyPc) ++
   -- the power of the linearized polynomial: a committed instance column has no pair, so its power is
   -- not read
   (let i := ((p.sets.find? (·.coms.contains none)).map (·.coms.idxOf none)).getD 0
    found "a power of x1 left out"
-    (msm (without "data" (p.opening.ix .x1Powers + i) inp) (finalMsmZ p) toyPc)) ++
-  found "a word of f_com left out" (msm (without "data" (p.opening.ix .fCom + 3) inp) (finalMsmZ p) toyPc) ++
+    (msm (without .data (p.opening.ix .x1Powers + i) inp) (finalMsmZ p) toyPc)) ++
+  found "a word of f_com left out" (msm (without .data (p.opening.ix .fCom + 3) inp) (finalMsmZ p) toyPc) ++
   found "the last word of the frame of the MSM" (msm inp
-    [("msm", 0, 5 * p.opening.msmTerms - 1), ("data", p.opening.ix .finalCom, 4), ("data", p.opening.ix .v, 1)] toyPc) ++
+    [(.msm, 0, 5 * p.opening.msmTerms - 1), (.data, p.opening.ix .finalCom, 4), (.data, p.opening.ix .v, 1)] toyPc) ++
   found "MSM fails" (msm inp (finalMsmZ p) (failing 0x0c)) ++
   found "ADD fails" (pr (pairingInputsZ p) (failing 0x0b) pout) ++
-  found "the last word of the frame of the pairing inputs" (pr [("pcs", 0, 8),
-    ("data", p.opening.ix .pairingLhs, 4), ("data", p.opening.ix .pairingRhs, 4)] toyPc pout) ++
+  found "the last word of the frame of the pairing inputs" (pr [(.pcs, 0, 8),
+    (.data, p.opening.ix .pairingLhs, 4), (.data, p.opening.ix .pairingRhs, 4)] toyPc pout) ++
   found "x3·pi forgotten" (pr (pairingInputsZ p) toyPc (pairF toyCodec p ⟨k.rhs, k.lhs * (gsmul 3 g)⁻¹⟩)) ++
   found "modexp fails" (runBlock p a H "f_eval" (fEvalInF p vk a)
     (some (dF (p.opening.ix .fEval) fe)) (fEvalZ p) (fEvalC p 40) (failing 5))
@@ -301,7 +302,7 @@ def corners (H : Hash) : List String :=
       let a : OpenArg Toy :=
         if hit then ({ a.1 with x3 := rotPoint vk a.1.x last }, a.2) else a
       let xin := dF (p.opening.ix .x) a.1.x ++
-        [(("vk", 4), wd vk.domain.omega), (("vk", 5), wd vk.domain.omegaInv)]
+        [((.vk, 4), wd vk.domain.omega), ((.vk, 5), wd vk.domain.omegaInv)]
       let run := fun s i o z c => runBlock p a H s!"{n}, cut {cut}, x3 a point {hit}: {s}" i o z c toyPc
       run "rotations" xin (some (rotsF p vk a)) (rotationsZ p) (rotationsC p) ++
       run "x1 powers" (dF (p.opening.ix .x1) a.1.x1) (some (x1F p a)) (x1PowersZ p) (x1PowersC p) ++

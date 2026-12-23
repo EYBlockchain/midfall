@@ -14,7 +14,7 @@ planner's numbers do. Layer: coverage (SPEC §3, §11).
 
 ## Main definitions
 * `LagFacts`: what the section needs of its record and of the memory map.
-* `curN`, `curS`: scope and bound once the cursor `l_i_cptr` is set.
+* `curN`, `curS` (`LagrangeParts.lean`): scope and bound once the cursor `l_i_cptr` is set.
 
 ## Main statements
 * `lag_ok`: **the section keeps the cut.**
@@ -129,7 +129,7 @@ theorem blind_ok (h : IsMain C.L m) (hm : m.ok = true) {P : LagrangePlan} {t : N
       (toACodeL (lBlindPC P)) (curS C.L P t (curN ns) (2 + (P.numNegLagranges - 2))) := by
   have hv : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
   have hz := invZone h hm
-  have b1 := C.L.bounded "data"
+  have b1 := C.L.bounded .data
   have hl : P.numNegLagranges ≤ P.den := by unfold LagrangePlan.den; omega
   obtain ⟨a1, a2, -, -, -, -, ⟨a7, a8⟩, -, -⟩ := hP
   simp only [lagNames, List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true,
@@ -138,24 +138,27 @@ theorem blind_ok (h : IsMain C.L m) (hm : m.ok = true) {P : LagrangePlan} {t : N
     LagrangePlan.xNE, a1, a2]
   unfold tabS curS curN tabN tabK
   sletU
-  slet (C.L.addr "data" (t + 2))
+  slet (C.L.addr .data (t + 2))
   refine Acc.cons (Acc1.loopS ["l_i_cptr_end"] (fun j =>
-    [("l_i_cptr", BitVec.ofNat 256 (C.L.addr "data" (t + (2 + j)))),
-     ("l_i_cptr_end", BitVec.ofNat 256 (C.L.addr "data" (t + P.numNegLagranges))),
-     ("mptr_end", BitVec.ofNat 256 (C.L.addr "data" (t + P.den))), ("r", BitVec.ofNat 256 frMod)])
-    (fun _ => persD C.L false) (fun j => ⟨"l_i_cptr_end" :: curN ns,
-      [("l_i_cptr", BitVec.ofNat 256 (C.L.addr "data" (t + (2 + j)))),
-       ("l_i_cptr_end", BitVec.ofNat 256 (C.L.addr "data" (t + P.numNegLagranges))),
-       ("mptr_end", BitVec.ofNat 256 (C.L.addr "data" (t + P.den))),
-       ("r", BitVec.ofNat 256 frMod)], persD C.L false, false, ["success"]⟩)
+    [("l_i_cptr", BitVec.ofNat 256 (C.L.addr .data (t + (2 + j)))),
+     ("l_i_cptr_end", BitVec.ofNat 256 (C.L.addr .data (t + P.numNegLagranges))),
+     ("mptr_end", BitVec.ofNat 256 (C.L.addr .data (t + P.den))), ("r", BitVec.ofNat 256 frMod)])
+    (fun _ => persD C.L false)
+    (fun j =>
+      { ns := "l_i_cptr_end" :: curN ns,
+        K := [("l_i_cptr", BitVec.ofNat 256 (C.L.addr .data (t + (2 + j)))),
+          ("l_i_cptr_end", BitVec.ofNat 256 (C.L.addr .data (t + P.numNegLagranges))),
+          ("mptr_end", BitVec.ofNat 256 (C.L.addr .data (t + P.den))),
+          ("r", BitVec.ofNat 256 frMod)],
+        D := persD C.L false, clean := false, flags := ["success"] })
     (fun j => ?_) ?_ (fun j hj => ⟨?_, ?_⟩) (fun j hj => ?_) (fun j hj => ?_) ?_ (by simp [hs]))
     (Acc.nil (SLe.refl _ _))
   · simp [emitL, ACode.emit, AExpr.toYul, stmtsBeq_refl]
-  · slet (C.L.addr "data" (t + P.numNegLagranges))
+  · slet (C.L.addr .data (t + P.numNegLagranges))
     exact Acc.nil ⟨rfl, by kle [], DLe.refl _ _, FLe.refl _⟩
   · aok
-  · refine stat_lt_iff (x := C.L.addr "data" (t + (2 + j)))
-      (y := C.L.addr "data" (t + P.numNegLagranges)) ?_ ?_ ?_ ?_ ?_
+  · refine stat_lt_iff (x := C.L.addr .data (t + (2 + j)))
+      (y := C.L.addr .data (t + P.numNegLagranges)) ?_ ?_ ?_ ?_ ?_
     · ev
     · ev
     all_goals simp only [Layout.addr]; omega
@@ -167,7 +170,7 @@ theorem blind_ok (h : IsMain C.L m) (hm : m.ok = true) {P : LagrangePlan} {t : N
     · simp [hs]
   · unfold curN tabN
     apply Acc1.blockS []
-    · sset (C.L.addr "data" (t + (2 + (j + 1))))
+    · sset (C.L.addr .data (t + (2 + (j + 1))))
       exact Acc.nil (SLe.refl _ _)
     · kle [hr]
     · simp [hs]
@@ -184,7 +187,7 @@ theorem instance_ok (h : IsMain C.L m) (hm : m.ok = true) {P : LagrangePlan} {t 
         (2 + (P.numNegLagranges - 2) + P.numInstances)) := by
   have hv : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
   have hz := invZone h hm
-  have b1 := C.L.bounded "data"
+  have b1 := C.L.bounded .data
   have hl : P.numInstances + P.numNegLagranges ≤ P.den := by unfold LagrangePlan.den; omega
   obtain ⟨-, a2, -, -, -, -, ⟨a7, a8⟩, -, a9⟩ := hP
   simp only [lagNames, List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true,
@@ -195,17 +198,19 @@ theorem instance_ok (h : IsMain C.L m) (hm : m.ok = true) {P : LagrangePlan} {t 
   have hl2 : 2 + (P.numNegLagranges - 2) + P.numInstances ≤ 176 := by omega
   generalize P.numNegLagranges - 2 = l at *
   refine Acc.cons (Acc1.loopS ["instance_cptr_end", "instance_cptr"] (fun j =>
-    [("l_i_cptr", BitVec.ofNat 256 (C.L.addr "data" (t + (2 + l + j)))),
+    [("l_i_cptr", BitVec.ofNat 256 (C.L.addr .data (t + (2 + l + j)))),
      ("instance_cptr", BitVec.ofNat 256 (P.instanceCptr + 32 * j)),
      ("instance_cptr_end", BitVec.ofNat 256 (P.instanceCptr + 32 * P.numInstances)),
-     ("mptr_end", BitVec.ofNat 256 (C.L.addr "data" (t + P.den))), ("r", BitVec.ofNat 256 frMod)])
-    (fun _ => persD C.L false) (fun j => ⟨"instance_cptr_end" :: "instance_cptr" ::
-      "instance_eval" :: curN ns,
-      [("l_i_cptr", BitVec.ofNat 256 (C.L.addr "data" (t + (2 + l + j)))),
-       ("instance_cptr", BitVec.ofNat 256 (P.instanceCptr + 32 * j)),
-       ("instance_cptr_end", BitVec.ofNat 256 (P.instanceCptr + 32 * P.numInstances)),
-       ("mptr_end", BitVec.ofNat 256 (C.L.addr "data" (t + P.den))),
-       ("r", BitVec.ofNat 256 frMod)], persD C.L false, false, ["success"]⟩)
+     ("mptr_end", BitVec.ofNat 256 (C.L.addr .data (t + P.den))), ("r", BitVec.ofNat 256 frMod)])
+    (fun _ => persD C.L false)
+    (fun j =>
+      { ns := "instance_cptr_end" :: "instance_cptr" :: "instance_eval" :: curN ns,
+        K := [("l_i_cptr", BitVec.ofNat 256 (C.L.addr .data (t + (2 + l + j)))),
+          ("instance_cptr", BitVec.ofNat 256 (P.instanceCptr + 32 * j)),
+          ("instance_cptr_end", BitVec.ofNat 256 (P.instanceCptr + 32 * P.numInstances)),
+          ("mptr_end", BitVec.ofNat 256 (C.L.addr .data (t + P.den))),
+          ("r", BitVec.ofNat 256 frMod)],
+        D := persD C.L false, clean := false, flags := ["success"] })
     (fun j => ?_) ?_ (fun j hj => ⟨?_, ?_⟩) (fun j hj => ?_) (fun j hj => ?_) ?_ (by simp [hs]))
     (Acc.nil (SLe.refl _ _))
   · simp [emitL, ACode.emit, AExpr.toYul, stmtsBeq_refl]
@@ -226,7 +231,7 @@ theorem instance_ok (h : IsMain C.L m) (hm : m.ok = true) {P : LagrangePlan} {t 
   · unfold curN tabN
     apply Acc1.blockS []
     · sset (P.instanceCptr + 32 * (j + 1))
-      sset (C.L.addr "data" (t + (2 + l + (j + 1))))
+      sset (C.L.addr .data (t + (2 + l + (j + 1))))
       exact Acc.nil (SLe.refl _ _)
     · kle [hr]
     · simp [hs]
@@ -240,7 +245,7 @@ theorem results_ok (h : IsMain C.L m) (hm : m.ok = true) {P : LagrangePlan} {t e
       (curS C.L P t ("l_0" :: "l_last" :: "x_n_minus_1_inv" :: "instance_eval" :: curN ns) e) := by
   have hv : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
   have hz := invZone h hm
-  have b1 := C.L.bounded "data"
+  have b1 := C.L.bounded .data
   have hl : P.numNegLagranges ≤ P.den := by unfold LagrangePlan.den; omega
   obtain ⟨a1, a2, a3, -, -, -, ⟨a7, a8⟩, -, -⟩ := hP
   simp only [lagNames, List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true,
@@ -278,8 +283,11 @@ theorem lag_ok (h : IsMain C.L m) (hm : m.ok = true) (P : LagrangePlan) (hP : La
     absurd (hns x hx') ((by decide : ∀ x ∈ lagNames, x ∉ allNames) x hx)
   simp only [lagrangePC, lagrangeBlockPC, requireSuccess, toACodeL, PCode.toACode, PExpr.toAExpr,
     toACodeL_append]
-  refine Acc.cons (T1 := ⟨ns, [("r", BitVec.ofNat 256 frMod)], persD C.L false, false,
-    ["success"]⟩) (Acc1.blockS ["l_0", "l_last", "x_n_minus_1_inv", "instance_eval", "l_i_cptr",
+  refine Acc.cons
+    (T1 :=
+      { ns := ns, K := [("r", BitVec.ofNat 256 frMod)], D := persD C.L false, clean := false,
+        flags := ["success"] })
+    (Acc1.blockS ["l_0", "l_last", "x_n_minus_1_inv", "instance_eval", "l_i_cptr",
       "l_blind", "l_i_common", "x_n_minus_1", "mptr_end", "mptr", "omega", "x_n", "x", "k"]
     ((((((xPow_ok h hm hat (by omega) hn hr).append (den_ok h hm hat hn hr hs site hb)).append
       (values_ok h hm hat hn hr hs)).append (blind_ok h hm hat hn hr hs)).append

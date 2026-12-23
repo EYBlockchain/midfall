@@ -121,7 +121,7 @@ theorem entryD_has_of {L : Layout} (h : IsMain L m) (lo hi : Nat) (r : RegionNam
 theorem persD_le_load (h : IsMain C.L m) (hm : m.ok = true) (mode : LayoutMode)
     (hlow : lowBase mode ≤ m.low) (ht : ∀ t ∈ C.L.tabs, t.2.length < 2 ^ 32) :
     DLe C.L (persD C.L false)
-      ((C.L.entryD 0x80 (lowBase mode)).write C.L "vk" 0 (C.L.region "vk").words) := by
+      ((C.L.entryD 0x80 (lowBase mode)).write C.L .vk 0 (C.L.region .vk).words) := by
   obtain ⟨⟨_, _, _, _, _, _, _, _, _⟩, _, _, _, _, _, _, _, _, _⟩ := (MainMap.ok_iff m).mp hm
   intro q j hq
   rw [DSet.has_write_iff]
@@ -133,7 +133,7 @@ theorem persD_le_load (h : IsMain C.L m) (hm : m.ok = true) (mode : LayoutMode)
   · exact Or.inl ⟨rfl, by omega⟩
   · cases hs
   · right
-    have hb := C.L.bounded "vk"
+    have hb := C.L.bounded .vk
     have hb' := hb
     rw [h.vk] at hb'
     dsimp only at hb'
@@ -146,7 +146,8 @@ theorem persD_le_load (h : IsMain C.L m) (hm : m.ok = true) (mode : LayoutMode)
 
 /-- The bound that every statement after the load keeps: the names of the cut, `r` known, the slots
     `D`; nothing about flags. -/
-def keyT (D : DSet) : SState := ⟨baseNames, [("r", BitVec.ofNat 256 frMod)], D, false, []⟩
+def keyT (D : DSet) : SState :=
+  { ns := baseNames, K := [("r", BitVec.ofNat 256 frMod)], D := D, clean := false, flags := [] }
 
 /-- `success := e` keeps the bound, for an `e` that passes the expression check. -/
 theorem key_assign (h : IsMain C.L m) (D : DSet) {e : AExpr} (he : e.ok C.L (keyT D) = true) :
@@ -162,7 +163,7 @@ theorem key_guard (D : DSet) {c : AExpr} (hc : c.ok C.L (keyT D) = true)
 /-- **A header comparison is accepted**: word `q.1` of the payload is meaningful after the load, and
     it has the value the record says. -/
 theorem key_header (h : IsMain C.L m) (P : VkLoadPlan)
-    (hP : KeyFacts C.L m P) (D : DSet) (hD : ∀ i < P.words, D.has C.L "vk" i = true)
+    (hP : KeyFacts C.L m P) (D : DSet) (hD : ∀ i < P.words, D.has C.L .vk i = true)
     {q : Nat × Nat} (hq : q ∈ headerWordsOf P) :
     Acc1 C none (keyT D) (headerEqP P q.1 q.2) (keyT D) := by
   refine key_assign h D ?_
@@ -173,7 +174,7 @@ theorem key_header (h : IsMain C.L m) (P : VkLoadPlan)
   have hw := hP.words
   have hv := hP.vk
   have h12 := hP.header
-  have hb := C.L.bounded "vk"
+  have hb := C.L.bounded .vk
   have hhead := hP.head _ hro q hq
   simp only [h.vk] at hb
   have hn : (P.vkA + 32 * q.1) % 2 ^ 256 = m.vk + 32 * q.1 := by omega
@@ -199,12 +200,12 @@ theorem key_ok (h : IsMain C.L m) (hm : m.ok = true) (mode : LayoutMode)
   -- bound `keyT D1`; (3) leave the block, and get the clean cut back (`Acc.clean`).
   obtain ⟨pay, hro⟩ := h.rom
   obtain ⟨⟨_, _, _, _, _, _, _, _, _⟩, -⟩ := (MainMap.ok_iff m).mp hm
-  have hwd : (C.L.region "vk").words = P.words := by
+  have hwd : (C.L.region .vk).words = P.words := by
     have := hP.words
     rw [h.vk]; dsimp only; omega
   let D0 := C.L.entryD 0x80 (lowBase mode)
-  let D1 := D0.write C.L "vk" 0 P.words
-  have hD1 : ∀ i < P.words, D1.has C.L "vk" i = true := fun i hi => by
+  let D1 := D0.write C.L .vk 0 P.words
+  have hD1 : ∀ i < P.words, D1.has C.L .vk i = true := fun i hi => by
     rw [DSet.has_write_iff]; exact Or.inl ⟨rfl, by omega⟩
   have hvk : ("vk" : String) ∈ baseNames := by simp [baseNames]
   have hcopy : Acc1 C none (keyT D0) (.codeCopy (av "vk") (al P.vkA) P.words) (keyT D1) := by
@@ -275,7 +276,7 @@ theorem tabs_small (p : Plan) (ht : p.layout.traceMptr < 2 ^ 32) :
     * `hk`: the plan's `k` is the key's (`ProtocolPlan.ofKey`, `rfl`).
     * `ht`, `htop`: the tables are the opening's, and memory ends below `2^32`. -/
 theorem KeyFacts.of_plan (p : Plan) (c : QuotientCode) (codehash : Nat) {K : KeyPlan} {L : Layout}
-    (hK : p.keyPlan c = .ok K) (hrom : L.rom = some ⟨"vk", "vk", (K.runtime.drop 1).toArray⟩)
+    (hK : p.keyPlan c = .ok K) (hrom : L.rom = some ⟨.vk, "vk", (K.runtime.drop 1).toArray⟩)
     (hk : p.protocol.k = p.input.vk.domain.k) (ht : L.tabs = p.opening.tabs)
     (htop : p.layout.traceMptr < 2 ^ 32) :
     KeyFacts L p.layout.mainMap (p.keyLoad codehash c.certHash) := by
@@ -288,7 +289,7 @@ theorem KeyFacts.of_plan (p : Plan) (c : QuotientCode) (codehash : Nat) {K : Key
   · rw [hrom] at hro; cases hro
     rw [Rom.bytes, List.toList_toArray, List.drop_one, payload_length hK]; rfl
   · rw [hrom] at hro; cases hro
-    have hv : ∀ i < 12, (Rom.mk "vk" "vk" (K.runtime.drop 1).toArray).wordAt (32 * i) =
+    have hv : ∀ i < 12, (Rom.mk .vk "vk" (K.runtime.drop 1).toArray).wordAt (32 * i) =
         BitVec.ofNat 256 ((p.headerWords c.certHash).getD i 0) := by
       intro i hi
       have hl : i < (p.headerWords c.certHash).length := by

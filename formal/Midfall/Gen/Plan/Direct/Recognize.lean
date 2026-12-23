@@ -24,8 +24,8 @@ Everything else stays as it is, node by node.
 * `program`: the pass on a constraint system.
 
 ## Main statements
-None here. `Midfall.Proofs.Algebra.Stages.Direct.Recognize` proves that `recognize` does not change
-the value of a polynomial.
+None here. `Midfall.Proofs.Quotient.Direct.Recognize` proves that `recognize` does not change the
+value of a polynomial.
 
 ## Proof strategy
 The coefficients are defined so that the proof needs no search. The coefficient of `v[i]` is the

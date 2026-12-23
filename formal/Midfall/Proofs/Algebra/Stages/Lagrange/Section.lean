@@ -112,15 +112,15 @@ theorem block_pass {C : Ctx} {env : ExecEnv} {ω : Oracle} {B : List ACode} {V V
 
 /-- A slot that the section does not write is in none of the three ranges that its pieces write. -/
 theorem lagrangeW_ranges {p : Plan} {k : Slot} (hk : ¬ lagrangeW p k) :
-    ¬ cells "data" (p.lagrange.tab 0) (p.lagrange.den + 1) k ∧
-      ¬ cells "inv" 0 (p.lagrange.den + 5) k ∧ ¬ cells "data" (p.lagrange.tab 0) 6 k := by
+    ¬ cells .data (p.lagrange.tab 0) (p.lagrange.den + 1) k ∧
+      ¬ cells .inv 0 (p.lagrange.den + 5) k ∧ ¬ cells .data (p.lagrange.tab 0) 6 k := by
   refine ⟨?_, ?_, ?_⟩
   · rintro ⟨j, hj, rfl⟩
-    exact hk (.inl ⟨j, by omega, by show _ = Slot.mem "data" (_ + j); rfl⟩)
+    exact hk (.inl ⟨j, by omega, by show _ = Slot.mem .data (_ + j); rfl⟩)
   · rintro ⟨j, hj, rfl⟩
     exact hk (.inr ⟨j, hj, by rw [Nat.zero_add]⟩)
   · rintro ⟨j, hj, rfl⟩
-    exact hk (.inl ⟨j, by omega, by show _ = Slot.mem "data" (_ + j); rfl⟩)
+    exact hk (.inl ⟨j, by omega, by show _ = Slot.mem .data (_ + j); rfl⟩)
 
 /-! ### `x` inside the domain -/
 
@@ -193,18 +193,18 @@ theorem lagrange_outside {C : Ctx} {env : ExecEnv} {ω : Oracle} (P : LagrangePl
     (V : Vars) (σ σ₂ : Store) (hV : Flags V)
     (h1 : semL C env ω (toACodeL (xPowPC P)) V σ = .next (lagV1 P x V) σ)
     (h2 : semL C env ω (toACodeL (denominatorsPC P s)) (lagV1 P x V) σ = .next (lagV2 P x om V) σ₂)
-    (h3 : σ₂ (.mem "vk" 3) = wd ((2 ^ P.k : ℕ) : Fr r)⁻¹)
-    (h6 : σ₂ (.mem "vk" 6) = wd (omi ^ P.numNegLagranges))
+    (h3 : σ₂ (.mem .vk 3) = wd ((2 ^ P.k : ℕ) : Fr r)⁻¹)
+    (h6 : σ₂ (.mem .vk 6) = wd (omi ^ P.numNegLagranges))
     (hinv : TabIs P (fun e => (x - rowRootT om omi P.numNegLagranges e)⁻¹) σ₂)
-    (hlast : σ₂ (.mem "data" (P.tab P.den)) = wd (x ^ 2 ^ P.k - 1)⁻¹) :
+    (hlast : σ₂ (.mem .data (P.tab P.den)) = wd (x ^ 2 ^ P.k - 1)⁻¹) :
     ∃ σ', semL C env ω (toACodeL (lagrangePC P s)) V σ = .next V σ' ∧
-      (∀ e < 6, σ' (.mem "data" (P.tab e)) =
+      (∀ e < 6, σ' (.mem .data (P.tab e)) =
         [wd (x ^ 2 ^ P.k), wd (x ^ 2 ^ P.k - 1)⁻¹, wd (lagVal P x om omi 0),
           wd ((List.range (P.numNegLagranges - 1)).map fun j => lagVal P x om omi (1 + j)).sum,
           wd (lagVal P x om omi P.numNegLagranges),
           wd (inst.zipIdx.map fun a =>
             lagVal P x om omi (P.numNegLagranges + a.2) * a.1).sum].getD e 0) ∧
-      ∀ k, ¬ cells "data" (P.tab 0) P.den k → ¬ cells "data" (P.tab 0) 6 k → σ' k = σ₂ k := by
+      ∀ k, ¬ cells .data (P.tab 0) P.den k → ¬ cells .data (P.tab 0) 6 k → σ' k = σ₂ k := by
   obtain ⟨σ₃, h7, htab, hf3⟩ := values_sem (C := C) (env := env) (ω := ω) P x om omi
     ((2 ^ P.k : ℕ) : Fr r)⁻¹ _ V σ₂ hV.2 h3 h6 hinv
   have h4 := lBlind_sem (C := C) (env := env) (ω := ω) P hl x om ((2 ^ P.k : ℕ) : Fr r)⁻¹ _ V σ₃
@@ -282,9 +282,9 @@ theorem lagrange_section {C : Ctx} {env : ExecEnv} {Pc : Precompiles}
       ((hf2 _ (by simp [cells]) (by simp [cells])).trans hroots.nInv)
       ((hf2 _ (by simp [cells]) (by simp [cells])).trans hroots.omegaInvToL) hinv hlast
     rw [lagrangeT_eq (p := p) (vk := vk) (inst := inst) (rd := rd) hxn _ rfl]
-    refine ⟨σ₄, h3, ?_, fun k hk => ?_⟩
+    refine ⟨_, σ₄, h3, ⟨rfl, ?_⟩, fun k hk => ?_⟩
     · have hslot := fun e (s : ThetaSlot) (h : s.word = 26 + e) (he : e < 6) =>
-        (congrArg (fun i => σ₄ (.mem "data" i)) (slot_tab p e s h)).trans (hres e he)
+        (congrArg (fun i => σ₄ (.mem .data i)) (slot_tab p e s h)).trans (hres e he)
       exact ⟨hslot 0 .xN rfl (by omega), hslot 1 .xNMinus1Inv rfl (by omega),
         hslot 2 .lLast rfl (by omega), hslot 3 .lBlind rfl (by omega), hslot 4 .l0 rfl (by omega),
         hslot 5 .instanceEval rfl (by omega)⟩

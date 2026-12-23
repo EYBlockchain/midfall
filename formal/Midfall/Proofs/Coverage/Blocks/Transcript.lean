@@ -11,7 +11,7 @@ import Midfall.Proofs.Lowering.Block
 The acceptance triples (SPEC §5.8) of the transcript family's blocks (`Midfall.Ir.Blocks.
 Transcript`): the advice loop, for every number of points and every layout, and the squeeze call
 site. The advice loop is the family's G1 read loop at the walk `advice_walk` over `adv`
-(`g1LoopP "advice_walk" "adv"`), the squeeze a call site into a named challenge constant
+(`g1LoopP "advice_walk" .adv`), the squeeze a call site into a named challenge constant
 (`sqCallPC (pn cn cA)`); the other G1 loops and the user-phase squeezes are not proved yet. Each
 triple is proved in the smallest helper table, from a lower bound without flag
 information, with a post that is a function of the pre-state (PLAN §3, decision 44); a composition
@@ -62,15 +62,17 @@ open Midfall.Ir Midfall.Proofs.Yul Midfall.Proofs.Lowering
 theorem g1_check (L : Layout) (fs : Option (List String)) (S : SState) (i : Nat) (a e : AExpr)
     (x : String) (hc : S.clean = false) (hf : S.flags = []) (hx : x ∈ S.ns)
     (hao : a.ok L S = true) (heo : e.ok L S = true)
-    (ha : a.stat S.K = some (BitVec.ofNat 256 (L.addr "tr" i)))
-    (hi : i + 4 ≤ (L.region "tr").words) (hR : L.RomNamed "vk" "vk") (hxk : x ≠ "vk") :
+    (ha : a.stat S.K = some (BitVec.ofNat 256 (L.addr .tr i)))
+    (hi : i + 4 ≤ (L.region .tr).words) (hR : L.RomNamed .vk "vk") (hxk : x ≠ "vk") :
     (ACode.call false [x] "common_uncompressed_g1" [a, e] (g1I i)).check (g1C L) fs S =
-      .ok ⟨some ⟨S.ns, kset S.K x (some (BitVec.ofNat 256 (L.addr "tr" i) + 0x80)),
-        S.D.write L "tr" i 4, false, []⟩, none⟩ := by
+      .ok
+        ⟨some
+          { ns := S.ns, K := kset S.K x (some (BitVec.ofNat 256 (L.addr .tr i) + 0x80)),
+            D := S.D.write L .tr i 4, clean := false, flags := [] }, none⟩ := by
   -- Strategy: the table lookup and the instance's erasure (`g1I_erase`) by rewriting; then the
   -- instance's check by `simp`, split on whether the second argument is known.
   have hvf : ∀ y, y ≠ "vk" → L.varFree y = true := fun _ => hR.varFree
-  have hro : L.isRom "tr" = false := hR.isRom (by decide)
+  have hro : L.isRom .tr = false := hR.isRom (by decide)
   simp only [ACode.check, g1C]
   rw [show List.lookup "common_uncompressed_g1" [g1Sig] = some g1Sig.2 from rfl]
   simp only [g1I_erase]
@@ -96,51 +98,52 @@ structure AdvPre (L : Layout) (S : SState) (n p0 t0 a0 : Nat) : Prop where
   /-- `let end` needs a fresh name. -/
   en : "end" ∉ S.ns
   /-- The helper's `calldatacopy` destination must be statically `tr[t0 + 4 j]`. -/
-  Kb : look S.K "buf_len" = some (BitVec.ofNat 256 (L.addr "tr" t0))
+  Kb : look S.K "buf_len" = some (BitVec.ofNat 256 (L.addr .tr t0))
   /-- The loop condition must be statically known. -/
   Kp : look S.K "proof_cptr" = some (BitVec.ofNat 256 p0)
   /-- The second `calldatacopy` destination must be statically `adv[a0 + 4 j]`. -/
-  Ka : look S.K "advice_walk" = some (BitVec.ofNat 256 (L.addr "adv" a0))
+  Ka : look S.K "advice_walk" = some (BitVec.ofNat 256 (L.addr .adv a0))
   /-- The transcript words written lie in `tr`. -/
-  tr : t0 + 4 * n ≤ (L.region "tr").words
+  tr : t0 + 4 * n ≤ (L.region .tr).words
   /-- The advice words written lie in `adv`. -/
-  adv : a0 + 4 * n ≤ (L.region "adv").words
+  adv : a0 + 4 * n ≤ (L.region .adv).words
   /-- The loop condition compares without wrap-around. -/
   cp : p0 + 128 * n < 2 ^ 256
   /-- The two written ranges are byte-disjoint (else an `adv` write could kill a `tr` slot the
       bound claims). -/
-  dis : L.addr "tr" t0 + 32 * (4 * n) ≤ L.addr "adv" a0 ∨
-    L.addr "adv" a0 + 32 * (4 * n) ≤ L.addr "tr" t0
+  dis : L.addr .tr t0 + 32 * (4 * n) ≤ L.addr .adv a0 ∨
+    L.addr .adv a0 + 32 * (4 * n) ≤ L.addr .tr t0
   /-- The read-only region, if any, and its address variable are called `vk`: the loop writes
       neither. -/
-  rom : L.RomNamed "vk" "vk"
+  rom : L.RomNamed .vk "vk"
 
 /-- The advice loop's cursor entries at the head of iteration `j`: `buf_len` is the address of
     `tr[t0 + 4j]`, `advice_walk` that of `adv[a0 + 4j]`. -/
 def advE (L : Layout) (t0 a0 j : Nat) : List (String × U256) :=
-  [("buf_len", BitVec.ofNat 256 (L.addr "tr" (t0 + 4 * j))),
-   ("advice_walk", BitVec.ofNat 256 (L.addr "adv" (a0 + 4 * j)))]
+  [("buf_len", BitVec.ofNat 256 (L.addr .tr (t0 + 4 * j))),
+   ("advice_walk", BitVec.ofNat 256 (L.addr .adv (a0 + 4 * j)))]
 
 /-- The advice loop's meaningful slots at the head of iteration `j`: the run `tr[t0 … t0+4j-1]`
     written, then the run `adv[a0 … a0+4j-1]`. -/
 def advD (L : Layout) (S : SState) (t0 a0 j : Nat) : DSet :=
-  (S.D.write L "tr" t0 (4 * j)).write L "adv" a0 (4 * j)
+  (S.D.write L .tr t0 (4 * j)).write L .adv a0 (4 * j)
 
 /-- The lower bound after the advice loop: the head bound of iteration `n` (`cursorQ`, no flags),
     restricted to the scope of `S`. -/
 def advEnd (L : Layout) (S : SState) (n p0 t0 a0 : Nat) : SState :=
-  ⟨S.ns, scopeK S.ns (cursorQ S "proof_cptr" "end" p0 128 n advNames (advE L t0 a0)
-    (advD L S t0 a0) [] n).K, advD L S t0 a0 n, false, []⟩
+  { ns := S.ns,
+    K := scopeK S.ns (cursorQ S "proof_cptr" "end" p0 128 n advNames (advE L t0 a0) (advD L S t0 a0)
+      [] n).K, D := advD L S t0 a0 n, clean := false, flags := [] }
 
 open YulSemantics.SyntaxEq in
 /-- Every iteration of the advice loop erases to iteration 0. -/
 theorem adv_erase (t0 a0 i : Nat) :
-    stmtsBeq (emitL (g1BodyP "advice_walk" "adv" t0 a0 i))
-      (emitL (g1BodyP "advice_walk" "adv" t0 a0 0)) = true := by
-  rw [show emitL (g1BodyP "advice_walk" "adv" t0 a0 i) =
-      emitL (g1BodyP "advice_walk" "adv" 0 0 0) from rfl,
-    show emitL (g1BodyP "advice_walk" "adv" t0 a0 0) =
-      emitL (g1BodyP "advice_walk" "adv" 0 0 0) from rfl]
+    stmtsBeq (emitL (g1BodyP "advice_walk" .adv t0 a0 i))
+      (emitL (g1BodyP "advice_walk" .adv t0 a0 0)) = true := by
+  rw [show emitL (g1BodyP "advice_walk" .adv t0 a0 i) =
+      emitL (g1BodyP "advice_walk" .adv 0 0 0) from rfl,
+    show emitL (g1BodyP "advice_walk" .adv t0 a0 0) =
+      emitL (g1BodyP "advice_walk" .adv 0 0 0) from rfl]
   decide +kernel
 
 /-- **The advice loop is accepted for every `n`** (a lower-bound triple): from every state above
@@ -155,13 +158,13 @@ theorem adv_erase (t0 a0 i : Nat) :
     Used by `advLoopP_accepts` and the slice's composition (`Midfall.Examples.slP_triple`). -/
 theorem adv_loop (L : Layout) (S : SState) (n p0 t0 a0 : Nat) (fs : Option (List String))
     (hP : AdvPre L S n p0 t0 a0) :
-    Acc1 (g1C L) fs S (g1LoopP "advice_walk" "adv" n t0 a0) (advEnd L S n p0 t0 a0) := by
+    Acc1 (g1C L) fs S (g1LoopP "advice_walk" .adv n t0 a0) (advEnd L S n p0 t0 a0) := by
   -- Strategy: (1) `Acc1.forCursor`; (2) one exact evaluation of the body; (3) the two advanced
   -- cursors by `addr`/`ofNat` arithmetic, the slot sets by `slots` (the two runs are disjoint by
   -- `AdvPre.dis`).
   -- (1)
   refine Acc1.forCursor "proof_cptr" "end" p0 128 advNames
-    (advE L t0 a0) (advD L S t0 a0) (g1BodyP "advice_walk" "adv" t0 a0)
+    (advE L t0 a0) (advD L S t0 a0) (g1BodyP "advice_walk" .adv t0 a0)
     (fun i => adv_erase t0 a0 i) hP.pc hP.en (hP.rom.varFree (by decide)) hP.Kp hP.cp
     (by decide) (fun j p hp => ?_) (fun p hp => ?_) ?_ (fun j y hy => ?_) (fun j hj => ?_)
   · simp only [advE, List.mem_cons, List.not_mem_nil, or_false] at hp
@@ -172,8 +175,8 @@ theorem adv_loop (L : Layout) (S : SState) (n p0 t0 a0 : Nat) (fs : Option (List
   · simp only [g1BodyP, assignsL, ACode.assigns, List.append_nil, List.cons_append,
       List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hy
     rcases hy with rfl | rfl | rfl <;> decide
-  · have hi : t0 + 4 * j + 4 ≤ (L.region "tr").words := by have := hP.tr; omega
-    have ha : a0 + 4 * j + 4 ≤ (L.region "adv").words := by have := hP.adv; omega
+  · have hi : t0 + 4 * j + 4 ≤ (L.region .tr).words := by have := hP.tr; omega
+    have ha : a0 + 4 * j + 4 ≤ (L.region .adv).words := by have := hP.adv; omega
     refine ⟨?T1, ?h, ?ns, ?c, ?E, ?D⟩
     -- (2)
     case h =>
@@ -222,18 +225,18 @@ theorem adv_loop (L : Layout) (S : SState) (n p0 t0 a0 : Nat) (fs : Option (List
     What it does not say: anything about the meaning. -/
 theorem advLoopP_accepts (L : Layout) (n p0 t0 a0 : Nat) (fs : Option (List String))
     (S : SState) (hP : AdvPre L S n p0 t0 a0) :
-    ∃ R, (g1LoopP "advice_walk" "adv" n t0 a0).check (g1C L) fs S = .ok R ∧ R.lv = none ∧
+    ∃ R, (g1LoopP "advice_walk" .adv n t0 a0).check (g1C L) fs S = .ok R ∧ R.lv = none ∧
       ∀ S', R.nx = some S' →
         S'.ns = S.ns ∧
-        look S'.K "buf_len" = some (BitVec.ofNat 256 (L.addr "tr" (t0 + 4 * n))) ∧
+        look S'.K "buf_len" = some (BitVec.ofNat 256 (L.addr .tr (t0 + 4 * n))) ∧
         look S'.K "proof_cptr" = some (BitVec.ofNat 256 (p0 + 128 * n)) ∧
-        look S'.K "advice_walk" = some (BitVec.ofNat 256 (L.addr "adv" (a0 + 4 * n))) ∧
+        look S'.K "advice_walk" = some (BitVec.ofNat 256 (L.addr .adv (a0 + 4 * n))) ∧
         (∀ x v, x ∉ advNames → x ∈ S.ns → look S.K x = some v → look S'.K x = some v) ∧
-        (∀ r i, (r = "adv" ∧ a0 ≤ i ∧ i < a0 + 4 * n) ∨
-            ((L.addr r i + 32 ≤ L.addr "adv" a0 ∨ L.addr "adv" a0 + 32 * (4 * n) ≤ L.addr r i) ∧
-              ((r = "tr" ∧ t0 ≤ i ∧ i < t0 + 4 * n) ∨
-                ((L.addr r i + 32 ≤ L.addr "tr" t0 ∨
-                    L.addr "tr" t0 + 32 * (4 * n) ≤ L.addr r i) ∧
+        (∀ r i, (r = .adv ∧ a0 ≤ i ∧ i < a0 + 4 * n) ∨
+            ((L.addr r i + 32 ≤ L.addr .adv a0 ∨ L.addr .adv a0 + 32 * (4 * n) ≤ L.addr r i) ∧
+              ((r = .tr ∧ t0 ≤ i ∧ i < t0 + 4 * n) ∨
+                ((L.addr r i + 32 ≤ L.addr .tr t0 ∨
+                    L.addr .tr t0 + 32 * (4 * n) ≤ L.addr r i) ∧
                   S.D.has L r i = true))) →
           S'.D.has L r i = true) := by
   -- Strategy: `adv_loop` at `S` itself; each claim is read off the lower bound `advEnd`, the
@@ -253,11 +256,11 @@ theorem advLoopP_accepts (L : Layout) (n p0 t0 a0 : Nat) (fs : Option (List Stri
     grind
 
 /-- The advice loop makes no flag call (for `Acc.clean`). -/
-theorem adv_noFlag (n t0 a0 : Nat) : (g1LoopP "advice_walk" "adv" n t0 a0).noFlag = true := by
+theorem adv_noFlag (n t0 a0 : Nat) : (g1LoopP "advice_walk" .adv n t0 a0).noFlag = true := by
   simp [g1LoopP, g1BodyP, ACode.noFlag, noFlagL, g1I, rangeI]
 
 /-- The advice loop has no call site (its counter is unchanged), for the lowering. -/
-theorem adv_sites (n t0 a0 m : Nat) : (g1LoopP "advice_walk" "adv" n t0 a0).sites m = some m := by
+theorem adv_sites (n t0 a0 m : Nat) : (g1LoopP "advice_walk" .adv n t0 a0).sites m = some m := by
   simp only [g1LoopP, ACode.sites, sitesL]
   exact loopSites_id _ _ (fun i m => by simp [g1BodyP, sitesL, ACode.sites, g1I, rangeI])
     (fun _ _ => rfl) n 0 m
@@ -269,28 +272,28 @@ structure SqPre (L : Layout) (tm w ic cA : Nat) (S : SState) : Prop where
   /-- `buf_len` is in scope. -/
   bl : "buf_len" ∈ S.ns
   /-- `buf_len` is statically the address of transcript word `w`. -/
-  Kb : look S.K "buf_len" = some (BitVec.ofNat 256 (L.addr "tr" w))
+  Kb : look S.K "buf_len" = some (BitVec.ofNat 256 (L.addr .tr w))
   /-- The transcript region starts at `TRANSCRIPT_MPTR`. -/
-  base : (L.region "tr").base = tm
+  base : (L.region .tr).base = tm
   /-- The absorbed words lie in the transcript region. -/
-  wle : w ≤ (L.region "tr").words
+  wle : w ≤ (L.region .tr).words
   /-- The transcript region has a word 0 (the reseed). -/
-  tr0 : 0 < (L.region "tr").words
+  tr0 : 0 < (L.region .tr).words
   /-- The absorbed words are meaningful. -/
-  D : ∀ j < w, S.D.has L "tr" j = true
+  D : ∀ j < w, S.D.has L .tr j = true
   /-- The challenge slot lies in its region. -/
-  icl : ic < (L.region "ch").words
+  icl : ic < (L.region .ch).words
   /-- The constant is the slot's address. -/
-  chAddr : cA = L.addr "ch" ic
+  chAddr : cA = L.addr .ch ic
   /-- The read-only region, if any, and its address variable are called `vk`: the call site writes
       neither. -/
-  rom : L.RomNamed "vk" "vk"
+  rom : L.RomNamed .vk "vk"
 
 /-- The lower bound after the squeeze call site, a function of the bound before: `buf_len` is
     `TRANSCRIPT_MPTR + 32`, `tr[0]` and `ch[ic]` become meaningful. -/
 def sqPost (L : Layout) (tm ic : Nat) (S : SState) : SState :=
-  ⟨S.ns, kset S.K "buf_len" (some (BitVec.ofNat 256 tm + 32#256)),
-    (S.D.write L "tr" 0 1).write L "ch" ic 1, false, []⟩
+  { ns := S.ns, K := kset S.K "buf_len" (some (BitVec.ofNat 256 tm + 32#256)),
+    D := (S.D.write L .tr 0 1).write L .ch ic 1, clean := false, flags := [] }
 
 /-- **The check of the squeeze call site, exactly**, from a state without flag information. Used
     by `sq_triple`. -/
@@ -303,14 +306,14 @@ theorem sq_check (L : Layout) (cn : String) (tm w ic cA : Nat) (fs : Option (Lis
   obtain ⟨hb, hK, htm, hw, h0, hD, hic, hcA, hR⟩ := hP
   have hK' : look S.K "buf_len" = some (BitVec.ofNat 256 (tm + 32 * w)) := by
     rw [hK]; simp [Layout.addr, htm]
-  have a0 : BitVec.ofNat 256 (L.addr "tr" 0) = BitVec.ofNat 256 tm := by simp [Layout.addr, htm]
+  have a0 : BitVec.ofNat 256 (L.addr .tr 0) = BitVec.ofNat 256 tm := by simp [Layout.addr, htm]
   have a1 : BitVec.ofNat 256 (tm + 32 * w) - BitVec.ofNat 256 tm = BitVec.ofNat 256 (32 * w) := by
     rw [show tm + 32 * w = 32 * w + tm by omega, ← BitVec.ofNat_add_ofNat, BitVec.add_sub_cancel]
-  have s0 : slotOk L "tr" 0 = true := by simp [slotOk, h0]
-  have s1 : slotOk L "ch" ic = true := by simp [slotOk, hic]
+  have s0 : slotOk L .tr 0 = true := by simp [slotOk, h0]
+  have s1 : slotOk L .ch ic = true := by simp [slotOk, hic]
   have hvf : ∀ y, y ≠ "vk" → L.varFree y = true := fun _ => hR.varFree
-  have ht : L.isRom "tr" = false := hR.isRom (by decide)
-  have hch : L.isRom "ch" = false := hR.isRom (by decide)
+  have ht : L.isRom .tr = false := hR.isRom (by decide)
+  have hch : L.isRom .ch = false := hR.isRom (by decide)
   subst hcA
   simp only [sqCallPC, PCode.toACode, ACode.check, sqC, List.map, PExpr.toAExpr]
   rw [show List.lookup "squeeze_to" [sqSig tm] = some (sqSig tm).2 from rfl]

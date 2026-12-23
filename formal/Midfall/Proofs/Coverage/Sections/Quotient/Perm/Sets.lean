@@ -95,7 +95,7 @@ theorem tab_ok (E : Env L P.toMainMap R X P.fold) (hS : Around P.fold ns K)
     {t : String} {k i : Nat} {e : PExpr} (ht : (t, BitVec.ofNat 256 (P.stack + 32 * k)) ∈ K)
     (he : e.toAExpr.ok L (GS L R X ns K d) = true) (hi : Holds K e.toAExpr i)
     (hd : k + i < d) (hs : d ≤ R.nst) :
-    (PExpr.load (tabAt t e) "stack" (k + i)).toAExpr.ok L (GS L R X ns K d) = true := by
+    (PExpr.load (tabAt t e) .stack (k + i)).toAExpr.ok L (GS L R X ns K d) = true := by
   refine stack_at E (ok_op2 (ok_var (hS.keys _ ht).1) (ok_op2 rfl he)) ?_ hd hs
   rw [Nat.mul_add, ← Nat.add_assoc]
   exact stat_add' (holds_var hS ht) (stat_shl5 hi)

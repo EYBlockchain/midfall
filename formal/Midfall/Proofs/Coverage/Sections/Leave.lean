@@ -136,9 +136,14 @@ theorem AccV.cons' {S T1 T2 V : SState} {x : ACode} {cs : List ACode} (h1 : Acc1
 /-- **`leave`**: no normal end, so any bound `T` follows; the state restricted to the function's
     scope `fns` is above `V`. Hypothesis `hn`: the scope extends the function's. -/
 theorem Acc1V.leave {S T V : SState} {fns xs : List String} (hn : S.ns = xs ++ fns)
-    (hV : SLe C.L V ⟨fns, scopeK fns S.K, S.D, S.clean, scopeF fns S.flags⟩) :
+    (hV : SLe C.L V
+        { ns := fns, K := scopeK fns S.K, D := S.D, clean := S.clean, flags := scopeF fns S.flags })
+      :
     Acc1V C (some fns) S .leave T V :=
-  Acc1V.of_check ⟨⟨none, some ⟨fns, scopeK fns S.K, S.D, S.clean, scopeF fns S.flags⟩⟩, by
+  Acc1V.of_check
+    ⟨⟨none, some
+      { ns := fns, K := scopeK fns S.K, D := S.D, clean := S.clean, flags := scopeF fns S.flags }⟩,
+      by
     simp only [ACode.check]
     rw [ite_eq_left (by rw [hn]; simp)]
     rfl, trivial, hV⟩

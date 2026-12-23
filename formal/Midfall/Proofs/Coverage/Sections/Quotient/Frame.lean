@@ -103,13 +103,13 @@ structure Weights (n : Nat) : Prop where
   /-- The powers end below the scratch. -/
   above : m.spow + 32 * n ≤ m.stack
   /-- The powers' region. -/
-  spow : (L.region "spow").base = m.spow ∧ n ≤ (L.region "spow").words
+  spow : (L.region .spow).base = m.spow ∧ n ≤ (L.region .spow).words
   /-- The modulus's region starts at the accumulator. -/
-  msm : (L.region "msm").base = m.numer ∧ 2 ≤ (L.region "msm").words
+  msm : (L.region .msm).base = m.numer ∧ 2 ≤ (L.region .msm).words
   /-- The powers are written. -/
-  pow : ∀ k < n, X.has L "spow" k = true
+  pow : ∀ k < n, X.has L .spow k = true
   /-- So is the modulus. -/
-  modulus : X.has L "msm" 1 = true
+  modulus : X.has L .msm 1 = true
 
 /-- **What the families' code needs of the layout and of the slots `X` it starts with**: names may
     be declared; the data words, the accumulator and the scratch are where the map has them, in this
@@ -125,19 +125,19 @@ structure Env : Prop where
   /-- A name other than the key's address variable may be declared. -/
   free : ∀ {x : String}, x ≠ "vk" → L.varFree x = true
   /-- The data words. -/
-  dat : L.region "data" = ⟨m.dataBase, R.nd⟩
+  dat : L.region .data = ⟨m.dataBase, R.nd⟩
   /-- The accumulator. -/
-  numer : L.region "numer" = ⟨m.numer, 1⟩
+  numer : L.region .numer = ⟨m.numer, 1⟩
   /-- The scratch. -/
-  stack : L.region "stack" = ⟨m.stack, R.nst⟩
+  stack : L.region .stack = ⟨m.stack, R.nst⟩
   /-- The data words are below the accumulator. -/
   under : m.dataBase + 32 * R.nd ≤ m.numer
   /-- The accumulator is below the scratch. -/
   above : m.numer + 32 ≤ m.stack
   /-- Code may write both. -/
-  noRom : L.isRom "numer" = false ∧ L.isRom "stack" = false
+  noRom : L.isRom .numer = false ∧ L.isRom .stack = false
   /-- The data words are written. -/
-  words : ∀ i < R.nd, X.has L "data" i = true
+  words : ∀ i < R.nd, X.has L .data i = true
   /-- The words of the weighted sum. -/
   weights : ∀ n, G = .weighted n → Weights L m X n
 
@@ -163,9 +163,9 @@ open Midfall.Proofs.Coverage in
     weighted sum of `n` identities the map has `n` powers after the two words of the accumulator and
     the modulus, and all these are written. -/
 theorem Env.of_main (h : IsMain L m) (hm : m.ok = true) (ht : m.top < 2 ^ 32)
-    (hd : ∀ i < (mainRoom m).nd, X.has L "data" i = true)
+    (hd : ∀ i < (mainRoom m).nd, X.has L .data i = true)
     (hw : ∀ n, G = .weighted n → m.numer + 64 ≤ m.spow ∧ n ≤ m.npow ∧
-      (∀ k < n, X.has L "spow" k = true) ∧ X.has L "msm" 1 = true) :
+      (∀ k < n, X.has L .spow k = true) ∧ X.has L .msm 1 = true) :
     Env L m (mainRoom m) X G := by
   obtain ⟨⟨_, _, _, _, h1, h2, h3, h4, h5⟩, -⟩ := (MainMap.ok_iff m).mp hm
   refine ⟨rfl, rfl, ?_, h.varFree, h.dat, h.numer, h.stack, ?_, by omega,
@@ -182,7 +182,7 @@ theorem Env.scratch (E : Env L m R X G) : Scratch L R :=
 
 /-- A data word stays meaningful. -/
 theorem Env.has_data (E : Env L m R X G) {i : Nat} (hi : i < R.nd) (hd : d ≤ R.nst) :
-    (Dg L R X d).has L "data" i = true := by
+    (Dg L R X d).has L .data i = true := by
   have h1 := E.under; have h2 := E.above
   refine E.scratch.has_keep (E.words i hi) ?_ ?_ d hd
   · rw [E.dat, E.numer]; simp only; omega
@@ -190,7 +190,7 @@ theorem Env.has_data (E : Env L m R X G) {i : Nat} (hi : i < R.nd) (hd : d ≤ R
 
 /-- A power of `y` stays meaningful. -/
 theorem Weights.has_pow (E : Env L m R X G) {n : Nat} (W : Weights L m X n) {k : Nat} (hk : k < n)
-    (hd : d ≤ R.nst) : (Dg L R X d).has L "spow" k = true := by
+    (hd : d ≤ R.nst) : (Dg L R X d).has L .spow k = true := by
   have h1 := W.below; have h2 := W.above
   refine E.scratch.has_keep (W.pow k hk) ?_ ?_ d hd
   · rw [W.spow.1, E.numer]; simp only; omega
@@ -198,7 +198,7 @@ theorem Weights.has_pow (E : Env L m R X G) {n : Nat} (W : Weights L m X n) {k :
 
 /-- The modulus's word stays meaningful. -/
 theorem Weights.has_modulus (E : Env L m R X G) {n : Nat} (W : Weights L m X n) (hd : d ≤ R.nst) :
-    (Dg L R X d).has L "msm" 1 = true := by
+    (Dg L R X d).has L .msm 1 = true := by
   have h1 := W.below; have h2 := W.above
   refine E.scratch.has_keep W.modulus ?_ ?_ d hd
   · rw [W.msm.1, E.numer]; simp only; omega
@@ -243,32 +243,32 @@ theorem load_at {T : SState} {r : RegionName} {i n : Nat} {a : AExpr} (ha : a.ok
 /-- **A data word can be read** at an address whose value is known. -/
 theorem data_at (E : Env L m R X G) {a : AExpr} {p : Nat} (ha : a.ok L (GS L R X ns K d) = true)
     (hs : Holds K a p) (hp : DataAt R p) (hd : d ≤ R.nst) :
-    (AExpr.load a "data" (dataIx m.dataBase p)).ok L (GS L R X ns K d) = true := by
+    (AExpr.load a .data (dataIx m.dataBase p)).ok L (GS L R X ns K d) = true := by
   rw [← E.base]
   exact load_at ha hs (by rw [Layout.addr, E.dat, ← E.base]; exact hp.2.symm)
     (by rw [E.dat]; exact hp.1) (E.has_data hp.1 hd)
 
 /-- A data word can be read at its address. -/
 theorem data_ok (E : Env L m R X G) {p : Nat} (hp : DataAt R p) (hd : d ≤ R.nst) :
-    (AExpr.load (.lit p) "data" (dataIx m.dataBase p)).ok L (GS L R X ns K d) = true :=
+    (AExpr.load (.lit p) .data (dataIx m.dataBase p)).ok L (GS L R X ns K d) = true :=
   data_at E rfl (stat_lit p) hp hd
 
 /-- **A scratch word that was written can be read** at an address whose value is known. -/
 theorem stack_at (E : Env L m R X G) {i : Nat} {a : AExpr} (ha : a.ok L (GS L R X ns K d) = true)
     (hs : Holds K a (m.stack + 32 * i)) (hi : i < d) (hd : d ≤ R.nst) :
-    (AExpr.load a "stack" i).ok L (GS L R X ns K d) = true :=
+    (AExpr.load a .stack i).ok L (GS L R X ns K d) = true :=
   load_at ha hs (by rw [Layout.addr, E.stack]) (by rw [E.stack]; exact Nat.lt_of_lt_of_le hi hd)
     (Scratch.has_stack hi)
 
 /-- A scratch word that was written can be read at its address. -/
 theorem stack_ok (E : Env L m R X G) {i a : Nat} (hi : i < d) (hd : d ≤ R.nst)
     (ha : a = m.stack + 32 * i) :
-    (AExpr.load (.lit a) "stack" i).ok L (GS L R X ns K d) = true :=
+    (AExpr.load (.lit a) .stack i).ok L (GS L R X ns K d) = true :=
   stack_at E rfl (ha ▸ stat_lit a) hi hd
 
 /-- The accumulator can be read. -/
 theorem numer_ok (E : Env L m R X G) :
-    (AExpr.load (.lit m.numer) "numer" 0).ok L (GS L R X ns K d) = true :=
+    (AExpr.load (.lit m.numer) .numer 0).ok L (GS L R X ns K d) = true :=
   load_at rfl (stat_lit _) (by rw [Layout.addr, E.numer]; rfl)
     (by rw [E.numer]; exact Nat.one_pos) (E.scratch.has_numer d)
 
@@ -282,9 +282,7 @@ theorem Acc1.store_to {C : Ctx} {D D' : DSet} {r : RegionName}
     (hw : i < (C.L.region r).words) (hro : C.L.isRom r = false)
     (hD : DLe C.L D' (D.write C.L r i 1)) :
     Acc1 C fs (lb ns K D) (.store a r i e) (lb ns K D') :=
-  Acc1.of_check ⟨⟨some { lb ns K D with D := D.write C.L r i 1 }, none⟩,
-    by simp [ACode.check, ha, he, hs, slotOk, hw, hro], rfl,
-    ⟨rfl, fun _ _ hx => hx, hD, .of_bot rfl rfl⟩⟩
+  Acc1.store_le ha he (by simp [slotOk, hw]) hro hs ⟨rfl, fun _ _ hx => hx, hD, .of_bot rfl rfl⟩
 
 /-- **`x := e`** for a name whose value is not known before nor after. -/
 theorem Acc1.assign_keep {C : Ctx} {D : DSet} {x : String} {e : AExpr}
@@ -294,28 +292,28 @@ theorem Acc1.assign_keep {C : Ctx} {D : DSet} {x : String} {e : AExpr}
 
 /-- A store into the accumulator keeps the state. -/
 theorem numer_store (E : Env L m R X G) {e : AExpr} (he : e.ok L (GS L R X ns K d) = true) :
-    Acc1 (qC L F) fs (GS L R X ns K d) (.store (.lit m.numer) "numer" 0 e) (GS L R X ns K d) :=
+    Acc1 (qC L F) fs (GS L R X ns K d) (.store (.lit m.numer) .numer 0 e) (GS L R X ns K d) :=
   Acc1.store_to rfl (by rw [AExpr.stat, Layout.addr, E.numer]; rfl) he
     (by rw [E.numer]; exact Nat.one_pos) E.noRom.1 (E.scratch.renumer d)
 
 /-- **A store into the next scratch word makes it meaningful**, at an address `a` that is known. -/
 theorem stack_put (E : Env L m R X G) {a e : AExpr} (ha : a.ok L (GS L R X ns K d) = true)
     (hs : Holds K a (m.stack + 32 * d)) (he : e.ok L (GS L R X ns K d) = true) (hd : d < R.nst) :
-    Acc1 (qC L F) fs (GS L R X ns K d) (.store a "stack" d e) (GS L R X ns K (d + 1)) :=
+    Acc1 (qC L F) fs (GS L R X ns K d) (.store a .stack d e) (GS L R X ns K (d + 1)) :=
   Acc1.store_to ha (by rw [hs, Layout.addr, E.stack]) he
     (by rw [E.stack]; exact hd) E.noRom.2 (E.scratch.spill d)
 
 /-- A store into the next scratch word, at its address. -/
 theorem stack_store (E : Env L m R X G) {e : AExpr} {a : Nat}
     (he : e.ok L (GS L R X ns K d) = true) (hd : d < R.nst) (ha : a = m.stack + 32 * d) :
-    Acc1 (qC L F) fs (GS L R X ns K d) (.store (.lit a) "stack" d e) (GS L R X ns K (d + 1)) :=
+    Acc1 (qC L F) fs (GS L R X ns K d) (.store (.lit a) .stack d e) (GS L R X ns K (d + 1)) :=
   stack_put E rfl (ha ▸ stat_lit a) he hd
 
 /-- **A store into a scratch word that was written** keeps the state. -/
 theorem stack_reput (E : Env L m R X G) {i : Nat} {a e : AExpr}
     (ha : a.ok L (GS L R X ns K d) = true) (hs : Holds K a (m.stack + 32 * i))
     (he : e.ok L (GS L R X ns K d) = true) (hi : i < d) (hd : d ≤ R.nst) :
-    Acc1 (qC L F) fs (GS L R X ns K d) (.store a "stack" i e) (GS L R X ns K d) :=
+    Acc1 (qC L F) fs (GS L R X ns K d) (.store a .stack i e) (GS L R X ns K d) :=
   Acc1.store_to ha (by rw [hs, Layout.addr, E.stack]) he
     (by rw [E.stack]; exact Nat.lt_of_lt_of_le hi hd) E.noRom.2 (E.scratch.restack hi)
 
@@ -377,7 +375,7 @@ theorem weight_ok (E : Env L m R X G) {n : Nat} (W : Weights L m X n) {s : FoldS
     (hd : d ≤ R.nst) : (weightPX m n s).toAExpr.ok L (GS L R X ns K d) = true := by
   -- Strategy: the address is the first power's, minus 32 times the loop's variable; both are known,
   -- and the difference is the address of the power that the site names.
-  have hb : ∀ x, x = n - 1 - s.ix → m.spow + 32 * x = L.addr "spow" (n - 1 - s.ix) := by
+  have hb : ∀ x, x = n - 1 - s.ix → m.spow + 32 * x = L.addr .spow (n - 1 - s.ix) := by
     rintro x rfl; rw [Layout.addr, W.spow.1]
   have hw := Nat.lt_of_lt_of_le (show n - 1 - s.ix < n by omega) W.spow.2
   have hp := W.has_pow E (show n - 1 - s.ix < n by omega) hd

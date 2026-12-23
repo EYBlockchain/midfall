@@ -15,7 +15,7 @@ number that it was made from. Layer: coverage (SPEC §3).
 
 ## Main definitions
 * `Stop`, `After`: what can follow a number, and what can follow a rotation.
-* `family`: the kind of a name, from its first letters; 0 for all names of the other sections.
+* `kindOf`: the kind of a name, from its first letters; 0 for all names of the other sections.
 
 ## Main statements
 * `peel_digits`, `peel_rot`, `peel_cols`: the first piece of a name is known from the characters.
@@ -33,7 +33,7 @@ None. The theorems on vectors need vectors with at least one column: `A0_A0` wou
 of a vector without columns that starts at column 0.
 
 ## Not covered
-That the program's lists have no element twice: `Midfall.Proofs.Coverage.Text.Direct.Program`.
+That the program's lists have no element twice: `Midfall.Proofs.Quotient.Direct.Program`.
 
 ## References
 PLAN §3, decision 107; ADR 0009; SPEC §9 ("Text"); Rust `direct/layout.rs` (`name_objects`).

@@ -106,8 +106,8 @@ theorem x1Powers_ok (hS : Sched C m S) {ns : List String} (hns : Scope ns) {sel 
   have hp := hns.fresh (x := "p")
   have hi := hns.fresh (x := "i")
   have hhead : Acc C fs (cst ns rK (persD C.L sel))
-      (toACodeL [.pre [c' s!"pre-compute {S.x1Count} x1 power(s)"] (.letE "x1" (S.ld .x1)),
-        .store (S.adr .x1Powers) "data" (S.ix .x1Powers) (pd 1)])
+      (toACodeL [.pre (Comments.Opening.x1Powers S.x1Count) (.letE "x1" (S.ld .x1)),
+        .store (S.adr .x1Powers) .data (S.ix .x1Powers) (pd 1)])
       (cst ("x1" :: ns) rK (persD C.L sel)) :=
     accCons (letR h (hS.ld_ok _ (by decide) (DLe.refl _ _)) hx1 hns.r (by decide))
       (accCons (hS.adrSt .x1Powers (by decide) rfl) accNil)

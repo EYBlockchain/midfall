@@ -89,7 +89,7 @@ theorem shift_ok (h : Fits C.L D) (hD : Sound D) (hy : y ≤ D.P.m)
   have hw32 : 32 * v.len < 2 ^ 256 := by have := area_end D hin; omega
   have key := loop_ok (C := C) (fs := fs) (ns := ns) (n := v.len) (a := 0) (b := 32 * v.len)
     (x := "q_i") (body := fun k => toACodeL
-      [.store (padd (vecPX D v) (pv "q_i")) "msm" (D.areaAt (.vec v) + k)
+      [.store (padd (vecPX D v) (pv "q_i")) .msm (D.areaAt (.vec v) + k)
         (paddmod (.load (padd (vecPX D v.base) (pv "q_i")) (D.limbAt v.base k).1
           (D.limbAt v.base k).2) (constPX D (v.shift.getD 0)) (pv "q_r"))])
     (P := fun k S => Mem C.L D z y As S ∧ Part C.L D (.vec v) k S) hi (h.free (by decide))

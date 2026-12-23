@@ -65,7 +65,7 @@ variable {H : Halo2.Hash} {I : GenInput} {z : QuotientSizes} {p : Plan} {c : Quo
     proof. No check of the planner is used. -/
 theorem calldata_bound (hA : Assembled H I z p c Q codehash A) :
     p.layout.instanceCptr + 32 * p.ni < 2 ^ 256 := by
-  have hb := A.ctx.L.bounded "vk"
+  have hb := A.ctx.L.bounded .vk
   rw [hA.vk] at hb
   have hm : p.layout.low + 32 * p.layout.transcriptWords ≤ p.layout.vkMptr := by
     show p.layout.transcriptEnd ≤ _
@@ -94,7 +94,7 @@ theorem calldata_bound (hA : Assembled H I z p c Q codehash A) :
     inversion, which has a word for each input but two; and the table starts below that scratch. -/
 theorem lagrange_bound (hA : Assembled H I z p c Q codehash A) :
     p.lagrange.xN + 32 * (p.lagrange.den + 1) < 2 ^ 256 := by
-  have hb := A.ctx.L.bounded "inv"
+  have hb := A.ctx.L.bounded .inv
   rw [hA.inv] at hb
   have h1 : p.lagrange.xN = p.layout.thetaMptr + 32 * 26 := rfl
   have h2 : p.layout.thetaMptr + 32 * 26 ≤ p.layout.selectorAccMptr + 32 * 26 := by

@@ -160,7 +160,7 @@ theorem quotient_sem (S : QSetting C p vk Q D) {V : Vars}
     (fun _ h => evalWords_of_quotIn S.common S.dataAt h) K.count c₁ c₂ (native_adds S)
     (permBody_adds S) (lookups_adds S) hV.2
   have b₃ := (trash_adds (C := C) (env := env) (ω := ω) (rd := rd) (lg := lg) S).inner V
-  obtain ⟨V₂, σ₂, e₂, h₂, -, a₂, f₂⟩ :=
+  obtain ⟨V₂, σ₂, e₂, ⟨h₂, -, a₂⟩, f₂⟩ :=
     b₁.append (b₂.append b₃ hst fun _ h _ => h) hst (fun _ h _ => h) _ _ σ₁ rfl i₁ a₁
   -- the end
   obtain ⟨V₃, σ₃, e₃, ⟨A, rfl⟩, h₃, h₄, f₃⟩ := finish_sem (C := C) (env := env) (ω := ω) S h₂ a₂
@@ -239,7 +239,7 @@ theorem quotient_sem (S : QSetting C p vk Q D) {V : Vars}
 theorem quotient_refines (S : QSetting C p vk Q D) :
     RefinesIn (quotW p) (QuotIn p) (RepQuot p) (fun a => some (quotientT p vk frDelta a.1 a.2))
       (semL C env ω [(quotientBlockPC Q.cfg Q.prog Q.parts).toACode]) :=
-  fun _ _ _ hV hi => quotient_sem S hV hi
+  fun _ _ _ hV hi => RunsTo.same (quotient_sem S hV hi)
 
 end
 

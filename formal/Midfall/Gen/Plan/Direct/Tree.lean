@@ -97,15 +97,14 @@ def romPX (a : String) (i w : Nat) : PExpr :=
     (Rust `barrier`). It makes the function recursive, so solc keeps it as one function. `x` is a
     parameter that is an address, so it is not 0. -/
 def barrierPC (x : String) (rets : List String) (f : String) (args : List String) : PCode :=
-  .pre [c' "Never taken (the first operand is a non-zero memory pointer). The dead self call makes",
-        c' "the function recursive, which keeps solc from inlining or cloning it per call site."]
+  .pre barrierNote
     (.ifNZ (.op1 .iszero (pv x)) [.call false rets f (args.map pv) [], .leave] true)
 
 section
 variable {p : ℕ} (D : Placed p)
 
 /-- `let r := mload(Q_R_MPTR)`: the modulus, from the word where the section has put it. -/
-def loadR (x : String) : PCode := .letE x (.load (pn "Q_R_MPTR" (D.msmAddr 1)) "msm" 1)
+def loadR (x : String) : PCode := .letE x (.load (pn "Q_R_MPTR" (D.msmAddr 1)) .msm 1)
 
 /-- **`s := ∑ c_i · x_i`**: one line for each term. -/
 def dotPC (ts : List (PExpr × PExpr)) : List PCode :=
@@ -124,7 +123,7 @@ def sumBody (cs : List (Fr p)) (at' : Nat → RegionName × Nat) : List PCode :=
     the word `msm[at i]`. -/
 def degreeBody (cs : List (Fr p)) (at' : Nat → Nat) : List PCode :=
   barrierPC "coeffs" ["s"] (degreeName D cs.length) ["coeffs", "t"] :: loadR D "r" ::
-    dotPC (cs.zipIdx.map fun c => (romPX "coeffs" c.2 c.1.val, wordPX "t" c.2 "msm" (at' c.2)))
+    dotPC (cs.zipIdx.map fun c => (romPX "coeffs" c.2 c.1.val, wordPX "t" c.2 .msm (at' c.2)))
 
 /-- **A call of a helper that gives a value**, with the comment lines before it. -/
 structure HelperCall where
@@ -169,7 +168,7 @@ def constPX (c : Fr p) : PExpr :=
 def px : DExpr (Fr p) → PExpr
   | .const c => constPX D c
   | .one => pd 1
-  | .read s => .load (pn s.name (D.addr s)) "data" (D.dataAt s)
+  | .read s => .load (pn s.name (D.addr s)) .data (D.dataAt s)
   | .neg a => .op2 .sub (pv "r") (px a)
   | .add a b => paddmod (px a) (px b) (pv "r")
   | .mul a b => pmulmod (px a) (px b) (pv "r")

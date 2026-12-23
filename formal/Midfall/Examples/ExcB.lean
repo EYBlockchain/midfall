@@ -43,8 +43,8 @@ open Midfall.Ir Midfall.Proofs.Yul Midfall.Proofs.Lowering
 
 /-- The regions `batch_invert` touches on this range. -/
 def excBRegion (r : RegionName) : Region :=
-  if r = "xn" then ⟨0x6ce0, 3⟩
-  else if r = "scr" then ⟨0xa1e0, 7⟩
+  if r = .ex "xn" then ⟨0x6ce0, 3⟩
+  else if r = .ex "scr" then ⟨0xa1e0, 7⟩
   else ⟨0, 0⟩
 
 /-- The layout. -/
@@ -53,7 +53,7 @@ def excBL : Layout where
   bounded := by
     intro r
     simp only [excBRegion]
-    by_cases h1 : r = "xn" <;> by_cases h2 : r = "scr" <;> simp [h1, h2]
+    by_cases h1 : r = .ex "xn" <;> by_cases h2 : r = .ex "scr" <;> simp [h1, h2]
 
 /-! ### Hand transcription -/
 
@@ -142,16 +142,16 @@ def frameI (p x : String) (R : RegionName) (i : Nat) : List ACode :=
 
 /-- Iteration `j` of the forward pass: element `1 + j`, prefix product to `scr[j]`. -/
 def fwdI (j : Nat) : List ACode :=
-  [.assign "gp" (.op3 .mulmod (av "gp") (.load (av "mptr") "xn" (1 + j)) (av "r")),
-   .store (av "gp_mptr") "scr" j (av "gp"),
+  [.assign "gp" (.op3 .mulmod (av "gp") (.load (av "mptr") (.ex "xn") (1 + j)) (av "r")),
+   .store (av "gp_mptr") (.ex "scr") j (av "gp"),
    .assign "mptr" (aadd (av "mptr") (al 0x20)),
    .assign "gp_mptr" (aadd (av "gp_mptr") (al 0x20))]
 
 /-- The (single) iteration of the backward pass: element 2, prefix product `scr[0]`. -/
 def bwdI : List ACode :=
-  [.letE "inv" (.op3 .mulmod (av "all_inv") (.load (av "gp_mptr") "scr" 0) (av "r")),
-   .assign "all_inv" (.op3 .mulmod (av "all_inv") (.load (av "mptr") "xn" 2) (av "r")),
-   .store (av "mptr") "xn" 2 (av "inv"),
+  [.letE "inv" (.op3 .mulmod (av "all_inv") (.load (av "gp_mptr") (.ex "scr") 0) (av "r")),
+   .assign "all_inv" (.op3 .mulmod (av "all_inv") (.load (av "mptr") (.ex "xn") 2) (av "r")),
+   .store (av "mptr") (.ex "xn") 2 (av "inv"),
    .assign "mptr" (.op2 .sub (av "mptr") (al 0x20)),
    .assign "gp_mptr" (.op2 .sub (av "gp_mptr") (al 0x20))]
 
@@ -164,42 +164,45 @@ def biI (s : Nat) : List ACode :=
    .letE "count_bytes" (.op2 .sub (av "mptr_end") (av "mptr_start")),
    .ifNZ (.op1 .iszero (av "count_bytes")) [.leave],
    .ifNZ (.op2 .eq (av "count_bytes") (al 0x20))
-     ([.letE "x" (.load (av "mptr_start") "xn" 0),
+     ([.letE "x" (.load (av "mptr_start") (.ex "xn") 0),
        .ifNZ (.op1 .iszero (av "x")) [.assign "ret" (al 0), .leave],
        .letE "single_scratch" (av "scratch_mptr")] ++
-      frameI "single_scratch" "x" "scr" 0 ++
-      [.callFlag s "ret" (cio 0x05 (av "single_scratch") "scr" 0 6 (av "single_scratch") "scr" 0 1),
-       .ifNZ (av "ret") [.store (av "mptr_start") "xn" 0 (.load (av "single_scratch") "scr" 0)],
+      frameI "single_scratch" "x" (.ex "scr") 0 ++
+      [.callFlag s "ret"
+         (cio 0x05 (av "single_scratch") (.ex "scr") 0 6 (av "single_scratch") (.ex "scr") 0 1),
+       .ifNZ (av "ret")
+         [.store (av "mptr_start") (.ex "xn") 0 (.load (av "single_scratch") (.ex "scr") 0)],
        .leave]),
    .letE "gp_mptr" (av "scratch_mptr"),
-   .letE "gp" (.load (av "mptr_start") "xn" 0),
+   .letE "gp" (.load (av "mptr_start") (.ex "xn") 0),
    .letE "mptr" (aadd (av "mptr_start") (al 0x20)),
    .forN 1 [] (.op2 .lt (av "mptr") (.op2 .sub (av "mptr_end") (al 0x20))) (fun _ => []) fwdI,
-   .assign "gp" (.op3 .mulmod (av "gp") (.load (av "mptr") "xn" 2) (av "r")),
+   .assign "gp" (.op3 .mulmod (av "gp") (.load (av "mptr") (.ex "xn") 2) (av "r")),
    .ifNZ (.op1 .iszero (av "gp")) [.assign "ret" (al 0), .leave]] ++
-  frameI "gp_mptr" "gp" "scr" 1 ++
-  [.callFlag (s + 1) "ret" (cio 0x05 (av "gp_mptr") "scr" 1 6 (av "gp_mptr") "scr" 1 1),
-   .letE "all_inv" (.load (av "gp_mptr") "scr" 1),
+  frameI "gp_mptr" "gp" (.ex "scr") 1 ++
+  [.callFlag (s + 1) "ret" (cio 0x05 (av "gp_mptr") (.ex "scr") 1 6 (av "gp_mptr") (.ex "scr") 1 1),
+   .letE "all_inv" (.load (av "gp_mptr") (.ex "scr") 1),
    .letE "first_mptr" (av "mptr_start"),
    .letE "second_mptr" (aadd (av "first_mptr") (al 0x20)),
    .assign "gp_mptr" (.op2 .sub (av "gp_mptr") (al 0x20)),
    .forN 1 [] (.op2 .lt (av "second_mptr") (av "mptr")) (fun _ => []) (fun _ => bwdI),
-   .letE "inv_first" (.op3 .mulmod (av "all_inv") (.load (av "second_mptr") "xn" 1) (av "r")),
-   .letE "inv_second" (.op3 .mulmod (av "all_inv") (.load (av "first_mptr") "xn" 0) (av "r")),
-   .store (av "first_mptr") "xn" 0 (av "inv_first"),
-   .store (av "second_mptr") "xn" 1 (av "inv_second")]
+   .letE "inv_first" (.op3 .mulmod (av "all_inv") (.load (av "second_mptr") (.ex "xn") 1) (av "r")),
+   .letE "inv_second" (.op3 .mulmod (av "all_inv") (.load (av "first_mptr") (.ex "xn") 0) (av "r")),
+   .store (av "first_mptr") (.ex "xn") 0 (av "inv_first"),
+   .store (av "second_mptr") (.ex "xn") 1 (av "inv_second")]
 
 /-- **The caller as an IR value.** -/
 def excBIR : List ACode :=
   [.letE "mptr_end" (aadd (al 0x6ce0) (al 0x40)),
    .call false ["success"] "batch_invert"
      [av "success", al 0x6ce0, aadd (av "mptr_end") (al 0x20), al 0xa1e0, av "r"] (biI 0),
-   .letE "l_last" (.load (al 0x6ce0) "xn" 0),
+   .letE "l_last" (.load (al 0x6ce0) (.ex "xn") 0),
    .guard (.op1 .iszero (av "success"))]
 
 /-- The caller's start state: as `excAS0` (not clean, `success` a flag). -/
-def excBS0 : SState := ⟨["success", "r"], [("r", BitVec.ofNat 256 frMod)], DSet.all, false,
-    ["success"]⟩
+def excBS0 : SState :=
+  { ns := ["success", "r"], K := [("r", BitVec.ofNat 256 frMod)], D := DSet.all, clean := false,
+    flags := ["success"] }
 
 /-! ### The closed facts and the theorems -/
 

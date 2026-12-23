@@ -51,16 +51,22 @@ def shN : List String := ["src", "bits", "n", "base", "limbs_per_word", "hi", "l
     because `n` is known. The slots `D` do not matter, no memory is read or written. -/
 theorem shifted_ok (hv : ∀ y, y ≠ "vk" → C.L.varFree y = true) (kind : AccKind) (n : Nat)
     (hn : n < 2 ^ 256) :
-    Acc C fs ⟨shN, [("n", BitVec.ofNat 256 n)], D, false, []⟩
+    Acc C fs { ns := shN, K := [("n", BitVec.ofNat 256 n)], D := D, clean := false, flags := [] }
       (toACodeL (accShiftedPF kind n).body)
-      ⟨["mask"] ++ shN, [("n", BitVec.ofNat 256 n)], D, false, []⟩ := by
+      { ns := ["mask"] ++ shN, K := [("n", BitVec.ofNat 256 n)], D := D, clean := false,
+        flags := [] } := by
   simp only [accShiftedPF, toACodeL, PCode.toACode, PExpr.toAExpr, shN, List.cons_append,
     List.nil_append]
   sletU
-  refine Acc.cons (Acc1.loopS (S := ⟨"mask" :: shN, [("n", BitVec.ofNat 256 n)], D, false, []⟩)
+  refine Acc.cons
+    (Acc1.loopS
+      (S :=
+      { ns := "mask" :: shN, K := [("n", BitVec.ofNat 256 n)], D := D, clean := false,
+        flags := [] })
     ["i"] (fun j => [("i", BitVec.ofNat 256 j), ("n", BitVec.ofNat 256 n)]) (fun _ => D)
-    (fun j => ⟨"i" :: "mask" :: shN, [("i", BitVec.ofNat 256 j), ("n", BitVec.ofNat 256 n)], D,
-      false, []⟩)
+    (fun j =>
+        { ns := "i" :: "mask" :: shN, K := [("i", BitVec.ofNat 256 j), ("n", BitVec.ofNat 256 n)],
+          D := D, clean := false, flags := [] })
     (fun _ => by simp [stmtsBeq_refl]) ?_ (fun j hj => ⟨?_, ?_⟩) (fun j hj => ?_)
     (fun j hj => ?_) ?_ (by simp)) (Acc.nil (SLe.refl _ _))
   -- the counter's start; the condition; the body; the counter's step; the end of the loop
@@ -99,7 +105,8 @@ def pmN : List String := ["hi", "lo", "yes"]
 
 /-- **`is_bls_p_minus_one` is accepted**: one assignment. -/
 theorem isPm1_ok (hv : ∀ y, y ≠ "vk" → C.L.varFree y = true) :
-    Acc C fs ⟨pmN, [], D, false, []⟩ (toACodeL accIsPm1PF.body) ⟨pmN, [], D, false, []⟩ := by
+    Acc C fs { ns := pmN, K := [], D := D, clean := false, flags := [] } (toACodeL accIsPm1PF.body)
+      { ns := pmN, K := [], D := D, clean := false, flags := [] } := by
   simp only [accIsPm1PF, toACodeL, PCode.toACode, PExpr.toAExpr, pmN]
   ssetU
   exact Acc.nil (SLe.refl _ _)
@@ -131,10 +138,11 @@ def pkN : List String := ["src", "bits", "n", "limbs_per_word", "ok"]
     is known to be the annotated count `coordWords n` by `stat_coordWords`. -/
 theorem packing_ok (hv : ∀ y, y ≠ "vk" → C.L.varFree y = true) (n : Nat)
     (hn : n + 3 < 2 ^ 256) :
-    Acc C fs ⟨pkN, [("n", BitVec.ofNat 256 n), ("limbs_per_word", BitVec.ofNat 256 4)], D, false,
-      []⟩ (toACodeL (accPackingPF (coordWords n)).body)
-      ⟨["coord_words"] ++ pkN, [("coord_words", BitVec.ofNat 256 (coordWords n))], D, false,
-        []⟩ := by
+    Acc C fs
+      { ns := pkN, K := [("n", BitVec.ofNat 256 n), ("limbs_per_word", BitVec.ofNat 256 4)], D := D,
+        clean := false, flags := [] } (toACodeL (accPackingPF (coordWords n)).body)
+      { ns := ["coord_words"] ++ pkN, K := [("coord_words", BitVec.ofNat 256 (coordWords n))],
+        D := D, clean := false, flags := [] } := by
   have hw : coordWords n < 2 ^ 256 := by simp only [coordWords, limbsPerWord]; omega
   simp only [accPackingPF, toACodeL, PCode.toACode, PExpr.toAExpr, List.cons_append,
     List.nil_append]
@@ -142,11 +150,14 @@ theorem packing_ok (hv : ∀ y, y ≠ "vk" → C.L.varFree y = true) (n : Nat)
   ssetU
   step (Acc1.letV (coordWords n) (by aok) (stat_coordWords (by ev) (by ev) hn) (by mem_ns)
     (by var_ok) (by mem_ns))
-  refine Acc.cons (Acc1.loopS (S := ⟨"coord_words" :: pkN, _, D, false, []⟩)
+  refine Acc.cons
+    (Acc1.loopS (S := { ns := "coord_words" :: pkN, K := _, D := D, clean := false, flags := [] })
     ["word_idx"] (fun j => [("word_idx", BitVec.ofNat 256 j),
       ("coord_words", BitVec.ofNat 256 (coordWords n))]) (fun _ => D)
-    (fun j => ⟨"word_idx" :: "coord_words" :: pkN, [("word_idx", BitVec.ofNat 256 j),
-      ("coord_words", BitVec.ofNat 256 (coordWords n))], D, false, []⟩)
+    (fun j =>
+        { ns := "word_idx" :: "coord_words" :: pkN,
+          K := [("word_idx", BitVec.ofNat 256 j), ("coord_words", BitVec.ofNat 256 (coordWords n))],
+          D := D, clean := false, flags := [] })
     (fun _ => by simp [stmtsBeq_refl]) ?_ (fun j hj => ⟨?_, ?_⟩) (fun j hj => ?_)
     (fun j hj => ?_) ?_ (by simp)) (Acc.nil (SLe.refl _ _))
   · unfold pkN
@@ -198,9 +209,10 @@ structure DecTab (C : Ctx) (kind : AccKind) (n : Nat) : Prop where
     known at its end. -/
 theorem coord_ok (hv : ∀ y, y ≠ "vk" → C.L.varFree y = true) {kind : AccKind} {n : Nat}
     (hF : DecTab C kind n) (hn : n + 3 < 2 ^ 256) :
-    Acc C fs ⟨coN, [("n", BitVec.ofNat 256 n), ("limbs_per_word", BitVec.ofNat 256 4)], D, false,
-      []⟩ (toACodeL (accCoordPF kind n).body)
-      ⟨["was_p_minus_one"] ++ coN, [], D, false, []⟩ := by
+    Acc C fs
+      { ns := coN, K := [("n", BitVec.ofNat 256 n), ("limbs_per_word", BitVec.ofNat 256 4)], D := D,
+        clean := false, flags := [] } (toACodeL (accCoordPF kind n).body)
+      { ns := ["was_p_minus_one"] ++ coN, K := [], D := D, clean := false, flags := [] } := by
   simp only [accCoordPF, toACodeL, PCode.toACode, PExpr.toAExpr, List.cons_append,
     List.nil_append, List.map_cons, List.map_nil]
   unfold coN

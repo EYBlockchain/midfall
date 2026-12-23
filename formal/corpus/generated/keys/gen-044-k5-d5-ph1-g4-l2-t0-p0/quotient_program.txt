@@ -1,0 +1,9 @@
+00000 09 push_const_u8 c0
+00002 14 add_mul_mem_mem 0x3e00 0x3e40
+00007 05 push_mem_u16 0x3e20
+00010 08 neg
+00011 06 add
+00012 0d mul_const_u8 c1
+00014 0b fold_selector bucket=1 gap=1
+00018 1b native_identity 0x0
+00021 1f native_lookup

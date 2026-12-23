@@ -197,7 +197,7 @@ theorem opening (site nf : Nat) {fEval : List PCode}
     · exact h
     · exact A.finalMsm _ _
     · exact A.pairingInputs _
-  simp only [OpeningSchedule.openingPC, openingBanner, subBlockPC, bar, text_ok]
+  simp only [OpeningSchedule.openingPC, subBlockPC, bar, text_ok]
   exact fun q hq => hb _ (List.fst_mem_of_mem_zipIdx hq)
 end OpeningAgree
 

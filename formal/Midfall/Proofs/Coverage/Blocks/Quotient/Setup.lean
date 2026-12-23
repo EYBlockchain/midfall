@@ -58,22 +58,22 @@ structure Fit : Prop where
   /-- The interpreter's memory ends below `2^32`. -/
   small : cfg.endAddr (qlen prog) < 2 ^ 32
   /-- The key's payload. -/
-  vk : L.region "vk" = ⟨cfg.base, cfg.nrom (qlen prog)⟩
+  vk : L.region .vk = ⟨cfg.base, cfg.nrom (qlen prog)⟩
   /-- The data words. -/
-  dat : L.region "data" = ⟨cfg.dataAddr (qlen prog), cfg.ndata⟩
+  dat : L.region .data = ⟨cfg.dataAddr (qlen prog), cfg.ndata⟩
   /-- The selector powers. -/
-  spow : L.region "spow" = ⟨cfg.spowAddr (qlen prog), cfg.npow⟩
+  spow : L.region .spow = ⟨cfg.spowAddr (qlen prog), cfg.npow⟩
   /-- The selector buckets. -/
-  sel : L.region "sel" = ⟨cfg.selAddr (qlen prog), cfg.nsel⟩
+  sel : L.region .sel = ⟨cfg.selAddr (qlen prog), cfg.nsel⟩
   /-- The main accumulator. -/
-  numer : L.region "numer" = ⟨cfg.numerAddr (qlen prog), 1⟩
+  numer : L.region .numer = ⟨cfg.numerAddr (qlen prog), 1⟩
   /-- The spill stack. -/
-  stack : L.region "stack" = ⟨cfg.stackAddr (qlen prog), cfg.nstack⟩
+  stack : L.region .stack = ⟨cfg.stackAddr (qlen prog), cfg.nstack⟩
   /-- The read-only region holds the payload, with the program in it. -/
   rom : L.rom = some (qRom cfg prog)
   /-- None of the regions is a fixed table. -/
-  tab : L.isTab "vk" = false ∧ L.isTab "data" = false ∧ L.isTab "sel" = false ∧
-    L.isTab "numer" = false ∧ L.isTab "spow" = false ∧ L.isTab "stack" = false
+  tab : L.isTab .vk = false ∧ L.isTab .data = false ∧ L.isTab .sel = false ∧
+    L.isTab .numer = false ∧ L.isTab .spow = false ∧ L.isTab .stack = false
 
 /-- The registers, innermost first, as the code before the loop declares them. -/
 def regs : List String :=
@@ -103,7 +103,7 @@ def room : Room := ⟨cfg.dataAddr (qlen prog), cfg.ndata, cfg.stackAddr (qlen p
 
 /-- The start state's slots after the key load, with the selector buckets written. -/
 def Xq (S0 : SState) : DSet :=
-  (S0.D.write L "vk" 0 (cfg.nrom (qlen prog))).write L "sel" 0 cfg.nsel
+  (S0.D.write L .vk 0 (cfg.nrom (qlen prog))).write L .sel 0 cfg.nsel
 
 /-- **The meaningful slots at the head of an iteration with `d` spilled words**: the start
     state's, after the key load, with the selector buckets, the accumulator and the spilled prefix
@@ -115,7 +115,8 @@ def Dh (S0 : SState) (d : Nat) : DSet := Dg L (room cfg prog) (Xq L cfg prog S0)
 
 /-- **The bound at the head of an iteration** with abstract state `a`. -/
 def QBound (S0 : SState) (a : QAbs) : SState :=
-  ⟨regs ++ S0.ns, Kq cfg prog a, Dh L cfg prog S0 a.depth, false, []⟩
+  { ns := regs ++ S0.ns, K := Kq cfg prog a, D := Dh L cfg prog S0 a.depth, clean := false,
+    flags := [] }
 
 /-- **What the block's start state gives**: the arms' names are fresh, `r` and the key's address
     variable `vk` are bound, and the inputs (data words, selector powers, selector buckets) are
@@ -128,12 +129,12 @@ structure QPre (S0 : SState) : Prop where
   /-- The key's address variable is bound (outside the block, by `loadimmutable`). -/
   hvk : "vk" ∈ S0.ns
   /-- The data words are meaningful. -/
-  hdata : ∀ i, i < cfg.ndata → S0.D.has L "data" i = true
+  hdata : ∀ i, i < cfg.ndata → S0.D.has L .data i = true
   /-- The selector powers are meaningful, from the first on (the template never writes word `0`,
       and never reads it: `fold_selector` skips the power when the gap is `0`). -/
-  hspow : ∀ i, 1 ≤ i → i < cfg.npow → S0.D.has L "spow" i = true
+  hspow : ∀ i, 1 ≤ i → i < cfg.npow → S0.D.has L .spow i = true
   /-- The selector buckets are meaningful (a loop the block does not contain zeroes them). -/
-  hsel : ∀ i, i < cfg.nsel → S0.D.has L "sel" i = true
+  hsel : ∀ i, i < cfg.nsel → S0.D.has L .sel i = true
 
 /-- The context of the interpreter in the layout `L`, with a helper table `F`. The interpreter calls
     no helper; a generated native body may (the generator has an optional helper `q_pow5`), so the
@@ -156,14 +157,14 @@ def natK : NK → List (String × U256)
     hypothesis is a triple from this state to itself: the check accepts the body, which keeps every
     register's value and the bound's slots. -/
 def NB (S0 : SState) (n : NK) (off : Nat) : SState :=
-  ⟨natNs n ++ (regs ++ S0.ns),
-   natK n ++ [("q_has_top", 0#256), ("q_top", 0#256),
-    ("q_sp", BitVec.ofNat 256 (cfg.stackAddr (qlen prog))),
-    ("q_end", BitVec.ofNat 256 (cfg.progAddr + qlen prog)),
-    ("q_pc", BitVec.ofNat 256 (cfg.progAddr + off)),
-    ("q_program_mptr", BitVec.ofNat 256 cfg.progAddr),
-    ("q_const_mptr", BitVec.ofNat 256 cfg.constAddr)],
-   Dh L cfg prog S0 0, false, []⟩
+  { ns := natNs n ++ (regs ++ S0.ns),
+    K := natK n ++ [("q_has_top", 0#256), ("q_top", 0#256),
+      ("q_sp", BitVec.ofNat 256 (cfg.stackAddr (qlen prog))),
+      ("q_end", BitVec.ofNat 256 (cfg.progAddr + qlen prog)),
+      ("q_pc", BitVec.ofNat 256 (cfg.progAddr + off)),
+      ("q_program_mptr", BitVec.ofNat 256 cfg.progAddr),
+      ("q_const_mptr", BitVec.ofNat 256 cfg.constAddr)], D := Dh L cfg prog S0 0, clean := false,
+    flags := [] }
 
 end
 
@@ -200,9 +201,9 @@ theorem Fit.own (h : cfg.endAddr (qlen prog) < 2 ^ 32) : Fit (qLayout cfg prog) 
     by rw [e]; rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- What the evaluation of a check needs of the layout: its read-only region and its tables. -/
-theorem Fit.side (h : Fit L cfg prog) : L.rom = some (qRom cfg prog) ∧ L.isTab "vk" = false ∧
-    L.isTab "data" = false ∧ L.isTab "sel" = false ∧ L.isTab "numer" = false ∧
-    L.isTab "spow" = false ∧ L.isTab "stack" = false := ⟨h.rom, h.tab⟩
+theorem Fit.side (h : Fit L cfg prog) : L.rom = some (qRom cfg prog) ∧ L.isTab .vk = false ∧
+    L.isTab .data = false ∧ L.isTab .sel = false ∧ L.isTab .numer = false ∧
+    L.isTab .spow = false ∧ L.isTab .stack = false := ⟨h.rom, h.tab⟩
 
 /-- The interpreter's own layout has its memory when the program is well formed. -/
 theorem Fit.of_wf (h : Qvm.wf cfg prog = true) : Fit (qLayout cfg prog) cfg prog := by
@@ -214,8 +215,8 @@ theorem Fit.varFree (h : Fit L cfg prog) {x : String} (hx : x ≠ "vk") : L.varF
   simp [Layout.varFree, h.rom, qRom_var, hx]
 
 /-- A region of the interpreter other than the payload may be written. -/
-theorem Fit.isRom (h : Fit L cfg prog) : L.isRom "data" = false ∧ L.isRom "sel" = false ∧
-    L.isRom "numer" = false ∧ L.isRom "spow" = false ∧ L.isRom "stack" = false := by
+theorem Fit.isRom (h : Fit L cfg prog) : L.isRom .data = false ∧ L.isRom .sel = false ∧
+    L.isRom .numer = false ∧ L.isRom .spow = false ∧ L.isRom .stack = false := by
   simp [Layout.isRom, h.rom, h.tab, qRom_name]
 
 /-- The address arithmetic of the layout, as linear facts. -/
@@ -248,7 +249,7 @@ theorem QPre.of_above (h : Fit L cfg prog) {S0 : SState} (fresh : ∀ x ∈ regs
 
 /-- A word of the read-only region is meaningful at the bound. -/
 theorem hasQ_vk (h : Fit L cfg prog) (S0 : SState) (d k : Nat) (hk : k < cfg.nrom (qlen prog)) :
-    (Dh L cfg prog S0 d).has L "vk" k = true := by
+    (Dh L cfg prog S0 d).has L .vk k = true := by
   obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
   simp only [Dh, Dg, Xq, room, DSet.has_write_iff, DSet.has_kill_iff, h.vk, h.sel, h.numer,
     h.stack]
@@ -262,22 +263,22 @@ theorem Fit.scratch (h : Fit L cfg prog) : Scratch L (room cfg prog) := by
 
 /-- A spilled word of the stack is meaningful at the bound. -/
 theorem hasQ_stack (S0 : SState) (d k : Nat) (hk : k < d) :
-    (Dh L cfg prog S0 d).has L "stack" k = true := Scratch.has_stack hk
+    (Dh L cfg prog S0 d).has L .stack k = true := Scratch.has_stack hk
 
 /-- The accumulator is meaningful at the bound. -/
 theorem hasQ_numer (h : Fit L cfg prog) (S0 : SState) (d : Nat) :
-    (Dh L cfg prog S0 d).has L "numer" 0 = true := h.scratch.has_numer d
+    (Dh L cfg prog S0 d).has L .numer 0 = true := h.scratch.has_numer d
 
 /-- A selector bucket is meaningful at the bound. -/
 theorem hasQ_sel (h : Fit L cfg prog) (S0 : SState) (d k : Nat) (hk : k < cfg.nsel) :
-    (Dh L cfg prog S0 d).has L "sel" k = true := by
+    (Dh L cfg prog S0 d).has L .sel k = true := by
   obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
   simp only [Dh, Dg, Xq, room, DSet.has_write_iff, DSet.has_kill_iff, h.sel, h.numer, h.stack]
   simp; omega
 
 /-- A data word is meaningful at the bound, if it was at the start. -/
 theorem hasQ_data (h : Fit L cfg prog) {S0 : SState} (hP : QPre L cfg S0) (d k : Nat)
-    (hk : k < cfg.ndata) : (Dh L cfg prog S0 d).has L "data" k = true := by
+    (hk : k < cfg.ndata) : (Dh L cfg prog S0 d).has L .data k = true := by
   have h0 := hP.hdata k hk
   obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
   simp only [Dh, Dg, Xq, room, DSet.has_write_iff, DSet.has_kill_iff, h.vk, h.dat, h.sel,
@@ -288,7 +289,7 @@ theorem hasQ_data (h : Fit L cfg prog) {S0 : SState} (hP : QPre L cfg S0) (d k :
 /-- A selector power is meaningful at the bound, if it was at the start. -/
 theorem hasQ_spow (h : Fit L cfg prog) {S0 : SState} (hP : QPre L cfg S0) (d k : Nat)
     (h1 : 1 ≤ k) (hk : k < cfg.npow) :
-    (Dh L cfg prog S0 d).has L "spow" k = true := by
+    (Dh L cfg prog S0 d).has L .spow k = true := by
   have h0 := hP.hspow k h1 hk
   obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
   simp only [Dh, Dg, Xq, room, DSet.has_write_iff, DSet.has_kill_iff, h.vk, h.spow, h.sel,
@@ -300,7 +301,7 @@ theorem hasQ_spow (h : Fit L cfg prog) {S0 : SState} (hP : QPre L cfg S0) (d k :
     read-only region, the buckets, the accumulator and the spilled prefix; a meaningful slot that
     meets bucket `k` or the accumulator is that word. -/
 theorem dle_rewrite (h : Fit L cfg prog) (S0 : SState) (d : Nat) (r : RegionName) (k : Nat)
-    (hr : (r = "sel" ∧ k < cfg.nsel) ∨ (r = "numer" ∧ k = 0)) :
+    (hr : (r = .sel ∧ k < cfg.nsel) ∨ (r = .numer ∧ k = 0)) :
     DLe L (Dh L cfg prog S0 d)
       ((Dh L cfg prog S0 d).write L r k 1) := by
   -- Strategy: the accumulator by `Scratch.renumer`. For a bucket unfold the four writes on both
@@ -314,11 +315,11 @@ theorem dle_rewrite (h : Fit L cfg prog) (S0 : SState) (d : Nat) (r : RegionName
   have v1 := h.vk; have v2 := h.sel; have v3 := h.numer; have v4 := h.stack
   rw [DSet.has_write_iff]
   simp only [Dh, Dg, Xq, room, DSet.has_write_iff, DSet.has_kill_iff, v1, v2, v3, v4] at hi ⊢
-  by_cases hs : r' = "stack"
+  by_cases hs : r' = .stack
   · subst hs; simp [v4] at hi ⊢; grind
-  by_cases hn : r' = "numer"
+  by_cases hn : r' = .numer
   · subst hn; simp [v3] at hi ⊢; grind
-  by_cases hl : r' = "sel"
+  by_cases hl : r' = .sel
   · subst hl; simp [v2] at hi ⊢; grind
   · simp [hs, hn, hl] at hi ⊢; grind
 
@@ -326,7 +327,7 @@ theorem dle_rewrite (h : Fit L cfg prog) (S0 : SState) (d : Nat) (r : RegionName
     spilled prefix. -/
 theorem dle_spill (h : Fit L cfg prog) (S0 : SState) (d : Nat) :
     DLe L (Dh L cfg prog S0 (d + 1))
-      ((Dh L cfg prog S0 d).write L "stack" d 1) := h.scratch.spill d
+      ((Dh L cfg prog S0 d).write L .stack d 1) := h.scratch.spill d
 
 /-- **A shorter spilled prefix is a weaker bound** (a pop, the native arm's reset). -/
 theorem dle_le (h : Fit L cfg prog) (S0 : SState) (d' d : Nat) (hd' : d' ≤ d)
@@ -341,18 +342,18 @@ theorem dle_pop (h : Fit L cfg prog) (S0 : SState) (d : Nat) (hd : d ≤ cfg.nst
 /-- The writes of `fold_selector` (the accumulator, then bucket `k`) keep the bound. -/
 theorem dle_numer_sel (h : Fit L cfg prog) (S0 : SState) (d k : Nat) (hk : k < cfg.nsel) :
     DLe L (Dh L cfg prog S0 d)
-      (((Dh L cfg prog S0 d).write L "numer" 0 1).write L "sel" k 1)
+      (((Dh L cfg prog S0 d).write L .numer 0 1).write L .sel k 1)
     := by
   -- Strategy: as `dle_rewrite`, with one more write unfolded.
   intro r' i hi
   obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := qaddrs (cfg := cfg) (prog := prog)
   have v1 := h.vk; have v2 := h.sel; have v3 := h.numer; have v4 := h.stack
   simp only [Dh, Dg, Xq, room, DSet.has_write_iff, DSet.has_kill_iff, v1, v2, v3, v4] at hi ⊢
-  by_cases hs : r' = "stack"
+  by_cases hs : r' = .stack
   · subst hs; simp [v4] at hi ⊢; grind
-  by_cases hn : r' = "numer"
+  by_cases hn : r' = .numer
   · subst hn; simp [v3] at hi ⊢; grind
-  by_cases hl : r' = "sel"
+  by_cases hl : r' = .sel
   · subst hl; simp [v2] at hi ⊢; grind
   · simp [hs, hn, hl] at hi ⊢; grind
 

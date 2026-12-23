@@ -90,9 +90,9 @@ variable {G : Type}
 /-- **The pairs `ps` are written from pair `k` on**, four words of the point and one of the scalar
     each, and nothing else has changed from `σ` to `σ'`. -/
 def PairsOut (g1 : G1Codec G) (k : ℕ) (ps : List (G × Fr r)) (σ σ' : Store) : Prop :=
-  (∀ i q, ps[i]? = some q → (∀ j < 4, σ' (.mem "msm" (5 * (k + i) + j)) = ptWord g1 q.1 j) ∧
-    σ' (.mem "msm" (5 * (k + i) + 4)) = wd q.2) ∧
-  ∀ s, ¬ regionW "msm" (5 * k) (5 * ps.length) s → σ' s = σ s
+  (∀ i q, ps[i]? = some q → (∀ j < 4, σ' (.mem .msm (5 * (k + i) + j)) = ptWord g1 q.1 j) ∧
+    σ' (.mem .msm (5 * (k + i) + 4)) = wd q.2) ∧
+  SameOut (regionW .msm (5 * k) (5 * ps.length)) σ σ'
 
 variable {g1 : G1Codec G} {k : ℕ} {ps qs : List (G × Fr r)} {σ σ₁ σ₂ : Store}
 
@@ -107,8 +107,8 @@ theorem PairsOut.append (h : PairsOut g1 k ps σ σ₁) (h' : PairsOut g1 (k + p
     · -- a pair of the first list: the others are written after it
       rw [List.getElem?_append_left hi] at hq
       obtain ⟨h₁, h₂⟩ := h.1 i q hq
-      have hn : ∀ j < 5, ¬ regionW "msm" (5 * (k + ps.length)) (5 * qs.length)
-          (.mem "msm" (5 * (k + i) + j)) := by
+      have hn : ∀ j < 5, ¬ regionW .msm (5 * (k + ps.length)) (5 * qs.length)
+          (.mem .msm (5 * (k + i) + j)) := by
         rintro j hj ⟨t, -, he⟩
         have := (Slot.mem.inj he).2
         omega
@@ -125,7 +125,7 @@ theorem PairsOut.append (h : PairsOut g1 k ps σ σ₁) (h' : PairsOut g1 (k + p
     · rw [List.length_append]; omega
 
 /-- **The other regions are unchanged.** -/
-theorem PairsOut.other (h : PairsOut g1 k ps σ σ₁) {reg : RegionName} (hr : reg ≠ "msm") (i : ℕ) :
+theorem PairsOut.other (h : PairsOut g1 k ps σ σ₁) {reg : RegionName} (hr : reg ≠ .msm) (i : ℕ) :
     σ₁ (.mem reg i) = σ (.mem reg i) :=
   h.2 _ fun ⟨_, _, he⟩ => hr (Slot.mem.inj he).1
 
@@ -134,15 +134,15 @@ theorem PairsOut.other (h : PairsOut g1 k ps σ σ₁) {reg : RegionName} (hr : 
 theorem pair_sem {C : Ctx} {env : ExecEnv} {ω : Oracle} (S : OpeningSchedule) (V : Vars) {k : ℕ}
     {src : PExpr} {sl : RegionName × ℕ} {e : PExpr} {Q : G} {s : Fr r}
     (hQ : RepPt g1 sl.1 sl.2 Q σ)
-    (he : ∀ τ : Store, (∀ reg i, reg ≠ "msm" → τ (.mem reg i) = σ (.mem reg i)) → Ev env V τ e s) :
+    (he : ∀ τ : Store, (∀ reg i, reg ≠ .msm → τ (.mem reg i) = σ (.mem reg i)) → Ev env V τ e s) :
     ∃ σ', semL C env ω (toACodeL (pairPC S.msmFrame k src sl e)) V σ = .next V σ' ∧
       PairsOut g1 k [(Q, s)] σ σ' := by
   -- the store after the copy
-  set τ := Store.setM σ "msm" (0 + 5 * k) sl.1 sl.2 4 with hτ
-  have hτo : ∀ reg i, reg ≠ "msm" → τ (.mem reg i) = σ (.mem reg i) := fun reg i hr => by
+  set τ := Store.setM σ .msm (0 + 5 * k) sl.1 sl.2 4 with hτ
+  have hτo : ∀ reg i, reg ≠ .msm → τ (.mem reg i) = σ (.mem reg i) := fun reg i hr => by
     simp only [hτ, Store.setM, hr, false_and, ite_false]
   have hv : e.toAExpr.eval env V τ = wd s := he τ hτo
-  refine ⟨τ.set (.mem "msm" (0 + 5 * k + 4)) (wd s), ?_, fun i q hq => ?_, fun t ht => ?_⟩
+  refine ⟨τ.set (.mem .msm (0 + 5 * k + 4)) (wd s), ?_, fun i q hq => ?_, fun t ht => ?_⟩
   · simp only [pairPC, copyPt, toACodeL, PCode.toACode, semL, ACode.sem, OpeningSchedule.msmFrame]
     rw [← hτ, hv]
   · obtain ⟨rfl, rfl⟩ : i = 0 ∧ q = (Q, s) := by
@@ -156,7 +156,7 @@ theorem pair_sem {C : Ctx} {env : ExecEnv} {ω : Oracle} (S : OpeningSchedule) (
       ite_true]
     rw [show 5 * (k + 0) + j - (0 + 5 * k) = j by omega]
     exact hQ j hj
-  · have h1 : t ≠ .mem "msm" (0 + 5 * k + 4) := fun h => ht ⟨4, by simp, by rw [h]; simp⟩
+  · have h1 : t ≠ .mem .msm (0 + 5 * k + 4) := fun h => ht ⟨4, by simp, by rw [h]; simp⟩
     simp only [Store.set, h1, ite_false]
     cases t with
     | var x => rfl
@@ -216,21 +216,21 @@ structure MsmSlots (g1 : G1Codec G) (p : Plan) (vk : VerifyingKey (Fr r) G) (a :
   /-- The powers of `x1`. -/
   x1 : RepX1 p a.1.x1 σ
   /-- The buckets. -/
-  buckets : ∀ j < p.protocol.selectors.length, σ (.mem "sel" j) = wd (a.2.1.buckets.getD j 0)
+  buckets : ∀ j < p.protocol.selectors.length, σ (.mem .sel j) = wd (a.2.1.buckets.getD j 0)
   /-- The points. -/
   coms : ComsAt g1 p vk a σ
 
 variable {g1 : G1Codec G} {p : Plan} {vk : VerifyingKey (Fr r) G} {a : OpenArg G} {σ : Store}
 
 /-- The region of an address of the schedule is not the frame. -/
-theorem slot_ne_msm (S : OpeningSchedule) (ad : ℕ) : (S.slot ad).1 ≠ "msm" := by
+theorem slot_ne_msm (S : OpeningSchedule) (ad : ℕ) : (S.slot ad).1 ≠ .msm := by
   unfold OpeningSchedule.slot
   split <;> simp
 
 /-- Writing the frame does not change the slots that are read. -/
 theorem MsmSlots.keep (h : MsmSlots g1 p vk a σ) {τ : Store}
-    (hτ : ∀ reg i, reg ≠ "msm" → τ (.mem reg i) = σ (.mem reg i)) : MsmSlots g1 p vk a τ := by
-  have hp : ∀ {reg i Q}, reg ≠ "msm" → RepPt g1 reg i Q σ → RepPt g1 reg i Q τ :=
+    (hτ : ∀ reg i, reg ≠ .msm → τ (.mem reg i) = σ (.mem reg i)) : MsmSlots g1 p vk a τ := by
+  have hp : ∀ {reg i Q}, reg ≠ .msm → RepPt g1 reg i Q σ → RepPt g1 reg i Q τ :=
     fun hr hQ j hj => (hτ _ _ hr).trans (hQ j hj)
   exact ⟨fun i hi => (hτ _ _ (by simp)).trans (h.x1 i hi),
     fun j hj => (hτ _ _ (by simp)).trans (h.buckets j hj),

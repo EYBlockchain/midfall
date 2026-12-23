@@ -106,12 +106,12 @@ theorem qBlock_holds_run (P : Precompiles) (cfg : QCfg) (prog : List QInstr) (ha
       ExtOp.hash.eval env A = BitVec.ofNat 256 hash)
     (hnat : NatSem (qC (qLayout cfg prog) F) env (Oracle.ordinary P) cfg (encodeProg prog).length
       nb nat
-      (σ (.mem "data" cfg.yIdx)) V) :
+      (σ (.mem .data cfg.yIdx)) V) :
     ∃ R, checkL (qC (qLayout cfg prog) F) none S0 0 (qBlock cfg prog hash nb) = .ok R ∧
       TT funs V st (.stmt (.block (emitFns F ++ emitL (qBlock cfg prog hash nb))))
         (fun V' st' o => ∃ Vb, V' = restore V Vb ∧
           Post (qLayout cfg prog) env none S0.ns.length
-            (let y := σ (.mem "data" cfg.yIdx)
+            (let y := σ (.mem .data cfg.yIdx)
              let e := Qvm.run cfg (encodeProg prog).length nat ((look V "r").getD 0) y prog 0
                (σStart cfg prog σ) prog.length
              .next (Vq cfg (encodeProg prog).length (absAt prog prog.length) e.1 y V) e.2)
@@ -138,7 +138,9 @@ def cfg0 : QCfg :=
 def dAt (n i : Nat) : Nat := cfg0.dataAddr n + 32 * i
 /-- The test start state for a program of `n` bytes. -/
 def S0t (n : Nat) : SState :=
-  ⟨["vk", "r"], [], (DSet.all.kill 0x80 cfg0.base).kill cfg0.base (cfg0.dataAddr n), true, []⟩
+  { ns := ["vk", "r"], K := [],
+    D := (DSet.all.kill 0x80 cfg0.base).kill cfg0.base (cfg0.dataAddr n), clean := true,
+    flags := [] }
 /-- The check's verdict on the block with configuration `c` and layout `L`: `some b` when
     accepted (`b`: a normal exit exists), `none` when rejected. -/
 def verdictCL (c : QCfg) (L : Layout) (p : List QInstr) : Option Bool :=
@@ -153,7 +155,7 @@ def good (p : List QInstr) : Bool := Qvm.wf cfg0 p && verdict p == some true
 def bad (p : List QInstr) : Bool := !Qvm.wf cfg0 p && verdict p == none
 /-- The layout of `p` with byte `k` of the payload replaced (annotations unchanged). -/
 def flipRom (p : List QInstr) (k : Nat) (b : UInt8) : Layout :=
-  { qLayout cfg0 p with rom := some ⟨"vk", "vk", (qRom cfg0 p).arr.setIfInBounds k b⟩ }
+  { qLayout cfg0 p with rom := some ⟨.vk, "vk", (qRom cfg0 p).arr.setIfInBounds k b⟩ }
 
 /-- Every small arm and the three native arms (21 bytes). -/
 def p1 : List QInstr := [.pushMem (dAt 21 2), .mulConstU8 1, .addMemU16 (dAt 21 3), .neg,
@@ -234,15 +236,15 @@ def pPair : List QInstr := [.modarith7 (m4 [(dAt 117 0, dAt 117 1, List.replicat
 /-- A store: data word `i` is `10 + i`, bucket `x` is `100 + x`, power `g` is `2 ^ g`, the
     accumulator is `3`. -/
 def σt : Store := fun s => match s with
-  | .mem "data" i => BitVec.ofNat 256 (10 + i)
-  | .mem "sel" x => BitVec.ofNat 256 (100 + x)
-  | .mem "spow" g => BitVec.ofNat 256 (2 ^ g)
-  | .mem "numer" _ => 3
+  | .mem .data i => BitVec.ofNat 256 (10 + i)
+  | .mem .sel x => BitVec.ofNat 256 (100 + x)
+  | .mem .spow g => BitVec.ofNat 256 (2 ^ g)
+  | .mem .numer _ => 3
   | _ => 0
 /-- The top, the accumulator and bucket `1` after `p`, with modulus `1000003` and `y = 2`. -/
 def ran (p : List QInstr) : List Nat :=
   let s := Qvm.run cfg0 (encodeProg p).length (fun _ _ σ => σ) 1000003 2 p 0 σt p.length
-  [s.1.toNat, (s.2 (.mem "numer" 0)).toNat, (s.2 (.mem "sel" 1)).toNat]
+  [s.1.toNat, (s.2 (.mem .numer 0)).toNat, (s.2 (.mem .sel 1)).toNat]
 -- `data[1] = 11` folded into bucket 1: `3 · 2`, `101 · 2³ + 11`; and without a power.
 #guard ran (pFold 1 3) == [11, 6, 819] && ran (pFold 1 0) == [11, 6, 112]
 -- `p4`: `data[1] · (9 + L + 10 L' + 17 L' + (5·13 + 9·17 + 7·10) + (7·12·13 + 5·17·17))` with
@@ -261,15 +263,15 @@ proved of it, so that `qBlock_holds_run` is known to apply. -/
 
 /-- `{ let v := mload(data[1]) mstore(stack[0], v) mstore(acc, addmod(mload(acc), v, r)) }`. -/
 def nbT (_ : NK) : List PCode := [.block [
-  .letE "v" (.load (ph (dAt 21 1)) "data" 1),
-  .store (ph (cfg0.stackAddr 21)) "stack" 0 (pv "v"),
-  .store (ph (cfg0.numerAddr 21)) "numer" 0
-    (.op3 .addmod (.load (ph (cfg0.numerAddr 21)) "numer" 0) (pv "v") (pv "r"))]]
+  .letE "v" (.load (ph (dAt 21 1)) .data 1),
+  .store (ph (cfg0.stackAddr 21)) .stack 0 (pv "v"),
+  .store (ph (cfg0.numerAddr 21)) .numer 0
+    (.op3 .addmod (.load (ph (cfg0.numerAddr 21)) .numer 0) (pv "v") (pv "r"))]]
 
 /-- What `nbT` leaves: the scratch word, and the accumulator plus the data word modulo `r`. -/
 def natT (r : U256) (_ : NK) (_ : Nat) (σ : Store) : Store :=
-  let v := σ (.mem "data" 1)
-  (σ.set (.mem "stack" 0) v).set (.mem "numer" 0) (Op3.addmod.eval (σ (.mem "numer" 0)) v r)
+  let v := σ (.mem .data 1)
+  (σ.set (.mem .stack 0) v).set (.mem .numer 0) (Op3.addmod.eval (σ (.mem .numer 0)) v r)
 
 /-- The bodies `nbT` satisfy the acceptance hypothesis: the check is run on each. -/
 theorem nbT_acc : NatAcc (qLayout cfg0 p1) cfg0 p1 (S0t 21) [] nbT := natAcc_of_check
@@ -297,7 +299,7 @@ theorem p1_holds (P : Precompiles) (hash : Nat) (env : ExecEnv)
     TT funs V st (.stmt (.block (emitL (qBlock cfg0 p1 hash nbT)))) (fun _ st' o => o = .normal ∧
       let r := (look V "r").getD 0
       ∃ S' W, Inv (qLayout cfg0 p1) env S'
-        (Qvm.run cfg0 21 (natT r) r (σ (.mem "data" cfg0.yIdx)) p1 0 (σStart cfg0 p1 σ) 10).2
+        (Qvm.run cfg0 21 (natT r) r (σ (.mem .data cfg0.yIdx)) p1 0 (σStart cfg0 p1 σ) 10).2
         W st') := by
   have h32 : Fit (qLayout cfg0 p1) cfg0 p1 := .own (by decide +kernel)
   have hb : cfg0.base ≤ cfg0.dataAddr 21 := by decide +kernel

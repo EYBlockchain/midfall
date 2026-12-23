@@ -219,12 +219,12 @@ def QInstr.size : QInstr → Nat
 def encodeProg (prog : List QInstr) : List UInt8 := prog.flatMap QInstr.encode
 
 /-- **The configuration**: what the generator fixes around the program. Memory is six regions laid
-    out from `base` in the deployed contract's order: the read-only key payload (`"vk"`: the words
+    out from `base` in the deployed contract's order: the read-only key payload (`vk`: the words
     `pre` — a header, then from word `chead` the constant table —, the program zero-padded to whole
     words, then the payload's tail — in the deployed key, the commitments), the words the program
-    may read (`"data"`, which also holds `y` at word `yIdx`), the selector buckets (`"sel"`), the
-    main accumulator (`"numer"`), `ngap` words the block never uses (the trace id's word in the
-    deployed layout), the selector `y`-powers (`"spow"`), and the spill stack (`"stack"`). The
+    may read (`data`, which also holds `y` at word `yIdx`), the selector buckets (`sel`), the
+    main accumulator (`numer`), `ngap` words the block never uses (the trace id's word in the
+    deployed layout), the selector `y`-powers (`spow`), and the spill stack (`stack`). The
     key's address is not a field: it is the value of the variable `vk`, bound outside the block. -/
 structure QCfg where
   /-- Byte address of the first region. -/

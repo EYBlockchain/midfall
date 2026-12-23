@@ -97,22 +97,7 @@ theorem open_ok (h : IsMain C.L m) (hm : m.ok = true) (M : MainPlan) (hO : OpenF
   let cl := cst ns rK (persD C.L true)
   let fl := fst' ns rK (persD C.L true)
   -- the list of sub-blocks, without their comments and numbers
-  have hcode : (S.openingPC site nf (fEvalBodyPC (fEvalOf S m.frame) site)).toACode =
-      .block ((S.openingBodies site nf (fEvalBodyPC (fEvalOf S m.frame) site)).map fun b =>
-        ACode.block (toACodeL b)) := by
-    change ACode.block (toACodeL _) = _
-    rw [toACodeL_map]
-    congr 1
-    generalize S.openingBodies site nf (fEvalBodyPC (fEvalOf S m.frame) site) = l
-    have key : ∀ (l : List (List PCode)) (k : Nat),
-        (l.zipIdx k).map (fun x => (subBlockPC (x.2 + 1) x.1).toACode) =
-          l.map fun b => ACode.block (toACodeL b) := by
-      intro l
-      induction l with
-      | nil => intro k; rfl
-      | cons b l ih => intro k; rw [List.zipIdx_cons, List.map_cons, ih, List.map_cons]; rfl
-    exact key l 0
-  rw [hcode]
+  rw [S.openingPC_toACode]
   have hsets : Acc C none cl ((S.sets.zipIdx.map fun (P, s) => S.evalSetPC s P).map fun b =>
       ACode.block (toACodeL b)) cl := by
     have key : ∀ l : List (List PCode), (∀ b ∈ l, Acc1 C none cl (.block (toACodeL b)) cl) →

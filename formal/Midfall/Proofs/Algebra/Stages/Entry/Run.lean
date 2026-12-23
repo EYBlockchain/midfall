@@ -102,13 +102,13 @@ theorem head_run {n : ℕ} (hn : 4 ≤ n) (V : Vars) (σ : Store) :
     code goes on exactly if the pointer is not above the first address that the generated code
     uses. `hs`: the slot `fmp` holds the pointer. -/
 theorem pointer_run {mode : LayoutMode} {q : List ACode} {V : Vars} {σ : Store} {fmp : U256}
-    (hs : mode = .raised → σ (.mem "fmp" 0) = fmp) :
+    (hs : mode = .raised → σ (.mem .fmp 0) = fmp) :
     semL C env ω (toACodeL (Midfall.Gen.guardPC mode) ++ q) V σ =
       if mode = .raised → fmp.toNat ≤ lowBase mode then semL C env ω q V σ else .reject := by
   cases mode with
   | pin => rw [ite_eq_left (fun h => by cases h)]; rfl
   | raised =>
-    have h : semL C env ω (.ifNZ (.op2 .gt (.load (.lit 0x40) "fmp" 0)
+    have h : semL C env ω (.ifNZ (.op2 .gt (.load (.lit 0x40) .fmp 0)
         (.lit (lowBase .raised))) [.revert0] :: q) V σ =
         if fmp.toNat ≤ lowBase .raised then semL C env ω q V σ else .reject := by
       refine guard_if ?_
@@ -126,12 +126,12 @@ theorem pointer_run {mode : LayoutMode} {q : List ACode} {V : Vars} {σ : Store}
 /-- **The check and the copy of the key**: the key contract has the pinned length and hash, so the
     code goes on, and the region `vk` holds the payload. -/
 theorem copy_run {vkA words codehash : ℕ} {q : List ACode} {V : Vars} {σ : Store}
-    {pay : List UInt8} (hr : C.L.rom = some ⟨"vk", "vk", pay.toArray⟩)
+    {pay : List UInt8} (hr : C.L.rom = some ⟨.vk, "vk", pay.toArray⟩)
     (hl : pay.length = 32 * words)
     (hc : env.extCodeOf ((look V "vk").getD 0) = 0xfe :: pay)
     (hh : BitVec.ofNat 256 codehash = env.keccakOf (0xfe :: pay)) :
     semL C env ω (toACodeL (vkKeyPC vkA words codehash) ++ q) V σ =
-      semL C env ω q V (Store.setCd σ "vk" 0 words 0 pay) := by
+      semL C env ω q V (Store.setCd σ .vk 0 words 0 pay) := by
   have h1 : ∀ q, semL C env ω (.ifNZ (.op1 .iszero (.op2 .and
         (.op2 .eq (.ext .size (.var "vk")) (.lit (32 * words + 1)))
         (.op2 .eq (.ext .hash (.var "vk")) (.lit codehash)))) [.revert0] :: q) V σ =
@@ -236,9 +236,9 @@ theorem Entry.main_run (hA : Assembled H I z p c Q codehash A) {W : ExecEnv} (hl
   obtain ⟨name, K, hK, hpay⟩ := hA.key
   have hin : p.input.render.layout = I.render.layout := by rw [(checked_of_plan hA.plan).input]
   have hf : I.render.layout = .raised →
-      Shell.entryStore A.ctx.L fmp (.mem "fmp" 0) = fmp := by
+      Shell.entryStore A.ctx.L fmp (.mem .fmp 0) = fmp := by
     intro h
-    show YulSemantics.EVM.loadWord (Shell.entryMemory fmp) (A.ctx.L.addr "fmp" 0) = fmp
+    show YulSemantics.EVM.loadWord (Shell.entryMemory fmp) (A.ctx.L.addr .fmp 0) = fmp
     rw [Layout.addr, hA.fmp h]
     exact Midfall.Proofs.Yul.Word.loadWord_storeWord_same _ _ _
   have hlk : (look (("success", (1 : U256)) :: ("r", rW) :: Shell.entryVars W) "vk").getD 0 =

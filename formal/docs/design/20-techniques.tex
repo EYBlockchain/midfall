@@ -35,7 +35,7 @@ theorem assembleParts_facts {I : GenInput} {p : Parts} {A : Artifacts}
     (h : assembleParts I.render.layout p = .ok A) :
     MainChecked I A ∧ HeadChecked A ∧
     (I.render.layout = .raised → ∃ rest,
-      A.code = .ifNZ (.op2 .gt (.load (.lit 0x40) "fmp" 0) (.lit (lowBase .raised))) [.revert0]
+      A.code = .ifNZ (.op2 .gt (.load (.lit 0x40) .fmp 0) (.lit (lowBase .raised))) [.revert0]
         :: rest) ∧
     A.headCode = p.headCode ∧ A.code = partsCode p.main := by
   ...

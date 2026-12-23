@@ -45,13 +45,13 @@ open Midfall.Gen (Plan ThetaSlot)
 /-! ### Words of `data` in the sets of slots -/
 
 /-- No word of `data` is in the buffer. -/
-theorem trW_data (t q : ℕ) : TrW t (.mem "data" q) ↔ False := by
+theorem trW_data (t q : ℕ) : TrW t (.mem .data q) ↔ False := by
   refine iff_false_intro ?_
   rintro ⟨j, -, e⟩
   simp at e
 
 /-- The words of `data` in a stretch of it. -/
-theorem dataW_data (i n q : ℕ) : DataW i n (.mem "data" q) ↔ i ≤ q ∧ q < i + n := by
+theorem dataW_data (i n q : ℕ) : DataW i n (.mem .data q) ↔ i ≤ q ∧ q < i + n := by
   constructor
   · rintro ⟨j, hj, e⟩
     simp only [Slot.mem.injEq, true_and] at e
@@ -211,7 +211,7 @@ variable {G : Type} [One G] {g1 : G1Codec G} {tp : TranscriptPlan} {u : ℕ} {σ
 theorem TraceAt.keep (hs : TpShape tp u) (eu : tp.numUserChallenges = u)
     {a : FirstReads (Fr r) G} (h : TraceAt g1 tp a σ)
     (hk : ∀ q, q < u + 5 ∨ (u + 220 + tp.numEvals ≤ q ∧ q < tp.dIx tp.quotientBase) →
-      σ' (.mem "data" q) = σ (.mem "data" q)) : TraceAt g1 tp a σ' := by
+      σ' (.mem .data q) = σ (.mem .data q)) : TraceAt g1 tp a σ' := by
   obtain ⟨adv, ms, zs, lk, ts, e, l1, l2, l3, l4, l5, l6, h1, h2, h3, h4, h5, h6, h7⟩ := h
   have := hs.ch 0
   have := hs.adv
@@ -233,7 +233,7 @@ theorem TraceAt.keep (hs : TpShape tp u) (eu : tp.numUserChallenges = u)
 /-- **What the first half left stays** when also `x`, the limbs and the evaluations stay. -/
 theorem BodyAt.keep (hs : TpShape tp u) (eu : tp.numUserChallenges = u)
     {a : FirstReads (Fr r) G} (h : BodyAt g1 tp a σ)
-    (hk : ∀ q, q < u + 6 ∨ u + 220 ≤ q → σ' (.mem "data" q) = σ (.mem "data" q)) :
+    (hk : ∀ q, q < u + 6 ∨ u + 220 ≤ q → σ' (.mem .data q) = σ (.mem .data q)) :
     BodyAt g1 tp a σ' := by
   obtain ⟨t, limbs, h1, e, l1, l2, h2, h3, h4⟩ := h
   have := hs.ch 5

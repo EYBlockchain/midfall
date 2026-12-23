@@ -1,4 +1,5 @@
 import Midfall.Ir.Helpers
+import Midfall.Ir.Blocks.Comments.BatchInvert
 
 /-!
 # Midfall.Ir.Blocks.BatchInvert: the helper `batch_invert`
@@ -35,6 +36,9 @@ The function has two early exits (no input, one input) whose conditions are know
 of inputs is. The check follows the known branch only, so the annotations of the other one are
 never looked at; they are still written, as they would be for that number of inputs. With one
 input (`n = 1`) the check follows the fast path and does not look at the rest.
+
+The comment lines it prints are data, in `Midfall.Ir.Blocks.Comments.BatchInvert`; the code
+refers to them by name.
 
 ## Main definitions
 * `BatchAt`: one call site: how many inputs, where they are, where the scratch is, which numbers
@@ -133,50 +137,28 @@ def batchBwdPC (b : BatchAt) (t : Nat) : List PCode :=
 /-- **`batch_invert`**, annotated for the call site `b`, with the comments before it: those on the
     curve helpers, which the template prints first, and its own (deployed lines 427–525). -/
 def batchInvertPF (b : BatchAt) : PFn where
-  pre := [c' "---------- EC primitives (EIP-2537 wrappers) ----------", c' "",
-          c' "These mirror the BN254 helpers but operate on 4-word G1",
-          c' "points. They use planned memory windows above Solidity's",
-          c' "reserved prefix; the streaming transcript buffer is no longer",
-          c' "needed once all challenges are squeezed.", .blank,
-          c' "Invert a contiguous run of Fr words in-place using Montgomery's",
-          c' "batch inversion trick:", c' "  1. write prefix products to scratch;",
-          c' "  2. invert the total product once with modexp;",
-          c' "  3. walk backward to recover each individual inverse.", c' "",
-          c' "The function returns a boolean instead of reverting so callers",
-          c' "can combine it with other `success` plumbing until a section",
-          c' "boundary decides whether to fail closed."]
+  pre := Comments.BatchInvert.helper
   name := "batch_invert"
   params := ["success", "mptr_start", "mptr_end", "scratch_mptr", "r"]
   rets := ["ret"]
   body :=
     [.assign "ret" (pv "success"),
      .ifNZ (.op1 .iszero (pv "ret")) [.leave] true,
-     .pre [c' "Memory ranges must be forward and word-aligned by",
-           c' "construction; a reversed range is always a codegen error."]
-       (failLeavePC (.op2 .lt (pv "mptr_end") (pv "mptr_start"))),
+     .pre Comments.BatchInvert.range (failLeavePC (.op2 .lt (pv "mptr_end") (pv "mptr_start"))),
      .pre [.blank] (.letE "count_bytes" (.op2 .sub (pv "mptr_end") (pv "mptr_start"))),
-     .pre [c' "Empty batch is valid and leaves memory untouched."]
-       (.ifNZ (.op1 .iszero (pv "count_bytes")) [.leave] true),
-     .pre [.blank, c' "Fast path for a single denominator: avoid prefix scratch and",
-           c' "just run one modexp inverse in place."]
+     .pre Comments.BatchInvert.empty (.ifNZ (.op1 .iszero (pv "count_bytes")) [.leave] true),
+     .pre Comments.BatchInvert.single
        (.ifNZ (.op2 .eq (pv "count_bytes") (ph 0x20)) (batchOnePC b) false),
-     .pre [.blank, c' "Forward pass: scratch stores prefix products up to, but not",
-           c' "including, the final element. `gp` becomes the total product."]
-       (.letE "gp_mptr" (pv "scratch_mptr")),
+     .pre Comments.BatchInvert.forward (.letE "gp_mptr" (pv "scratch_mptr")),
      .letE "gp" (.load (pv "mptr_start") b.rd b.i),
      .letE "mptr" (padd (pv "mptr_start") (ph 0x20)),
      .forN b.fwd [] (.op2 .lt (pv "mptr") (.op2 .sub (pv "mptr_end") (ph 0x20)))
        (fun _ => []) (batchFwdPC b) .line,
      .assign "gp" (pmulmod (pv "gp") (.load (pv "mptr") b.rd (b.i + 1 + b.fwd)) (pv "r")),
-     .pre [c' "A zero total product means at least one denominator was",
-           c' "zero, so no batch inverse exists."]
-       (failLeavePC (.op1 .iszero (pv "gp")))] ++
-    modexpFramePC [.blank, c' "Invert the total product once."] "gp_mptr" "gp" b.rs
-      (b.j + b.fwd) (b.s + 1) ++
+     .pre Comments.BatchInvert.zeroProduct (failLeavePC (.op1 .iszero (pv "gp")))] ++
+    modexpFramePC Comments.BatchInvert.invertTotal "gp_mptr" "gp" b.rs (b.j + b.fwd) (b.s + 1) ++
     [.letE "all_inv" (.load (pv "gp_mptr") b.rs (b.j + b.fwd)),
-     .pre [.blank, c' "Backward pass: derive each inverse from the inverted total",
-           c' "product and the saved prefix products."]
-       (.letE "first_mptr" (pv "mptr_start")),
+     .pre Comments.BatchInvert.backward (.letE "first_mptr" (pv "mptr_start")),
      .letE "second_mptr" (padd (pv "first_mptr") (ph 0x20)),
      .assign "gp_mptr" (.op2 .sub (pv "gp_mptr") (ph 0x20)),
      .forN b.fwd [] (.op2 .lt (pv "second_mptr") (pv "mptr")) (fun _ => []) (batchBwdPC b) .line,

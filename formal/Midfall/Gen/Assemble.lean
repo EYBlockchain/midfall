@@ -140,7 +140,7 @@ def isOneGuard : List ACode → Bool
     code when the layout is `raised` (`GenFacts.guard`). -/
 def startsWithLayoutGuard (b : Nat) : List ACode → Bool
   | .ifNZ (.op2 .gt (.load (.lit a) r i) (.lit n)) [.revert0] :: _ =>
-      decide (a = 0x40 ∧ r = "fmp" ∧ i = 0 ∧ n = b)
+      decide (a = 0x40 ∧ r = .fmp ∧ i = 0 ∧ n = b)
   | _ => false
 
 /-- Go on if `b` holds, else stop with the reason `why`. -/
@@ -168,20 +168,23 @@ def needAccepted (what : String) (r : Except CErr CRes) : Except GenError Unit :
 def assembleParts (mode : LayoutMode) (p : Parts) : Except GenError Artifacts :=
   if h : p.table.all (fun q => decide (q.2.base + 32 * q.2.words < 2 ^ 32)) = true then do
     let C : Ctx :=
-      ⟨Layout.ofRegions p.table (some ⟨"vk", "vk", p.payload⟩) h p.tabs, partsFns p.main⟩
+      ⟨Layout.ofRegions p.table (some ⟨.vk, "vk", p.payload⟩) h p.tabs, partsFns p.main⟩
     let code := partsCode p.main
     need (p.table.all fun q =>
         decide (lowBase mode ≤ q.2.base ∨ q.2.base + 32 * q.2.words ≤ 0x80))
       "a region meets the bytes below the layout's base"
     need (isOneGuard p.headCode) "the first block is not one guard"
     need (decide (sitesL p.headCode 0 = some 0)) "the first block calls a precompile"
-    needAccepted "the first block" (checkL C none ⟨["shell_selector"], [], C.L.entryD 0 0, true, []⟩
+    needAccepted "the first block"
+      (checkL C none
+        { ns := ["shell_selector"], K := [], D := C.L.entryD 0 0, clean := true, flags := [] }
       0 p.headCode)
     need (mode != .raised || startsWithLayoutGuard (lowBase .raised) code)
       "the main code does not start with the layout guard"
     need (sitesL code 0).isSome "the precompile calls are not numbered in program order"
     needAccepted "the main block" (checkL C none
-      ⟨["vk", "shell_selector"], [], C.L.entryD 0x80 (lowBase mode), true, []⟩ 0 code)
+      { ns := ["vk", "shell_selector"], K := [], D := C.L.entryD 0x80 (lowBase mode), clean := true,
+        flags := [] } 0 code)
     .ok { verifierSol := p.verifierSol, vkSol := p.vkSol, code, headCode := p.headCode,
           ctx := C, headGuard := emitL p.headCode, main := toAstL (partsCst p.main)
           payload := p.payload.toList }

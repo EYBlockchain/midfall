@@ -22,8 +22,9 @@ and gives the trash arguments' identities as a closed form. No machine words. La
 * `trash_ok`, `trashIds_eq`: the Reference's trash identities are `trashVal`.
 
 ## Proof strategy
-Induction on the expression: `lower` refuses a virtual selector and a query whose number is not one
-of the key's list, so every number is in range.
+Induction on the expression, along `lowerN` (`lower` is `lowerN` with the columns forgotten):
+`lowerN` refuses a virtual selector and a query whose number is not one of the key's list, so
+every number is in range.
 
 ## Assumptions
 None.
@@ -34,7 +35,7 @@ The values themselves: that memory has them is `evalWords_of_quotIn`
 
 ## References
 `proofs/src/plonk/mod.rs:524-551`, `plonk/logup.rs:416-434`, `plonk/trash.rs:58-89`;
-`Midfall/Proofs/Quotient/Lower.lean` (`lower_correct`, the same induction with a memory).
+`Midfall/Proofs/Quotient/Lower.lean` (`lowerN_correct`, the same induction with a memory).
 -/
 
 set_option autoImplicit false
@@ -93,7 +94,10 @@ theorem evaluate_ok {cs : ConstraintSystem (Fr r)} {L : QLayout} {e : Expression
         .ok (exprT a e) ∧
       Expression.evaluate (Trash.evalCallbacks a.advice a.fixed a.inst a.chal) e =
         .ok (exprT a e) := by
-  -- Strategy: some value is enough, because `exprT` is the first evaluation; induction.
+  -- Strategy: some value is enough, because `exprT` is the first evaluation; induction along
+  -- `lowerN`.
+  replace h := lower_eq_ok.1 h
+  obtain ⟨n, h, -⟩ := h
   suffices hv : ∃ v,
       Expression.evaluate (Expression.verifierCallbacks a.advice a.fixed a.inst a.chal) e = .ok v ∧
       Expression.evaluate (Logup.evalCallbacks a.advice a.fixed a.inst a.chal) e = .ok v ∧
@@ -109,61 +113,60 @@ theorem evaluate_ok {cs : ConstraintSystem (Fr r)} {L : QLayout} {e : Expression
     obtain ⟨i, q, h1, h2, -⟩ := isQuery_spec h
     have hi : i < xs.size := h' ▸ (Array.getElem?_eq_some_iff.1 h2).1
     exact ⟨i, xs[i], h1, Array.getElem?_eq_getElem hi⟩
-  induction e generalizing t with
+  induction e generalizing n with
   | constant c => exact ⟨c, rfl, rfl, rfl⟩
   | selector s => cases h
   | fixed q =>
-    simp only [lower] at h
-    split at h <;> [skip; cases h]
-    next h1 =>
+    obtain ⟨h1, -⟩ := queryN_spec h
     obtain ⟨i, v, hi, hv⟩ := hq h1 hs.fixed
     exact ⟨v, by simp [Expression.evaluate, Expression.verifierCallbacks, queryEvalsAt, hi, hv],
       logup_query hi hv _, trash_query hi hv _⟩
   | advice q =>
-    simp only [lower] at h
-    split at h <;> [skip; cases h]
-    next h1 =>
+    obtain ⟨h1, -⟩ := queryN_spec h
     obtain ⟨i, v, hi, hv⟩ := hq h1 hs.advice
     exact ⟨v, by simp [Expression.evaluate, Expression.verifierCallbacks, queryEvalsAt, hi, hv],
       logup_query hi hv _, trash_query hi hv _⟩
   | «instance» q =>
-    simp only [lower] at h
-    split at h <;> [skip; cases h]
-    next h1 =>
+    obtain ⟨h1, -⟩ := queryN_spec h
     obtain ⟨i, v, hi, hv⟩ := hq h1 hs.inst
     exact ⟨v, by simp [Expression.evaluate, Expression.verifierCallbacks, queryEvalsAt, hi, hv],
       logup_query hi hv _, trash_query hi hv _⟩
   | challenge c =>
-    obtain ⟨q, h1, -⟩ := memAt_spec h
-    have hi := hs.chal c.index (by rw [h1]; rfl)
+    have h1 : (L.challenge c.index).isSome := by
+      have hw := (queryN_spec h).2
+      simp only [evalWord] at hw
+      cases ha : L.challenge c.index with
+      | none => rw [ha] at hw; simp at hw
+      | some a => rfl
+    have hi := hs.chal c.index h1
     have hv : a.chal[c.index]? = some a.chal[c.index] := Array.getElem?_eq_getElem hi
     exact ⟨a.chal[c.index], by simp [Expression.evaluate, Expression.verifierCallbacks, hv],
       by simp [Expression.evaluate, Logup.evalCallbacks, Logup.atIndex, hv],
       by simp [Expression.evaluate, Trash.evalCallbacks, Trash.atIndex, hv]⟩
   | negated e ih =>
     obtain ⟨x, h1, -⟩ := bind_ok h
-    obtain ⟨v, e1, e2, e3⟩ := ih h1
+    obtain ⟨v, e1, e2, e3⟩ := ih _ h1
     exact ⟨-v, by simp only [Expression.evaluate, e1]; rfl,
       by simp only [Expression.evaluate, e2]; rfl, by simp only [Expression.evaluate, e3]; rfl⟩
   | sum e f ihe ihf =>
     obtain ⟨x, h1, h⟩ := bind_ok h
     obtain ⟨z, h2, -⟩ := bind_ok h
-    obtain ⟨v, e1, e2, e3⟩ := ihe h1
-    obtain ⟨w, f1, f2, f3⟩ := ihf h2
+    obtain ⟨v, e1, e2, e3⟩ := ihe _ h1
+    obtain ⟨w, f1, f2, f3⟩ := ihf _ h2
     exact ⟨v + w, by simp only [Expression.evaluate, e1, f1]; rfl,
       by simp only [Expression.evaluate, e2, f2]; rfl,
       by simp only [Expression.evaluate, e3, f3]; rfl⟩
   | product e f ihe ihf =>
     obtain ⟨x, h1, h⟩ := bind_ok h
     obtain ⟨z, h2, -⟩ := bind_ok h
-    obtain ⟨v, e1, e2, e3⟩ := ihe h1
-    obtain ⟨w, f1, f2, f3⟩ := ihf h2
+    obtain ⟨v, e1, e2, e3⟩ := ihe _ h1
+    obtain ⟨w, f1, f2, f3⟩ := ihf _ h2
     exact ⟨v * w, by simp only [Expression.evaluate, e1, f1]; rfl,
       by simp only [Expression.evaluate, e2, f2]; rfl,
       by simp only [Expression.evaluate, e3, f3]; rfl⟩
   | scaled e c ih =>
     obtain ⟨x, h1, -⟩ := bind_ok h
-    obtain ⟨v, e1, e2, e3⟩ := ih h1
+    obtain ⟨v, e1, e2, e3⟩ := ih _ h1
     exact ⟨v * c, by simp only [Expression.evaluate, e1]; rfl,
       by simp only [Expression.evaluate, e2]; rfl, by simp only [Expression.evaluate, e3]; rfl⟩
 
@@ -204,7 +207,7 @@ theorem lift_ok {cs : ConstraintSystem (Fr r)} {L : QLayout} {e : Expression (Fr
     ∃ x, lower cs L e = .ok x := by
   unfold liftQ Except.mapError at h
   split at h <;> cases h
-  exact ⟨_, (lowerN_lower r_frMod (by assumption)).1⟩
+  exact ⟨_, lower_of_lowerN (by assumption)⟩
 
 section Planned
 variable {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {pp : PermPlan}

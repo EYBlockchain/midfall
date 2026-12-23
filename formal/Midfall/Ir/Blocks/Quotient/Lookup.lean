@@ -145,11 +145,11 @@ def sharedPrefixPC (inputs : List (List NExpr)) (base : Nat) : List PCode :=
   u.2.code P ++
     [cloopPC k "q_lookup_shared_i" (pd k) fun i =>
        [.letE "q_lookup_shared_off" (.op2 .shl (pd 5) (pv "q_lookup_shared_i")),
-        .letE "q_lookup_shared_tail" (.load (padd (pm base) (pv "q_lookup_shared_off")) "data"
+        .letE "q_lookup_shared_tail" (.load (padd (pm base) (pv "q_lookup_shared_off")) .data
           (dataIx P.dataBase (base + 32 * i))),
         .letE "q_lookup_shared_compressed"
           (.op3 .addmod (pv u.1) (pv "q_lookup_shared_tail") r),
-        .store (padd (pv "q_lookup_f") (pv "q_lookup_shared_off")) "stack" i
+        .store (padd (pv "q_lookup_f") (pv "q_lookup_shared_off")) .stack i
           (.op3 .addmod (pv "q_lookup_shared_compressed") (pv "q_lookup_beta") r)]]
 
 /-- **`f_i + β` input by input**, from input `i` on: the lines that the input adds to those before
@@ -159,7 +159,7 @@ def inputListPC : (i : Nat) → List (List NExpr) → Names → List PCode
   | i, es :: rest, n =>
       let v := compress P.pow5 "q_lookup_theta" es none n
       P.steps (v.2.lines.drop n.lines.length) ++
-        .store (padd (pv "q_lookup_f") (pm (32 * i))) "stack" i
+        .store (padd (pv "q_lookup_f") (pm (32 * i))) .stack i
           (.op3 .addmod (pv v.1) (pv "q_lookup_beta") (pv "r")) :: inputListPC (i + 1) rest v.2
 
 /-- **The table of `f_i + β`** of a chunk: by the shared prefix if there is one, else input by input
@@ -176,26 +176,26 @@ def lkAt (t i : String) : PExpr := padd (pv t) (.op2 .shl (pd 5) (pv i))
     chunk of `k ≥ 2` inputs (`quotient.rs:1652-1699`); `M` is the size of a table. -/
 def productsPC (M k : Nat) : List PCode :=
   let r := pv "r"
-  let f (i : String) (n : Nat) : PExpr := .load (lkAt "q_lookup_f" i) "stack" n
-  let pre (i : String) (n : Nat) : PExpr := .load (lkAt "q_lookup_prefix" i) "stack" (M + n)
-  let suf (i : String) (n : Nat) : PExpr := .load (lkAt "q_lookup_suffix" i) "stack" (2 * M + n)
+  let f (i : String) (n : Nat) : PExpr := .load (lkAt "q_lookup_f" i) .stack n
+  let pre (i : String) (n : Nat) : PExpr := .load (lkAt "q_lookup_prefix" i) .stack (M + n)
+  let suf (i : String) (n : Nat) : PExpr := .load (lkAt "q_lookup_suffix" i) .stack (2 * M + n)
   [.letE "q_lookup_product" (pd 1),
    cloopPC k "q_lookup_prod_i" (pd k) fun n =>
      [.assign "q_lookup_product" (pmulmod (pv "q_lookup_product") (f "q_lookup_prod_i" n) r)],
-   .store (pv "q_lookup_prefix") "stack" M (pd 1),
+   .store (pv "q_lookup_prefix") .stack M (pd 1),
    .forN (k - 1) [.letE "q_lookup_pref_i" (pd 1)] (.op2 .lt (pv "q_lookup_pref_i") (pd k))
      (fun _ => [.assign "q_lookup_pref_i" (padd (pv "q_lookup_pref_i") (pd 1))])
      (fun n =>
        [.letE "q_lookup_pref_prev" (.op2 .sub (pv "q_lookup_pref_i") (pd 1)),
-        .store (lkAt "q_lookup_prefix" "q_lookup_pref_i") "stack" (M + (n + 1))
+        .store (lkAt "q_lookup_prefix" "q_lookup_pref_i") .stack (M + (n + 1))
           (pmulmod (pre "q_lookup_pref_prev" n) (f "q_lookup_pref_prev" n) r)]) .line,
-   .store (padd (pv "q_lookup_suffix") (pm (32 * (k - 1)))) "stack" (2 * M + (k - 1)) (pd 1),
+   .store (padd (pv "q_lookup_suffix") (pm (32 * (k - 1)))) .stack (2 * M + (k - 1)) (pd 1),
    .forN (k - 1) [.letE "q_lookup_suf_i" (.op2 .sub (pd k) (pd 1))]
      (.op2 .gt (pv "q_lookup_suf_i") (pd 0))
      (fun _ => [.assign "q_lookup_suf_i" (.op2 .sub (pv "q_lookup_suf_i") (pd 1))])
      (fun n =>
        [.letE "q_lookup_suf_prev" (.op2 .sub (pv "q_lookup_suf_i") (pd 1)),
-        .store (lkAt "q_lookup_suffix" "q_lookup_suf_prev") "stack" (2 * M + (k - 2 - n))
+        .store (lkAt "q_lookup_suffix" "q_lookup_suf_prev") .stack (2 * M + (k - 2 - n))
           (pmulmod (suf "q_lookup_suf_i" (k - 1 - n)) (f "q_lookup_suf_i" (k - 1 - n)) r)]) .line,
    .letE "q_lookup_sum" (pd 0),
    cloopPC k "q_lookup_sum_i" (pd k) fun n =>

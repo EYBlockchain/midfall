@@ -22,7 +22,6 @@ None.
 * `semL_append`, `semL_append_next`, `semL_cons_next`, `semL_single`: sequencing of the meaning.
 * `semL_rangeMap`, `semL_rangeFlat`: **the meaning of an unrolled block**, for every length.
 * `forCursor_sem`: **the meaning rule for a cursor loop**, from one iteration at a symbolic `j`.
-* `sem_switch`, `selSw_eq`: the meaning of a `switch` is its selected arm, and which arm that is.
 
 ## Proof strategy
 Induction on the number of remaining iterations; list inductions for the variable lemmas and the
@@ -308,26 +307,5 @@ theorem forCursor_sem (C : Ctx) (env : ExecEnv) (ω : Oracle)
     simp [blockRes, restoreV, hlen]
   · rw [ite_eq_right h, ite_eq_right h]
     rfl
-
-/-! ### `switch` -/
-
-/-- **The meaning of a `switch` whose value is `v`** is the block of the arm `v` selects. -/
-theorem sem_switch (C : Ctx) (env : ExecEnv) (ω : Oracle) (e : AExpr)
-    (n : Nat) (key : Nat → Nat) (arm : Nat → List ACode) (V : Vars) (σ : Store) (v : U256)
-    (hv : e.eval env V σ = v) :
-    (ACode.switch e n key arm).sem C env ω V σ =
-      blockRes V (semL C env ω (arm (selSw n key v)) V σ) := by
-  simp only [ACode.sem, hv]
-
-/-- `selSw` picks case `j` when its key is the value and no earlier key is. -/
-theorem selSw_eq (n : Nat) (key : Nat → Nat) (v : U256) (j : Nat) (hj : j < n)
-    (hk : BitVec.ofNat 256 (key j) = v) (hne : ∀ i < j, BitVec.ofNat 256 (key i) ≠ v) :
-    selSw n key v = j := by
-  unfold selSw
-  rw [List.find?_eq_some_iff_getElem.mpr]
-  · rfl
-  · refine ⟨by simpa using hk, j, by simpa using hj, by simp, fun i hi => ?_⟩
-    simp only [List.getElem_range, Bool.not_eq_true', decide_eq_false_iff_not]
-    exact hne i hi
 
 end Midfall.Proofs.Algebra

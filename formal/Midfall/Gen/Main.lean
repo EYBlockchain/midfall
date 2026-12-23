@@ -173,7 +173,7 @@ def helperParts : List MainPart :=
   [.fns [] [scalarInvPF P.siA 0, transcriptInitPF P.transcript.transcriptMptr, commonWordPF 0,
      g1PF 0] none,
    .gap [.blank],
-   .fns [] [squeezePF P.transcript.transcriptMptr 0 "data" 0] none,
+   .fns [] [squeezePF P.transcript.transcriptMptr 0 .data 0] none,
    .gap [.blank],
    .fns [] ([batchInvertPF (P.lagrange.batchAt 0), ecPairingPF P.pairing 0 0 0] ++
      accHelpersPF P.acc) none]

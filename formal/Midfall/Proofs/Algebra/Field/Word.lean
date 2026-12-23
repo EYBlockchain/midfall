@@ -91,12 +91,12 @@ def invStore (σ : Store) (a : Scal) : Store :=
   Store.setOut (frameStore σ (wd a)) siIO (Bytes.wordBytes (wd a⁻¹))
 
 /-- **`scalar_inv` changes only its frame**, the region `fr`. -/
-theorem invStore_ne (σ : Store) (a : Scal) {k : Slot} (h : ∀ i, k ≠ .mem "fr" i) :
+theorem invStore_ne (σ : Store) (a : Scal) {k : Slot} (h : ∀ i, k ≠ .mem .fr i) :
     invStore σ a k = σ k := by
   cases k with
   | var x => simp [invStore, Store.setOut, frameStore, Store.set]
   | mem r i =>
-      have hr : r ≠ "fr" := fun he => h i (by rw [he])
+      have hr : r ≠ .fr := fun he => h i (by rw [he])
       simp [invStore, Store.setOut, frameStore, Store.set, hr]
 
 /-- **`let y := scalar_inv(z)` binds the inverse, in the field.**

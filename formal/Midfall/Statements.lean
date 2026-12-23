@@ -63,7 +63,7 @@ it uses are defined in the files listed under References; each is described belo
 * `Statements.SoundDespiteFailures`, `Statements.CertifiedGenerator`, `Statements.Lowering`,
   `Statements.EveryRunAgrees`, `Statements.Algebra`, `Statements.Coverage`,
   `Statements.FailureMonotone`, `Statements.GuardFailsClosed`, `Statements.MemorySafe`,
-  `Statements.PrintedText`: the statements.
+  `Statements.PrintedText`, `Statements.CertifiedText`: the statements.
 
 ## Main statements
 How to read each one (SPEC §2.4). The first is the one that security rests on; the second adds the
@@ -111,6 +111,10 @@ speak of the right contract.
   say what the other statements speak of: a reader, defined without the printer, finds in them the
   shell, the two Yul blocks and the key contract's payload. Without it, a generator that prints
   another contract than the one it proves would satisfy all the others.
+* **CertifiedText** (PLAN §3 decision 117). CertifiedGenerator for the contract made of what the
+  trusted reader finds in the two printed texts: one statement from the strings to the verdict.
+  Proved from CertifiedGenerator, PrintedText and the theorem that the reader's tokens determine
+  the trees (`Midfall/Proofs/TextHeadline.lean`).
 
 **What the statements are about, and the compiler hazard F14.** Every statement is about the Yul
 that the contract's text means. solc promises to compile a `memory-safe` block as that Yul only
@@ -406,6 +410,42 @@ def CertifiedGenerator (gen : Generator) : Prop :=
     gen H I = .ok A → Linked A W → S.Faithful I P → ¬ S.Excluded H I call.calldata →
     (I.render.layout = .raised → fmp.toNat ≤ I.layoutBase) →
     (Contract.Accepts A fmp W P H call ↔ call.value = 0 ∧ S.RustAccepts H I call.calldata)
+
+/-- **The headline, about the two texts** (PLAN §3, decision 117).
+
+    In words: take what the generator returns, and look only at its two texts. Read the verifier's
+    text with the trusted reader (`Text.readVerifier`), and take any two Yul blocks whose tokens
+    are the two assembly blocks it finds. Read the key's text (`Text.readKey`), and take a chain
+    state whose key contract holds what it finds. Then the contract made of those two blocks
+    returns `true` on a call exactly when the call carries no value and the Rust verifier accepts
+    the proof, unless the call is excluded. So the subject is the strings that are compiled and
+    deployed, not the trees inside the generator.
+
+    Hypotheses: the generator returned `A`; the two texts read as said; the two clauses of `Linked`,
+    written for the bytes read from the key's text; and those of `CertifiedGenerator`.
+
+    How it relates to the others: it is `CertifiedGenerator` with the trees and the payload replaced
+    by what the reader finds. That they are the same is `PrintedText` together with the theorem that
+    no other tree has the same tokens (`Midfall.Proofs.Text.gen_onlyTrees`).
+
+    What it does not say: that solc reads the texts as the trusted reader does (trusted, see
+    `Midfall.Spec.Text`); anything about the bytecode. -/
+def CertifiedText (gen : Generator) : Prop :=
+  ∀ (S : Setting) (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
+    (P : Precompiles) (call : Call),
+    gen H I = .ok A →
+    ∀ (fr : Text.Frame) (head main : Block EVM.Op) (payload : List UInt8),
+      Text.readVerifier A.verifierSol = some fr →
+      Text.tokensOf head = fr.head → Text.tokensOf main = fr.main →
+      Text.readKey A.vkSol = some payload →
+      W.extCodeOf (W.immutable vkImmutableWord) = 0xfe :: payload →
+      (W.immutable vkImmutableWord).toNat % 2 ^ 160 ≠ 1 →
+      S.Faithful I P → ¬ S.Excluded H I call.calldata →
+      (I.render.layout = .raised → fmp.toNat ≤ I.layoutBase) →
+      ((∃ V' st', Run (evmWithExternal (Midfall.Ir.ordinaryCalls P) ExternalCreates.none
+          ExternalGas.any) (Shell.runtime fmp head main) (Shell.callState W H call) V' st' .halt ∧
+          st'.halted = some (.ret, abiTrue)) ↔
+        call.value = 0 ∧ S.RustAccepts H I call.calldata)
 
 /-- **Coverage** (SPEC §2.4, `coverage`).
 

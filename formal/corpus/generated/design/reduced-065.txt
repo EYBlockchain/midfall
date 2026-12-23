@@ -1,0 +1,11 @@
+reduced from seed 65; k 6; 3 public inputs; cs degree 3
+advice phases [0, 0, 0, 0, 0, 0, 0, 0]
+selectors [true]
+equality []
+gate 0: Mul(0)
+  out 7 at 0: (((a6[0] + f0[0]) + a2[0]) + a5[0])
+lookup 0: selector None, tables [2, 3]
+  a4[0]*a1[0]
+  (-(a7[0]*a3[0]) + 11*a0[0])
+lookup 1: selector None, tables [4]
+  f1[0]*(a1[0] + 8*a0[0])

@@ -54,7 +54,7 @@ theorem squeezes_step (cx : TrCtx g1 H C env tp) (ω : Oracle) : ∀ (c : ℕ) (
     (o w : ℕ) {s s' : Sponge (Fr r) G} {V : Vars} {σ : Store} {l : List (Fr r)},
     AtWalk g1 env tp s w V σ → (timesT (squeezeT H) c).run s = some (l, s') →
     ∃ V' σ', semL C env ω ((List.range c).map fun j =>
-        (sqCallPC (a j) tp.transcriptMptr (if j = 0 then w else 1) (o + j) "data").toACode) V σ =
+        (sqCallPC (a j) tp.transcriptMptr (if j = 0 then w else 1) (o + j) .data).toACode) V σ =
           .next V' σ' ∧
       Done g1 env tp (fun k => TrW 1 k ∨ DataW o c k) s' (if c = 0 then w else 1) V σ V' σ' ∧
       l.length = c ∧ WordsAt o l σ'
@@ -125,13 +125,13 @@ theorem phases_step (cx : TrCtx g1 H C env tp) (ω : Oracle) : ∀ (us : List Us
         (a + 4 * u.adviceCount) _ (by split <;> omega) ho (by omega) d₂.at_
         (d₂.keeps _ (d₁.keeps _ hwk)) h3
       -- what the challenges and the later phases do not write
-      have k₂ : ∀ j < 4 * adv.length, σ₂ (.mem "data" (a + j)) = σ₁ (.mem "data" (a + j)) :=
+      have k₂ : ∀ j < 4 * adv.length, σ₂ (.mem .data (a + j)) = σ₁ (.mem .data (a + j)) :=
         fun j hj => d₂.frame _ (by
           rintro (⟨j, -, e⟩ | ⟨j', hj', e⟩)
           · simp at e
           · simp only [Slot.mem.injEq, true_and] at e; omega)
       have k₃ : ∀ q, (q < u.challengeOffset + u.numChallenges ∨
-          (a ≤ q ∧ q < a + 4 * u.adviceCount)) → σ₃ (.mem "data" q) = σ₂ (.mem "data" q) :=
+          (a ≤ q ∧ q < a + 4 * u.adviceCount)) → σ₃ (.mem .data q) = σ₂ (.mem .data q) :=
         fun q hq => d₃.frame _ (by
           rintro (⟨t, -, j, -, e⟩ | ⟨j, hj, e⟩ | ⟨j, hj, e⟩)
           · simp at e
@@ -182,6 +182,6 @@ theorem phases_walk (cx : TrCtx g1 H C env tp) (ω : Oracle) (ho : OffsetsFrom 0
   obtain ⟨V', σ', m, d, h1⟩ := phases_step cx ω tp.userPhases 0 _ (tp.dIx tp.commsMptrBase) 0
     (by omega) ho (by rw [Nat.zero_add]; exact hd)
     (h.cons (x := "advice_walk") (BitVec.ofNat 256 tp.commsMptrBase) (by decide)) rfl hr
-  exact ⟨V', σ', (semL_cons_next _ rfl).trans m, d.at_, h1, d.frame⟩
+  exact ⟨V', σ', (semL_cons_next _ rfl).trans m, ⟨d.at_, h1⟩, d.frame⟩
 
 end Midfall.Proofs.Algebra.Stages

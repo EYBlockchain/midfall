@@ -145,8 +145,8 @@ def copyRunPC (d : Nat) (dst : String) (k0 k : Nat) (pfx : String) (src stride n
   .block [cloopPC n i (pd n) fun j =>
     [.letE dOff (.op2 .shl (pd 5) (pv i)),
      .letE sOff (if stride = 0x20 then pv dOff else .op2 .mul (pv i) (pm stride)),
-     .store (padd (padd (pv dst) (pm (32 * k))) (pv dOff)) "stack" (k0 + k + j)
-       (.load (padd (pm src) (pv sOff)) "data" (dataIx d (src + j * stride)))]]
+     .store (padd (padd (pv dst) (pm (32 * k))) (pv dOff)) .stack (k0 + k + j)
+       (.load (padd (pm src) (pv sOff)) .data (dataIx d (src + j * stride)))]]
 
 /-- **A table filled from memory** (`push_mstore_mload_literal_runs`, `quotient.rs:1057-1140`):
     entry `k` of `es` goes to `dst + 32·k`, which is `stack[k0 + k]`. Three or more entries
@@ -158,7 +158,7 @@ def copyRunsPC (d : Nat) (dst : String) (k0 : Nat) (pfx : String) :
   | 0, _, _ => []
   | _, _, [] => []
   | fuel + 1, k, e :: es =>
-      let one := PCode.store (padd (pv dst) (pm (32 * k))) "stack" (k0 + k) (e.valPE d)
+      let one := PCode.store (padd (pv dst) (pm (32 * k))) .stack (k0 + k) (e.valPE d)
       match e.addr?, es.head?.bind CopyEntry.addr? with
       | some a, some b =>
           let n := if a < b then runLength (b - a) a (e :: es) else 1
@@ -220,9 +220,9 @@ def permBoundaryPC : List PCode :=
   let r := pv "r"
   [.letE "q_perm_eval" (pd 0),
    .assign "q_perm_eval" (pmulmod (P.named "L_0_MPTR" P.l0)
-     (.op3 .addmod (pd 1) (.op2 .sub r (.load (pv "q_perm_z_cur") "stack" p.kCur)) r) r)] ++
+     (.op3 .addmod (pd 1) (.op2 .sub r (.load (pv "q_perm_z_cur") .stack p.kCur)) r) r)] ++
   foldPC P ⟨p.first, none⟩ "q_perm_eval" ++
-  [.letE "q_perm_zn" (.load (padd (pv "q_perm_z_cur") (pm (32 * (p.m - 1)))) "stack"
+  [.letE "q_perm_zn" (.load (padd (pv "q_perm_z_cur") (pm (32 * (p.m - 1)))) .stack
      (p.kCur + (p.m - 1))),
    .assign "q_perm_eval" (pmulmod (P.named "L_LAST_MPTR" P.lLast)
      (.op3 .addmod (pmulmod (pv "q_perm_zn") (pv "q_perm_zn") r) (.op2 .sub r (pv "q_perm_zn")) r)
@@ -241,8 +241,8 @@ def permContPC : List PCode :=
   [.forN (p.m - 1) [.letE "q_perm_i" (pd 1)] (.op2 .lt i (pd p.m))
     (fun _ => [.assign "q_perm_i" (padd i (pd 1))])
     (fun t =>
-      [.letE "q_perm_cur" (.load (tabAt "q_perm_z_cur" i) "stack" (p.kCur + (t + 1))),
-       .letE "q_perm_prev" (.load (tabAt "q_perm_z_last" (.op2 .sub i (pd 1))) "stack"
+      [.letE "q_perm_cur" (.load (tabAt "q_perm_z_cur" i) .stack (p.kCur + (t + 1))),
+       .letE "q_perm_prev" (.load (tabAt "q_perm_z_last" (.op2 .sub i (pd 1))) .stack
          (p.kLast + t)),
        .assign "q_perm_eval" (pmulmod (P.named "L_0_MPTR" P.l0)
          (.op3 .addmod (pv "q_perm_cur") (.op2 .sub (pv "r") (pv "q_perm_prev")) (pv "r"))
@@ -255,8 +255,8 @@ def permColPC (j : Nat) : List PCode :=
   let r := pv "r"
   let gamma := P.named "GAMMA_MPTR" P.gamma
   [.letE "q_perm_off" (.op2 .shl (pd 5) (pv "q_perm_j")),
-   .letE "q_perm_v" (.load (padd (pv "q_perm_vals") (pv "q_perm_off")) "stack" j),
-   .letE "q_perm_s" (.load (padd (pv "q_perm_sigmas") (pv "q_perm_off")) "stack" (p.n + j)),
+   .letE "q_perm_v" (.load (padd (pv "q_perm_vals") (pv "q_perm_off")) .stack j),
+   .letE "q_perm_s" (.load (padd (pv "q_perm_sigmas") (pv "q_perm_off")) .stack (p.n + j)),
    .assign "q_perm_left" (pmulmod (pv "q_perm_left")
      (.op3 .addmod (.op3 .addmod (pv "q_perm_v")
        (pmulmod (P.named "BETA_MPTR" P.beta) (pv "q_perm_s") r) r) gamma r) r),
@@ -270,8 +270,8 @@ def permColPC (j : Nat) : List PCode :=
 def permSetsPC : List PCode :=
   let r := pv "r"
   let base := pv "q_perm_delta_base_ptr"
-  let old := PExpr.load base "stack" p.kDelta
-  [.store base "stack" p.kDelta
+  let old := PExpr.load base .stack p.kDelta
+  [.store base .stack p.kDelta
      (pmulmod (P.named "BETA_MPTR" P.beta) (P.named "X_MPTR" P.x) r),
    cloopPC p.m "q_perm_set" (pd p.m) fun s =>
      let lo := s * p.chunk
@@ -279,8 +279,8 @@ def permSetsPC : List PCode :=
       .letE "q_perm_end" (padd (pv "q_perm_start") (pv "q_perm_chunk_len")),
       .ifNZ (.op2 .gt (pv "q_perm_end") (pv "q_perm_num_cols"))
         [.assign "q_perm_end" (pv "q_perm_num_cols")] true,
-      .letE "q_perm_left" (.load (tabAt "q_perm_z_next" (pv "q_perm_set")) "stack" (p.kNext + s)),
-      .letE "q_perm_right" (.load (tabAt "q_perm_z_cur" (pv "q_perm_set")) "stack" (p.kCur + s)),
+      .letE "q_perm_left" (.load (tabAt "q_perm_z_next" (pv "q_perm_set")) .stack (p.kNext + s)),
+      .letE "q_perm_right" (.load (tabAt "q_perm_z_cur" (pv "q_perm_set")) .stack (p.kCur + s)),
       .letE "q_perm_delta_pow" old,
       .forN (min (lo + p.chunk) p.n - lo) [.letE "q_perm_j" (pv "q_perm_start")]
         (.op2 .lt (pv "q_perm_j") (pv "q_perm_end"))
@@ -291,7 +291,7 @@ def permSetsPC : List PCode :=
           (P.named "L_BLIND_MPTR" P.lBlind) r)) r)
         (.op3 .addmod (pv "q_perm_left") (.op2 .sub r (pv "q_perm_right")) r) r)] ++
      foldPC P ⟨p.first + 1 + p.m, some ("q_perm_set", s)⟩ "q_perm_eval" ++
-     [.store base "stack" p.kDelta (pmulmod old (pv "q_perm_delta_chunk") r)]]
+     [.store base .stack p.kDelta (pmulmod old (pv "q_perm_delta_chunk") r)]]
 
 /-- **The permutation body** (`structured_permutation_loop_block`, `quotient.rs:1358-1534`): one
     block; nothing for a circuit without a permutation argument. -/

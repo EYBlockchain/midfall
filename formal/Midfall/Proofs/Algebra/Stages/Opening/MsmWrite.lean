@@ -123,7 +123,7 @@ theorem selector_step (hV : MsmVars p a V) {σ : Store} (hσ : MsmSlots g1 p vk 
     (k := k + p.opening.numQuotients + j)
     (src := ph (p.fixedCom (p.protocol.selectors.getD j 0)))
     (e := pmulmod (pv (OpeningSchedule.linQ k)) (.load (padd (pn "SELECTOR_ACC_MPTR"
-      p.opening.selMptr) (pm (32 * j))) "sel" j) (pv "r")) (s := sc * a.2.1.buckets.getD j 0)
+      p.opening.selMptr) (pm (32 * j))) .sel j) (pv "r")) (s := sc * a.2.1.buckets.getD j 0)
     (hτ.coms.selectors _ hm) fun τ' hτ' => .mul (hV.own hA).mod (.var (hq.own V))
       ((hτ' _ _ (by simp)).trans (hτ.buckets j hj))
   refine ⟨A ++ V, τ', e₁, A, rfl, hA, hq, hc, ?_⟩
@@ -215,7 +215,7 @@ theorem entry_sem (hV : MsmVars p a V) {σ : Store} (hσ : MsmSlots g1 p vk a σ
   have hs : s < p.sets.length := (List.getElem?_eq_some_iff.mp hS).1
   have hi : i < p.opening.x1Count :=
     Nat.lt_of_lt_of_le (List.getElem?_eq_some_iff.mp hc).1 (coms_le_x1Count hSm)
-  have hsc : ∀ τ : Store, (∀ reg i, reg ≠ "msm" → τ (.mem reg i) = σ (.mem reg i)) →
+  have hsc : ∀ τ : Store, (∀ reg i, reg ≠ .msm → τ (.mem reg i) = σ (.mem reg i)) →
       Ev env (A ++ V) τ (p.opening.scalarOf s i)
         (powT (cutT p) a.1.x1 i * powT (cutT p) a.1.x4 s) := fun τ hτ =>
     scalar_ev (hV.own hA) (hσ.keep hτ).x1 hs hi
@@ -266,19 +266,19 @@ theorem msmPairs_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) (p : Plan) (hs : Op
     (hl : look V "lin_x_split" = some (wd a.2.2.1))
     (ho : look V "lin_one_minus_x_n" = some (wd a.2.2.2))
     (h1 : RepX1 p a.1.x1 σ)
-    (hb : ∀ j < p.protocol.selectors.length, σ (.mem "sel" j) = wd (a.2.1.buckets.getD j 0))
+    (hb : ∀ j < p.protocol.selectors.length, σ (.mem .sel j) = wd (a.2.1.buckets.getD j 0))
     (hc : ComsAt g1 p vk a σ) :
     ∃ A σ', semL C env ω (toACodeL (p.opening.pairsPC p.opening.msmFrame 0 p.opening.entries ++
         Midfall.Ir.pairPC p.opening.msmFrame (p.opening.msmTerms - 1) (p.opening.adr .fCom)
-          ("data", p.opening.ix .fCom)
+          (.data, p.opening.ix .fCom)
           (Midfall.Ir.pv (Midfall.Ir.idxName "x4_pow_" p.opening.sets.length)))) V σ =
         .next (A ++ V) σ' ∧
       (∀ b ∈ A, ∃ k, b.1 = Midfall.Ir.OpeningSchedule.linQ k ∨
         b.1 = Midfall.Ir.OpeningSchedule.linC k) ∧
       (∀ i q, (msmPairsT p vk a)[i]? = some q →
-        (∀ j < 4, σ' (.mem "msm" (5 * i + j)) = ptWord g1 q.1 j) ∧
-          σ' (.mem "msm" (5 * i + 4)) = wd q.2) ∧
-      ∀ k, ¬ regionW "msm" 0 (5 * p.opening.msmTerms) k → σ' k = σ k := by
+        (∀ j < 4, σ' (.mem .msm (5 * i + j)) = ptWord g1 q.1 j) ∧
+          σ' (.mem .msm (5 * i + 4)) = wd q.2) ∧
+      ∀ k, ¬ regionW .msm 0 (5 * p.opening.msmTerms) k → σ' k = σ k := by
   have hV : MsmVars p a V := ⟨hr, h4, hl, ho⟩
   have hσ : MsmSlots g1 p vk a σ := ⟨h1, hb, hc⟩
   obtain ⟨A, σ₁, r₁, hA, o₁⟩ := entries_sem (C := C) (env := env) (ω := ω) hV (entT p) 0 [] σ
@@ -292,7 +292,7 @@ theorem msmPairs_sem (C : Ctx) (env : ExecEnv) (ω : Oracle) (p : Plan) (hs : Op
       (powT (cutT p) a.1.x4 p.sets.length) := fun τ => by
     rw [hn]; exact .var ((hV.own hA).x4 p.sets.length (sets_pos hs) (Nat.le_refl _))
   obtain ⟨σ₂, r₂, o₂⟩ := pair_sem (C := C) (env := env) (ω := ω) p.opening (A ++ V)
-    (k := p.opening.msmTerms - 1) (src := p.opening.adr .fCom) (sl := ("data", p.opening.ix .fCom))
+    (k := p.opening.msmTerms - 1) (src := p.opening.adr .fCom) (sl := (.data, p.opening.ix .fCom))
     (Q := a.1.ptNamed p.protocol .fCom) (s := powT (cutT p) a.1.x4 p.sets.length)
     (e := pv (idxName "x4_pow_" p.opening.sets.length)) hσ₁.coms.fCom fun τ _ => hx τ
   have hk : p.opening.msmTerms - 1 = 0 + ((entT p).flatMap (entPairs p vk a)).length := by omega

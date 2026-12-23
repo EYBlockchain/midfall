@@ -373,8 +373,8 @@ def stepStart (m : MainMap) (L : Layout) (names : List String) (known : List (St
     SState :=
   { ns := names ++ ["success", "r", "vk", "shell_selector"]
     K := known.map (fun p => (p.1, BitVec.ofNat 256 p.2)) ++ [("r", BitVec.ofNat 256 frMod)]
-    D := (((((DSet.all.kill m.low m.vk).kill m.sel m.top).write L "numer" 0 1).write L "sel" 0
-      m.nsel).write L "spow" 1 (m.npow - 1))
+    D := (((((DSet.all.kill m.low m.vk).kill m.sel m.top).write L .numer 0 1).write L .sel 0
+      m.nsel).write L .spow 1 (m.npow - 1))
     clean := true
     flags := [] }
 

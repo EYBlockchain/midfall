@@ -1,6 +1,6 @@
 \section{Lowering: from the meaning to the contract}\label{sec:lowering}
 
-This section proves the first half of the headline, \code{Lowering}, and four more of the ten statements. The central theorem is about the language of annotated code and not about the contract. It is proved once.
+This section proves the first half of the headline, \code{Lowering}, and four more of the eleven statements. The central theorem is about the language of annotated code and not about the contract. It is proved once.
 
 \subsection{Triples for Yul}
 
@@ -279,7 +279,8 @@ The contract is the shell and two generated blocks (Section~\ref{sec:shell}). Th
 structure MainChecked (I : Midfall.Spec.GenInput) (A : Midfall.Spec.Artifacts) : Prop where
   block     : IsBlockOf A.ctx.F A.code A.main
   checked   : ∃ R, checkL A.ctx none
-    ⟨["vk", "shell_selector"], [], A.ctx.L.entryD 0x80 I.layoutBase, true, []⟩ 0 A.code = .ok R
+    { ns := ["vk", "shell_selector"], K := [], D := A.ctx.L.entryD 0x80 I.layoutBase, clean := true,
+      flags := [] } 0 A.code = .ok R
   sites     : ∃ n, sitesL A.code 0 = some n
   footprint : ∀ a, 0x80 ≤ a → a < I.layoutBase → ¬ A.ctx.L.InFootprint a
   rom       : ∀ ro, A.ctx.L.rom = some ro → ro.var = "vk" ∧ ro.bytes = A.payload
@@ -290,14 +291,15 @@ structure MainChecked (I : Midfall.Spec.GenInput) (A : Midfall.Spec.Artifacts) :
 structure HeadChecked (A : Artifacts) : Prop where
   block : A.headGuard = emitL A.headCode
   shape : ∃ c, A.headCode = [.ifNZ c [.revert0]]
-  checked : ∃ R, checkL A.ctx none ⟨["shell_selector"], [], A.ctx.L.entryD 0 0, true, []⟩ 0
+  checked : ∃ R, checkL A.ctx none
+    { ns := ["shell_selector"], K := [], D := A.ctx.L.entryD 0 0, clean := true, flags := [] } 0
     A.headCode = .ok R
   sites : sitesL A.headCode 0 = some 0
 structure GenFacts (I : GenInput) (A : Artifacts) : Prop where
   main : MainChecked I A
   head : HeadChecked A
   guard : I.render.layout = .raised → ∃ rest,
-    A.code = .ifNZ (.op2 .gt (.load (.lit 0x40) "fmp" 0) (.lit (Midfall.Spec.lowBase .raised)))
+    A.code = .ifNZ (.op2 .gt (.load (.lit 0x40) .fmp 0) (.lit (Midfall.Spec.lowBase .raised)))
       [.revert0] :: rest
   decoder : ∀ (fmp : YulSemantics.EVM.U256) (W : YulSemantics.EVM.ExecEnv) (P : Precompiles)
     (H : Midfall.Halo2.Hash) (call : Call),
@@ -307,7 +309,7 @@ structure GenFacts (I : GenInput) (A : Artifacts) : Prop where
 \need{6.0}
 \begin{reading}{Midfall/Proofs/Lowering/Window.lean}
 \rd{IsBlockOf A.ctx.F A.code A.main}{The printed main block is the helpers' definitions and the Yul of the annotated code.}
-\rd{checkL A.ctx none ⟨["vk", "shell\_selector"], [], A.ctx.L.entryD 0x80 I.layoutBase, true, []⟩ 0 A.code = .ok R}{The check accepts this code. It starts with the two variables of the shell in scope, no known value, and every slot meaningful except those of the compiler's window, of the key and of the tables.}
+\rd{checkL A.ctx none \{ ns := ["vk", "shell\_selector"], K := [], D := A.ctx.L.entryD 0x80 I.layoutBase, clean := true, flags := [] \} 0 A.code = .ok R}{The check accepts this code. It starts with the two variables of the shell in scope, no known value, and every slot meaningful except those of the compiler's window, of the key and of the tables.}
 \rd{∀ a, 0x80 ≤ a → a < I.layoutBase → ¬ A.ctx.L.InFootprint a}{No region meets the part of memory that is left to the Solidity compiler.}
 \rd{ro.var = "vk" ∧ ro.bytes = A.payload}{The read-only region is the key.}
 \end{reading}

@@ -87,14 +87,14 @@ variable {C : Ctx} {env : ExecEnv} {ω : Oracle} {Pc : Precompiles}
     `p` have some values: no annotated address depends on them. -/
 def PowInv (p : Plan) (x1 : Fr r) (V : Vars) (σ : Store) (j : ℕ) (V' : Vars) (τ : Store) : Prop :=
   (∃ w w', V' = ("i", w) :: ("p", w') :: ("acc", wd (x1 ^ j)) :: ("x1", wd x1) :: V) ∧
-  (∀ i ≤ j, τ (.mem "data" (p.opening.ix .x1Powers + i)) = wd (powT (cutT p) x1 i)) ∧
-  ∀ k, (∀ i ≤ j, k ≠ .mem "data" (p.opening.ix .x1Powers + i)) → τ k = σ k
+  (∀ i ≤ j, τ (.mem .data (p.opening.ix .x1Powers + i)) = wd (powT (cutT p) x1 i)) ∧
+  ∀ k, (∀ i ≤ j, k ≠ .mem .data (p.opening.ix .x1Powers + i)) → τ k = σ k
 
 /-- The body of the loop, with the three variables that it changes. -/
 def powBody (p : Plan) (i : ℕ) : List PCode :=
   [.assign "p" (padd (pv "p") (pm 32)),
     .assign "acc" (pmulmod (pv "acc") (pv "x1") (pv "r")),
-    .store (pv "p") "data" (p.opening.ix .x1Powers + (i + 1))
+    .store (pv "p") .data (p.opening.ix .x1Powers + (i + 1))
       (if p.opening.truncated then .op2 .and (pv "acc") (pm mask128) else pv "acc")]
 
 /-- **One iteration** writes one more power. -/
@@ -111,7 +111,7 @@ theorem pow_iter (p : Plan) (x1 : Fr r) (V : Vars) (σ : Store) (hr : look V "r"
   refine ⟨("i", Op2.eval .add w (BitVec.ofNat 256 1)) ::
       ("p", Op2.eval .add w' (BitVec.ofNat 256 32)) :: ("acc", wd (x1 ^ (j + 1))) ::
       ("x1", wd x1) :: V,
-    τ.set (.mem "data" (p.opening.ix .x1Powers + (j + 1))) (wd (powT (cutT p) x1 (j + 1))), ?_,
+    τ.set (.mem .data (p.opening.ix .x1Powers + (j + 1))) (wd (powT (cutT p) x1 (j + 1))), ?_,
     ⟨_, _, rfl⟩, fun i hi => ?_, fun k hk => ?_⟩
   · simp only [iterStep, powBody, toACodeL, PCode.toACode, semL, ACode.sem]
     simp only [PExpr.toAExpr, AExpr.eval, look_cons, vset, hr, wd_mul, ← pow_succ, String.reduceEq,
@@ -122,7 +122,7 @@ theorem pow_iter (p : Plan) (x1 : Fr r) (V : Vars) (σ : Store) (hr : look V "r"
     · subst hij; simp [Store.set]
     · simp only [Store.set, Slot.mem.injEq, true_and, Nat.add_left_cancel_iff, hij, ite_false]
       exact hw i (by omega)
-  · have h1 : k ≠ .mem "data" (p.opening.ix .x1Powers + (j + 1)) := hk _ (Nat.le_refl _)
+  · have h1 : k ≠ .mem .data (p.opening.ix .x1Powers + (j + 1)) := hk _ (Nat.le_refl _)
     simp only [Store.set, h1, ite_false]
     exact hf k fun i hi => hk i (by omega)
 
@@ -132,17 +132,17 @@ theorem pow_loop (p : Plan) (x1 : Fr r) (V : Vars) (σ : Store) (hr : look V "r"
         [.letE "acc" (pd 1), .letE "p" (p.opening.adr .x1Powers),
          .forN n [.letE "i" (pd 0)] (.op2 .lt (pv "i") (pm n))
            (fun _ => [.assign "i" (padd (pv "i") (pd 1))]) (powBody p) .line])
-        (("x1", wd x1) :: V) (σ.set (.mem "data" (p.opening.ix .x1Powers)) (wd 1)) =
+        (("x1", wd x1) :: V) (σ.set (.mem .data (p.opening.ix .x1Powers)) (wd 1)) =
       .next (("p", w) :: ("acc", wd (x1 ^ n)) :: ("x1", wd x1) :: V) τ) ∧
-      (∀ i ≤ n, τ (.mem "data" (p.opening.ix .x1Powers + i)) = wd (powT (cutT p) x1 i)) ∧
-      ∀ k, (∀ i ≤ n, k ≠ .mem "data" (p.opening.ix .x1Powers + i)) → τ k = σ k := by
+      (∀ i ≤ n, τ (.mem .data (p.opening.ix .x1Powers + i)) = wd (powT (cutT p) x1 i)) ∧
+      ∀ k, (∀ i ≤ n, k ≠ .mem .data (p.opening.ix .x1Powers + i)) → τ k = σ k := by
   have h0 : PowInv p x1 V σ 0 (("i", BitVec.ofNat 256 0) ::
       ("p", BitVec.ofNat 256 (p.opening.at' .x1Powers)) :: ("acc", wd (x1 ^ 0)) ::
-      ("x1", wd x1) :: V) (σ.set (.mem "data" (p.opening.ix .x1Powers)) (wd 1)) := by
+      ("x1", wd x1) :: V) (σ.set (.mem .data (p.opening.ix .x1Powers)) (wd 1)) := by
     refine ⟨⟨_, _, rfl⟩, fun i hi => ?_, fun k hk => ?_⟩
     · obtain rfl : i = 0 := by omega
       simp [Store.set, powT_zero]
-    · have h1 : k ≠ .mem "data" (p.opening.ix .x1Powers) := hk 0 (Nat.le_refl _)
+    · have h1 : k ≠ .mem .data (p.opening.ix .x1Powers) := hk 0 (Nat.le_refl _)
       simp [Store.set, h1]
   obtain ⟨V₂, τ, e, ⟨⟨w, w', rfl⟩, hw, hf⟩⟩ := forIter_inv _ (PowInv p x1 V σ) n 0
     (fun j _ _ V' τ h => pow_iter (C := C) (env := env) (ω := ω) p x1 V σ hr j V' τ h) _ _ h0
@@ -162,15 +162,15 @@ theorem pow_loop (p : Plan) (x1 : Fr r) (V : Vars) (σ : Store) (hr : look V "r"
 
     Strategy: the power 0 is stored before the loop; with at most one power there is no loop. -/
 theorem x1Powers_refines (C : Ctx) (env : ExecEnv) (p : Plan) :
-    RefinesIn (x1PowersW p) (fun (x1 : Fr r) σ => σ (.mem "data" (p.opening.ix .x1)) = wd x1)
+    RefinesIn (x1PowersW p) (fun (x1 : Fr r) σ => σ (.mem .data (p.opening.ix .x1)) = wd x1)
       (RepX1 p) some (semL C env (Oracle.ordinary Pc) (x1PowersC p)) := by
   refine refinesIn_own (f := id) fun x1 V σ hV hx => ?_
   have hr : look V "r" = some rW := hV.2
   -- the challenge and the power 0
   have e₁ : semL C env (Oracle.ordinary Pc) (toACodeL
-      [.pre [c' s!"pre-compute {p.opening.x1Count} x1 power(s)"] (.letE "x1" (p.opening.ld .x1)),
-        .store (p.opening.adr .x1Powers) "data" (p.opening.ix .x1Powers) (pd 1)]) V σ =
-      .next (("x1", wd x1) :: V) (σ.set (.mem "data" (p.opening.ix .x1Powers)) (wd 1)) := by
+      [.pre (Comments.Opening.x1Powers p.opening.x1Count) (.letE "x1" (p.opening.ld .x1)),
+        .store (p.opening.adr .x1Powers) .data (p.opening.ix .x1Powers) (pd 1)]) V σ =
+      .next (("x1", wd x1) :: V) (σ.set (.mem .data (p.opening.ix .x1Powers)) (wd 1)) := by
     simp [toACodeL, PCode.toACode, PExpr.toAExpr, OpeningSchedule.ld, semL, ACode.sem, AExpr.eval,
       hx, wd, ZMod.val_one]
   unfold OpeningSchedule.x1PowersPC
@@ -182,7 +182,7 @@ theorem x1Powers_refines (C : Ctx) (env : ExecEnv) (p : Plan) :
     refine ⟨[("x1", wd x1)], _, rfl, fun i hi => ?_, fun k hk => ?_⟩
     · obtain rfl : i = 0 := by omega
       simp [Store.set, powT_zero]
-    · have : k ≠ .mem "data" (p.opening.ix .x1Powers) := fun h => hk ⟨0, by omega, h⟩
+    · have : k ≠ .mem .data (p.opening.ix .x1Powers) := fun h => hk ⟨0, by omega, h⟩
       simp [Store.set, this]
   · -- the loop, from the power 0
     rename_i hn

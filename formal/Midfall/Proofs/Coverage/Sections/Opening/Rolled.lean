@@ -47,7 +47,7 @@ variable {C : Ctx} {m : MainMap} {S : OpeningSchedule} {fs : Option (List String
 
 /-- The names of the tables of two sets are different. -/
 theorem evalTab_inj {s t : Nat} (h : evalTab s = evalTab t) : s = t :=
-  idxName_inj (b := "ptr") h
+  RegionName.ptr.inj h
 
 /-- The table of a set with a loop is one of the layout's fixed tables. -/
 theorem tab_mem (hS : Sched C m S) {s : Nat} {P : OpeningSet} (hs : S.sets[s]? = some P)
@@ -149,7 +149,7 @@ theorem stage_ok (hS : Sched C m S) {ns : List String} {s : Nat} {P : OpeningSet
       have hfit : (S.evalAdr e).toAExpr.fits C.L rK (evalTab s) j = true := by
         obtain ⟨pay, hp⟩ := hS.main.rom
         simp only [AExpr.fits, hp, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true]
-        refine ⟨decide_eq_true (idxName_ne (b := "ptr") (by decide) s), fun t ht => ?_⟩
+        refine ⟨decide_eq_true (by simp [evalTab]), fun t ht => ?_⟩
         by_cases ht1 : t.1 = evalTab s
         · right
           rw [tab_unique hS hs ht ht1, hv]
@@ -177,7 +177,7 @@ theorem viaTab_ok (hS : Sched C m S) {s : Nat} {P : OpeningSet} (hs : S.sets[s]?
     (hD : DLe C.L (tabD C.L s (P.coms.length * P.rots.length)) T.D) {j : Nat}
     (hj : j < P.coms.length * P.rots.length) {a : AExpr} (hao : a.ok C.L T = true)
     (ha : a.stat T.K = some (BitVec.ofNat 256 (S.scratch + 32 * j))) :
-    (AExpr.load (.rom .word a ((S.tab P).getD j 0)) "data"
+    (AExpr.load (.rom .word a ((S.tab P).getD j 0)) .data
       (dataIx S.challengeMptr ((S.tab P).getD j 0))).ok C.L T = true := by
   have hP := List.mem_of_getElem? hs
   have hj' : j < (S.tab P).length := by rw [tab_length hS hP]; exact hj
@@ -217,20 +217,11 @@ theorem stat_step {K : List (String × U256)} {x : String} {a : Nat} (b : Nat)
     (AExpr.op2 .add (.var x) (.lit b)).stat K = some (BitVec.ofNat 256 (a + b)) := by
   simp [AExpr.stat, h, Op2.eval, BitVec.ofNat_add_ofNat]
 
-/-- The statements of an iteration, `T.getD` the entries of the table. -/
-def rollBody (S : OpeningSchedule) (P : OpeningSet) (i : Nat) : List PCode :=
-  [.letE "pow" (.load (pv "pow_p") "data" (S.ix .x1Powers + (i + 1)))] ++
-    ((List.range P.rots.length).map fun k => OpeningSchedule.addEvalPC k
-      (.load (.rom .word (if k = 0 then pv "eval_p" else padd (pv "eval_p") (pm (32 * k)))
-        ((S.tab P).getD ((i + 1) * P.rots.length + k) 0)) "data"
-        (dataIx S.challengeMptr ((S.tab P).getD ((i + 1) * P.rots.length + k) 0))) (pv "pow")) ++
-    [.assign "pow_p" (padd (pv "pow_p") (pm 32)),
-     .assign "eval_p" (padd (pv "eval_p") (pm (32 * P.rots.length)))]
-
 /-- Every iteration prints the same text: the iterations differ in annotations only. -/
 theorem rollBody_erase (S : OpeningSchedule) (P : OpeningSet) (i : Nat) :
-    emitL (toACodeL (rollBody S P i)) = emitL (toACodeL (rollBody S P 0)) := by
-  simp only [rollBody, toACodeL_append, toACodeL_map, Midfall.Proofs.Lowering.emitL_append]
+    emitL (toACodeL (S.rollBodyPC P i)) = emitL (toACodeL (S.rollBodyPC P 0)) := by
+  simp only [OpeningSchedule.rollBodyPC, toACodeL_append, toACodeL_map,
+    Midfall.Proofs.Lowering.emitL_append]
   congr 2
   generalize List.range P.rots.length = l
   induction l with
@@ -247,7 +238,7 @@ theorem roll_step (hS : Sched C m S) {ns : List String} (hns : Scope ns) {s : Na
     (hpow : "pow" ∉ ns') {i : Nat} (hi : i < P.coms.length - 1) {v : U256} (hin : "i" ∈ ns') :
     Acc1 C fs (cst ns' (("i", v) :: rollK S P.rots.length i)
         (tabD C.L s (P.coms.length * P.rots.length)))
-      (.block (toACodeL (rollBody S P i)))
+      (.block (toACodeL (S.rollBodyPC P i)))
       (cst ns' (("i", v) :: rollK S P.rots.length (i + 1))
         (tabD C.L s (P.coms.length * P.rots.length))) := by
   have hP := List.mem_of_getElem? hs
@@ -334,15 +325,7 @@ theorem rolled_ok (hS : Sched C m S) {ns : List String} (hns : Scope ns) {s : Na
     fam_fresh (idxName_ne h2) fun hx => h1 (hns.sub x hx)
   have hrq : "r" ∈ q := fam_sub _ hns.r
   obtain ⟨xs, hxs⟩ := fam_append "q_eval_set_" P.rots.length ns
-  have hcode : S.rolledPC s P = withPre [c' s!"q_eval_set[{s}]: {P.coms.length} commitment(s) \
-        (rolled, m>={rollThreshold})",
-      c' "stage per-(commit, rotation) eval source addresses"] (S.stagePC s P) ++ S.seedPC P ++
-      [.letE "pow_p" (S.winA .x1Powers 1),
-       .letE "eval_p" (padd (pm S.scratch) (pm (32 * P.rots.length))),
-       .forN (P.coms.length - 1) [.letE "i" (pd 1)] (.op2 .lt (pv "i") (pm P.coms.length))
-         (fun _ => [.assign "i" (padd (pv "i") (pd 1))]) (rollBody S P) .line] ++
-      S.persistPC s P := rfl
-  rw [hcode]
+  rw [S.rolledPC_eq]
   refine blockR (ns' := n1) (K' := rollK S P.rots.length (P.coms.length - 1))
     (accApp (T1 := cst n1 (rollK S P.rots.length (P.coms.length - 1)) Dt)
     (accApp (T1 := cst q rK Dt) (accApp (T1 := cst ns rK Dt) ?_ (seed_ok hS hns hP hpD))
@@ -367,7 +350,7 @@ theorem rolled_ok (hS : Sched C m S) {ns : List String} (hns : Scope ns) {s : Na
       · by_cases e2 : "pow_p" = y
         · subst e2; simpa using hy
         · simpa [e1, e2] using hy
-  · refine loopC (a := 1) (b := P.coms.length) (body := fun i => toACodeL (rollBody S P i))
+  · refine loopC (a := 1) (b := P.coms.length) (body := fun i => toACodeL (S.rollBodyPC P i))
       (fun j => rollK S P.rots.length j) (by omega) (by omega) ?_ (h.varFree (by decide)) ?_
       (rollBody_erase S P) ?_
     · simp only [n1, List.mem_cons, not_or]

@@ -1,5 +1,5 @@
 import Midfall.Proofs.Algebra.Field.Word
-import Midfall.Proofs.Algebra.Rules
+import Midfall.Proofs.Algebra.Stages.Runs
 
 /-!
 # Midfall.Proofs.Algebra.Stages.Refine: a section of the code computes a typed stage
@@ -13,15 +13,16 @@ of the seven sections (groups W1 to W7 of docs/STAGES.md) has this form, and the
 Layer: algebra, between the meaning (`Midfall.Ir.semL`) and the typed program.
 
 ## Main definitions
-* `seqM`: the meaning of two pieces of code one after the other (what `semL_append` computes).
 * `Flags`: the two variables every section relies on: `success = 1` and `r` is the modulus.
 * `Refines W Sin Sout f m`: **the piece of code with meaning `m` computes the stage `f`**. From
   variables with the flags and a store that represents the input `a`: if `f a = some b` the code
   ends normally, with the flags, in a store that represents `b` and differs from the first one
-  only on the slots `W`; if `f a = none` the code rejects.
+  only on the slots `W` (`RunsTo`, `Runs.lean`); if `f a = none` the code rejects.
 * `RefinesVerdict Sin v m`: the last piece returns the word 1 when the verdict `v` holds and
   rejects otherwise.
-* `Stable W R`: the store relation `R` does not look at the slots `W`.
+
+The meaning of code (`Meaning`), the sequence of two pieces (`seqM`) and the relations that do not
+look at some slots (`Stable`) are in `Runs.lean`.
 
 ## Main statements
 * `Refines.comp`: two stages in sequence.
@@ -30,7 +31,7 @@ Layer: algebra, between the meaning (`Midfall.Ir.semL`) and the typed program.
   program says so, and never returns another word.
 
 ## Proof strategy
-Unfold and split on the stage's result.
+Split on the stage's result; on a result, the rules of `RunsTo` (`RunsTo.seq`, `RunsTo.mono`).
 
 ## Assumptions
 None.
@@ -49,31 +50,9 @@ namespace Midfall.Proofs.Algebra.Stages
 open YulSemantics.EVM (U256)
 open Midfall.Ir
 
-/-- The meaning of a piece of code: from variables and a store to a result. -/
-abbrev Meaning : Type := Vars → Store → Res
-
-/-- **Two pieces in sequence**: the second runs after a normal end of the first; any other result
-    of the first is the result. -/
-def seqM (m₁ m₂ : Meaning) : Meaning := fun V σ =>
-  match m₁ V σ with
-  | .next V' σ' => m₂ V' σ'
-  | r => r
-
-/-- `semL` of an append is the sequence of the two meanings. -/
-theorem semL_seqM (C : Ctx) (env : YulSemantics.EVM.ExecEnv) (ω : Oracle) (cs ds : List ACode) :
-    semL C env ω (cs ++ ds) = seqM (semL C env ω cs) (semL C env ω ds) := by
-  funext V σ
-  rw [semL_append, seqM]
-  cases semL C env ω cs V σ <;> rfl
-
 /-- **The flags**: `success` is 1 and `r` is the modulus of the scalar field. True at every cut
     between two sections on calldata that is an encoding. -/
 def Flags (V : Vars) : Prop := look V "success" = some 1 ∧ look V "r" = some rW
-
-/-- **The store relation `R` does not look at the slots `W`**: it survives every change of the
-    store inside `W`. -/
-def Stable (W : Slot → Prop) (R : Store → Prop) : Prop :=
-  ∀ σ σ' : Store, (∀ k, ¬ W k → σ' k = σ k) → R σ → R σ'
 
 /-- **The code with meaning `m` computes the stage `f`.**
 
@@ -83,8 +62,7 @@ def Refines {α β : Type} (W : Slot → Prop) (Sin : α → Store → Prop) (So
     (f : α → Option β) (m : Meaning) : Prop :=
   ∀ a V σ, Flags V → Sin a σ →
     match f a with
-    | some b => ∃ V' σ', m V σ = .next V' σ' ∧ Flags V' ∧ Sout b σ' ∧
-        ∀ k, ¬ W k → σ' k = σ k
+    | some b => RunsTo m W (fun V' σ' => Flags V' ∧ Sout b σ') V σ
     | none => m V σ = .reject
 
 /-- **The last piece computes the verdict**: it returns the word 1 when `v a` holds and rejects
@@ -99,6 +77,8 @@ theorem Refines.comp {α β γ : Type} {W₁ W₂ : Slot → Prop} {S₁ : α �
     {S₂ : β → Store → Prop} {S₃ : γ → Store → Prop} {f : α → Option β} {g : β → Option γ}
     {m₁ m₂ : Meaning} (h₁ : Refines W₁ S₁ S₂ f m₁) (h₂ : Refines W₂ S₂ S₃ g m₂) :
     Refines (fun k => W₁ k ∨ W₂ k) S₁ S₃ (fun a => (f a).bind g) (seqM m₁ m₂) := by
+  -- Strategy: split on the first stage's result, then on the second's. A rejection of either piece
+  -- is the sequence's; two results compose by `RunsTo.seq`.
   intro a V σ hV ha
   have h := h₁ a V σ hV ha
   beta_reduce
@@ -109,17 +89,18 @@ theorem Refines.comp {α β γ : Type} {W₁ W₂ : Slot → Prop} {S₁ : α �
       simp [seqM, hm]
   | some b =>
       rw [hf] at h
-      obtain ⟨V', σ', hm, hV', hb, hfr⟩ := h
-      have h' := h₂ b V' σ' hV' hb
-      have hs : seqM m₁ m₂ V σ = m₂ V' σ' := by simp [seqM, hm]
-      rw [Option.bind_some, hs]
+      rw [Option.bind_some]
       cases hg : g b with
-      | none => rw [hg] at h'; exact h'
-      | some c =>
+      | none =>
+          obtain ⟨V', σ', hm, ⟨hV', hb⟩, -⟩ := h
+          have h' := h₂ b V' σ' hV' hb
           rw [hg] at h'
-          obtain ⟨V'', σ'', hm', hV'', hc, hfr'⟩ := h'
-          exact ⟨V'', σ'', hm', hV'', hc, fun k hk =>
-            (hfr' k fun h => hk (.inr h)).trans (hfr k fun h => hk (.inl h))⟩
+          show seqM m₁ m₂ V σ = .reject
+          simp [seqM, hm, h']
+      | some c =>
+          exact RunsTo.seq h fun V' σ' _ ⟨hV', hb⟩ => by
+            have h' := h₂ b V' σ' hV' hb
+            rwa [hg] at h'
 
 /-- Weaker output relation, larger set of changed slots. -/
 theorem Refines.mono {α β : Type} {W W' : Slot → Prop} {Sin : α → Store → Prop}
@@ -132,8 +113,7 @@ theorem Refines.mono {α β : Type} {W W' : Slot → Prop} {Sin : α → Store �
   | none => rw [hf] at h'; exact h'
   | some b =>
       rw [hf] at h'
-      obtain ⟨V', σ', hm, hV', hb, hfr⟩ := h'
-      exact ⟨V', σ', hm, hV', hS b σ' hb, fun k hk => hfr k fun h => hk (hW k h)⟩
+      exact RunsTo.mono h' hW fun _ σ' ⟨hV', hb⟩ => ⟨hV', hS b σ' hb⟩
 
 /-- **A chain that ends with the verdict.** It returns the word 1 exactly when the stages give a
     state that the verdict accepts, and it never returns another word. -/
@@ -151,7 +131,7 @@ theorem Refines.verdict {α β : Type} {W : Slot → Prop} {S₁ : α → Store 
       simp [seqM, hm]
   | some b =>
       rw [hf] at h
-      obtain ⟨V', σ', hm, hV', hb, -⟩ := h
+      obtain ⟨V', σ', hm, ⟨hV', hb⟩, -⟩ := h
       obtain ⟨hy, hn⟩ := h₂ b V' σ' hV' hb
       have hs : seqM m₁ m₂ V σ = m₂ V' σ' := by simp [seqM, hm]
       rw [hs]

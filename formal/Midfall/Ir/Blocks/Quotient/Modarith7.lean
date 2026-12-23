@@ -1,4 +1,5 @@
 import Midfall.Ir.Blocks.Quotient.Arms
+import Midfall.Ir.Blocks.Comments.Quotient
 
 /-!
 # Midfall.Ir.Blocks.Quotient.Modarith7: the interpreter's arm `modarith7`
@@ -8,6 +9,9 @@ Opcode `0x21` pushes one fused affine value over seven-limb blocks: a header (fl
 condition pointer, optional seed, five counts), five counted groups of terms, and a tail. The
 arm has eight loops, all of the one shape `cloopPC`. This file writes it as decorated code: one
 value, printed and proved about (SPEC §9, "Text"). Layer 2 (`Ir`) of SPEC §5.3.
+
+The comment lines it prints are data, in `Midfall.Ir.Blocks.Comments.Quotient`; the code
+refers to them by name.
 
 ## Main definitions
 * `cloopPC`: the counted loop `for { let i := 0 } lt(i, bound) { i := add(i, 1) } { … }`.
@@ -102,7 +106,7 @@ def term3PC (k : Nat) (ptr : String) : List PCode :=
 def rowHeadPC (p : Nat) : List PCode := [
   .letE "q_lhs" (.rom (.top 2) (pv "q_pc") p),
   advPC 2,
-  .letE "q_lhs_value" (.load (pv "q_lhs") "data" (dIdx cfg len p))]
+  .letE "q_lhs_value" (.load (pv "q_lhs") .data (dIdx cfg len p))]
 
 /-- **The read of a (constant, pointer, pointer) term** at program byte `k`: one word, its three
     fields, and the cursor advanced by five. -/
@@ -111,7 +115,7 @@ def prodReadPC (k : Nat) : List PCode :=
 
 /-- The term `mulmod(constant, mload(q_ptr), r)`, constant `t.1`, pointer `t.2`. -/
 def linTermPX (t : Nat × Nat) : PExpr :=
-  pmulmod (constReadPX cfg t.1) (.load (pv "q_ptr") "data" (dIdx cfg len t.2)) (pv "r")
+  pmulmod (constReadPX cfg t.1) (.load (pv "q_ptr") .data (dIdx cfg len t.2)) (pv "r")
 
 /-- The term `mulmod(mulmod(x, y, r), constant, r)`, one argument per line, constant `c`. -/
 def prodTermPX (x y : PExpr) (c : Nat) : PExpr :=
@@ -136,7 +140,7 @@ def rowGroupPC (k0 : Nat) (rows : List (Nat × List (Nat × Nat))) : PCode :=
       let t := r.2.getD i (0, 0)
       term3PC cfg ro (k0 + 23 * b + 2 + 3 * i) "q_rhs" ++
       [accAddPC (prodTermPX cfg (pv "q_lhs_value")
-        (.load (pv "q_rhs") "data" (dIdx cfg len t.2)) t.1)]]
+        (.load (pv "q_rhs") .data (dIdx cfg len t.2)) t.1)]]
 
 /-- **The `BILIN7_PAIRWISE` group**: two base pointers, thirteen constants, the 49 products. The
     text writes the first advance `0x04` and the second `13`. -/
@@ -150,12 +154,12 @@ def pairGroupPC (k0 : Nat) (pairs : List (Nat × Nat × List Nat)) : PCode :=
      .letE "q_coeff_pc" (pv "q_pc"), advPC 13,
      cloopPC 7 "q_i" (pd 7) fun i =>
       [.letE "q_lhs_value" (.load (padd (pv "q_lhs_base") (.op2 .shl (pd 5) (pv "q_i")))
-          "data" (dIdx cfg len q.1 + i)),
+          .data (dIdx cfg len q.1 + i)),
        cloopPC 7 "q_j" (pd 7) fun j =>
         let c := q.2.2.getD (i + j) 0
         [.letE "qconst" (.rom .byte0 (padd (pv "q_coeff_pc") (padd (pv "q_i") (pv "q_j"))) c),
          accAddPC (prodTermPX cfg (pv "q_lhs_value")
-          (.load (padd (pv "q_rhs_base") (.op2 .shl (pd 5) (pv "q_j"))) "data"
+          (.load (padd (pv "q_rhs_base") (.op2 .shl (pd 5) (pv "q_j"))) .data
             (dIdx cfg len q.2.1 + j)) c)]]]
 
 /-- **The extra linear terms**, term `b` at `k0 + 3 b`. -/
@@ -168,8 +172,8 @@ def prodGroupPC (k0 : Nat) (prods : List (Nat × Nat × Nat)) : PCode :=
   cloopPC prods.length "q_product_block" (pv "q_product_count") fun b =>
     let t := prods.getD b (0, 0, 0)
     prodReadPC cfg ro (k0 + 5 * b) ++
-    [accAddPC (prodTermPX cfg (.load (pv "q_lhs") "data" (dIdx cfg len t.2.1))
-      (.load (pv "q_rhs") "data" (dIdx cfg len t.2.2)) t.1)]
+    [accAddPC (prodTermPX cfg (.load (pv "q_lhs") .data (dIdx cfg len t.2.1))
+      (.load (pv "q_rhs") .data (dIdx cfg len t.2.2)) t.1)]
 
 /-! ### Where the parts are -/
 
@@ -195,43 +199,21 @@ def MA7.kProd (m : MA7) (o : Nat) : Nat := m.kMem o + 3 * m.mems.length
 def ma7PrePC (o d : Nat) (m : MA7) : List PCode :=
   let count := fun (x : String) (i : Nat) =>
     PCode.letE x (.op2 .byte (pd i) (pv "q_counts_word"))
-  [.pre [c' "MODARITH7:",
-         c' "  maybe_cond * (",
-         c' "      c",
-         c' "    + sum LIN7 blocks",
-         c' "    + sum BILIN7_ROW blocks",
-         c' "    + sum BILIN7_PAIRWISE blocks",
-         c' "    + sum coeff[k] * mload(ptr[k])",
-         c' "    + sum coeff[k] * mload(lhs[k]) * mload(rhs[k])",
-         c' "  )",
-         c' "It is a dispatch/operand-load optimization only;",
-         c' "all coefficients still come from the generated",
-         c' "quotient constant table.",
-         c' "",
-         c' "Flags:",
-         c' "  bit 0: multiply the final affine sum by a memory",
-         c' "         condition word.",
-         c' "  bit 1: seed q_acc from a constant-table word",
-         c' "         before reading the counted term blocks."]
+  [.pre Comments.Quotient.ma7
      (.letE "q_flags" (.rom .byte0 (pv "q_pc") m.flags)),
    advPC 1,
    .letE "q_cond_ptr" (pd 0),
    .ifNZ (.op2 .and (pv "q_flags") (ph 1)) [
-     .pre [c' "Optional condition pointer. When present, the",
-           c' "whole identity is gated by mload(q_cond_ptr)."]
+     .pre Comments.Quotient.ma7Cond
        (.assign "q_cond_ptr" (.rom (.top 2) (pv "q_pc") (m.cond.getD 0))),
      advPC 2] false,
    .pre [.blank] (.letE "q_acc" (pd 0)),
    .ifNZ (.op2 .and (pv "q_flags") (ph 2)) [
-     .pre [c' "Optional constant seed for affine identities",
-           c' "with a standalone constant term."]
+     .pre Comments.Quotient.ma7Seed
        (.letE "qconst" (.rom .byte0 (pv "q_pc") (m.seed.getD 0))),
      advPC 1,
      .assign "q_acc" (constReadPX cfg (m.seed.getD 0))] false,
-   .pre [.blank,
-         c' "Five one-byte counters describe the blocks that",
-         c' "follow. Each block has a fixed-width internal layout,",
-         c' "so q_pc can advance without per-term tags."]
+   .pre Comments.Quotient.ma7Counts
      (.letE "q_counts_word" (.rom .word (pv "q_pc") (wAt cfg ro (m.kCounts o)))),
    count "q_lin_count" 0, count "q_row_count" 1, count "q_pairwise_count" 2,
    count "q_mem_count" 3, count "q_product_count" 4,
@@ -240,31 +222,24 @@ def ma7PrePC (o d : Nat) (m : MA7) : List PCode :=
 
 /-- **`modarith7`'s five groups**, opcode at program byte `o`, each with its comment. -/
 def ma7GroupsPC (o : Nat) (m : MA7) : List PCode :=
-  [.pre [.blank,
-         c' "LIN7 blocks: q_acc += sum_i c_i * limb_i."]
+  [.pre Comments.Quotient.ma7Lin
      (linGroupPC cfg len ro (m.kLin o) m.lin),
-   .pre [.blank,
-         c' "BILIN7_ROW blocks: q_acc += lhs * sum_i c_i * rhs_i."]
+   .pre Comments.Quotient.ma7Row
      (rowGroupPC cfg len ro (m.kRow o) m.rows),
-   .pre [.blank,
-         c' "BILIN7_PAIRWISE blocks: q_acc += weighted 7-by-7",
-         c' "product convolution."]
+   .pre Comments.Quotient.ma7Pairwise
      (pairGroupPC cfg len ro (m.kPair o) m.pairs),
-   .pre [.blank,
-         c' "Extra linear memory terms outside the 7-limb shapes."]
+   .pre Comments.Quotient.ma7Mem
      (memGroupPC cfg len ro (m.kMem o) m.mems),
-   .pre [.blank,
-         c' "Extra binary product terms outside the 7-limb shapes."]
+   .pre Comments.Quotient.ma7Prod
      (prodGroupPC cfg len ro (m.kProd o) m.prods)]
 
 /-- **`modarith7`'s tail**: the optional condition, the push. -/
 def ma7PostPC (m : MA7) : List PCode :=
   [.pre [.blank] (.ifNZ (.op2 .and (pv "q_flags") (ph 1)) [
-     .pre [c' "Apply the optional gate condition last so every",
-           c' "subterm shares the same selector/condition."]
-       (.assign "q_acc" (pmulmod (.load (pv "q_cond_ptr") "data" (dIdx cfg len (m.cond.getD 0)))
+     .pre Comments.Quotient.ma7Gate
+       (.assign "q_acc" (pmulmod (.load (pv "q_cond_ptr") .data (dIdx cfg len (m.cond.getD 0)))
          (pv "q_acc") (pv "r")))] false),
-   .pre [c' "MODARITH7 pushes its fused identity value."] (.assign "q_top" (pv "q_acc")),
+   .pre Comments.Quotient.ma7Push (.assign "q_top" (pv "q_acc")),
    .assign "q_has_top" (pd 1)]
 
 /-- **Opcode `0x21`** (`modarith7`), opcode at program byte `o`, `d` words spilled: the header, the
@@ -298,7 +273,7 @@ theorem term3PC_toACode (k : Nat) (ptr : String) : toACodeL (term3PC cfg ro k pt
 /-- The head of a row, decorations dropped. -/
 theorem rowHeadPC_toACode (p : Nat) : toACodeL (rowHeadPC cfg len p) =
     [.letE "q_lhs" (.rom (.top 2) (av "q_pc") p), .assign "q_pc" (aadd (av "q_pc") (al 2)),
-     .letE "q_lhs_value" (.load (av "q_lhs") "data" (dIdx cfg len p))] := rfl
+     .letE "q_lhs_value" (.load (av "q_lhs") .data (dIdx cfg len p))] := rfl
 
 /-- The read of a product term, decorations dropped. -/
 theorem prodReadPC_toACode (k : Nat) : toACodeL (prodReadPC cfg ro k) =
@@ -311,7 +286,7 @@ theorem prodReadPC_toACode (k : Nat) : toACodeL (prodReadPC cfg ro k) =
 /-- A linear term, formats dropped. -/
 theorem linTermPX_toAExpr (t : Nat × Nat) : (linTermPX cfg len t).toAExpr =
     .op3 .mulmod (constReadPX cfg t.1).toAExpr
-      (.load (av "q_ptr") "data" (dIdx cfg len t.2)) (av "r") := rfl
+      (.load (av "q_ptr") .data (dIdx cfg len t.2)) (av "r") := rfl
 
 /-- A product term, formats dropped. -/
 theorem prodTermPX_toAExpr (x y : PExpr) (c : Nat) : (prodTermPX cfg x y c).toAExpr =
@@ -344,7 +319,7 @@ theorem ma7PrePC_toACode (o d : Nat) (m : MA7) : toACodeL (ma7PrePC cfg ro o d m
 theorem ma7PostPC_toACode (m : MA7) : toACodeL (ma7PostPC cfg len m) =
     [.ifNZ (.op2 .and (av "q_flags") (al 1)) [
        .assign "q_acc" (.op3 .mulmod
-         (.load (av "q_cond_ptr") "data" (dIdx cfg len (m.cond.getD 0))) (av "q_acc") (av "r"))],
+         (.load (av "q_cond_ptr") .data (dIdx cfg len (m.cond.getD 0))) (av "q_acc") (av "r"))],
      .assign "q_top" (av "q_acc"), .assign "q_has_top" (al 1)] := rfl
 
 end

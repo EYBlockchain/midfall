@@ -1,0 +1,37 @@
+{
+  "certificate_hash": "0xcb63802691be352a9ed96b6bc68fcd67b836bc1029eede20b27a4b25a4cfc40a",
+  "entries": [
+    {
+      "execution": "Inline",
+      "expression_encoding_len": 56,
+      "expression_hash": "0x7f5f8513633179be9527b24eb5c4228f3fa2510b9df26929b97179cadf19cdcf",
+      "global_index": 0,
+      "selector_gap": 0,
+      "source": {
+        "constraint_index": 0,
+        "constraint_name": "poly 0",
+        "family": "gate",
+        "gate_index": 0,
+        "gate_name": "generated gate 0",
+        "polynomial_index": 0
+      },
+      "target": {
+        "fixed_column": 0,
+        "selector_index": 0
+      }
+    }
+  ],
+  "gate_identities": 1,
+  "lookup_identities": 0,
+  "permutation_identities": 0,
+  "quotient_constants_hash": "0xa6fb31152732c7f9418fad6a7bac3ef9a01054cf684aa7b6bc03ec92972fd0f3",
+  "selector_tail_exponents": [
+    0
+  ],
+  "simple_selector_cols": [
+    0
+  ],
+  "trash_identities": 0,
+  "version": 1,
+  "vm_bytecode_hash": "0x19b34c7986886316c2241b44a75c70220eb3e983c5601154590328863a211d3e"
+}

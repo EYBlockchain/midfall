@@ -49,20 +49,21 @@ def biNames : List String := ["success", "mptr_start", "mptr_end", "scratch_mptr
 
 /-- The arguments of `batch_invert` known at the call. -/
 def biK (L : Layout) (i0 f : Nat) : List (String × U256) :=
-  [("mptr_start", BitVec.ofNat 256 (L.addr "data" i0)),
-   ("mptr_end", BitVec.ofNat 256 (L.addr "data" (i0 + f + 2))),
-   ("scratch_mptr", BitVec.ofNat 256 (L.addr "inv" 0)), ("r", BitVec.ofNat 256 frMod)]
+  [("mptr_start", BitVec.ofNat 256 (L.addr .data i0)),
+   ("mptr_end", BitVec.ofNat 256 (L.addr .data (i0 + f + 2))),
+   ("scratch_mptr", BitVec.ofNat 256 (L.addr .inv 0)), ("r", BitVec.ofNat 256 frMod)]
 
 /-- The bound at the exits of `batch_invert`: `data` is written, the result is a flag. -/
-def biV (L : Layout) : SState := ⟨biNames, [], persD L false, false, ["ret"]⟩
+def biV (L : Layout) : SState :=
+  { ns := biNames, K := [], D := persD L false, clean := false, flags := ["ret"] }
 
 /-- The scope from the forward loop on. -/
 def fwdN : List String := "mptr" :: "gp" :: "gp_mptr" :: "count_bytes" :: biNames
 
 /-- What is known at the head of round `t` of the forward loop. -/
 def fwdK (L : Layout) (i0 f t : Nat) : List (String × U256) :=
-  ("mptr", BitVec.ofNat 256 (L.addr "data" (i0 + 1 + t))) ::
-  ("gp_mptr", BitVec.ofNat 256 (L.addr "inv" t)) :: biK L i0 f
+  ("mptr", BitVec.ofNat 256 (L.addr .data (i0 + 1 + t))) ::
+  ("gp_mptr", BitVec.ofNat 256 (L.addr .inv t)) :: biK L i0 f
 
 variable {C : Ctx} {m : MainMap}
 
@@ -70,27 +71,33 @@ variable {C : Ctx} {m : MainMap}
     stores the product in the scratch. Afterwards the first `f` words of the scratch are written and
     the two cursors are at `data[i0 + 1 + f]` and `inv[f]`. Used by `batch_ok`. -/
 theorem fwd_loop (h : IsMain C.L m) (hm : m.ok = true) (f i0 : Nat)
-    (hi : i0 + f + 2 ≤ (C.L.region "data").words) (hw : f + 6 ≤ (C.L.region "inv").words) :
-    Acc1 C (some biNames) ⟨fwdN, fwdK C.L i0 f 0, invD C.L 0, true, []⟩
+    (hi : i0 + f + 2 ≤ (C.L.region .data).words) (hw : f + 6 ≤ (C.L.region .inv).words) :
+    Acc1 C (some biNames)
+      { ns := fwdN, K := fwdK C.L i0 f 0, D := invD C.L 0, clean := true, flags := [] }
       (.forN f [] (.op2 .lt (.var "mptr") (.op2 .sub (.var "mptr_end") (.lit 32))) (fun _ => [])
         fun t =>
-        [.assign "gp" (.op3 .mulmod (.var "gp") (.load (.var "mptr") "data" (i0 + 1 + t))
+        [.assign "gp" (.op3 .mulmod (.var "gp") (.load (.var "mptr") .data (i0 + 1 + t))
            (.var "r")),
-         .store (.var "gp_mptr") "inv" t (.var "gp"),
+         .store (.var "gp_mptr") .inv t (.var "gp"),
          .assign "mptr" (.op2 .add (.var "mptr") (.lit 32)),
          .assign "gp_mptr" (.op2 .add (.var "gp_mptr") (.lit 32))])
-      ⟨fwdN, fwdK C.L i0 f f, invD C.L f, true, []⟩ := by
+      { ns := fwdN, K := fwdK C.L i0 f f, D := invD C.L f, clean := true, flags := [] } := by
   have hv : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
   have hz := invZone h hm
-  have b1 := C.L.bounded "data"
-  refine Acc1.loopS (S := ⟨fwdN, fwdK C.L i0 f 0, invD C.L 0, true, []⟩) [] (fwdK C.L i0 f)
-    (invD C.L) (fun t => ⟨fwdN, fwdK C.L i0 f (t + 1), invD C.L (t + 1), true, []⟩)
+  have b1 := C.L.bounded .data
+  refine Acc1.loopS
+    (S := { ns := fwdN, K := fwdK C.L i0 f 0, D := invD C.L 0, clean := true, flags := [] }) []
+    (fwdK C.L i0 f)
+    (invD C.L)
+      (fun t =>
+        { ns := fwdN, K := fwdK C.L i0 f (t + 1), D := invD C.L (t + 1), clean := true,
+          flags := [] })
     (fun _ => by simp [emitL, ACode.emit, AExpr.toYul, stmtsBeq_refl]) (Acc.nil (SLe.refl _ _))
     (fun j hj => ⟨?_, ?_⟩) (fun j hj => ?_) (fun j hj => ?_) ?_ (by simp)
   · unfold fwdN fwdK biNames biK
     aok
   · unfold fwdK biK
-    refine stat_lt_iff (x := C.L.addr "data" (i0 + 1 + j)) (y := C.L.addr "data" (i0 + 1 + f))
+    refine stat_lt_iff (x := C.L.addr .data (i0 + 1 + j)) (y := C.L.addr .data (i0 + 1 + f))
       ?_ ?_ ?_ ?_ ?_
     · ev
     · ev
@@ -100,8 +107,8 @@ theorem fwd_loop (h : IsMain C.L m) (hm : m.ok = true) (f i0 : Nat)
     · ssetU
       sstore (invD_write (w' := j + 1) h hm (DLe.refl _ _) (by omega) (by omega) (by omega)
         (by omega))
-      sset (C.L.addr "data" (i0 + 1 + (j + 1)))
-      sset (C.L.addr "inv" (j + 1))
+      sset (C.L.addr .data (i0 + 1 + (j + 1)))
+      sset (C.L.addr .inv (j + 1))
       exact Acc.nil (SLe.refl _ _)
     · kle []
     · simp
@@ -118,37 +125,43 @@ def bwdN : List String := "second_mptr" :: "first_mptr" :: "all_inv" :: fwdN
 
 /-- What is known at the head of round `t` of the backward loop. -/
 def bwdK (L : Layout) (i0 f t : Nat) : List (String × U256) :=
-  ("mptr", BitVec.ofNat 256 (L.addr "data" (i0 + f + 1 - t))) ::
-  ("gp_mptr", BitVec.ofNat 256 (L.addr "inv" (f - t) - 32)) ::
-  ("second_mptr", BitVec.ofNat 256 (L.addr "data" (i0 + 1))) ::
-  ("first_mptr", BitVec.ofNat 256 (L.addr "data" i0)) :: biK L i0 f
+  ("mptr", BitVec.ofNat 256 (L.addr .data (i0 + f + 1 - t))) ::
+  ("gp_mptr", BitVec.ofNat 256 (L.addr .inv (f - t) - 32)) ::
+  ("second_mptr", BitVec.ofNat 256 (L.addr .data (i0 + 1))) ::
+  ("first_mptr", BitVec.ofNat 256 (L.addr .data i0)) :: biK L i0 f
 
 /-- **The backward loop** is accepted: `f` rounds from the last input down to the third, each reads
     a product of the scratch and writes an inverse over its input. It runs after the precompile
     call, so the bound is not clean and has the flag `ret`. Used by `batch_ok`. -/
 theorem bwd_loop (h : IsMain C.L m) (hm : m.ok = true) (f i0 : Nat)
-    (hi : i0 + f + 2 ≤ (C.L.region "data").words) (hw : f + 6 ≤ (C.L.region "inv").words) :
-    Acc1 C (some biNames) ⟨bwdN, bwdK C.L i0 f 0, invD C.L f, false, ["ret"]⟩
+    (hi : i0 + f + 2 ≤ (C.L.region .data).words) (hw : f + 6 ≤ (C.L.region .inv).words) :
+    Acc1 C (some biNames)
+      { ns := bwdN, K := bwdK C.L i0 f 0, D := invD C.L f, clean := false, flags := ["ret"] }
       (.forN f [] (.op2 .lt (.var "second_mptr") (.var "mptr")) (fun _ => []) fun t =>
-        [.letE "inv" (.op3 .mulmod (.var "all_inv") (.load (.var "gp_mptr") "inv" (f - 1 - t))
+        [.letE "inv" (.op3 .mulmod (.var "all_inv") (.load (.var "gp_mptr") .inv (f - 1 - t))
            (.var "r")),
          .assign "all_inv" (.op3 .mulmod (.var "all_inv")
-           (.load (.var "mptr") "data" (i0 + (f + 2 - 1) - t)) (.var "r")),
-         .store (.var "mptr") "data" (i0 + (f + 2 - 1) - t) (.var "inv"),
+           (.load (.var "mptr") .data (i0 + (f + 2 - 1) - t)) (.var "r")),
+         .store (.var "mptr") .data (i0 + (f + 2 - 1) - t) (.var "inv"),
          .assign "mptr" (.op2 .sub (.var "mptr") (.lit 32)),
          .assign "gp_mptr" (.op2 .sub (.var "gp_mptr") (.lit 32))])
-      ⟨bwdN, bwdK C.L i0 f f, invD C.L f, false, ["ret"]⟩ := by
+      { ns := bwdN, K := bwdK C.L i0 f f, D := invD C.L f, clean := false, flags := ["ret"] } := by
   have hv : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
   have hz := invZone h hm
-  have b1 := C.L.bounded "data"
-  refine Acc1.loopS (S := ⟨bwdN, bwdK C.L i0 f 0, invD C.L f, false, ["ret"]⟩) [] (bwdK C.L i0 f)
-    (fun _ => invD C.L f) (fun t => ⟨bwdN, bwdK C.L i0 f (t + 1), invD C.L f, false, ["ret"]⟩)
+  have b1 := C.L.bounded .data
+  refine Acc1.loopS
+    (S := { ns := bwdN, K := bwdK C.L i0 f 0, D := invD C.L f, clean := false, flags := ["ret"] })
+    [] (bwdK C.L i0 f)
+    (fun _ => invD C.L f)
+      (fun t =>
+        { ns := bwdN, K := bwdK C.L i0 f (t + 1), D := invD C.L f, clean := false,
+          flags := ["ret"] })
     (fun _ => by simp [emitL, ACode.emit, AExpr.toYul, stmtsBeq_refl]) (Acc.nil (SLe.refl _ _))
     (fun j hj => ⟨?_, ?_⟩) (fun j hj => ?_) (fun j hj => ?_) ?_ (by simp [bwdN, fwdN, biNames])
   · unfold bwdN fwdN bwdK biNames biK
     aok
   · unfold bwdK biK
-    refine stat_lt_iff (x := C.L.addr "data" (i0 + 1)) (y := C.L.addr "data" (i0 + f + 1 - j))
+    refine stat_lt_iff (x := C.L.addr .data (i0 + 1)) (y := C.L.addr .data (i0 + f + 1 - j))
       ?_ ?_ ?_ ?_ ?_
     · ev
     · ev
@@ -158,8 +171,8 @@ theorem bwd_loop (h : IsMain C.L m) (hm : m.ok = true) (f i0 : Nat)
     · sletU
       ssetU
       sstore (invD_write_data h hm (DLe.refl _ _) (by omega) (by omega))
-      sset (C.L.addr "data" (i0 + f + 1 - (j + 1)))
-      sset (C.L.addr "inv" (f - (j + 1)) - 32)
+      sset (C.L.addr .data (i0 + f + 1 - (j + 1)))
+      sset (C.L.addr .inv (f - (j + 1)) - 32)
       exact Acc.nil (SLe.refl _ _)
     · kle []
     · simp
@@ -179,25 +192,30 @@ theorem bwd_loop (h : IsMain C.L m) (hm : m.ok = true) (f i0 : Nat)
     What it does not say: that the words are inverted (the algebra's part), or anything for a call
     from a state that is not clean. -/
 theorem batch_ok (h : IsMain C.L m) (hm : m.ok = true) (f i0 s : Nat)
-    (hi : i0 + f + 2 ≤ (C.L.region "data").words) (hw : f + 6 ≤ (C.L.region "inv").words) :
-    AccV C (some biNames) ⟨biNames, biK C.L i0 f, persD C.L false, true, []⟩
-      (batchInvertI ⟨f + 2, "data", i0, "inv", 0, s⟩)
-      ⟨"inv_second" :: "inv_first" :: bwdN, [], persD C.L false, false, ["ret"]⟩ (biV C.L) := by
+    (hi : i0 + f + 2 ≤ (C.L.region .data).words) (hw : f + 6 ≤ (C.L.region .inv).words) :
+    AccV C (some biNames)
+      { ns := biNames, K := biK C.L i0 f, D := persD C.L false, clean := true, flags := [] }
+      (batchInvertI ⟨f + 2, .data, i0, .inv, 0, s⟩)
+      { ns := "inv_second" :: "inv_first" :: bwdN, K := [], D := persD C.L false, clean := false,
+        flags := ["ret"] } (biV C.L) := by
   have hv : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
   have hz := invZone h hm
-  have b1 := C.L.bounded "data"
+  have b1 := C.L.bounded .data
   have h0 : DLe C.L (invD C.L 0) (persD C.L false) := by
     intro r i hh
     rcases invD_elim hh with ⟨_, hh⟩ | hh
     · omega
     · exact hh
   have hex : ∀ {ns K D F}, DLe C.L (persD C.L false) D →
-      SLe C.L (biV C.L) ⟨biNames, scopeK ns K, D, true, scopeF ns F⟩ := fun hd =>
+      SLe C.L (biV C.L)
+        { ns := biNames, K := scopeK ns K, D := D, clean := true, flags := scopeF ns F } := fun
+        hd =>
     ⟨rfl, KLe.of_forall (by simp [biV]), hd, Or.inl rfl⟩
   simp only [batchInvertI, batchInvertPF, toACodeL, PCode.toACode, PExpr.toAExpr, failLeavePC,
     modexpFramePC, batchFwdPC, batchBwdPC, PCallIO.toCallIO, BatchAt.fwd, List.cons_append,
     List.nil_append, Option.map_none, Nat.add_sub_cancel, Nat.zero_add]
-  refine AccV.strengthen (S0 := ⟨biNames, biK C.L i0 f, invD C.L 0, true, []⟩) ?_
+  refine AccV.strengthen
+    (S0 := { ns := biNames, K := biK C.L i0 f, D := invD C.L 0, clean := true, flags := [] }) ?_
     ⟨rfl, KLe.refl _, h0, Or.inl rfl⟩
   unfold biNames biK
   ssetU
@@ -205,7 +223,7 @@ theorem batch_ok (h : IsMain C.L m) (hm : m.ok = true) (f i0 s : Nat)
   · aok
   · exact AccV.cons (Acc1V.leave (xs := []) rfl (hex (persD_invD h hm (by omega))))
       (AccV.nil (SLe.refl _ _))
-  step (Acc1.skip ?_ (stat_lt_zero (x := C.L.addr "data" (i0 + f + 2)) (y := C.L.addr "data" i0)
+  step (Acc1.skip ?_ (stat_lt_zero (x := C.L.addr .data (i0 + f + 2)) (y := C.L.addr .data i0)
     ?_ ?_ ?_ ?_))
   · aok
   · ev
@@ -225,9 +243,9 @@ theorem batch_ok (h : IsMain C.L m) (hm : m.ok = true) (f i0 s : Nat)
   · omega
   · omega
   · omega
-  slet (C.L.addr "inv" 0)
+  slet (C.L.addr .inv 0)
   sletU
-  slet (C.L.addr "data" (i0 + 1))
+  slet (C.L.addr .data (i0 + 1))
   step ((fwd_loop h hm f i0 hi hw).strengthen
     ⟨rfl, by unfold fwdK biK; kle [], DLe.refl _ _, Or.inl rfl⟩)
   unfold fwdN fwdK biNames biK
@@ -245,9 +263,9 @@ theorem batch_ok (h : IsMain C.L m) (hm : m.ok = true) (f i0 s : Nat)
   sstore (invD_write (w' := f + 6) h hm (DLe.refl _ _) (by omega) (by omega) (by omega) (by omega))
   scall (invD_write (w' := f + 6) h hm (DLe.refl _ _) (by omega) (by omega) (by omega) (by omega))
   sletU
-  slet (C.L.addr "data" i0)
-  slet (C.L.addr "data" (i0 + 1))
-  sset (C.L.addr "inv" f - 32)
+  slet (C.L.addr .data i0)
+  slet (C.L.addr .data (i0 + 1))
+  sset (C.L.addr .inv f - 32)
   step ((bwd_loop h hm f i0 hi hw).strengthen ⟨rfl, by unfold bwdK biK; kle [],
     invD_mono h hm (by omega) (by omega), FLe.refl _⟩)
   unfold bwdN fwdN bwdK biNames biK
@@ -264,29 +282,33 @@ theorem batch_ok (h : IsMain C.L m) (hm : m.ok = true) (f i0 s : Nat)
 theorem batch_call (h : IsMain C.L m) (hm : m.ok = true) {fs : Option (List String)}
     {ns F : List String} {K : List (String × U256)} (f i0 s : Nat) {b : BatchAt}
     {a1 a2 a3 a4 a5 : AExpr} (hb : C.F.lookup "batch_invert" = some (batchInvertPF b).sig.2)
-    (hi : i0 + f + 2 ≤ (C.L.region "data").words) (hw : f + 6 ≤ (C.L.region "inv").words)
+    (hi : i0 + f + 2 ≤ (C.L.region .data).words) (hw : f + 6 ≤ (C.L.region .inv).words)
     (hs : "success" ∈ ns) (hK : look K "success" = none)
-    (h1 : a1.ok C.L ⟨ns, K, persD C.L false, true, F⟩ = true)
-    (h2 : a2.ok C.L ⟨ns, K, persD C.L false, true, F⟩ = true)
-    (h3 : a3.ok C.L ⟨ns, K, persD C.L false, true, F⟩ = true)
-    (h4 : a4.ok C.L ⟨ns, K, persD C.L false, true, F⟩ = true)
-    (h5 : a5.ok C.L ⟨ns, K, persD C.L false, true, F⟩ = true)
-    (e2 : a2.stat K = some (BitVec.ofNat 256 (C.L.addr "data" i0)))
-    (e3 : a3.stat K = some (BitVec.ofNat 256 (C.L.addr "data" (i0 + f + 2))))
-    (e4 : a4.stat K = some (BitVec.ofNat 256 (C.L.addr "inv" 0)))
+    (h1 : a1.ok C.L { ns := ns, K := K, D := persD C.L false, clean := true, flags := F } = true)
+    (h2 : a2.ok C.L { ns := ns, K := K, D := persD C.L false, clean := true, flags := F } = true)
+    (h3 : a3.ok C.L { ns := ns, K := K, D := persD C.L false, clean := true, flags := F } = true)
+    (h4 : a4.ok C.L { ns := ns, K := K, D := persD C.L false, clean := true, flags := F } = true)
+    (h5 : a5.ok C.L { ns := ns, K := K, D := persD C.L false, clean := true, flags := F } = true)
+    (e2 : a2.stat K = some (BitVec.ofNat 256 (C.L.addr .data i0)))
+    (e3 : a3.stat K = some (BitVec.ofNat 256 (C.L.addr .data (i0 + f + 2))))
+    (e4 : a4.stat K = some (BitVec.ofNat 256 (C.L.addr .inv 0)))
     (e5 : a5.stat K = some (BitVec.ofNat 256 frMod)) :
-    Acc1 C fs ⟨ns, K, persD C.L false, true, F⟩
+    Acc1 C fs { ns := ns, K := K, D := persD C.L false, clean := true, flags := F }
       (.call false ["success"] "batch_invert" [a1, a2, a3, a4, a5]
-        (batchInvertI ⟨f + 2, "data", i0, "inv", 0, s⟩))
-      ⟨ns, K, persD C.L false, false, ["success"]⟩ := by
+        (batchInvertI ⟨f + 2, .data, i0, .inv, 0, s⟩))
+      { ns := ns, K := K, D := persD C.L false, clean := false, flags := ["success"] } := by
   have hv : ∀ y, y ≠ "vk" → C.L.varFree y = true := fun _ hy => h.varFree hy
   have hsig : (batchInvertPF b).sig.2 = ⟨["success", "mptr_start", "mptr_end", "scratch_mptr", "r"],
-      ["ret"], emitL (batchInvertI ⟨f + 2, "data", i0, "inv", 0, s⟩)⟩ := rfl
+      ["ret"], emitL (batchInvertI ⟨f + 2, .data, i0, .inv, 0, s⟩)⟩ := rfl
   rw [hsig] at hb
   have hbo := batch_ok h hm f i0 s hi hw
-  generalize hinst : batchInvertI ⟨f + 2, "data", i0, "inv", 0, s⟩ = inst at hb hbo ⊢
-  refine (Acc1.call (S0 := ⟨biNames, biK C.L i0 f, persD C.L false, true, []⟩) (V := biV C.L)
-    (T' := ⟨biNames, [], persD C.L false, false, ["ret"]⟩) hb ?_ ?_ ?_ ?_
+  generalize hinst : batchInvertI ⟨f + 2, .data, i0, .inv, 0, s⟩ = inst at hb hbo ⊢
+  refine
+    (Acc1.call
+      (S0 := { ns := biNames, K := biK C.L i0 f, D := persD C.L false, clean := true, flags := [] })
+      (V := biV C.L)
+    (T' := { ns := biNames, K := [], D := persD C.L false, clean := false, flags := ["ret"] }) hb ?_
+      ?_ ?_ ?_
     (stmtsBeq_refl _) ?_ ?_ ?_ ?_ hbo ?_ ?_).weaken ?_
   · simp [h1, h2, h3, h4, h5]
   · rfl

@@ -2,6 +2,7 @@ import Midfall.Ir.Blocks.Quotient.Arms
 import Midfall.Ir.Blocks.Regions
 import Midfall.Ir.Names
 import Midfall.Ir.Sem
+import Midfall.Ir.Blocks.Comments.Quotient
 
 /-!
 # Midfall.Ir.Blocks.Quotient.Steps: straight-line identities, as lists of steps
@@ -19,6 +20,9 @@ expressions to steps is `Midfall/Ir/Blocks/Quotient/Emit.lean` with
 `Midfall/Gen/Plan/Quotient/Gate.lean`; its theorem, `gateIdent_sem`
 (`Midfall/Proofs/Quotient/Lines.lean`), uses `stepsDen` and `sem_identEval`.
 
+The comment lines it prints are data, in `Midfall.Ir.Blocks.Comments.Quotient`; the code
+refers to them by name.
+
 ## Main definitions
 * `qVar`, `qCol`: the names the emitter gives (`var12`, `a_3_next_1`).
 * `QArg`, `QStep`: an operand, a step. `QStep.dst`: the name it binds. `QStep.helper`: the helper
@@ -29,8 +33,8 @@ expressions to steps is `Midfall/Ir/Blocks/Quotient/Emit.lean` with
   words.
 * `advancePC`, `mainFoldPC`, `selFoldPC`: the fold snippets.
 * `QTarget`, `QIdent`, `identEvalPC`, `identPC`: one identity: its block and its fold.
-* `inlineTrivia`, `inlinePC`: the inline identities. `QTrash`, `trashTermPC`, `trashPC`: the
-  trash block.
+* `inlinePC`: the inline identities, after the comment `Comments.Quotient.inline`. `QTrash`,
+  `trashTermPC`, `trashPC`: the trash block.
 * `valOf`, `dataMem`, `StepsOk`: a name's value, the memory the denotation reads, what the
   statements ask of a list of steps.
 
@@ -112,7 +116,8 @@ bound: an unbound name reads 0 in both the code and the denotation, and the chec
 * The lines of `permutation_computations`, `lookup_computations` and `trashcan_computations`
   (`yul_emit.rs:251-710`): the generator parses them back and never prints them.
 * `inlinePC` with no identity (a circuit without gates before the interpreter): its comment lines
-  need a statement after them. The caller must put `inlineTrivia` before what comes next.
+  need a statement after them. The caller must put `Comments.Quotient.inline` before what comes
+  next.
 
 ## References
 Rust `proofs/solidity-verifier/src/lowering/quotient_numerator/yul_emit.rs:818-1160`,
@@ -192,17 +197,7 @@ abbrev paddmod (a b n : PExpr) : PExpr := .op3 .addmod a b n
     of this definition. The comment says that the generator uses the helper for gates; it does so
     only for trash constraints and lookups (`quotient.rs:1823`). -/
 def qPow5PF : PFn where
-  pre := [c' "VK-specialized identity helper for Poseidon S-box terms.",
-    c' "",
-    c' "Rust source shape:",
-    c' "  circuits/src/hash/poseidon/poseidon_chip.rs::sbox",
-    c' "  full_round_gate / partial_round_gate",
-    c' "  circuits/src/hash/poseidon/round_skips.rs::RoundId",
-    c' "",
-    c' "The Rust verifier only sees this as an Expression tree from",
-    c' "`vk.cs.gates`; the generator emits q_pow5 after recognizing five",
-    c' "equal multiplicative factors. It is a codegen shortcut for x^5,",
-    c' "not a separate verifier rule."]
+  pre := Comments.Quotient.helperPow5
   name := "q_pow5"
   params := ["x"]
   rets := ["z"]
@@ -215,11 +210,11 @@ def qPow5PF : PFn where
     `quotient_numerator/direct/emit.rs:846-853`, on the branch `quotient-hybrid`). The word is
     number 1 of the region `msm`. -/
 def qPow5DirectPF (a : Nat) : PFn where
-  pre := [c' "x^5 (Poseidon S-box) used by the structured family bodies."]
+  pre := Comments.Quotient.helperPow5Direct
   name := "q_pow5"
   params := ["x"]
   rets := ["z"]
-  body := [.letE "q_r" (.load (pn "Q_R_MPTR" a) "msm" 1),
+  body := [.letE "q_r" (.load (pn "Q_R_MPTR" a) .msm 1),
     .letE "x2" (pmulmod (pv "x") (pv "x") (pv "q_r")),
     .assign "z" (pmulmod (pv "x") (pmulmod (pv "x2") (pv "x2") (pv "q_r")) (pv "q_r"))]
 
@@ -242,28 +237,9 @@ def limb7Coeffs (wide : Bool) : List Nat :=
     contract has neither. -/
 def qLimb7PF (wide : Bool) : PFn where
   pre := if wide then
-      [c' "Wide helper for the pairwise-product side of foreign-field",
-       c' "multiplication.",
-       c' "",
-       c' "Rust source shape:",
-       c' "  foreign/gates/mul.rs::Foreign-field multiplication",
-       c' "  xys = pair_wise_prod(xs, ys)",
-       c' "  sum_exprs(double_base_powers, xys)",
-       c' "",
-       c' "Native multiplication callbacks group repeated 7-term slices of",
-       c' "the double-base product-convolution basis into q_limb7_wide."]
+      Comments.Quotient.helperLimb7Wide
     else
-      [c' "Compact evaluator for a recurring 7-limb foreign-field linear",
-       c' "combination.",
-       c' "",
-       c' "Rust source shape:",
-       c' "  circuits/src/field/foreign/params.rs::base_powers",
-       c' "  foreign/gates/norm.rs::Foreign-field normalization",
-       c' "  foreign/gates/mul.rs::Foreign-field multiplication",
-       c' "",
-       c' "This evaluates sum_i base_powers[i] * limb_i over Fr for this",
-       c' "generated 7-limb basis. It is used for normalization and the",
-       c' "sum_x/sum_y/sum_z pieces of multiplication."]
+      Comments.Quotient.helperLimb7
   name := if wide then "q_limb7_wide" else "q_limb7"
   params := ["x0", "x1", "x2", "x3", "x4", "x5", "x6"]
   rets := ["z"]
@@ -291,7 +267,7 @@ def QArg.px : QArg → PExpr
     at every call. `h` is the definition of `q_pow5`. -/
 def QStep.toPCode (D : Nat) (h : PFn := qPow5PF) : QStep → PCode
   | .const x c f => .letE x (.lit c f)
-  | .load x p f => .letE x (.load (.lit p f) "data" (dataIx D p))
+  | .load x p f => .letE x (.load (.lit p f) .data (dataIx D p))
   | .add x a b => .letE x (paddmod (pv a) (pv b) (pv "r"))
   | .mul x a b => .letE x (pmulmod a.px (pv b) (pv "r"))
   | .neg x a => .letE x (paddmod (pd 0) (.op2 .sub (pv "r") (pv a)) (pv "r"))
@@ -357,20 +333,20 @@ variable (m : MainMap)
 
 /-- The identity's value, read back from the scratch word (`eval_scratch_slot`, which is the base
     of the interpreter's stack, `quotient.rs:1822`). -/
-def scratchPX : PExpr := .load (pm m.stack) "stack" 0
+def scratchPX : PExpr := .load (pm m.stack) .stack 0
 
 /-- **One position of the `y` batch** (`push_structured_fold_advance` with count 1,
     `quotient.rs:1027`): the main accumulator is multiplied by `y`. Every identity does this, those
     of a selector too. -/
 def advancePC : PCode :=
-  .store (pm m.numer) "numer" 0 (pmulmod (.load (pm m.numer) "numer" 0) (pv "y") (pv "r"))
+  .store (pm m.numer) .numer 0 (pmulmod (.load (pm m.numer) .numer 0) (pv "y") (pv "r"))
 
 /-- **The fold into the main accumulator** (`push_structured_main_fold`, `quotient.rs:1277`; the
     main case of `direct_quotient_block`, `:957`): `A := A · y`, then `A := A + v`. The native
     permutation and lookup bodies use the same two lines. -/
 def mainFoldPC (v : PExpr) : List PCode :=
   [advancePC m,
-   .store (pm m.numer) "numer" 0 (paddmod (.load (pm m.numer) "numer" 0) v (pv "r"))]
+   .store (pm m.numer) .numer 0 (paddmod (.load (pm m.numer) .numer 0) v (pv "r"))]
 
 /-- **The fold into selector bucket `idx`** (the selector case of `direct_quotient_block`,
     `quotient.rs:964-983`): the main accumulator moves one position, the bucket is multiplied by
@@ -379,11 +355,11 @@ def mainFoldPC (v : PExpr) : List PCode :=
 def selFoldPC (idx gap : Nat) : List PCode :=
   [advancePC m,
    .block ([.letE "q_selector_ptr" (padd (pn "SELECTOR_ACC_MPTR" m.sel) (pm (32 * idx))),
-      .letE "q_selector_acc" (.load (pv "q_selector_ptr") "sel" idx)] ++
+      .letE "q_selector_acc" (.load (pv "q_selector_ptr") .sel idx)] ++
     (if gap = 0 then [] else
       [.assign "q_selector_acc" (pmulmod (pv "q_selector_acc")
-        (.load (padd (pm m.spow) (pm (32 * gap))) "spow" gap) (pv "r"))]) ++
-    [.store (pv "q_selector_ptr") "sel" idx
+        (.load (padd (pm m.spow) (pm (32 * gap))) .spow gap) (pv "r"))]) ++
+    [.store (pv "q_selector_ptr") .sel idx
       (paddmod (pv "q_selector_acc") (scratchPX m) (pv "r"))])]
 
 /-! ### The two ways to fold
@@ -419,7 +395,7 @@ def weightPX (n : Nat) (s : FoldSite) : PExpr :=
   let k := n - 1 - s.base
   let a := pn (idxName "YP_" k) (m.spow + 32 * k)
   .load (match s.loop with | none => a | some i => .op2 .sub a (.op2 .shl (pd 5) (pv i.1)))
-    "spow" (n - 1 - s.ix)
+    .spow (n - 1 - s.ix)
 
 /-- **The fold of the identity number `s`**, whose value is in the variable `v`. -/
 def familyFoldPC (F : Folding) (s : FoldSite) (v : String) : List PCode :=
@@ -427,7 +403,7 @@ def familyFoldPC (F : Folding) (s : FoldSite) (v : String) : List PCode :=
   | .horner => mainFoldPC m (pv v)
   | .weighted n =>
       let a := pn "Q_MAIN_ACC" m.numer
-      [.store a "numer" 0 (paddmod (.load a "numer" 0) (pmulmod (weightPX m n s) (pv v) (pv "r"))
+      [.store a .numer 0 (paddmod (.load a .numer 0) (pmulmod (weightPX m n s) (pv v) (pv "r"))
         (pv "r"))]
 
 /-- The definition of `q_pow5` in the contract. -/
@@ -459,7 +435,7 @@ structure QIdent where
 /-- **The evaluation of an identity** (`quotient.rs:941-948`): a block with the steps and the store
     of the result. The block ends the scope of the names, so every identity can use `var0`. -/
 def identEvalPC (i : QIdent) : PCode :=
-  .block (i.steps.map (QStep.toPCode m.dataBase) ++ [.store (pm m.stack) "stack" 0 (pv i.res)])
+  .block (i.steps.map (QStep.toPCode m.dataBase) ++ [.store (pm m.stack) .stack 0 (pv i.res)])
 
 /-- **An identity and its fold** (`direct_quotient_block`, `quotient.rs:932`, without the trace
     lines). For the native identity number `k` this is the body `nb (.ident k)` of
@@ -469,17 +445,11 @@ def identPC (i : QIdent) : List PCode :=
     | .main => mainFoldPC m (scratchPX m)
     | .sel idx gap => selFoldPC m idx gap
 
-/-- The blank line and the comment before the inline identities (template lines 139–142). -/
-def inlineTrivia : List Trivia :=
-  [.blank,
-   c' "Direct inline prefix. These identities are generated as Yul",
-   c' "before entering the VM. They use the same fold snippets as",
-   c' "VM/native identities, so they occupy the same y-batch order."]
-
 /-- **The inline identities** (template lines 139–147), at most four
     (`DEFAULT_HYBRID_QUOTIENT_INLINE_IDENTITIES`, `config.rs:12`). Precondition: at least one (see
     "Not covered"). -/
-def inlinePC (is : List QIdent) : List PCode := prePC inlineTrivia (is.flatMap (identPC m))
+def inlinePC (is : List QIdent) : List PCode :=
+  prePC Comments.Quotient.inline (is.flatMap (identPC m))
 
 /-! ### The trash block -/
 
@@ -505,7 +475,7 @@ def trashTermPC (F : Folding) (t : QTrash) : PCode :=
     [.letE "q_trash_one_minus_selector"
        (paddmod (pd 1) (.op2 .sub (pv "r") (pv t.sel)) (pv "r")),
      .letE "q_trash_scaled" (pmulmod (pv "q_trash_one_minus_selector")
-       (.load (ph t.evalP) "data" (dataIx m.dataBase t.evalP)) (pv "r")),
+       (.load (ph t.evalP) .data (dataIx m.dataBase t.evalP)) (pv "r")),
      .letE "q_trash_eval" (paddmod (pv t.comp) (.op2 .sub (pv "r") (pv "q_trash_scaled"))
        (pv "r"))] ++
     familyFoldPC m F ⟨t.first, none⟩ "q_trash_eval")
@@ -515,7 +485,7 @@ def trashTermPC (F : Folding) (t : QTrash) : PCode :=
     the circuit has a trash argument. -/
 def trashPC (F : Folding) (tau : Nat) (ts : List QTrash) : PCode :=
   .block (.letE "q_trash_tau"
-      (.load (pn "TRASH_CHALLENGE_MPTR" tau) "data" (dataIx m.dataBase tau)) ::
+      (.load (pn "TRASH_CHALLENGE_MPTR" tau) .data (dataIx m.dataBase tau)) ::
     ts.map (trashTermPC m F))
 
 end Folds
@@ -571,7 +541,7 @@ def StepsOk (ss : List QStep) : Prop :=
   ∀ s ∈ ss, s.dst ≠ "r" ∧ ∀ f, s.helper = some f → C.F.lookup f.name = some (PFn.sig f).2
 
 /-- The memory the denotation reads: address `p` is the word `dataIx D p` of the region `data`. -/
-abbrev dataMem (D : Nat) (σ : Store) (p : Nat) : U256 := σ (.mem "data" (dataIx D p))
+abbrev dataMem (D : Nat) (σ : Store) (p : Nat) : U256 := σ (.mem .data (dataIx D p))
 
 /-- The value of an operand's expression is its denotation, when `r` is the field's order. -/
 theorem QArg.eval_px (a : QArg) (V : Vars) (σ : Store) (hr : look V "r" = some wordR) :
@@ -650,10 +620,10 @@ theorem semL_steps (D : Nat) (ss : List QStep) (V : Vars) (σ : Store)
 theorem sem_identEval (m : MainMap) (i : QIdent) (V : Vars) (σ : Store)
     (hr : look V "r" = some wordR) (hs : StepsOk C i.steps) :
     (identEvalPC m i).toACode.sem C env ω V σ =
-      .next V (σ.set (.mem "stack" 0)
+      .next V (σ.set (.mem .stack 0)
         (stepsDen (dataMem m.dataBase σ) i.steps (valOf V) i.res)) := by
   obtain ⟨W, hW, -, hv⟩ := semL_steps_then C env ω m.dataBase
-    (toACodeL [.store (pm m.stack) "stack" 0 (pv i.res)]) i.steps V σ hr hs
+    (toACodeL [.store (pm m.stack) .stack 0 (pv i.res)]) i.steps V σ hr hs
   simp only [identEvalPC, PCode.toACode, toACodeL_append, ACode.sem, hW, ← hv i.res]
   simp [toACodeL, PCode.toACode, semL, ACode.sem, blockRes, restoreV, AExpr.eval, PExpr.toAExpr,
     valOf]

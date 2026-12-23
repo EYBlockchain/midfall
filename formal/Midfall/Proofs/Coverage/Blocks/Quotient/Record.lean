@@ -50,7 +50,8 @@ variable {L : Layout} {cfg : QCfg} {prog : List QInstr} {F : Fns} {acc : String}
 theorem accTo_ok (h : Fit L cfg prog) {T : SState} {x : String} {t : PExpr}
     (ht : t.toAExpr.ok L T = true) (ha : x ∈ T.ns) (hv : x ≠ "vk")
     (hr : "r" ∈ T.ns) (hl : look T.K x = none) :
-    Acc1 (qC L F) none T (accToPC x t).toACode ⟨T.ns, T.K, T.D, false, []⟩ := by
+    Acc1 (qC L F) none T (accToPC x t).toACode
+      { ns := T.ns, K := T.K, D := T.D, clean := false, flags := [] } := by
   rw [accToPC_toACode]
   exact Acc1.assign_low (by simp [AExpr.ok, ha, hr]; exact ht) ha (h.varFree hv)
     (KLe.kset_fresh _ hl)
@@ -71,7 +72,7 @@ theorem constRead_ok (h : Fit L cfg prog) {S0 T : SState} {d c : Nat}
 theorem load_ok (h : Fit L cfg prog) {S0 T : SState} (hP : QPre L cfg S0) {d p : Nat}
     {x : String} (hD : T.D = Dh L cfg prog S0 d) (hp : cfg.dptr (qlen prog) p = true)
     (h1 : x ∈ T.ns) (h2 : look T.K x = some (BitVec.ofNat 256 p)) :
-    (AExpr.load (av x) "data" (dIdx cfg (qlen prog) p)).ok L T = true := by
+    (AExpr.load (av x) .data (dIdx cfg (qlen prog) p)).ok L T = true := by
   obtain ⟨-, hpa, hp3, hdd⟩ := dptr_facts h hP hp
   simp [AExpr.ok, AExpr.stat, h1, h2, hD, dIdx, Layout.addr, h.dat, slotOk, hpa, hp3, hdd d]
 
@@ -157,7 +158,8 @@ theorem read_ok (M : Mid cfg prog acc ns K) (h : Fit L cfg prog) (ht : 32 ≤ cf
   have hpm := (M.mem hpc).1
   have hw := word_ok h ht S0 d k hk
   let St : List (String × U256) → SState := fun ds =>
-    ⟨ds.map Prod.fst ++ ns, ds ++ K k, Dh L cfg prog S0 d, false, []⟩
+    { ns := ds.map Prod.fst ++ ns, K := ds ++ K k, D := Dh L cfg prog S0 d, clean := false,
+      flags := [] }
   have hflds : ∀ (fs : List (String × Fld × Nat)) (ds : List (String × U256)),
       (∀ f ∈ fs, FldAt cfg prog k f.2.2 f.2.1) →
       look ds "q_word" = some (BitVec.ofNat 256 (wAt cfg (qRom cfg prog) k)) →
@@ -347,8 +349,8 @@ theorem product_ok (M : Mid cfg prog acc ns K) (h : Fit L cfg prog)
     (h3 : ("q_rhs", jr, t.2.2) ∈ fs) :
     Acc1 (qC L F) none (SB L cfg prog S0 ns K d k)
       (.block (toACodeL (recReadPC cfg (qRom cfg prog) k (fs.map fun f => (f.1, f.2.1)) (pd 5) ++
-        [accToPC acc (prodTermPX cfg (.load (pv "q_lhs") "data" (dIdx cfg (qlen prog) t.2.1))
-          (.load (pv "q_rhs") "data" (dIdx cfg (qlen prog) t.2.2)) t.1)])))
+        [accToPC acc (prodTermPX cfg (.load (pv "q_lhs") .data (dIdx cfg (qlen prog) t.2.1))
+          (.load (pv "q_rhs") .data (dIdx cfg (qlen prog) t.2.2)) t.1)])))
       (SB L cfg prog S0 ns K d (k + 5)) :=
   recordB_ok M h ht hk fs rfl hf hn hfr fun T hD hs hcm hf => by
     have hrs := hs _ M.scope.1

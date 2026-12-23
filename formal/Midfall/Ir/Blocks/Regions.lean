@@ -68,7 +68,7 @@ def lowIx (t a : Nat) : Nat := (a - t) / 32
 
 /-- The name of the fixed table of point set `s`: the addresses of the evaluations its loop reads.
     `MainMap.table` has the first eight; a verifier with more point sets needs more. -/
-def evalTab (s : Nat) : RegionName := s!"ptr{s}"
+def evalTab (s : Nat) : RegionName := .ptr s
 
 /-- **The memory map of the main block**: where its regions start and end. The fields are the
     values of the Solidity constants named in their comments. -/
@@ -101,16 +101,16 @@ structure MainMap where
 /-- **The regions**, by name. The read-only region is `vk`. -/
 def MainMap.table (m : MainMap) : List (RegionName × Region) :=
   let low : Region := ⟨m.low, (m.vk - m.low) / 32⟩
-  [("data", ⟨m.dataBase, (m.sel - m.dataBase) / 32⟩),
-   ("vk", ⟨m.vk, (m.dataBase - m.vk) / 32⟩),
-   ("sel", ⟨m.sel, m.nsel⟩),
-   ("numer", ⟨m.numer, 1⟩),
-   ("spow", ⟨m.spow, m.npow⟩),
-   ("stack", ⟨m.stack, (m.top - m.stack) / 32⟩),
-   ("inv", ⟨m.sel, (m.top - m.sel) / 32⟩),
-   ("msm", ⟨m.numer, (m.top - m.numer) / 32⟩),
-   ("tr", low), ("acc", low), ("pcs", low), ("bat", low), ("pair", low), ("out", low),
-   ("fr", ⟨m.frame, 6⟩), ("fmp", ⟨0x40, 1⟩)] ++
+  [(.data, ⟨m.dataBase, (m.sel - m.dataBase) / 32⟩),
+   (.vk, ⟨m.vk, (m.dataBase - m.vk) / 32⟩),
+   (.sel, ⟨m.sel, m.nsel⟩),
+   (.numer, ⟨m.numer, 1⟩),
+   (.spow, ⟨m.spow, m.npow⟩),
+   (.stack, ⟨m.stack, (m.top - m.stack) / 32⟩),
+   (.inv, ⟨m.sel, (m.top - m.sel) / 32⟩),
+   (.msm, ⟨m.numer, (m.top - m.numer) / 32⟩),
+   (.tr, low), (.acc, low), (.pcs, low), (.bat, low), (.pair, low), (.out, low),
+   (.fr, ⟨m.frame, 6⟩), (.fmp, ⟨0x40, 1⟩)] ++
   (List.range 8).map fun s => (evalTab s, ⟨m.numer, (m.top - m.numer) / 32⟩)
 
 end Midfall.Ir
