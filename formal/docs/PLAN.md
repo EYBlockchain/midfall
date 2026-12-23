@@ -1547,7 +1547,7 @@ then "apply the fixes from the roast" (2026-12-22). What they cannot fix is list
     theorems listed in `extraction/lean/Checks.lean`: Lean's three, and for `expressions_same` the six
     untranslated functions of decision 131, by name; any other name fails. Regenerating the Lean (the patches
     on a copy of the pin, then Charon and Aeneas, and a byte comparison with the files in `extraction/lean`)
-    takes about ten minutes and needs the Rust nightly, so it runs only with `--regenerate`, not on every check.
+    takes about four minutes (3 min 29 s on 2026-12-23) and needs the Rust nightly, so it runs only with `--regenerate`, not on every check.
 
 ## 4. Who does what
 

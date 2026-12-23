@@ -56,7 +56,7 @@ the generated files.
 | 4 | **The link from the patched crate to the real one**: a Rust test that runs both on the recorded calls and on changed ones | the same verdict everywhere | a difference that the patch cannot explain |
 | 5 | **The Lean package** `formal/extraction/lean`: the generated files, the models, the dictionaries; a runner | the extracted verifier gives the Reference's verdict on the recorded calls | – |
 | 6 | **The permutation slice, proved** (§5) | theorems with Lean's three axioms (done; `expressions` also names six untranslated Rust functions, §5) | a proof passes 10 lines per line of Rust |
-| 7 | **A gate.** `tools/gates.py` regenerates the extraction and compares, when the tools are present; otherwise it says "skipped" | done (decision 132): the build and the axioms on every check, the regeneration with `--regenerate` | – |
+| 7 | **A gate.** `tools/gates.py` regenerates the extraction and compares, when the tools are present; otherwise it says "skipped" | done (decision 132): the build and the axioms on every check, the regeneration with `--regenerate` (on 2026-12-23 it gave the installed files byte for byte) | – |
 | 8 | **Merge** into `claude/solidity-verifier-lean4-review-f84076`, through the session that has it checked out; the full check there | it passes | before any push |
 
 Stages 1 and 2 are independent. Stage 3 needs 2; stage 5 needs 1 and 3.

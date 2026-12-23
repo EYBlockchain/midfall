@@ -27,7 +27,7 @@
 5. The extraction (`extraction/`, docs/EXTRACTION-PLAN.md stage 7), when the Aeneas library is in
    `.toolchain`, and reported as skipped without it: its Lean package builds, and the theorems of
    `extraction/lean/Checks.lean` name only the axioms they may (decision 131). With `--regenerate`
-   it also applies the patches to a copy of the pin, runs Charon and Aeneas (about ten minutes) and
+   it also applies the patches to a copy of the pin, runs Charon and Aeneas (about four minutes) and
    compares their output with the files in `extraction/lean`.
 
 Exit code 0 only if nothing failed. Nothing is written except the fingerprints when asked.
