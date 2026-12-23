@@ -30,8 +30,8 @@ whose hash changed, and those added and removed, so that the change is approved 
 
 Constants are all that Lean has for the rows: constructors, fields, recursors and what it made. The
 lines of code are those that are not blank and not only a comment. The trusted files have
-39,066 lines in all. The statements also mention 436 constants of other packages, which are
-not listed (Init 334, Mathlib 96, ArkLib 3, CompPoly 3).
+39,066 lines in all. The statements also mention 438 constants of other packages, which are
+not listed (Init 336, Mathlib 96, ArkLib 3, CompPoly 3).
 
 ## `Coverage`
 

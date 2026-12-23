@@ -1610,6 +1610,23 @@ then "apply the fixes from the roast" (2026-12-22). What they cannot fix is list
       is at most `usize::MAX`, for `Vec::push`.
     The relation on gates (`RelGate`) ties the polynomials (`RelExpr`) and the queried selectors, and leaves
     the name, the constraint names and the queried cells free: the verifier does not read them.
+152. **The trusted definitions' fingerprints on Lean 4.36.0 are approved by the user** (2026-12-23:
+    "Approve them").
+    - **What changed.** After the rebase onto 2a12e7b6, 11 of the 1898 trusted constants have another
+      fingerprint, though no trusted file changed: `Ir.ACode.sem`, `AccMsm.evalChecked`,
+      `AccMsm.lookupFixedBase`, `accMapInsert.go`, `ConstraintSystem.hasSimpleSelectorCol`,
+      `groupedAdd.go`, `parseTrace`, `ExternalCallRelation.respond`, `Spec.Text.isReserved`,
+      `Spec.Text.lex` and `Spec.Text.wordTok`.
+    - **Why.** Lean 4.36.0 elaborates the same source to other instances of `==`. On `String` and on
+      `Word256` it comes from the linear order package (`Std.PreorderPackage.toBEq`), where 4.35.0 took
+      the one of decidable equality; on `Option` the instance is renamed (`Option.instBEq` became
+      `instBEqOption`) with the same body; in one membership test of a `Char` the proof of
+      `LawfulBEq` is another term. Printed under both versions, with those instances written back to
+      the old ones, the eleven definitions are the same text, and `a == b` with the new instance is
+      proved equal to `a == b` with the old one on `String` and on `Word256` (by `beq_iff_eq`).
+    - `tools/gates.py --write-definitions` wrote the fingerprints and `docs/TRUSTED-DEFINITIONS.md`
+      (which also counts two more constants of Init, 336, behind the statements).
+    - The question named the eleven definitions and the reason; the user approved them.
 
 ## 4. Who does what
 

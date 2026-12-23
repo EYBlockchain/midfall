@@ -222,7 +222,7 @@ bf0c642d89ec00f1  Midfall.Ir.Layout  Midfall.Ir.instReprSlot.repr.match_1
 e9276795c71409fa  Midfall.Ir.Layout  Midfall.Ir.vset
 2efe06304ef9bd51  Midfall.Ir.Layout  Midfall.Ir.vset._f
 ac79633316f5a366  Midfall.Ir.Layout  Midfall.Ir.vset.match_1
-5da3f31707861d5f  Midfall.Ir.Sem  Midfall.Ir.ACode.sem._f
+890fe37efd62762f  Midfall.Ir.Sem  Midfall.Ir.ACode.sem._f
 dca986a0c2777383  Midfall.Ir.Sem  Midfall.Ir.ACode.sem.match_1
 2a724e895f4fff0e  Midfall.Ir.Sem  Midfall.Ir.ACode.sem.match_3
 407579c12877822e  Midfall.Ir.Sem  Midfall.Ir.ACode.sem.match_5
@@ -338,9 +338,9 @@ fe2b8dc37e7b7aec  Midfall.Reference.Common.Curve  Midfall.AdmissiblePairing.g₁
 01790f31c88da0e0  Midfall.Reference.Exec.Accumulator  Midfall.Halo2.AccMsm.bases
 389926ebff6f8c6b  Midfall.Reference.Exec.Accumulator  Midfall.Halo2.AccMsm.eval
 cd729f9c02554cb9  Midfall.Reference.Exec.Accumulator  Midfall.Halo2.AccMsm.eval.match_1
-3d27371683f31d29  Midfall.Reference.Exec.Accumulator  Midfall.Halo2.AccMsm.evalChecked
+3b953b954dd5a237  Midfall.Reference.Exec.Accumulator  Midfall.Halo2.AccMsm.evalChecked
 c1f3090046ba2580  Midfall.Reference.Exec.Accumulator  Midfall.Halo2.AccMsm.fixedBaseScalars
-2a4704372548d23e  Midfall.Reference.Exec.Accumulator  Midfall.Halo2.AccMsm.lookupFixedBase
+8611e28d73b5fc2a  Midfall.Reference.Exec.Accumulator  Midfall.Halo2.AccMsm.lookupFixedBase
 b97308261e95d2ca  Midfall.Reference.Exec.Accumulator  Midfall.Halo2.AccMsm.mk
 b525969e36e873d5  Midfall.Reference.Exec.Accumulator  Midfall.Halo2.AccMsm.scalars
 94c92b02bd99d630  Midfall.Reference.Exec.Accumulator  Midfall.Halo2.AccumulatorEncoding
@@ -360,7 +360,7 @@ b24929adedf8e994  Midfall.Reference.Exec.Accumulator  Midfall.Halo2.AccumulatorE
 39bcd92c0812533e  Midfall.Reference.Exec.Accumulator  Midfall.Halo2.accFpModulus
 96bed6fce57ca8ff  Midfall.Reference.Exec.Accumulator  Midfall.Halo2.accMapInsert
 f6e6320191633b99  Midfall.Reference.Exec.Accumulator  Midfall.Halo2.accMapInsert.go
-a50b8564ae04b96b  Midfall.Reference.Exec.Accumulator  Midfall.Halo2.accMapInsert.go._f
+2cf228fe66a0ecaf  Midfall.Reference.Exec.Accumulator  Midfall.Halo2.accMapInsert.go._f
 565d51d35aa06db1  Midfall.Reference.Exec.Accumulator  Midfall.Halo2.accMapInsert.go.match_1
 8d79f3db90e9a453  Midfall.Reference.Exec.Accumulator  Midfall.Halo2.accMapInsertAdd.match_1
 6a022fc3ba11a1a5  Midfall.Reference.Exec.Accumulator  Midfall.Halo2.accPairingBatchDomainTag
@@ -444,7 +444,7 @@ f38570f444248caf  Midfall.Reference.Exec.Circuit  Midfall.Halo2.ConstraintSystem
 b5cf8dc03fbaa693  Midfall.Reference.Exec.Circuit  Midfall.Halo2.ConstraintSystem.getAnyQueryIndex
 7e7e66dc52d9c1e4  Midfall.Reference.Exec.Circuit  Midfall.Halo2.ConstraintSystem.getFixedQueryIndex
 d8cf0f49967da292  Midfall.Reference.Exec.Circuit  Midfall.Halo2.ConstraintSystem.getInstanceQueryIndex
-c8490e8f5868589c  Midfall.Reference.Exec.Circuit  Midfall.Halo2.ConstraintSystem.hasSimpleSelectorCol
+0639026a6fe3862d  Midfall.Reference.Exec.Circuit  Midfall.Halo2.ConstraintSystem.hasSimpleSelectorCol
 d4043d4e3caaf3fd  Midfall.Reference.Exec.Circuit  Midfall.Halo2.ConstraintSystem.instanceQueries
 581c8e5768db316d  Midfall.Reference.Exec.Circuit  Midfall.Halo2.ConstraintSystem.lookups
 a8c09caca62f0674  Midfall.Reference.Exec.Circuit  Midfall.Halo2.ConstraintSystem.minimumDegree
@@ -771,7 +771,7 @@ d10aa5eceef16186  Midfall.Reference.Exec.Linearization  Midfall.Halo2.computeLin
 77080b23988279ef  Midfall.Reference.Exec.Linearization  Midfall.Halo2.computeLinearizationCommitment.match_7
 287caf270f56aa0d  Midfall.Reference.Exec.Linearization  Midfall.Halo2.groupedAdd
 ebd0807818c3c06c  Midfall.Reference.Exec.Linearization  Midfall.Halo2.groupedAdd.go
-8c8c1e5956df5c30  Midfall.Reference.Exec.Linearization  Midfall.Halo2.groupedAdd.go._f
+012af8e7761fe0fd  Midfall.Reference.Exec.Linearization  Midfall.Halo2.groupedAdd.go._f
 0198659802e6736f  Midfall.Reference.Exec.Linearization  Midfall.Halo2.groupedAdd.go.match_1
 15914f62de7253c8  Midfall.Reference.Exec.Linearization  Midfall.Halo2.optionNatLt
 11baed090e5c4d0b  Midfall.Reference.Exec.Linearization  Midfall.Halo2.optionNatLt._sparseCasesOn_1
@@ -1025,7 +1025,7 @@ df087c1198f08163  Midfall.Reference.Exec.Verifier  Midfall.Halo2.VerifierTrace.t
 61a23213e27b1908  Midfall.Reference.Exec.Verifier  Midfall.Halo2.VerifierTrace.trashcans
 4b26fc9f53ff95bc  Midfall.Reference.Exec.Verifier  Midfall.Halo2.VerifierTrace.y
 25990730b1fc1cf8  Midfall.Reference.Exec.Verifier  Midfall.Halo2.lagrangeTriple
-261b480669032843  Midfall.Reference.Exec.Verifier  Midfall.Halo2.parseTrace
+bdf3e91a33fd23fb  Midfall.Reference.Exec.Verifier  Midfall.Halo2.parseTrace
 60f44e727f4ef804  Midfall.Reference.Exec.Verifier  Midfall.Halo2.parseTrace.match_1
 1f825d22faf46a47  Midfall.Reference.Exec.Verifier  Midfall.Halo2.parseTrace.match_3
 0f6fd04ce9d95500  Midfall.Reference.Exec.Verifier  Midfall.Halo2.parseTrace.match_5
@@ -1099,7 +1099,7 @@ a5145e4ef9e690e8  Midfall.Spec.Externals  Midfall.Yul.CallRequest.input
 4472cf5c67ac87f8  Midfall.Spec.Externals  Midfall.Yul.ExternalCallRelation.mk
 a6c7762592bc6245  Midfall.Spec.Externals  Midfall.Yul.ExternalCallRelation.output
 6ebbe17a736b09c8  Midfall.Spec.Externals  Midfall.Yul.ExternalCallRelation.outputLen
-02a1096bdfe1c936  Midfall.Spec.Externals  Midfall.Yul.ExternalCallRelation.respond
+44d36058970e287b  Midfall.Spec.Externals  Midfall.Yul.ExternalCallRelation.respond
 e05c083588ec4307  Midfall.Spec.Externals  Midfall.Yul.ExternalCallRelation.respond.match_1
 1347046dcac90144  Midfall.Spec.Externals  Midfall.Yul.ExternalCallRelation.respond.match_3
 dcf3bd9e208d531c  Midfall.Spec.Externals  Midfall.Yul.ExternalCallRelation.validInput
@@ -1404,12 +1404,12 @@ e56fca589cb79c22  Midfall.Spec.Text  Midfall.Spec.Text.isLineEnd
 fc7fb429445ad9ad  Midfall.Spec.Text  Midfall.Spec.Text.isProbe
 c77ff892047d98bc  Midfall.Spec.Text  Midfall.Spec.Text.isProbe.match_1
 bd38348eb5ea74b7  Midfall.Spec.Text  Midfall.Spec.Text.isProbe.match_3
-08227e13b667bb4e  Midfall.Spec.Text  Midfall.Spec.Text.isReserved
+0b2ad7464df6cb5b  Midfall.Spec.Text  Midfall.Spec.Text.isReserved
 c5dc83f90fdea59a  Midfall.Spec.Text  Midfall.Spec.Text.isWordChar
 e80bd762e42b9b49  Midfall.Spec.Text  Midfall.Spec.Text.keyConstructor
 140b4d323678d886  Midfall.Spec.Text  Midfall.Spec.Text.keywords
 c5a870733493c810  Midfall.Spec.Text  Midfall.Spec.Text.lex
-10bd86774d5f3ece  Midfall.Spec.Text  Midfall.Spec.Text.lex._f
+8b7ba2a6e1b32ec3  Midfall.Spec.Text  Midfall.Spec.Text.lex._f
 5b2f4c7afd80f837  Midfall.Spec.Text  Midfall.Spec.Text.lex.match_1
 d627f2a7061df2de  Midfall.Spec.Text  Midfall.Spec.Text.nameTok
 ac18e36aba00c9db  Midfall.Spec.Text  Midfall.Spec.Text.names
@@ -1443,7 +1443,7 @@ abcdb9c9127b474e  Midfall.Spec.Text  Midfall.Spec.Text.stmtToks._f
 85f32f8a742fa6f7  Midfall.Spec.Text  Midfall.Spec.Text.tokensOf
 b12e62acb0b4317c  Midfall.Spec.Text  Midfall.Spec.Text.tokensOf._f
 084b4d411a80b211  Midfall.Spec.Text  Midfall.Spec.Text.tokensOf.match_1
-b9d9c19871beb588  Midfall.Spec.Text  Midfall.Spec.Text.wordTok
+87978ce2e0940ccb  Midfall.Spec.Text  Midfall.Spec.Text.wordTok
 8d79f3db90e9a453  Midfall.Spec.Text  Midfall.Spec.Text.wordTok.match_1
 8d3c59d42397906a  Midfall.Spec.Verdict  Midfall.Spec.Meaning.Accepts
 9b187e0ebfa01a2e  Midfall.Spec.Verdict  Midfall.Spec.Meaning.run
