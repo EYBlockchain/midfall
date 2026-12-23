@@ -3025,8 +3025,8 @@ After a change of a patch: `python3 tools/gates.py --regenerate` must find `Extr
 `Extracted/FunsExternal.lean` is the template plus the hand-written models and is not compared; when a patch
 adds an external function, copy its declaration from `templates/FunsExternal_Template.lean` by hand.
 
-Note for whoever edits `Checks.lean`: its header cites "decisions 147 and 133" for the five `Debug::fmt`;
-decision 149 seems meant.
+The header of `Checks.lean` cites decisions 147 and 149 for the five `Debug::fmt` (it said "147 and 133"
+until commit 095da227; §8, item 43).
 
 ### 6.7 When a slice is done
 
@@ -3273,10 +3273,10 @@ above already has the corrected form. Line numbers of `Funs.lean` are at commit 
 41. G1 asks for "half the lines or fewer". Measured on two loops in the scratch kit: 45% fewer.
 42. *"the two 1,000+ line definitions."* They are 330 and 264 lines; over 1,000 only with their loops.
 
-**Noted, in a file this guide does not edit**
+**Noted, in a file this guide does not edit** (both fixed since, in commit 095da227)
 
-43. `extraction/lean/Checks.lean`, header: "decisions 147 and 133"; decision 149 seems meant.
-44. `docs/AENEAS-PLAN.md:495` cites `Midfall/Proofs/Main.lean:82` for `gen_certified`; it is at line 90.
+43. `extraction/lean/Checks.lean`, header: "decisions 147 and 133"; decision 149 was meant. Fixed.
+44. `docs/AENEAS-PLAN.md:495` cited `Midfall/Proofs/Main.lean:82` for `gen_certified`; it is at line 90. Fixed.
 
 ## 9. The scratch files, and what was checked
 
