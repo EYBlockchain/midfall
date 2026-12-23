@@ -122,8 +122,10 @@
 \title{\vspace{-1.4cm}\textbf{A Certified Generator for Halo2 Verifier Contracts}\\[2pt]
   \large Specification, design, proof architecture and an assessment}
 \author{Midfall formal verification notes}
-\date{22 December 2026}
+\date{24 December 2026}
 
+% long names in \code cannot be hyphenated: let such a line be looser instead of too wide
+\setlength{\emergencystretch}{5em}
 \begin{document}
 \maketitle
 \vspace{-0.6cm}
@@ -134,14 +136,14 @@ Midfall proves statements with a Halo2-style proof system and checks the proofs 
 a Solidity contract that a Rust program generates for each circuit. We have written a second
 generator, in Lean~4, that is built to print the same contract and comes with theorems. For every circuit on
 which it succeeds, the contract accepts a call exactly when the Rust verifier, in its Lean port, accepts the proof in it, outside
-three named events.
+three named events. For one of the three, where the Rust verifier panics, a further theorem says what an accepted call means.
 
-This document has four parts. The first is the \emph{specification}: each of the ten theorems in Lean, translated clause by clause, with
+This document has four parts. The first is the \emph{specification}: each of the fourteen theorems in Lean, translated clause by clause, with
 the definitions, the assumptions and the events it speaks about. The second is the \emph{design} of the generator, with its code. The third
 explains the \emph{proofs}: how they are cut, what each large lemma says, and the techniques that keep them manageable. The fourth says where the
 guarantee stops, judges the work, compares it with other projects and says how to check it.
 
-All ten theorems are proved. Several links stay outside the proofs: that our Lean copy of the Rust verifier is faithful, that the Solidity
+All fourteen theorems are proved. Several links stay outside the proofs: that our Lean copy of the Rust verifier is faithful, that the Solidity
 compiler is correct, that the elliptic-curve precompiles follow their specification, and that the text equals the
 one the Rust generator prints. The last is tested on 23 circuits and on the keys of Nightfall's contracts, for block sizes 8 and 64.
 \end{abstract}

@@ -1,6 +1,6 @@
 \section{Lowering: from the meaning to the contract}\label{sec:lowering}
 
-This section proves the first half of the headline, \code{Lowering}, and four more of the eleven statements. The central theorem is about the language of annotated code and not about the contract. It is proved once.
+This section proves the first half of the headline, \code{Lowering}, and five more of the fourteen statements. The central theorem is about the language of annotated code and not about the contract. It is proved once.
 
 \subsection{Triples for Yul}
 
@@ -410,6 +410,8 @@ Theorem~\ref{thm:sound} says that a run that returns has the ghost cell 0 (the l
 The first line uses soundness in the world where calls may fail. It gives a set \code{c} of failed calls, the ghost value 0 (\code{hg}) and the result 1 (\code{hr}). The last line replaces the oracle by the one without failures. The third goes back to Yul in the ordinary world.
 
 \paragraph{Memory safety.} \code{MemorySafe} says that the main block neither changes nor reads the compiler's part of memory. It does not change it, because of the last clause of Theorem~\ref{thm:sound} (\code{MemKeep}). It does not read it, because the invariant speaks about meaningful slots only, and at the start no slot in that part
-is meaningful. So the invariant holds as well for a state with other bytes there, with the same store. Applying the theorem to both states gives two runs with the same meaning, hence the same result. The lemma is \code{window\_of\_check}, about 30 lines.
+is meaningful. So the invariant holds as well for a state with other bytes there, with the same store. Applying the theorem to both states gives two runs with the same meaning, hence the same result. The lemma is \code{window\_of\_check}, about 30 lines. \code{MemorySafeDespiteFailures} says the same of runs in which calls fail (Section~\ref{sec:memorysafefail}).
+
+\paragraph{Loop heads.}\label{sec:loophead} The vendored semantics has no rule for a \code{leave} in the first or third block of a \code{for}, and \code{solc} compiles one (register, H13). A program with one would have no run, and statements about its runs would be true for no reason. So the generator refuses it: the test of the printed trees (\code{cstOk}, \code{Gen/Printable.lean}) also asks that no \code{leave}, \code{break} or \code{continue} ends such a block, at any depth. \code{Text.gen\_loopHeads} says that whatever $\gen$ returns passes, and \code{loopHead\_outcome} that the two blocks of such a loop end normally or halt, for which the semantics has rules. The test is a little stricter than needed: it also refuses a \code{break} of a loop inside a first block.
 
 \paragraph{The guard.} \code{GuardFailsClosed} says that a contract with the layout \code{raised} rejects everything if the compiler reserved too much memory. The main code starts with a comparison of the word at \code{0x40} with the base. The theorem \code{guard\_rejects} evaluates the meaning of this one statement.

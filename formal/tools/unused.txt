@@ -125,7 +125,6 @@ Midfall.Reference.Exec.Query	Midfall.Halo2.VerifierQuery.getCommitment
 Midfall.Reference.Exec.Query	Midfall.Halo2.VerifierQuery.getCommitmentLabel
 Midfall.Reference.Exec.Query	Midfall.Halo2.VerifierQuery.getEval
 Midfall.Reference.Exec.Query	Midfall.Halo2.VerifierQuery.getPoint
-Midfall.Reference.Exec.Transcript	Midfall.Halo2.codecKat_endianness
 Midfall.Reference.Exec.TranscriptLog	Midfall.Halo2.Pres.guardUnless
 Midfall.Reference.Exec.TranscriptLog	Midfall.Halo2.Pres.seq
 Midfall.Reference.Exec.TranscriptLog	Midfall.Halo2.PresDecoded.seq

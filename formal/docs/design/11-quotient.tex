@@ -134,7 +134,7 @@ error.
 
 The interpreter saves code and costs gas. The option \code{quotientLowering := .direct} makes the opposite choice: the verifier has one Yul
 function for each gate equation, and the key contract has no program, only a table of constants. For Nightfall's circuit a valid call then costs
-1{,}060{,}040 gas instead of 1{,}271{,}794, and the verifier has 21{,}816 bytes instead of 20{,}485. (Measured on the Rust generator's contracts. The option exists there on the branch \code{quotient-hybrid} only, which is not merged. The Lean text is equal to that of the pinned generator with the branch's direct mode added by a patch, see \code{corpus/direct-outputs}.) The nine theorems hold for both choices.
+1{,}060{,}040 gas instead of 1{,}271{,}794, and the verifier has 21{,}816 bytes instead of 20{,}485. (Measured on the Rust generator's contracts. The option exists there on the branch \code{quotient-hybrid} only, which is not merged. The Lean text is equal to that of the pinned generator with the branch's direct mode added by a patch, see \code{corpus/direct-outputs}.) The fourteen theorems hold for both choices.
 
 It is a second small compiler, and it starts with the first pass of the interpreter's compiler and its theorem. Its own idea is the second pass. Circuits
 over a foreign field are full of long sums over neighbouring columns, $\sum_i c_i x_i$ and $\sum_{i,j} c_{i+j}\, x_i y_j$. Such a sum becomes one node:

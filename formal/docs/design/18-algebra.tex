@@ -35,7 +35,7 @@ The proof puts a \emph{typed program} between them. It is the contract's algorit
     · exact absurd (.inr (.inl h)) hx
 \end{lean}
 
-From left to right (\code{hs}), an accepted meaning gives the Reference's acceptance, or A1, or A3, and \code{hx} excludes these. From right to left (\code{hcpl}) the exception is A2. So the events of Section~\ref{sec:events} are not assumed at the start. They appear at the end of the proof as the cases that remain.
+From left to right (\code{hs}), an accepted meaning gives the Reference's acceptance, or A1, or A3, and \code{hx} excludes these. From right to left (\code{hcpl}) the exception is A2. So the events of Section~\ref{sec:events} are not assumed at the start. They appear at the end of the proof as the cases that remain. Against the zero-safe verifier the first of these cases does not arise, because that verifier has no panic to take out. The comparison of the identities is proved once, for any line in the place of Rust's division (\code{linearizeVia\_queries}), and used for both (\code{Proofs/Algebra/ZeroSafe.lean}).
 
 \subsection{Part 1: the form of a statement about code}
 
@@ -255,7 +255,7 @@ One could compare the meaning with the Reference directly. But Rust has no funct
 
 \subsection{The hypotheses can be met}\label{sec:witness}
 
-A theorem with hypotheses that contradict each other says nothing. Two theorems show that this is not the case here. They are not among the nine, and nothing depends on them.
+A theorem with hypotheses that contradict each other says nothing. Two theorems show that this is not the case here. They are not among the fourteen statements, and nothing depends on them.
 
 \need{8.0}
 \src{Midfall/Proofs/Witness/Headline.lean}
@@ -276,13 +276,14 @@ theorem hypotheses_hold (H : Halo2.Hash) (I : GenInput) (hI : Supported I) (hP :
         (I.render.layout = .raised → fmp.toNat ≤ I.layoutBase)
 \end{lean}
 
-It says that the hypotheses of the headline can hold together, for every hash and every supported input whose commitments are points of the right group and whose setup is a real one (\code{RealPoints}). For such an input there are groups, a pairing, a chain state and a call that satisfy them all. The proof has to give all of the objects that the headline speaks about:
+It says that the hypotheses of the headline can hold together, for every hash and every supported input that satisfies \code{RealPoints}. This asks that the commitments be points that the precompiles accept (on the curve, of order dividing $r$), that \code{g2} be a valid point other than infinity, and that \code{sG2} be a multiple of \code{g2}. The last cannot be computed; it is what a setup is. For such an input there are groups, a pairing, a chain state and a call that satisfy them all. The proof has to give all of the objects that the headline speaks about:
 
 \begin{itemize}
 \item \textbf{The groups.} G$_1$ is the set of points that the precompiles' specification accepts, with $r$ elements. G$_2$ is the set of multiples of the generator in the input. The target group is $\mathbb{Z}/r$, written as a multiplicative group. The pairing is defined by discrete logarithms: it sends the pair of $a$ times the first generator and $b$ times the second to $ab$. Nobody can compute it in practice, but it is a function, it is bilinear, and it is not degenerate. This is all that the hypotheses ask. The encoding of a point in 48 bytes is not the one that Rust uses either.
+\item \textbf{The precompiles.} The precompile function is the byte model itself. So the hypothesis that the precompiles follow the model holds by construction.
 \item \textbf{The chain.} Every address has the generated key contract's code, and the immutable word is 2.
 \item \textbf{The generated contract.} It exists by \code{gen\_coverage}.
 \item \textbf{The call.} The calldata is empty. No proof has an empty encoding, so none of the three events happens.
 \end{itemize}
 
-The second theorem, \code{exists\_faithful}, gives the first part for the setting alone. \textbf{What they do not show} is a call that is \emph{accepted}. That would need a proof for a concrete circuit. The accepted calls that we have are recorded test proofs, and they are run, not proved.
+The second theorem, \code{exists\_faithful}, gives the first part for the setting alone. \textbf{What they do not show}: that a real chain satisfies the hypotheses. Its precompiles are not the model but follow the EIP, and where the two differ on an input that the contract can send, the hypothesis is false of the chain. (Until 2026-12-23 the hypothesis spoke of every input, and there was such a place; register, H12.) And its pairing is not the one made up here. Nor do they give a call that is \emph{accepted}. That would need a proof for a concrete circuit. The accepted calls that we have are recorded test proofs, and they are run, not proved.

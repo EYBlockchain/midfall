@@ -1,5 +1,6 @@
 import Midfall.Proofs.Algebra.Schedule.Walk
 import Midfall.Proofs.Lists
+import Midfall.Reference.ZeroSafe
 
 /-!
 # Midfall.Proofs.Algebra.Schedule.Queries: the opening queries have the key's shape
@@ -16,9 +17,10 @@ Algebra layer (docs/SPEC.md §3).
 * `shapeAt`: the key's queries at a challenge, as the grouping sees them.
 
 ## Main statements
-* `linearize_queries`: when the verifier's second half builds its list of queries, the list is some
-  queries with a slot, followed by the one linearization query, and slot and point of all of them
-  are `shapeAt vk F x`.
+* `linearizeVia_queries`: when the verifier's second half builds its list of queries, the list is
+  some queries with a slot, followed by the one linearization query, and slot and point of all of
+  them are `shapeAt vk F x`; whatever way the partial products of a lookup are computed
+  (`Midfall/Reference/ZeroSafe.lean`), so for the Rust verifier too (`linearizeVia_rust`).
 
 ## Proof strategy
 `collectQueries` is a chain of maps over lists, most of them in the error monad. A successful map
@@ -369,25 +371,28 @@ theorem collectQueries_shape {vk : VerifyingKey (Fr p) G} {F : Features}
     have := hsome s hs
     rwa [show s.1 = slotOf q.commitment from congrArg Prod.fst e] at this
 
-/-- **What the multi-open is given.** For a parsed trace and evaluations of the key's sizes, if
-    `linearize` succeeds, its queries have the shape of `queryShape` at the run's challenge, and
-    only the last one, the linearization, has no slot.
+/-- **What the multi-open is given**, whatever way the partial products of a lookup are computed.
+    For a parsed trace and evaluations of the key's sizes, if `linearizeVia` succeeds, its queries
+    have the shape of `queryShape` at the run's challenge, and only the last one, the linearization,
+    has no slot.
 
     * Hypotheses: the sizes that `reads_firstHalf` gives (`TraceShape`, `AlgebraShape`), and one
-      row of committed instances, which the contract's shape has.
+      row of committed instances, which the contract's shape has. None on `chunkPartials`: the
+      identities' values enter the last query only, as values.
     * Not claimed: anything about the values of commitments and evaluations.
-    * Used by `Opening.lean`, for the number of point sets. -/
-theorem linearize_queries {vk : VerifyingKey (Fr p) G} {F : Features}
-    {tr : VerifierTrace (Fr p) G} (ht : TraceShape vk tr)
+    * Used by `Opening.lean`, for the number of point sets, and by `linearizeVia_cases`
+      (`Stages/QuotientV/Linearize.lean`). -/
+theorem linearizeVia_queries {chunkPartials : ChunkPartials p} {vk : VerifyingKey (Fr p) G}
+    {F : Features} {tr : VerifierTrace (Fr p) G} (ht : TraceShape vk tr)
     {alg : Verifier.AlgebraRead (Fr p) G} (ha : AlgebraShape vk (committedColumns F) alg)
     {committed : Array (Array G)} (hc : committed.size = 1)
     {delta y beta gamma theta trash : Fr p} {chal : Array (Fr p)}
     {qs : Array (VerifierQuery (Fr p) G)}
-    (h : Verifier.linearize delta vk tr.adviceCommitments committed y beta gamma theta trash chal
-      alg = .ok qs) :
+    (h : linearizeVia chunkPartials delta vk tr.adviceCommitments committed y beta gamma theta trash
+      chal alg = .ok qs) :
     qs.toList.map seen = (queryShape vk F).map (shapeAt vk alg.x) ∧
       ∃ front lin, qs.toList = front ++ [lin] ∧ ∀ q ∈ front, (slotOf q.commitment).isSome := by
-  unfold Verifier.linearize at h
+  unfold linearizeVia at h
   obtain ⟨es, -, h⟩ := bind_ok h
   obtain ⟨lin, hlin, h⟩ := bind_ok h
   obtain ⟨h1, front, h2, h3⟩ :=

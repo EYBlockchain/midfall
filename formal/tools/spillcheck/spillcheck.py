@@ -23,42 +23,69 @@ Method, for one verifier source, its key contract source and one solc binary:
 5. Report interference (a read by one party of a byte last written by the other) and
    compare what is visible from outside: every hash input, every precompile input, the
    result.
-6. Do the same for one malformed proof, and with each precompile call failing in turn.
+6. Do the same for one malformed proof, with each precompile call failing in turn, and for the
+   contract's other functions (the getter of the key's address).
+7. List the statements that no run executed and that may touch [0x80, N): the address is in it, or
+   the text does not bound it (unrun.py). The runs say nothing about them. Of these, set aside those
+   that cannot run in any call of this verifier with this key: reach.py runs the code once more with
+   everything that depends on the call unknown, following both sides of each decision that is not
+   fixed, and does not reach them. The verdict gives their number. With one that is left, it is NOT
+   CHECKED, exit code 2.
+8. Before all that, run the creation code, i.e. the constructor (`creation` below), with the same
+   questions.
 
-It is a test on executed paths, not a proof. It reports the statements not executed.
+It is a test on executed paths, not a proof.
 
 usage: spillcheck.py SOLC VERIFIER.sol KEY.sol [--runs R] [--seeds a,b,c]
                      [--words i=v,j=w]... [--keep DIR]
 exit code: 0 nothing reserved, or no interference; 1 interference; 2 not checked
+The last line of the output is the verdict.
 """
 import argparse, json, os, re, subprocess, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # works under `python3 -I`
-import yulrun  # noqa: E402
+import reach, unrun, yulrun  # noqa: E402
+
+KEY_ADDRESS = 0x00c0ffee00000000000000000000000000001234
+SELECTOR = 0x1e8e1e13  # verifyProof(bytes,uint256[])
+STATEMENTS = ("expr", "let", "assign", "if", "switch", "for")
 
 
 def compile_ir(solc, path, name, runs, stack_alloc):
+    """solc's optimized IR; for the code as deployed (`stack_alloc`) also its bytecode, as
+    `(IR, creation bytes, runtime bytes, offsets of the immutables)`. The other compile is asked for
+    no bytecode: without moved variables solc may have no stack for it."""
     req = {"language": "Solidity",
            "sources": {os.path.basename(path): {"content": open(path).read()}},
            "settings": {"viaIR": True, "evmVersion": "cancun",
                         "optimizer": {"enabled": True, "runs": runs,
                                       "details": {"yul": True,
                                                   "yulDetails": {"stackAllocation": stack_alloc}}},
-                        "outputSelection": {"*": {"*": ["irOptimized"]}}}}
+                        "outputSelection": {"*": {"*": ["irOptimized"] + (
+                         ["evm.bytecode.object", "evm.deployedBytecode.object",
+                          "evm.deployedBytecode.immutableReferences"] if stack_alloc else [])}}}}
     out = subprocess.run([solc, "--standard-json"], input=json.dumps(req), text=True,
                          capture_output=True, check=True).stdout
     d = json.loads(out)
     errs = [e["message"] for e in d.get("errors", []) if e["severity"] == "error"]
     if errs:
         raise SystemExit("solc: " + "; ".join(errs)[:500])
-    return d["contracts"][os.path.basename(path)][name]["irOptimized"]
+    c = d["contracts"][os.path.basename(path)][name]
+    if not stack_alloc: return c["irOptimized"]
+    run_ = c["evm"]["deployedBytecode"]
+    return (c["irOptimized"], bytes.fromhex(c["evm"]["bytecode"]["object"]), bytes.fromhex(run_["object"]),
+            sorted(r["start"] for refs in run_["immutableReferences"].values() for r in refs))
 
 
 def run(ast, vk_code, cd, reserved, verifier_lines, no_spill, fail_at=None):
-    m = yulrun.Machine(cd, 0x00c0ffee00000000000000000000000000001234, vk_code, reserved,
-                       False, verifier_lines)
+    m = yulrun.Machine(cd, KEY_ADDRESS, vk_code, reserved, False, verifier_lines)
     m.no_spill = no_spill
     m.fail_at = fail_at
+    return finish(m, ast)
+
+
+def finish(m, ast):
+    """Run the code to its end, and note how it ended."""
     try:
         m.run_block(ast, [])
         m.obs.append(("halt", "end", ""))
@@ -84,31 +111,105 @@ def calldata(seed, proof_len, n_inst, overrides=()):
     for i, v in overrides:
         inst[i] = v
     head = (0x40).to_bytes(32, "big") + (0x40 + 32 + len(proof)).to_bytes(32, "big")
-    return (bytes.fromhex("1e8e1e13") + head + len(proof).to_bytes(32, "big") + proof
+    return (SELECTOR.to_bytes(4, "big") + head + len(proof).to_bytes(32, "big") + proof
             + len(inst).to_bytes(32, "big") + b"".join(v.to_bytes(32, "big") for v in inst))
 
 
-def statement_lines(ast):
-    out = set()
+def guard(path, deployed):
+    """The first free address that solc's code sets: `memoryguard(N)` of the object."""
+    text = yulrun.strip_comments(open(path).read())
+    i = text.index("_deployed\" {")
+    part = text[i:] if deployed else text[:i]
+    return int(re.search(r"memoryguard\((0x[0-9a-fA-F]+|\d+)\)", part).group(1), 0)
 
-    def walk(b):
-        for st in b[1]:
-            k = st[0]
-            if k in ("expr", "let", "assign", "if", "switch", "for"):
-                out.add(st[-1])
-            if k == "fun":
-                walk(st[4])
-            elif k == "if":
-                walk(st[2])
-            elif k == "block":
-                walk(st)
-            elif k == "switch":
-                for _, body in st[2]:
-                    walk(body)
-            elif k == "for":
-                walk(st[1]); walk(st[3]); walk(st[4])
-    walk(ast)
-    return out
+
+def other_functions(ast):
+    """The selectors of the contract's functions other than `verifyProof`."""
+    sw = next((s for s, _ in unrun.walk(ast) if s[0] == "switch"
+               and unrun.show(s[1]) == "shr(224, calldataload(0))"), None)
+    return [lit for lit, _ in sw[2] if lit not in (None, SELECTOR)] if sw else []
+
+
+def report_unrun(bounds, ast, done, can=None):
+    """Print the statements that no run executed and that may touch the window, and their numbers: those
+    that count, and those that cannot run with this key. `can`: the finished run of reach.py; without
+    it every statement counts."""
+    n = [0, 0]
+    for s, acc, place, path in bounds.risky(ast, done):
+        aside = can is not None and id(s) not in can.reached
+        n[aside] += 1
+        print(f"  {'cannot run with this key' if aside else 'never executed'}, line {s[-1]}, {place}: "
+              + "; ".join(f"{t if len(t) < 100 else t[:97] + '...'} {why}" for t, why in acc)
+              + (f"; it can run: {can.why(path)}" if can is not None and not aside else ""))
+    return n
+
+
+def reachable(ast, vk_code, done):
+    """The statements that some call can reach (reach.py), as `(run, None)`, or `(None, reason)`. Every
+    statement that the runs executed must be among them, or one of the two readings of Yul is wrong."""
+    try:
+        r = reach.Reach(ast, vk_code).run()
+    except reach.Undecided as e:
+        return None, str(e)
+    missed = sorted({s[-1] for s, _ in unrun.walk(ast) if id(s) in done - r.reached})
+    if missed: return None, f"the runs executed lines {missed[:5]}, which reach.py takes for unreachable"
+    print(f"with this key: {len(r.open)} decisions depend on the call, all others are fixed; "
+          f"{len(r.lost)} stores at addresses that depend on it")
+    return r, None
+
+
+def creation(paths, built, source, vk_code):
+    """The same questions for the creation code, which runs once, when the contract is deployed.
+
+    solc's own part of the constructor keeps its argument, the immutable, the free pointer and at the
+    end the runtime code in memory; the assembly of the constructor's probe writes from 0x80 on. Each
+    byte remembers who wrote it last, told by the source range that solc prints with each access
+    (yulrun.Creation). Runs: the right key contract; one with a changed byte; each precompile call
+    failing in turn. The first must return the runtime bytecode with the key's address in it, the
+    others must revert, and no run may read a byte of the other party. What is visible from outside
+    must be equal to the run of the compile without moved variables.
+
+    The result: None if all is well, or (exit code, verdict)."""
+    _, image, runtime, slots = built
+    lo, plain_lo = guard(paths["deployed"], False), guard(paths["unmoved"], False)
+    if lo != plain_lo:
+        return 2, (f"VERDICT: NOT CHECKED: solc moved variables to memory in the creation code "
+                   f"(free pointer {lo:#x}, without moves {plain_lo:#x}); this tool does not follow them.")
+    dep, plain = yulrun.parse_creation(paths["deployed"]), yulrun.parse_creation(paths["unmoved"])
+    args = KEY_ADDRESS.to_bytes(32, "big")
+    want = bytearray(runtime)
+    for o in slots: want[o:o + 32] = args
+    wrong = vk_code[:-1] + bytes([vk_code[-1] ^ 1])
+
+    def go(ast, key=vk_code, fail_at=None):
+        m = yulrun.Creation(image, args, runtime, slots, source, KEY_ADDRESS, key)
+        m.fail_at = fail_at
+        return finish(m, ast)
+
+    first = go(dep)
+    if first.obs[-1][:2] != ("halt", "return"):
+        return 2, (f"VERDICT: NOT CHECKED: the constructor ends in {first.obs[-1][1]}, not in the runtime "
+                   "code. It must take one argument, the address of the key contract.")
+    done, events, differ = set(), [], 0
+    cases = [(vk_code, None, "return"), (wrong, None, "revert"),
+             *((vk_code, k, "revert") for k in range(len(first.calls)))]
+    for key, fail_at, end in cases:
+        m, p = go(dep, key, fail_at), go(plain, key, fail_at)
+        done |= m.done
+        events += m.events
+        differ += m.obs != p.obs or m.obs[-1][1] != end
+        if end == "return": differ += bytes.fromhex(m.obs[-1][2]) != bytes(want)
+    print(f"creation code: free pointer {lo:#x}; {len(cases)} runs, {len(first.calls)} precompile calls; "
+          f"interference {len(events)}; the constructor returns solc's runtime code ({len(runtime)} bytes, "
+          f"{len(slots)} immutables), and fails when it must: {not differ}")
+    for _, line, op, who, b0, _, wl in events[:6]:
+        print(f"    line {line}: {who} {op} reads {b0:#06x}.. written by the other party at line(s) {wl}")
+    if events or differ:
+        return 1, "VERDICT: INTERFERENCE: the compiled constructor does not behave as the source."
+    n, _ = report_unrun(unrun.Bounds(dep, 0x40, 1 << 256), dep, done)
+    if n:
+        return 2, (f"VERDICT: NOT CHECKED: {n} statements of the creation code that no run executed may "
+                   "touch solc's memory (listed above).")
 
 
 def main():
@@ -133,14 +234,14 @@ def main():
 
     keep = a.keep or tempfile.mkdtemp()
     os.makedirs(keep, exist_ok=True)
-    paths = {}
-    for tag, sa in (("deployed", True), ("unmoved", False)):
-        paths[tag] = os.path.join(keep, f"{name}.{tag}.yul")
-        open(paths[tag], "w").write(compile_ir(a.solc, a.verifier, name, a.runs, sa))
-    dep_text = open(paths["deployed"]).read()
-    i = dep_text.index("_deployed")
-    reserved = int(re.search(r"mstore\(64, memoryguard\((0x[0-9a-fA-F]+|\d+)\)\)",
-                             dep_text[i:]).group(1), 0)
+    paths = {tag: os.path.join(keep, f"{name}.{tag}.yul") for tag in ("deployed", "unmoved")}
+    built = compile_ir(a.solc, a.verifier, name, a.runs, True)
+    open(paths["deployed"], "w").write(built[0])
+    open(paths["unmoved"], "w").write(compile_ir(a.solc, a.verifier, name, a.runs, False))
+    bad = creation(paths, built, src.encode(), vk_code)
+    if bad:
+        print(bad[1]); return bad[0]
+    reserved = guard(paths["deployed"], True)
     print(f"solc reserved [0x80, {reserved:#x}) for moved variables: "
           f"{(reserved - 0x80) // 32} slots")
     if reserved == 0x80:
@@ -187,7 +288,7 @@ def main():
           f"window); lines spelled like a slot but the verifier's own: {sorted(vlines)}")
 
     worst, stopped = 0, 0
-    all_seen = set()
+    done = set()
     # (name, seed, words, failing call, must accept)
     cases = [(f"seed {s}" + (f", words {f}" if f else ""), s, f, None, True)
              for f in forms for s in seeds]
@@ -198,7 +299,7 @@ def main():
         cd = calldata(seed, proof_len, n_inst, ov)
         m = run(dep, vk_code, cd, reserved, vlines, False, fail_at)
         p = run(plain, vk_code, cd, reserved, set(), True, fail_at)
-        all_seen |= m.seen
+        done |= m.done
         stopped += must and not accepted(p)
         sp = [e for e in m.wtrace if e[4][0] == "S"]
         same = m.obs == p.obs
@@ -222,18 +323,32 @@ def main():
             print("  use of the window in time order:")
             for who, l0, l1, cnt, lo, hi in ph:
                 print(f"    {who:8s} IR lines {l0}..{l1}: {cnt} accesses in [{lo:#x}, {hi:#x})")
-    miss = sorted(statement_lines(dep) - all_seen)
-    static = {}
-    for mm in re.finditer(r"\b(mstore|mload)\(\s*(0x(?:[0-9a-f]{2})+)\s*[,)]",
-                          yulrun.strip_comments(dep_text[i:])):
-        v = int(mm.group(2), 16)
-        if 0x80 <= v < reserved and v % 32 == 0:
-            static[v] = static.get(v, 0) + 1
-    print(f"statements never executed (IR lines): {miss}")
+    for sel in other_functions(dep):
+        m, p = (run(x, vk_code, sel.to_bytes(4, "big"), reserved, *y) for x, *y in
+                ((dep, vlines, False), (plain, set(), True)))
+        done |= m.done
+        same = m.obs == p.obs
+        worst = max(worst, len(m.events), 0 if same else 1)
+        print(f"function {sel:#010x}: ends in {m.obs[-1][1]}; interference {len(m.events)}; "
+              f"outside view equal to the unmoved run: {same}")
+    lines = sorted({s[-1] for s, _ in unrun.walk(dep) if s[0] in STATEMENTS and id(s) not in done})
+    print(f"statements never executed (IR lines): {lines}")
+    can, unclear = reachable(dep, vk_code, done)
+    if unclear: print(f"which statements can run with this key is not decided: {unclear}")
+    open_, aside = report_unrun(unrun.Bounds(dep, 0x80, reserved), dep, done, can)
     if worst:
         print("VERDICT: INTERFERENCE: the compiled code does not behave as the source."); return 1
     if stopped:
         print(f"VERDICT: NOT CHECKED: {stopped} runs do not end in `return true`."); return 2
+    if open_:
+        print(f"VERDICT: NOT CHECKED: {open_} statements that no run executed may touch solc's memory "
+              "(listed above); no interference on the executed paths."
+              + (f" Which statements can run with this key is not decided: {unclear}." if unclear else ""))
+        return 2
+    if aside:
+        print(f"VERDICT: no interference on the executed paths; {aside} other statements that may touch "
+              "solc's memory cannot run with this key: no call reaches them, whatever its data (listed above).")
+        return 0
     print("VERDICT: no interference on the executed paths."); return 0
 
 

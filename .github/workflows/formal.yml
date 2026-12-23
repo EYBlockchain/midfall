@@ -3,9 +3,21 @@
 # formal/tools/gates.py is the whole check; this file only prepares the machine for it:
 #   no `sorry`, `axiom` or `native_decide`; the approved statements are unchanged; every declaration
 #   uses only the three standard axioms of Lean; the generator prints the recorded Rust outputs.
-# Skipped here, because their inputs are not in this repository: the comparison with the deployed
-# Nightfall contracts (`--key`, `--verifier`) and with solc's reading of the texts
-# (`formal/.toolchain/solc`). Run those locally, see formal/README.md.
+#
+# A green run does NOT mean that everything was checked. These checks do not run here, because what
+# they need is not in this repository; gates.py names them at the end of its output:
+#   * solc's reading of the printed texts (tools/solctokens.py): needs formal/.toolchain/solc;
+#   * where the compiled verifier keeps its variables (tools/spillcheck): needs solc;
+#   * the self-test of the check before a deployment (tools/release_selftest.py): needs solc. So this
+#     workflow does not test tools/release.py either;
+#   * the comparison with the deployed Nightfall contracts: needs `--key` and `--verifier`;
+#   * the generator on Nightfall's key, and Nightfall's proofs: need formal/.toolchain/nightfall-key;
+#   * the extraction from Rust (formal/extraction): needs the Aeneas library.
+# And these run only when asked, here and everywhere:
+#   * every declaration sent to Lean's kernel a second time: `--recheck`;
+#   * Charon and Aeneas run again on the Rust sources: `--regenerate`.
+# Run them on a machine that has the inputs (formal/README.md): `tools/gates.py --strict` fails when
+# one of them did not run.
 name: Formal checks
 
 on:

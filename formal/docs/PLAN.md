@@ -927,8 +927,8 @@ phases below depend on them.
      back. It replaces the test `namesAgree` of decision 72, which is weaker. Coverage has to show that
      it never fails (task R6).
    - The claim about solc that the reader makes trusted is tested with solc's own syntax tree
-     (`tools/solctokens.py`): on 81 texts, 665,921 tokens, the two readings are equal; solc refuses 5
-     more; none differs (solc 0.8.35 and 0.8.30).
+     (`tools/solctokens.py`): on 81 texts, 682,093 tokens (665,921 before the constructor's probe was
+     compared too, 2026-12-23), the two readings are equal; solc refuses 5 more; none differs (solc 0.8.35 and 0.8.30).
 
 89. **One more condition on supported keys, `firstRun`** (2026-12-22; proposed for `Supported`, R4).
    - What the transcript absorbs before its first challenge must fit its buffer. The Rust generator
@@ -980,6 +980,7 @@ phases below depend on them.
    - It noted that `HonestPrecompiles` speaks of every input, also of those the contract never sends.
      On a chain whose MODEXP has no length limit (EIP-7823) the hypothesis is false as it is written,
      for inputs longer than the contract's. Kept: the target is a chain with the Osaka rules.
+     (Changed by decision 155.)
 
 94. **A second audit, of what the first did not read** (2026-12-22; two readers, Opus 5.6).
    - The port against Rust: no difference in the ported build. Four wrong explanations corrected; one
@@ -1067,7 +1068,7 @@ phases below depend on them.
      and for the Nightfall pair (decision 97), and for no other contract until it is compared.
    - The Rust generator does not print the layout `raised` at the pin, so a deployed contract has the
      layout `pin`. Its step from the Yul to the bytecode rests on `tools/spillcheck`, run on that
-     contract (F14).
+     contract (F14) and its key: another key needs its own run (decision 162).
    - **A gap.** `midfall-deployed-key` compares one contract with `gen`, but with Nightfall's
      contract names written into it. On `poseidon`, `ivc-decider` and `shape-7` the trusted reader
      finds the theorems' blocks and payload, and the program still fails, on the names alone. (Closed
@@ -1163,7 +1164,7 @@ phases below depend on them.
      expression with one helper call in it (`Midfall/Ir/{Expr,Code,Sem}.lean`), the option
      (`Midfall/Spec/Input.lean`), and the condition on the quotient, which has a second case
      (`Midfall/Spec/Supported.lean`).
-   - Tested on 718 recorded calls: the port, both contracts and the Rust verifier agree on each.
+   - Tested on 752 recorded calls (718 until 2026-12-23): the port, both contracts and the Rust verifier agree on each.
    - The Rust text of this option exists on the branch `quotient-hybrid` only (`d5a7e306`). By decisions
      101 and 102 a contract with it can go on chain when the user moves the pin to a commit that has
      it. Until then it is an option of the Lean generator, tested against that branch.
@@ -1216,6 +1217,7 @@ phases below depend on them.
      preamble, `docs/design/` one file per chapter.
    - `tools/listings.py` compares every quoted piece of Lean, and the Lean side of every reading table, with
      the library. It is not a part of `tools/gates.py`: a changed proof need not wait for the document.
+     (Reversed by decision 160.)
    - The document is not trusted. If it and `Midfall/Statements.lean` differ, the Lean file counts.
 
 Decisions 112 to 116 answer a critical review of the design that the user asked for ("roast"), and
@@ -1627,6 +1629,139 @@ then "apply the fixes from the roast" (2026-12-22). What they cannot fix is list
     - `tools/gates.py --write-definitions` wrote the fingerprints and `docs/TRUSTED-DEFINITIONS.md`
       (which also counts two more constants of Init, 336, behind the statements).
     - The question named the eleven definitions and the reason; the user approved them.
+
+Decisions 153 to 161 answer the fourth critical review (2026-12-23; register H12 to H16, I1 to I10, A1, F14,
+F39), and so do 162 to 165. The register says for each entry what is fixed and what is left.
+
+153. **All points of the fourth review are to be addressed, and the changed trusted definitions are approved**
+    (2026-12-23; decided by the user).
+    - The user asked: "basically address all points of the review".
+    - The user approved the changed trusted definitions and the new fingerprints, to be written when
+      everything is in: "approved, re-accept the fingerprints once everything is in". They were written on
+      2026-12-23. **For a part of the text this approval was given in advance:** `docs/reviews.md`, R7, says
+      what the user had seen by then. The user can still veto.
+    - Three definitions changed (`modexpSizes`, `modexpExpHigh`, `HonestPrecompiles`). New ones are
+      `SentByContract`, the zero-safe verifier with its events (33 for the statements of decision 157) and
+      the window for calls that may fail (decision 158). The eleven earlier statements read as before.
+
+154. **The MODEXP model pads every read** (2026-12-23, my decision, for veto).
+    - **What:** `modexpSizes` and `modexpExpHigh` complete a header or an exponent that the input cuts short
+      with zero bytes, as EIP-198 says (register, H12).
+    - **Why:** the alternative, to leave the model and only narrow the assumption (decision 155), would
+      keep a false model of the EIP in a trusted file.
+    - No generated text and no statement depends on the change, because the contract's frame is always
+      192 bytes long.
+
+155. **Honesty of the precompiles is asked only on inputs that the contract can send** (2026-12-23, my
+    decision, for veto).
+    - **What:** `HonestPrecompiles` has the condition `SentByContract`: MODEXP frames of 192 bytes with the
+      lengths 32, 32, 32; 256 bytes for G1ADD; a positive multiple of 160 bytes for G1MSM; 768 bytes for the
+      pairing.
+    - **Why:** the hypothesis is weaker, so the theorems are stronger. It no longer depends on the fork: the
+      length limit of EIP-7823 made it false of a chain without the Osaka rules (decision 93).
+    - Only the shapes are fixed. The contents stay free, because soundness needs the precompiles to
+      refuse bad points.
+
+156. **`note` refuses every directional character** (2026-12-23, my decision, for veto).
+    - **What:** a comment with one of U+202A to U+202E or U+2066 to U+2069 is replaced by the fixed text, as
+      one with a line break is (register, F39).
+    - **Why:** solc accepts these characters in matching pairs. A test for balance would add code for
+      names that nobody needs.
+    - The trusted reader is unchanged: it says what a text means if solc compiles it, not that solc does.
+
+157. **Soundness without A1, against a verifier that does not divide** (2026-12-23, my decision, for veto; two
+    new statements and two new trusted files).
+    - **Why:** `SoundDespiteFailures` excludes A1, which any prover can reach (register, A1).
+    - **What:** `SoundDespiteFailuresZeroSafe` compares the contract with a verifier that does not panic there:
+      it multiplies the other factors where Rust divides. `CertifiedGeneratorZeroSafe` is the two-sided form.
+      It came at almost no cost and says exactly what the contract does on a call in A1.
+    - **It is not a second port.** The functions from the verdict down to the line are written once, with
+      the line as a parameter (`chunkPartials`). At Rust's line every one is proved equal to the port
+      (`Midfall/Proofs/ZeroSafe/Ties.lean`), so a reviewer compares two short definitions, `rustPartials` and
+      `zeroSafePartials`.
+    - **Rejected:** to give the port itself the parameter. The approved definitions of the Reference would
+      have changed; now none did.
+    - A2 and A3 are stated again on the zero-safe run: where Rust panics it has no pairing input, and its A3
+      would exclude nothing.
+    - The new statements imply the old ones for every generator, and the old ones stay.
+    - **Not claimed:** that the zero-safe verifier is sound as a proof system.
+
+158. **Memory safety where calls may fail is a statement of its own** (2026-12-23, my decision, for veto).
+    - **What:** `MemorySafeDespiteFailures`, over `WindowUntouchedDespiteFailures` (register, H14).
+    - **Why a twin** of `WindowUntouched` and not a parameter in it: the approved definition keeps its fingerprint.
+    - **Its second half is weaker than one might ask.** It compares the possible ends of runs from two
+      states that differ only in the window. It does not ask that the same calls fail in both. The stronger
+      form would need a new existence theorem over the whole code type.
+
+159. **The condition on loop heads is a part of `cstOk`** (2026-12-23, my decision, for veto).
+    - **What:** the test of the printed trees also refuses a `leave`, `break` or `continue` in the `init` or
+      `post` block of a `for`, for which the vendored semantics has no rule (register, H13).
+    - **Why there,** although it is not about the text: that test already visits every loop of every assembly
+      block, and coverage already goes through every builder with it. The alternative was a second test
+      with its own coverage proof for each builder.
+
+160. **`tools/gates.py` runs `tools/listings.py`** (2026-12-23, my decision, for veto). This reverses one point of
+    decision 111, which kept it out so that a changed proof need not wait for the document.
+    - **Why:** a listing that is no longer the code was noticed only by someone who thought of running the
+      tool. The price is what decision 111 wanted to avoid: a change of quoted code has to correct the
+      document in the same change.
+    - The same change makes the gate list at its end what did not run, and `--strict` makes that a failure
+      (register, I10).
+
+161. **The types of the headline theorems are pinned in a trusted file, and the gates cover what they left
+    out** (2026-12-23, my decision, for veto).
+    - **`Midfall/Proofs/Headline.lean` is trusted and fingerprinted.** It has one line for each statement that
+      says which theorem proves it, and the full types of `hypotheses_hold` and `gen_onlyTrees`. A gate
+      fails if a statement has no line (register, I1).
+    - **A second run of the kernel**, `tools/gates.py --recheck` with `tools/Recheck.lean`, for a declaration added with
+      the kernel's check off (register, I3). It takes about 4.7 minutes and 3.6 GB, so it is off by default.
+      It is a tool of our own because the toolchain's `leanchecker` ends in a segmentation fault on more
+      than one module. It uses Lean's own kernel, so it is no independent checker.
+    - **The constants of other packages are hashed**: those that the statements mention (451), one step deep. The
+      manifest, the lakefiles and the toolchain file are fingerprinted, and fix the rest (register, I9).
+    - Not decided here: who may run `--accept-statements`.
+
+162. **`spillcheck` counts a statement that no run executed, unless it cannot matter** (2026-12-23, my decision,
+    for veto; register, F14).
+    - **What:** such a statement gives NOT CHECKED, unless its addresses are outside solc's part of memory for all
+      values, or no call with the key examined can reach it. The second is decided by a run with the call
+      unknown (`tools/spillcheck/reach.py`).
+    - **Why:** the alternative, NOT CHECKED for every verifier with an unused arm, would have made the release
+      tool refuse the pair that is deployed for Nightfall on the strength of code that its key cannot run.
+    - **Consequence:** the answer is for one key. In the `ivc-decider` family, Nightfall's block size 8
+      included, 7 statements of one arm are set aside, and the verdict says so.
+
+163. **An unreadable, empty or missing recorded input is a failure of the corpus tests** (2026-12-23, my
+    decision, for veto; register, I4 and I5).
+    - The circuits and the files of calls that are expected are listed in `circuits.txt` and `calls.txt`. The
+      recorded outputs are checked against `MANIFEST.md` by `tools/manifest.py`.
+    - **Consequence:** a new circuit in a recorded folder has to be entered in the lists.
+
+164. **Wrong comments in trusted files are corrected, and the fingerprints accepted a second time**
+    (2026-12-24, my decision, for veto; register, H15 and H16).
+    - The docstring of the reader (`Midfall/Spec/Text.lean`) named two kinds of text that solc refuses; it
+      names the five known. Three comments of the vendored Yul model named files that do not exist, and one
+      said "left-padded" of a value that is padded on the right.
+    - **Why it was done although the files are trusted:** a reviewer reads these files, and a comment that is
+      wrong there misleads the one reader the file is for. The cost is a fingerprint that changes with no
+      change of meaning.
+    - **How it is known that only comments changed:** the gate on trusted definitions hashes the type and the
+      value of every definition behind the statements. It answered "the trusted files changed, no definition
+      did", and the list of hashes is the same before and after.
+    - **Under which approval:** the user's of 2026-12-23, "re-accept the fingerprints once everything is in"
+      (`docs/reviews.md`, R7). The second acceptance was not shown first.
+    - **The alternative,** leaving the vendored copy as it came, was rejected for these lines because they are
+      Midfall's own notes on its fork (the "fork delta"), not upstream text; `litValue`'s docstring is
+      upstream's and is corrected all the same.
+
+165. **`release.py` records the compiler and refuses none** (2026-12-24, my decision, for veto; register, F14).
+    - The record of a release has the SHA-256 of the solc binary, and says whether solc's own list of builds,
+      if it lies beside the binary, has that hash.
+    - **It is not a verdict.** Which versions of solc are acceptable depends on the chain and on the other
+      contracts of a deployment, and the tool has no list of them. A binary that is not in the list is said in
+      capitals in the record and does not change the answer.
+    - **The alternative,** refusing every binary that is not an official build, would refuse a solc built from
+      source or installed without the list, and would need the list to be trusted in turn.
 
 ## 4. Who does what
 
@@ -2385,7 +2520,9 @@ verifier printed and checked.
   deployment uses:
   - `raised` layout: nothing to run; the guard and `memory_safe` cover it.
   - `pin` layout: `formal/tools/spillcheck` reports no interference. Run on the Nightfall
-    verifier on 2026-12-21 with solc 0.8.35 and 0.8.30: none (register F14).
+    verifier on 2026-12-21 with solc 0.8.35 and 0.8.30: none (register F14). Since 2026-12-23 it also
+    looks at what no run executes. For block size 8: no interference on the executed paths, and 7
+    statements that no run executes cannot run with this key.
 - **Exit:** Nightfall files reproduced byte for byte after the rename; the deployment gate
   passed on the deployed bytecode; trusted-base document reviewed by you.
 - **The export:** done with the user's word. The key is not stored here; its recipe is.

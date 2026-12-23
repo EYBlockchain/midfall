@@ -46,7 +46,8 @@ theorem calldataOf_ne_empty {G₁ : Type} (c : G1Codec G₁) (ms : List (Msg (Fr
   omega
 
 /-- **All the hypotheses of `CertifiedGenerator` can hold together**, for every supported input
-    whose commitments and setup are points of the curves, and for every hash.
+    with `RealPoints` (commitments and `g2` are points that the precompiles accept, of order `r`;
+    `g2` is not infinity; `sG2` is a multiple of `g2`), and for every hash.
 
     What it does not say: that some call is accepted. The call here has no calldata. -/
 theorem hypotheses_hold (H : Halo2.Hash) (I : GenInput) (hI : Supported I) (hP : RealPoints I) :

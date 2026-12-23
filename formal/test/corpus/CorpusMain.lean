@@ -43,8 +43,10 @@ that are refused, and the raised layout against `pin` (`BuildCheck.lean`). With 
 program of the direct quotient is computed and compared part by part (`DirectProgram.lean`).
 
 ## Main definitions
-* `main`: the run. Exit code 0 when every circuit was read and every fact holds. A directory
-  without input files, or outside the v1 profile, is listed as skipped with the reason.
+* `main`: the run. Exit code 0 when every circuit was read and every fact holds. `skipped` means that
+  the circuit was made with an option outside version 1, and nothing else: a file that cannot be read
+  is a failure, in every mode. So is a circuit of the folder's list `circuits.txt` that the mode did
+  not compare, and a folder in which it compared none (`notRead`, `missing` in `Corpus.lean`).
 
 ## Main statements
 None (a test).
@@ -81,18 +83,17 @@ def main (args : List String) : IO UInt32 := do
   let dirs := (← System.FilePath.readDir root).filter fun d =>
     only.isEmpty || only.contains d.fileName
   let mut bad := 0
-  let mut read := 0
+  let mut done : List String := []
   for d in dirs.qsort (·.fileName < ·.fileName) do
     unless ← (d.path / "vk.json").pathExists do continue
     match ← Case.read d.path with
-    | .error e =>
-        if e.startsWith "outside" then IO.println s!"{d.fileName}: skipped, {e}"
-        else IO.println s!"{d.fileName}: FAIL {e}"; bad := bad + 1
+    | .error e => bad := bad + (← notRead d.fileName e)
     | .ok c =>
-        read := read + 1
+        done := c.name :: done
         let wrong := c.facts.filter (!·.2)
         IO.println s!"{c.name}: read, {c.facts.length} recorded facts{
           if wrong.isEmpty then " hold" else s!": FAIL {wrong.map (·.1)}"}"
         unless wrong.isEmpty do bad := bad + 1
-  IO.println s!"{read} circuits read, {bad} failures"
-  return if bad == 0 && read > 0 then 0 else 1
+  bad := bad + (← missing root only done (·.ownV1))
+  IO.println s!"{done.length} circuits read, {bad} failures"
+  return if bad == 0 && !done.isEmpty then 0 else 1

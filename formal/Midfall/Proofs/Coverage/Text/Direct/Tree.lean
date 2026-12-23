@@ -8,7 +8,8 @@ import Midfall.Proofs.Coverage.Text.Interpreter
 ## Purpose
 The direct quotient writes each gate polynomial line by line, with calls of helpers for the long
 sums. This file proves that the lines pass the text test: every name is a variable, a function or a
-constant with the right value, and every comment is one harmless line. Layer: coverage (SPEC §3).
+constant with the right value, and every comment is one line that the reader drops.
+Layer: coverage (SPEC §3).
 
 ## Main definitions
 * `ExprText T D g e`: the constants that the lines of `e` name are in the table `T`.
@@ -17,13 +18,15 @@ constant with the right value, and every comment is one harmless line. Layer: co
 ## Main statements
 * `exprText_of_gate` (`Section.lean`): every gate polynomial of the program has its constants in
   the table.
+* `noteOk_note`, `note_undirected`: a comment made with `note` is one inert line, without
+  directional characters.
 * `gen_text`: **the lines of an expression can be printed.**
 * `sumBody_text`, `degreeBody_text`, `productBody_text`: so can the helpers.
 
 ## Proof strategy
 The pass is a recursion on the expression, and so is the proof. A line is an assignment with at most
 one call; the test of such a statement is `codeOk_withCall`. Comments with names from the circuit go
-through `note`, which replaces a text that is not one harmless line.
+through `note`, which replaces a text that is not one inert line or has a directional character.
 
 ## Assumptions
 The table has the names of the direct quotient (`Entries`).
@@ -42,11 +45,36 @@ open Midfall.Spec.Text Midfall.Proofs
 
 /-! ### Comments and variables -/
 
-/-- **A comment made with `note` is one harmless line.** -/
+/-- **A comment made with `note` is one inert line**, whatever the text `s` is: it has none of the
+    characters at which solc ends a comment, and not the word `@solidity` (`isInert`). So the reader
+    of the texts drops the whole comment, and no part of `s` becomes code.
+
+    What it does not say: that solc compiles a text with this comment. solc also refuses a comment
+    whose directional characters do not match; `note_undirected` is about those. That there is no
+    third reason is not proved: the rules of solc's scanner are not in Lean. -/
 @[text_ok] theorem noteOk_note (s : String) : noteOk (note s) = true := by
   unfold note noteOk; split
-  · assumption
+  · next h => exact (Bool.and_eq_true _ _ ▸ h).1
   · decide
+
+/-- **A comment made with `note` has no directional character**, whatever the text `s` is: none of
+    U+202A to U+202E and U+2066 to U+2069 (`isDirectional`). solc refuses a comment in which these
+    do not match, and a comment without any has nothing to match. No other theorem needs this: the
+    statements are about texts that solc accepts. -/
+theorem note_undirected (s : String) : (note s).toList.any isDirectional = false := by
+  unfold note; split
+  · next h => rw [Bool.and_eq_true, Bool.not_eq_true'] at h; exact h.2
+  · decide
+
+/-- The case of the review: a gate name with an override that is not closed. -/
+example : (note "gate \u202e name").toList.any isDirectional = false := note_undirected _
+
+-- A name with one of the nine characters, or with a line end, is replaced; other names are kept,
+-- also with letters that are written from right to left (U+05D0) and the neighbours of the ranges.
+#guard [0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069, 0x0a].all fun n =>
+  note s!"gate {Char.ofNat n} name" == "(not a one-line comment)"
+#guard [0x20, 0x5d0, 0x2027, 0x202f, 0x2065, 0x206a].all fun n =>
+  note s!"gate {Char.ofNat n} name" == s!"gate {Char.ofNat n} name"
 
 /-- Plain pieces with a plain separator make a plain comment. -/
 theorem plain_intercalate {s : String} (hs : plain s = true) {l : List String}

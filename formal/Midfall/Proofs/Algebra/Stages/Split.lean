@@ -16,14 +16,15 @@ Layer: algebra (SPEC §10), part 2.
   linearization). Here they are parameters; the comparisons use `FirstHalf` and `QueriesMatch`.
 
 ## Main statements
-* `prepareMsgs_ok_iff`: the Rust run on messages succeeds exactly when its three steps do.
+* `prepareMsgsVia_ok_iff`, `prepareMsgs_ok_iff`: the run on messages succeeds exactly when its three
+  steps do; for any way to compute the partial products of a lookup, and for the Rust verifier.
 * `main_sound_of_stages`, `main_complete_of_stages`: the two `main` fields of `Agrees`.
 
 ## Proof strategy
-`prepareMsgs_ok_iff` unfolds the run with `prepare_split`. The two compositions then follow
-the three steps. The events: A2 is "the first half succeeds and `x^n = 1`", which is where the
-typed Lagrange stage is `none`; A1 is "the linearization panics at the lookup inversion", the
-only failure `StageAgrees.linearize_err` allows.
+`prepareMsgsVia_ok_iff` unfolds the run, which is defined as its two halves. The two compositions
+then follow the three steps. The events: A2 is "the first half succeeds and `x^n = 1`", which is
+where the typed Lagrange stage is `none`; A1 is "the linearization panics at the lookup inversion",
+the only failure `StageAgrees.linearize_err` allows.
 
 ## Assumptions
 None.
@@ -55,24 +56,28 @@ abbrev openRun (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     Except Fault (DualMSM (Fr p) G₁ G₂ Gₜ × Transcript) :=
   ((Pcs.kzg (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F E.dummyQueries).multiPrepare qs).run t₁
 
-/-- **The Rust run on messages succeeds exactly when its three steps do** and no byte is left. -/
-theorem prepareMsgs_ok_iff (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+/-- **The run on messages succeeds exactly when its three steps do** and no byte is left, whatever
+    way `cp` the partial products of a lookup are computed (`Midfall/Reference/ZeroSafe.lean`).
+    Used by `prepareMsgs_ok_iff`, for the Rust verifier, and for the zero-safe one in
+    `Stages/ZeroSafe.lean`. -/
+theorem prepareMsgsVia_ok_iff (cp : ChunkPartials p) (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash)
+    (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁))
     (g : DualMSM (Fr p) G₁ G₂ Gₜ) :
-    prepareMsgs (Gₜ := Gₜ) E H F vk inst ms = .ok g ↔
+    prepareMsgsVia (Gₜ := Gₜ) cp E H F vk inst ms = .ok g ↔
       ∃ tr alg t₁ qs t₂, runUpToAlgebra E H F vk inst (msgsWire E ms) = .ok ((tr, alg), t₁) ∧
-        linearizeAt E F vk inst tr alg = .ok qs ∧
+        ZeroSafe.linearizeAtVia cp E F vk inst tr alg = .ok qs ∧
         openRun E F qs t₁ = .ok (g, t₂) ∧ t₂.assertEmpty = .ok () := by
-  rw [prepareMsgs_eq_run, prepare_split]
+  unfold prepareMsgsVia prepareVia
   simp only [StateT.run_bind]
-  unfold runUpToAlgebra linearizeAt openRun
+  unfold runUpToAlgebra ZeroSafe.linearizeAtVia openRun
   cases (prepareUpToAlgebra E.g1 F vk solCommitted (solInstances inst)).run
       (Transcript.initWithHash H (msgsWire E ms)) with
   | error e => simp [bind, Except.bind]
   | ok v =>
     obtain ⟨⟨tr, alg⟩, t₁⟩ := v
-    unfold prepareFromAlgebra
-    obtain ⟨L, hL⟩ : ∃ L, Verifier.linearize E.delta vk tr.adviceCommitments
+    unfold prepareFromAlgebraVia
+    obtain ⟨L, hL⟩ : ∃ L, linearizeVia cp E.delta vk tr.adviceCommitments
         (if F.committedInstances = true then solCommitted
           else arrayReplicate (solInstances inst).size #[]) tr.y tr.beta tr.gamma tr.theta
         tr.trashChallenge tr.challenges alg = L := ⟨_, rfl⟩
@@ -102,6 +107,17 @@ theorem prepareMsgs_ok_iff (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Fe
             rw [hm] at h2
             cases h2
             rfl
+
+/-- **The Rust run on messages succeeds exactly when its three steps do** and no byte is left. -/
+theorem prepareMsgs_ok_iff (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁))
+    (g : DualMSM (Fr p) G₁ G₂ Gₜ) :
+    prepareMsgs (Gₜ := Gₜ) E H F vk inst ms = .ok g ↔
+      ∃ tr alg t₁ qs t₂, runUpToAlgebra E H F vk inst (msgsWire E ms) = .ok ((tr, alg), t₁) ∧
+        linearizeAt E F vk inst tr alg = .ok qs ∧
+        openRun E F qs t₁ = .ok (g, t₂) ∧ t₂.assertEmpty = .ok () := by
+  rw [← ZeroSafe.prepareMsgsVia_rust, ← ZeroSafe.linearizeAtVia_rust]
+  exact prepareMsgsVia_ok_iff rustPartials E H F vk inst ms g
 
 /-- **The stages agree with the steps of the Rust run** (V1, V2, V4, V5, V6), on `ni`
     public inputs and messages of kinds `K`. `M1` relates the typed reads to the result of the

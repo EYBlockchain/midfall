@@ -29,6 +29,7 @@ None.
 * `linearize_panics_iff_gen`: **what event A1 is**: for a generated contract the Reference's
   linearization panics exactly when some lookup input has the denominator 0.
 * `gen_algebraParts`: the six parts that `gen_algebra` follows from, `AlgebraParts Midfall.gen`.
+* `part1_gen`: part 1, that the code accepts exactly the encodings on which the typed verdict holds.
 * `openW_gen`, `garbage_gen`: the two halves of part 1, with their hypotheses met for `gen`: three
   sections of the code, and calldata that is not an encoding.
 * `vThms_gen`, `agrees_gen`: the comparisons with the Reference, with their hypotheses met.
@@ -135,6 +136,33 @@ theorem garbage_gen (hG : Generated H I A z p c Q codehash) (hR : RunFacts I A p
   have h := garbage_of_linked hG.assembled hG.quot hl hP hH hc fmp v
   rwa [hR.numInstances, hT.kinds] at h
 
+/-- **Part 1 for the generator's output**: the meaning of the generated code accepts a call exactly
+    when its calldata is the encoding of `I.ni` public inputs and messages of the scheduled kinds
+    that the typed program accepts.
+
+    In words: this is all that the algebra needs to know about the code. The Reference's verdict is
+    not in it, so it serves the comparison with the Rust verifier (`gen_algebraParts`) and the one
+    with the zero-safe verifier (`gen_zeroSafeAlgebra`).
+
+    Strategy: the good path (`goodPath_gen`) and garbage (`garbage_gen`), by `part1_of_halves`. -/
+theorem part1_gen (hG : Generated H I A z p c Q codehash) (hl : Linked A W)
+    (hd : Decodes E c₂ I vk params) (hc : G1CodecLaws E.g1) (hP : HonestPrecompiles Pc product)
+    (hH : Eip2537.Holds E.g1 c₂ product) (fmp : U256)
+    (hfmp : I.render.layout = .raised → fmp.toNat ≤ I.layoutBase) (call : Call) :
+    Part1 E.g1 I.ni (schedule vk (Features.of I.render))
+      ((stagesOf E.g1 P.g₁ H p vk).program.Tacc H E.g1 params)
+      (Meaning.Accepts A fmp W Pc H call) call.calldata := by
+  have hR := hG.facts
+  have hT := hG.typedFacts hd
+  have h1 := part1_of_halves E.g1 I.ni _ _ _
+    (goodPath_gen hR hT hc hP hH (openShape_of_plan hG.assembled.plan) fmp call.value c
+      (fun inst ms hn hk => entry hG.assembled hl hd hc Pc fmp call.value hfmp inst ms hn hk)
+      (fun _ _ _ _ => openW_gen hG hR hT hd hc hP hH _))
+    (garbage_gen hG hR hT hl hc hP hH fmp call.value) call.calldata
+  unfold Meaning.Accepts
+  rw [← runOn_call]
+  exact h1
+
 end
 
 /-- **What event A1 is, for the certified generator.**
@@ -190,16 +218,9 @@ theorem gen_algebraParts : AlgebraParts Midfall.gen := by
   refine ⟨schedule vk (Features.of I.render), scheduleCut vk (Features.of I.render),
     (stagesOf E.g1 P.g₁ H p vk).program.Tacc H E.g1 params,
     schedRead_schedule hE H hT.pointSets, schedWire_schedule hE hr hc H _ vk,
-    schedPrefix_schedule hr hc H _ vk, ?_, part2Sound_of_agrees E H _ params vk I.ni _ _ _ hA,
+    schedPrefix_schedule hr hc H _ vk, part1_gen hG hl hd hc hP hH fmp hfmp call,
+    part2Sound_of_agrees E H _ params vk I.ni _ _ _ hA,
     part2Complete_of_agrees E H _ params vk I.ni _ _ _ hA⟩
-  have h1 := part1_of_halves E.g1 I.ni _ _ _
-    (goodPath_gen hR hT hc hP hH (openShape_of_plan hG.assembled.plan) fmp call.value c
-      (fun inst ms hn hk => entry hG.assembled hl hd hc Pc fmp call.value hfmp inst ms hn hk)
-      (fun _ _ _ _ => openW_gen hG hR hT hd hc hP hH _))
-    (garbage_gen hG hR hT hl hc hP hH fmp call.value) call.calldata
-  unfold Meaning.Accepts
-  rw [← runOn_call]
-  exact h1
 
 /-- **The algebra bridge for the certified generator** (`Statements.Algebra Midfall.gen`).
 

@@ -9,14 +9,20 @@ corpus/pin-outputs all have the public test setup: `setup` is among the reasons 
 The only pair that must pass is the deployed Nightfall pair. It is run if its two files are given and
 its key is in .toolchain/nightfall-key (corpus/nightfall-key/README.md).
 
+The questions about the proofs and about uncommitted changes are not about the pair. Building a library
+with a gap for them would take long, so here the functions that ask them get small inputs: a file with
+a forbidden word, a fingerprint that is not the recorded one, a statement without its theorem, a
+repository with a change.
+
 It uses the program as it is built; tools/gates.py builds it first. Exit code 0 if every answer is as
 expected.
 """
 import concurrent.futures as cf
-import json, pathlib, re, sys, tempfile, types
+import json, pathlib, re, subprocess, sys, tempfile, types
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE / "spillcheck")]  # works under `python3 -I`
+import gates  # noqa: E402
 import release  # noqa: E402
 from selftest import planted  # noqa: E402
 
@@ -25,13 +31,14 @@ V, K = "Halo2Verifier.sol", "Halo2VerifyingKey.sol"
 Q = 0x1a0111ea397fe69a4b1ba7b6434bacd764774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab
 
 
-def pair(name, solc, key_dir, key, verifier, reasons, code=1):
+def pair(name, solc, key_dir, key, verifier, reasons, code=1, says="statements never executed"):
     """One pair: it must be refused for exactly these reasons and with this exit code, or pass if there
-    are no reasons."""
+    are no reasons. `says` is a text that the report must have."""
     a = types.SimpleNamespace(key_dir=key_dir, key=key, verifier=verifier, solc=solc, runs=200)
     got, lines = release.check(a)
     want = "DO NOT DEPLOY: " + ", ".join(reasons) if reasons else "MAY BE DEPLOYED"
     ok = lines[-1].startswith(want) and got == (code if reasons else 0) and (not reasons or lines[-1] == want)
+    if ok and not any(says in l for l in lines): ok, want = False, f"`{says}` in the report"
     return ok, [f"{'ok' if ok else 'FAIL'}: {name}: {lines[-1]}" + ("" if ok else f"; expected {want}")] + \
         ([] if ok else ["    " + l[:300] for l in lines])
 
@@ -95,6 +102,78 @@ def setup(name, key, ok_expected, part):
     return ok, [f"{'ok' if ok else 'FAIL'}: {name}: {out.strip()[:150]}"]
 
 
+def second_contract(folder):
+    """A key contract whose "name" is another contract and the start of a second one."""
+    s = (PIN / "poseidon" / K).read_text()
+    f = pathlib.Path(folder) / K
+    f.parent.mkdir(exist_ok=True)
+    f.write_text(s.replace("contract Halo2VerifyingKey", "contract A{}contract/**/Halo2VerifyingKey"))
+    return f
+
+
+def names(name, key, part):
+    """The question about the texts for a changed key contract of `poseidon`: refused, saying `part`."""
+    pos = PIN / "poseidon"
+    code, out = release.run([release.ROOT / ".lake/build/bin" / release.PROGRAM, pos, key, pos / V])
+    line = next((l for l in out.splitlines() if l.startswith("FAIL: text")), "no failure of `text`")
+    ok = code == 1 and part in line and "EQUAL" not in out
+    return ok, [f"{'ok' if ok else 'FAIL'}: {name}: {line[:150]}"]
+
+
+def controls(folder):
+    """The answers about the proofs, about uncommitted changes and about spillcheck's output, on small
+    inputs: (whether each is as it should be, a line)."""
+    folder = pathlib.Path(folder)
+    repo = folder / "repo"
+    repo.mkdir(parents=True)
+    git = lambda *c: subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t",
+                                     "-c", "commit.gpgsign=false", *c], check=True, capture_output=True)
+    git("init", "-q"); (repo / "a").write_text("1"); git("add", "a"); git("commit", "-qm", "a")
+    clean = release.uncommitted(repo)
+    (repo / "b").write_text("1"); untracked = release.uncommitted(repo)
+    (repo / "a").write_text("2"); dirty = release.uncommitted(repo)
+    yes, no = (0, ["MAY BE DEPLOYED"]), (1, ["DO NOT DEPLOY: setup"])
+
+    now = gates.fingerprints()
+    prints = folder / "statements.sha256"
+    prints.write_text("".join(f"{h}  {t}\n" for t, h in now.items()))
+    same = gates.changed_files(now, prints)
+    prints.write_text("".join(f"{'0' * 64 if t == gates.HEADLINE else h}  {t}\n" for t, h in now.items()))
+
+    text = (gates.ROOT / "Midfall/Statements.lean").read_text()
+    pins = (gates.ROOT / gates.HEADLINE).read_text()
+    more = text.replace("end Statements", "def New (gen : Generator) : Prop := True\n\nend Statements")
+    line = "example : Statements.Lowering Midfall.gen :="
+    weaker = pins.replace(line, "example (h : Extra) : Statements.Lowering Midfall.gen :=")
+    word = lambda code: [b.split(": ")[1] for b in gates.forbidden("f", code)]
+    clean_run = "statements never executed (IR lines): [7]\nVERDICT: no interference on the executed paths."
+    ran = release.memory_report(0, clean_run)
+    odd = release.memory_report(2, "a detail\nVERDICT: NOT CHECKED: 1 runs do not end in `return true`.")
+    cases = [
+        ("a clean checkout", clean == ([], 0) and release.judged(*yes, clean[0], False) == yes),
+        ("a file that git does not track", untracked == ([], 1)),
+        ("a changed file", dirty == ([" M a"], 1) and
+         release.judged(*yes, dirty[0], False) == (1, ["DO NOT DEPLOY: uncommitted changes"])),
+        ("a changed file and another reason",
+         release.judged(*no, dirty[0], False) == (1, ["DO NOT DEPLOY: setup, uncommitted changes"])),
+        ("a changed file, allowed", release.judged(*yes, dirty[0], True)[0] == 0 and
+         "UNCOMMITTED" in release.judged(*yes, dirty[0], True)[1][-1]),
+        ("no repository", bool(release.uncommitted(folder / "none")[0])),
+        ("a trusted file changed", not same and
+         gates.changed_files(now, prints) == [f"{gates.HEADLINE} changed: needs the user's approval"]),
+        ("each statement has its theorem", gates.headline(text, pins) == []),
+        ("a statement without a theorem", len(gates.headline(more, pins)) == 1),
+        ("a theorem with a hypothesis more", pins != weaker and len(gates.headline(text, weaker)) == 1),
+        ("a gap in a proof", word("theorem a : False := sorry") == ["sorry"]),
+        ("the kernel switched off", word("set_option debug.skipKernelTC true in") == ["debug.skipKernelTC"]),
+        ("the same behind the character `\"`", word("def q := '\"'\nunsafe def a := '\"'") == ["unsafe"]),
+        ("the words in comments and texts", word('/- sorry -/ def a := "opaque" -- partial') == []),
+        ("what was not executed is said", ran[0] == 0 and "note: memory: " + clean_run.split("\n")[0] in ran[1]),
+        ("all that spillcheck said, when it did not check", odd[0] == 2 and "    | a detail" in odd[1]),
+    ]
+    return [(ok, [f"{'ok' if ok else 'FAIL'}: {name}"]) for name, ok in cases]
+
+
 def main():
     solc = pathlib.Path(sys.argv[1]).resolve()
     pos, dec = PIN / "poseidon", PIN / "ivc-decider"
@@ -111,12 +190,13 @@ def main():
             (setup, "minus an approved point", with_setup(negated(midnight), t / "n"), False, "UNKNOWN"),
             (setup, "a point off the curve", with_setup(
                 midnight[:7] + [midnight[7] ^ 1], t / "o"), False, "not on the curve"),
+            (names, "a contract name that is not one", second_contract(t / "c"), "no line `contract NAME {`"),
             (pair, "a recorded pair, test setup", solc, pos, pos / K, pos / V, ["setup"]),
             (pair, "the same with an accumulator", solc, dec, dec / K, dec / V, ["setup"]),
             (pair, "another circuit's key", solc, PIN / "sha-preimage", pos / K, pos / V, ["text", "reading", "setup"]),
             (pair, "a comment changed", solc, pos, pos / K, title, ["text", "setup"]),
             (pair, "a store into solc's memory", solc, dec, dec / K, planted(dec / V, t),
-             ["text", "reading", "setup", "memory"]),
+             ["text", "reading", "setup", "memory"], 1, "use of the window in time order"),
         ]
         if len(sys.argv) > 3:
             key, ver = (pathlib.Path(p).resolve() for p in sys.argv[2:4])
@@ -129,7 +209,7 @@ def main():
             else: print("the deployed Nightfall pair: SKIPPED (no .toolchain/nightfall-key)")
         else: print("the deployed Nightfall pair: SKIPPED (not given)")
         with cf.ThreadPoolExecutor(3) as ex:
-            res = list(ex.map(lambda j: j[0](*j[1:]), jobs))
+            res = controls(t / "controls") + list(ex.map(lambda j: j[0](*j[1:]), jobs))
     for _, lines in res: print("\n".join(lines))
     return 0 if all(ok for ok, _ in res) else 1
 

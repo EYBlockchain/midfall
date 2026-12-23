@@ -7,7 +7,7 @@ import Midfall.Proofs.Algebra.Stages.TranscriptVQueries
 ## Purpose
 After the linearization the Reference verifier lists all opening queries
 (`plonk/verifier.rs:580-647`): for each a commitment, a point and the claimed evaluation. The
-library knows the commitments' names and the points of a list that exists (`linearize_queries`).
+library knows the commitments' names and the points of a list that exists (`linearizeVia_queries`).
 This file proves that the list exists, and what the evaluations and the commitments of its queries
 are: those that the plan's list of queries names. Layer: algebra (SPEC §10), part 2, group V5 of
 docs/STAGES.md.
@@ -38,7 +38,7 @@ the cast changes nothing.
 None beside the setting `QComp`.
 
 ## Not covered
-The points and the names of the queries (`linearize_queries`); their labels, which no later value
+The points and the names of the queries (`linearizeVia_queries`); their labels, which no later value
 depends on; the values of the linearization's own query (`QuotientV/Linear.lean`).
 
 ## References
@@ -115,7 +115,7 @@ variable {G : Type} [Group G] [PrimeOrderWith G r] [Module (ZMod r) (Additive G)
 
 /-- **The values of a query**: its evaluation, and the group value of its commitment (`none` if a
     linear combination has lists of different lengths). These are the two parts of `QueriesMatch`
-    that `linearize_queries` does not say. -/
+    that `linearizeVia_queries` does not say. -/
 def queryVal (v : VerifierQuery (Fr r) G) : Fr r × Option G := (v.eval, refValue v.commitment)
 
 /-- **The values that the plan gives to an entry** of the key's list of queries (`queryShape`): the
@@ -410,7 +410,7 @@ variable {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
     `front` do not use them.
 
     Not said: the points of the queries and the names of their commitments, which
-    `linearize_queries` has. Used by `linearize_cases` (`QuotientV/Linearize.lean`). -/
+    `linearizeVia_queries` has. Used by `linearize_cases` (`QuotientV/Linearize.lean`). -/
 theorem collect_ok
     (S : QComp E H F p vk inst rd lg tr alg t₁)
     (lc : VerifierQuery (Fr r) G₁) (q : Quot (Fr r)) (lin : Fr r × Fr r) :

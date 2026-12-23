@@ -35,6 +35,18 @@ the two `*-control` verifiers do. This directory was generated twice as well, wi
 Build: `cargo build --release --locked [--no-default-features] [--features ...]` in the helper crate, binary renamed
 `pin-corpus.<variant>`. `OUT` is the output directory.
 
+**The hashes.** Below, the SHA-256 of every file of this folder but this one and `circuits.txt` (the list that the
+test programs read). `tools/manifest.py`, run by `tools/gates.py`, compares them with the files, so a recorded output
+that somebody replaces is noticed unless this file is changed too. The lines of the circuits and of `defects/` are of
+the recorded outputs, and none has changed since the outputs were made. The lines of `helper/` are of
+the program, which was developed further after it wrote them: commit `a30c354c` changed `accumulator_proofs.rs` and
+`calls.rs` (the kinds of a proof's places are read from its native form), and `2a12e7b6` added `generated.rs` and
+`shape_variants.rs` for `../generated`. On 2026-12-23 `tests/conformance_export.rs`, the exporter of `../conformance`,
+was restored from commit `6ad79fc2`, with its feature `rust-verifier-trace` in `Cargo.toml.txt`. All these write files for
+other folders, not the outputs here.
+Their lines were brought up to date on 2026-12-23. That the outputs are the pin's is not a matter of hashes: it is
+seen by running the program again.
+
 ## bitcoin-signature
 
 Command `pin-corpus.base std OUT`; features `truncated-challenges`
@@ -621,15 +633,16 @@ b4f58a646aefc8064b10858e4346ca8158d882800c13832222fac6adf7917f1c  defects/limb-p
 5b634852a46e48ad8970f59ed9972e62804daa6d9fd861e4c016e67009fac4c3  defects/limb-product-native-shared/Halo2Verifier.sol
 2a0f3627e30f3ec310e2b4a684d44ae4d096a668944d4ebc0ff18b05f65e2583  defects/limb-product-native-shared/Halo2VerifyingKey.sol
 7034eafb6cce44d9770067fc2c44f74b27fa64dcd348bd55c8ec3049a3ea8dab  helper/Cargo.lock.txt
-bcd15eb28359038fd362411c7006e5180c905736e8731767a401abfa33123afe  helper/Cargo.toml.txt
-6257667f729b090ed6bbcf27fe4d0eb8cc285b294c63d27767775b2ae4411baa  helper/src/accumulator_proofs.rs
-8b1357affa431a7e12f46c443935cfd90aff215492d40f752873ffae932e3014  helper/src/calls.rs
+1469771f1d4cd2a1d8af1dd38b5d6ff6ca510d5fa76a4d25d7ab3e011520af98  helper/Cargo.toml.txt
+c4804c277c8da5bf16305dbb10ff6240f507f994197982c1814906626886a42f  helper/src/accumulator_proofs.rs
+e07e86647733e797aeedf49d3eae8a4de488dd6260c94f60e10a04c6acc7c8cf  helper/src/calls.rs
 d492bdd8e03a9c033c611806d369fe310e1523e7cd8f578031f6443ae92a8a30  helper/src/conformance_json.rs
 7b902744cdc723794333cd5b934084a0771b38a645fea09130fb6a6b58efefb1  helper/src/main.rs
 e6f372d190e2600435f960f87116071ceedd2f6ed9029d6f3c33eddb99b8152c  helper/src/circuits/bitcoin_signature.rs
 ae75f402acca57acb64f47dd024d8ae4f27cd83d31c16a3c967681c1a816eb27  helper/src/circuits/defects.rs
 a6addfa1759bd74c7a0c56e80a14ac0bd58fce4ab5c56f8dc823ab5941aaa179  helper/src/circuits/ecc_ops.rs
 d6b4d69e5772478ac65d2712c11d60f7e1e5b24488c14e6e492ec2da3a967464  helper/src/circuits/ethereum_signature.rs
+449490ce55a596f6d9127ff6f80609e12e13ad6157ffb20d7163bd9c8419e9ce  helper/src/circuits/generated.rs
 7bb988ea4d7c490d9538d6ba82166d374e33c800ca5e15c2a55d2fed145ae9b1  helper/src/circuits/hybrid_mt.rs
 c02689750546ad370d4fcbd4b11bc005b72b9d2e0338a6f43099fbce8085d28c  helper/src/circuits/ivc.rs
 527f9f056987e89f11b21a23659640e6d6b444dd52d19079ccac793e8f515c13  helper/src/circuits/membership.rs
@@ -638,6 +651,8 @@ c02689750546ad370d4fcbd4b11bc005b72b9d2e0338a6f43099fbce8085d28c  helper/src/cir
 c6fb2aa7c62f3303502304b4bcfe4defde90ae10856bf65ac4303f7442d1ded7  helper/src/circuits/rsa_signature.rs
 8671ac633eb29ed6a09bfba1f85a8ce274be41e45fe3556a905d656ad1b9c914  helper/src/circuits/schnorr_sig.rs
 924badc0320de7654865e33702a32c83c04a08757e4bf86c3d05b8f92be89c97  helper/src/circuits/sha_preimage.rs
+c79d66ef365365eb984adc56fc839765f69b90619ae0ee052a8b90987cb6dd64  helper/src/circuits/shape_variants.rs
 8200b2c2436b60cfc0bcfbd15d54ef39992bf8b5b635058d677ed4e5c63f661d  helper/src/circuits/shapes.rs
 2959f371252f74ee5aef9913643f26bc7863ec76424a951373ef25cbf6653a3d  Cargo.lock.pin-workspace
 ```
+7c966d8d77a185cf54dbf868481048f10e29d9965c9ffada408f61474e8d7193  helper/tests/conformance_export.rs

@@ -1,6 +1,6 @@
 \section{Where the work stands}\label{sec:status}
 
-The eleven statements are proved for \code{Midfall.gen}. No proof is left open, and none uses compiled code in place of the kernel.
+The fourteen statements are proved for \code{Midfall.gen}. No proof is left open, and none uses compiled code in place of the kernel.
 
 \paragraph{The Nightfall contracts.} The theorems apply to them, under the usual assumptions. We ran $\gen$ on Nightfall's own keys for block sizes 8 and 64, and it printed the four files byte for byte
 (for block size 8: 202{,}201 and 78{,}585 bytes), once the contracts are renamed as Nightfall does. \code{docs/NIGHTFALL.md} has the commands to repeat this with standard tools.
@@ -11,7 +11,7 @@ one compiled run of $\gen$, and that nobody knows the secret of the setup. The k
 
 \subsection{What was found, and what the proofs can miss}\label{sec:found}
 
-Writing precise statements is a form of review. The register \code{docs/contract-improvements.md} has 80 findings.
+Writing precise statements is a form of review. The register \code{docs/contract-improvements.md} has 101 entries.
 
 \paragraph{Is the contract correct?} The proofs did not find it equal to the Rust verifier: they are equal \emph{outside} the events A1 to A3
 (Section~\ref{sec:events}), and these concern the deployed contracts too. Every other \emph{key} for which the two would differ is one that $\gen$ refuses.
@@ -33,7 +33,7 @@ A5 & The Rust verifier itself: it miscounts the values of a fixed column opened 
 
 $\gen$ refuses the keys of F38, F1 and A5. Nightfall's key has 19 public inputs and opens each fixed column once, so none of the three concerns it.
 F38 came out of the coverage proof, which needed the buffer to be large enough. A5 came out of the algebra proof, which needed both sides to read a proof in the same order.
-No finding is known to let a bad proof through the deployed contracts, apart from A1 and A3. A3 no prover can steer into. A1 a prover can reach with a wrong evaluation, and the contract then accepts only if its multi-open check passes on it, which the binding of KZG commitments excludes (Section~\ref{sec:rare}).
+No finding is known to let a bad proof through the deployed contracts, apart from A1 and A3. A3 no prover can steer into. A1 a prover can reach with a wrong evaluation, and the contract then accepts only if its multi-open check passes on it, which the binding of KZG commitments excludes (Section~\ref{sec:rare}). What is proved for such a call is that the zero-safe verifier accepts it too, unless A3 happens (Section~\ref{sec:zerosafe}).
 
 \paragraph{Can it catch every translation bug?} Between the Lean port and the text of the contract, yes, under the assumptions and outside the events: any other difference
 in what the two accept would contradict the theorem. Four kinds of error lie outside that stretch.
@@ -41,7 +41,7 @@ in what the two accept would contradict the theorem. Four kinds of error lie out
 \item \textbf{From Rust to the Lean port.} This is the main gap. The port was audited and tested, on whole calls and function by function against the real Rust code, but not proved. A mistake in it could hide a real difference between Rust and the contract.
 \item \textbf{Errors that both verifiers share.} We prove that they agree, not that the proof system is sound.
 \item \textbf{Below the source text.} The compiler, the EVM and the precompiles are trusted. In layout \code{pin} the contract and \code{solc} share memory. That they do not collide was tested for
-  Nightfall's block sizes 8 and 64, on the paths that ran. It is not proved.
+  Nightfall's block sizes 8 and 64, on the paths that ran. For block size 8 the statements that did not run were looked at too: with this key none of them can both run and touch \code{solc}'s memory (Section~\ref{sec:twolayouts}). It is not proved.
 \item \textbf{The deployment.} The bytecode on the chain was not compared with the files, nor the key with the intended circuit.
 \end{enumerate}
 Two ways narrow the first gap. The first is to run Rust and the port on proofs for many more circuits, above all changed ones: this is done for 376 keys, 370 of them generated, with 6{,}095 calls of 193 of them checked in Lean, all with Rust's verdict (PLAN \S3, decision 127). The second is to translate the Rust code to Lean by a tool and to prove the port equal to the translation. A first try with Aeneas was given up (decision 109): the tool refused the verifier as a whole. It is now taken up again (decisions 133 to 152, \code{docs/EXTRACTION-PLAN.md}):
@@ -61,20 +61,21 @@ So the first gap is narrower in four places, and closed in none of them, since t
 cd formal
 export PATH="$PWD/.toolchain/lean-4.36.0-darwin_aarch64/bin:$PATH"
 lake build                      # the library; dependencies must be there, prebuilt
-tools/gates.py                  # all checks: axioms, imports, fingerprints, builds, tests
-tools/listings.py               # the listings of this document against the library
+tools/gates.py                  # all checks: axioms, types, imports, fingerprints, builds, tests,
+                                # and the listings of this document
+tools/gates.py --recheck        # the same, and every declaration to the kernel once more
 \end{yul}
 
-\code{README.md} says how to set up the dependencies. The last build step prints the axioms of 479 theorems (\code{Midfall/Proofs/Checks.lean}).
+\code{README.md} says how to set up the dependencies. The last build step prints the axioms of 519 theorems (\code{Midfall/Proofs/Checks.lean}). The last lines of \code{gates.py} say which checks did not run and why; with \code{--strict} it then fails.
 
 \paragraph{Before a deployment.} What goes on chain is the text of the Rust generator, so every new contract needs a comparison of its own. One command makes it:
 \need{3.4}
 \begin{yul}
 tools/release.py KEY_DIR KEY.sol VERIFIER.sol --solc SOLC
 \end{yul}
-It answers \code{MAY BE DEPLOYED} only if the proofs build, $\gen$ prints the same two files for the key, the setup is an approved one, and \code{tools/spillcheck} finds no clash
-between \code{solc}'s memory and the verifier's. The question about the setup is one that no theorem can answer. Someone who knows the secret of a setup can make a proof of anything, and
-the Rust verifier accepts it. The recorded contracts of our corpus are of this kind: their secret is in the repository, and the eleven theorems hold of all that $\gen$ prints. The deployed Nightfall contract has the point of the Filecoin
+It answers \code{MAY BE DEPLOYED} only if the theorems hold in this checkout, $\gen$ prints the same two files for the key, the setup is an approved one, and \code{tools/spillcheck} finds no clash
+between \code{solc}'s memory and the verifier's. For the first question it uses the functions of \code{gates.py}: the library builds, no declaration rests on another axiom than Lean's three, each statement has its theorem, and the trusted files and definitions have their recorded fingerprints. A tree with uncommitted changes gets a no, unless one asks with \code{--allow-dirty}, and then the answer says so. The memory test runs the constructor and a number of calls. A statement that did not run counts against the contract, unless its text shows that it cannot touch \code{solc}'s memory, or no call can reach it with this key (Section~\ref{sec:twolayouts}). The answer is for this key; another key needs its own run. The question about the setup is one that no theorem can answer. Someone who knows the secret of a setup can make a proof of anything, and
+the Rust verifier accepts it. The recorded contracts of our corpus are of this kind: their secret is in the repository, and the fourteen theorems hold of all that $\gen$ prints. The deployed Nightfall contract has the point of the Filecoin
 ceremony, as far as a file in this repository says.
 
 \subsection{Reading order}
@@ -86,7 +87,7 @@ ceremony, as far as a file in this repository says.
 \item The files of Section~\ref{sec:slice}: the builder \code{Linearization.lean}, its coverage proof \code{Lin.lean} and its algebra proof
   \code{Linearization.lean}.
 \item \code{Midfall/Gen/Generator.lean}, \code{Gen/Assemble.lean}, \code{Gen/Main.lean}: the generator from the top.
-\item \code{Midfall/Proofs/Main.lean}: how the eleven theorems are put together.
+\item \code{Midfall/Proofs/Main.lean}: how the fourteen theorems are put together. \file{Midfall/Proofs/Headline.lean}: which theorem proves which statement.
 \end{enumerate}
 
 \begin{center}\small

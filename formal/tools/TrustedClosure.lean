@@ -20,7 +20,11 @@ It prints two kinds of output.
 
 "The project" is `Midfall` and the vendored model of Yul (`YulSemantics`). The walk does not enter
 the constants of other packages (Lean, Mathlib, ...): their modules do not import the project, so
-nothing in them leads back to it. It counts them, by package (an `X` line).
+nothing in them leads back to it. It counts them, by package (an `X` line), and prints one line for
+each, with the same hash of its type and value (an `O` line). So `gates.py` also notices when, say,
+`PrimeOrderWith` of ArkLib comes to mean something else. This goes one step only: what these
+constants mention in turn is fixed by `lake-manifest.json` and `lean-toolchain`, which are
+fingerprinted as files.
 
 `Coverage` is walked apart. Its class of keys (`Supported`) asks the generator's own planner some
 questions, so it reaches files of `Gen`. An error there can make the class larger or smaller than
@@ -38,7 +42,8 @@ output is the same from run to run and after a rebuild of the modules.
 * `closure`: the walk.
 * `levelHash`, `exprHash`, `constHash`: the hash of a constant, from the structure of its terms.
 * `kindOf`, `rangeOf`: what the listing says of a constant.
-* `describe`: the `C` and `X` lines.
+* `hexHash`: the hash, as it is printed.
+* `describe`: the `C` and `X` lines. `describeOutside`: the `O` lines.
 
 ## References
 PLAN §3, decision 94; `docs/design/22-assessment.tex`, "What to do next", item 4.
@@ -184,6 +189,11 @@ def rangeOf (c : Name) : CoreM (Option (Nat × Nat × Bool × Name)) := do
   -- the constants of Lean itself have their ranges elsewhere
   return (← findDeclarationRanges? c).map fun r => (r.range.pos.line, r.range.endPos.line, false, c)
 
+/-- The hash of a constant in 16 hexadecimal digits. -/
+def hexHash (info : ConstantInfo) : String :=
+  let digits := String.ofList (Nat.toDigits 16 (constHash info).toNat)
+  "".pushn '0' (16 - digits.length) ++ digits
+
 /-- The lines that describe the constants `cs` of the part `part` (`main` for the statements but
 `Coverage`, `coverage` for what only `Coverage` reaches), and the constants of other packages they
 mention, counted by package. Fields are separated by tabs:
@@ -196,8 +206,7 @@ def describe (part : String) (cs outside : Std.HashSet Name) : CoreM Unit := do
     let some info := env.find? c | continue
     let m := (moduleOf env c).getD .anonymous
     let (first, last, own, owner) := (← rangeOf c).getD (0, 0, false, c)
-    let digits := String.ofList (Nat.toDigits 16 (constHash info).toNat)
-    let hex := "".pushn '0' (16 - digits.length) ++ digits
+    let hex := hexHash info
     let name := privateToUserName c
     let kind := kindOf env c info
     IO.println s!"C\t{part}\t{m}\t{name}\t{kind}\t{hex}\t{first}\t{last}\t{own}\t\
@@ -208,6 +217,15 @@ def describe (part : String) (cs outside : Std.HashSet Name) : CoreM Unit := do
     byPackage := byPackage.insert p (byPackage.getD p 0 + 1)
   for (p, k) in byPackage.toArray.qsort (fun a b => a.1.quickLt b.1) do
     IO.println s!"X\t{part}\t{p}\t{k}"
+
+/-- The lines for the constants of other packages, fields separated by tabs: `O module name kind
+hash`. -/
+def describeOutside (outside : Std.HashSet Name) : CoreM Unit := do
+  let env ← getEnv
+  for c in outside.toArray.qsort Name.quickLt do
+    let some info := env.find? c | continue
+    IO.println s!"O\t{(moduleOf env c).getD .anonymous}\t{privateToUserName c}\t\
+      {kindOf env c info}\t{hexHash info}"
 
 run_cmd do
   let env ← getEnv
@@ -226,4 +244,5 @@ run_cmd do
   logInfo m!"coverage only: {" ".intercalate covMods.toList}"
   Elab.Command.liftCoreM do
     describe "main" main mainOut
+    describeOutside mainOut
     describe "coverage" (all.filter (!main.contains ·)) (allOut.filter (!mainOut.contains ·))

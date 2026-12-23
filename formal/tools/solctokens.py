@@ -7,10 +7,12 @@ This is a test of the claim, with solc's own syntax tree (`--ast-compact-json`).
 1. `midfall-printed-text --tokens` writes every text the reader accepts, with the tokens it read:
    the recorded outputs, the deployed pair, and changed copies of the pair.
 2. solc parses each text. The assembly blocks of its tree are written as tokens; a name that solc
-   resolves to a constant (`externalReferences`) becomes the constant's value.
+   resolves to a constant (`externalReferences`) becomes the constant's value. Every block is
+   compared, the probe in the verifier's constructor too.
 3. The two lists must be equal. A text that solc refuses is counted.
 
-4. Control: with one token of the first text changed, the comparison must find it.
+4. Controls: with one token of the first text changed, and with one token of the first probe
+   changed, the comparison must find it.
 
 Exit code 0: all equal. 1: a difference. Files go to a temporary folder and are removed.
 """
@@ -101,13 +103,24 @@ def compare(solc, sol):
     consts = constants(tree, {})
     asm = [tokens(a, consts) for a in assemblies(tree, [])]
     want = [b.split("\n") if b else [] for b in sol.with_suffix(".tok").read_text().split("\n--\n")]
-    # the verifier's first block is the constructor's probe, which the reader compares by itself
-    got = asm[1:] if len(asm) == 3 else asm
+    # a verifier has three blocks, the first is the constructor's probe; a key contract has one
+    got = asm
+    if len(got) not in (1, 3): return "DIFFERS", f"solc has {len(got)} blocks, expected 1 or 3"
     if got == want: return "equal", sum(map(len, got))
     for g, w in zip(got, want):
         i = next((i for i in range(max(len(g), len(w))) if g[i:i + 1] != w[i:i + 1]), None)
         if i is not None: return "DIFFERS", f"token {i}: solc {g[i:i + 6]}, reader {w[i:i + 6]}"
     return "DIFFERS", f"solc has {len(got)} blocks, the reader {len(want)}"
+
+
+def changed(tok, first):
+    """Raise by one the first or the last number of a token file, in place; its old text."""
+    old = tok.read_text()
+    ls = old.split("\n")
+    at = [i for i, l in enumerate(ls) if l.startswith("n ")]
+    i = at[0] if first else at[-1]
+    tok.write_text("\n".join(ls[:i] + ["n " + str(int(ls[i][2:]) + 1)] + ls[i + 1:]))
+    return old
 
 
 def main():
@@ -118,19 +131,25 @@ def main():
         print(r.stdout.strip() or r.stderr.strip())
         sols = sorted(pathlib.Path(d).glob("*.sol"), key=lambda p: int(p.stem))
         with cf.ThreadPoolExecutor(3) as ex: res = list(ex.map(lambda p: (p.stem, *compare(solc, p)), sols))
-        tok = sols[0].with_suffix(".tok") if sols else None
-        if tok:
-            ls = tok.read_text().split("\n")
-            i = next(i for i, l in reversed(list(enumerate(ls))) if l.startswith("n "))
-            tok.write_text("\n".join(ls[:i] + ["n " + str(int(ls[i][2:]) + 1)] + ls[i + 1:]))
-        control = bool(tok) and compare(solc, sols[0])[0] == "DIFFERS"
+        blocks = {p.stem: p.with_suffix(".tok").read_text().split("\n--\n") for p in sols}
+        controls = {}
+        if sols: controls["a number changed"] = (sols[0], False)
+        # the first number of a verifier's token file is in the probe
+        probed = next((p for p in sols if len(blocks[p.stem]) == 3), None)
+        if probed: controls["a number of the probe changed"] = (probed, True)
+        for name, (sol, first) in controls.items():
+            old = changed(sol.with_suffix(".tok"), first)
+            controls[name] = compare(solc, sol)[0] == "DIFFERS"
+            sol.with_suffix(".tok").write_text(old)
     n = {v: sum(x[1] == v for x in res) for v in ("equal", "refused", "DIFFERS")}
     toks = sum(x[2] for x in res if x[1] == "equal")
+    probes = [b[0].count("\n") + 1 for s, b in blocks.items() if len(b) == 3 and (s, "equal") in {x[:2] for x in res}]
     for name, v, why in res:
         if v != "equal": print(f"  text {name}: {v}: {why}")
     print(f"{n['equal']} texts equal ({toks} tokens), {n['refused']} refused by solc, {n['DIFFERS']} differ")
-    print("control, a number changed: " + ("found" if control else "NOT FOUND: FAIL"))
-    ok = n["equal"] > 0 and n["DIFFERS"] == 0 and control
+    print(f"of them {len(probes)} verifiers, with the probe of the constructor ({sum(probes)} of the tokens)")
+    for name, found in controls.items(): print(f"control, {name}: " + ("found" if found else "NOT FOUND: FAIL"))
+    ok = r.returncode == 0 and n["DIFFERS"] == 0 and probes and len(controls) == 2 and all(controls.values())
     print("OK" if ok else "FAIL")
     return 0 if ok else 1
 

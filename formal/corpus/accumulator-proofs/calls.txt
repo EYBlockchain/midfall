@@ -1,0 +1,6 @@
+# The files of recorded calls that must be here, one <name>.json for each line. tools/gates.py runs each
+# and fails when one is missing or not in the list. refused: the Lean generator refuses the key, so the
+# run is given --refused and only the port is compared.
+public-words--acc-point-and-scalar-fixed-tail refused
+public-words-12--acc-point-and-scalar         accepted
+public-words-8--acc-point-pair                accepted

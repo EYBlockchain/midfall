@@ -33,10 +33,14 @@ None is made here. `Faithful` is a hypothesis of the statements that use it.
 
 ## Not covered
 **That a faithful setting exists.** If there were none, the statements that assume one would be
-true and empty. The library proves that there is one for every input whose points are
-points of the curves (`Midfall.Witness.exists_faithful`), with the real groups and a pairing defined
-from discrete logarithms, not the one that the precompile computes. **That the real pairing
-satisfies the assumptions** is trusted.
+true and empty. The library proves that there is one (`Midfall.Witness.exists_faithful`) for every
+input that satisfies `Midfall.Witness.RealPoints`: its commitments are points of the first group
+that the precompiles accept (on the curve and of order `r`), its `g2` is such a point of the second
+group other than infinity, and its `sG2` is a multiple of `g2`, as in every setup. That is more than
+"points of the curves", and the last condition cannot be computed from the input. The setting has
+the real groups and a pairing defined from discrete logarithms, not the one that the precompile
+computes; its precompiles are the byte model itself, so the theorem is no evidence that a real
+chain's precompiles are honest. **That the real pairing satisfies the assumptions** is trusted.
 
 ## References
 SPEC §2.3 (the reference side), §2.5 (the events), §2.6 (the assumptions); ADR 0004 (abstract
@@ -105,8 +109,8 @@ structure Faithful (S : Setting) (I : GenInput) (P : Precompiles) : Prop where
       an encoding has the shape EIP-2537 asks for. Without the law for the 48-byte form `Algebra` is
       false for a format that loses a point (PLAN §3 decision 75). -/
   codec : G1CodecLaws S.E.g1
-  /-- The precompiles are the byte-level model of EIP-2537 and EIP-198, which asks `S.product` for
-      the pairing check. -/
+  /-- On inputs of the shapes that the contract sends (`SentByContract`), the precompiles are the
+      byte-level model of EIP-2537 and EIP-198, which asks `S.product` for the pairing check. -/
   honest : HonestPrecompiles P S.product
   /-- On encodings of points, that model computes the operations of the groups and the pairing. -/
   curve : Eip2537.Holds S.E.g1 S.c₂ S.product

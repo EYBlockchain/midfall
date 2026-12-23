@@ -77,7 +77,8 @@ def honestFn (product : PairingProduct) : Precompiles := fun a input =>
     finds the right precompile; one computation for each. -/
 theorem honestFn_honest (product : PairingProduct) :
     HonestPrecompiles (honestFn product) product := by
-  intro rel hrel input
+  -- the model's own function answers as the model on every input, so also on those of the contract
+  intro rel hrel input _
   have h : (honestRelations product).find? (fun q => q.address == rel.address) = some rel := by
     simp only [honestRelations, List.mem_cons, List.not_mem_nil, or_false] at hrel
     rcases hrel with rfl | rfl | rfl | rfl <;> rfl

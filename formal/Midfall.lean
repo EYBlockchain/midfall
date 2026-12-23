@@ -35,6 +35,7 @@ import Midfall.Reference.Exec.VerifyingKey
 import Midfall.Reference.Theory.Lemmas
 import Midfall.Reference.Verdict
 import Midfall.Reference.Accepts
+import Midfall.Reference.ZeroSafe
 import Midfall.Spec.Assumptions.BasePrime
 import Midfall.Spec.Assumptions.Codec
 import Midfall.Spec.Assumptions.Eip2537
@@ -47,6 +48,7 @@ import Midfall.Spec.Shell
 import Midfall.Spec.Verdict
 import Midfall.Spec.Precompiles
 import Midfall.Spec.Setting
+import Midfall.Spec.ZeroSafeEvents
 import Midfall.Spec.Accumulator
 import Midfall.Spec.Schedule
 import Midfall.Spec.Quotient
@@ -62,6 +64,7 @@ import Midfall.Ir.Sem
 import Midfall.Ir.Check
 import Midfall.Ir.World
 import Midfall.Ir.Lint
+import Midfall.Ir.LoopHead
 import Midfall.Ir.Deco
 import Midfall.Ir.Cst
 import Midfall.Ir.PCode
@@ -159,10 +162,12 @@ import Midfall.Proofs.Grouping.Opening
 import Midfall.Proofs.Yul.Bytes
 import Midfall.Proofs.Yul.CallRun
 import Midfall.Proofs.Yul.Expr
+import Midfall.Proofs.Yul.LoopHead
 import Midfall.Proofs.Yul.Memory
 import Midfall.Proofs.Yul.Run
 import Midfall.Proofs.Yul.Word
 import Midfall.Proofs.Yul.World
+import Midfall.Proofs.Yul.WorldLe
 import Midfall.Proofs.Lowering.Block
 import Midfall.Proofs.Lowering.Call
 import Midfall.Proofs.Lowering.Inv
@@ -206,6 +211,7 @@ import Midfall.Proofs.Quotient.Lines
 import Midfall.Proofs.Coverage.Attr
 import Midfall.Proofs.Coverage.Main
 import Midfall.Proofs.Algebra.Main
+import Midfall.Proofs.Algebra.ZeroSafe
 import Midfall.Proofs.Coverage.Blocks.Opening
 import Midfall.Proofs.Coverage.Blocks.Quotient.Setup
 import Midfall.Proofs.Coverage.Blocks.Quotient.NativeCheck
@@ -364,10 +370,15 @@ import Midfall.Proofs.Text.Verifier
 import Midfall.Proofs.Text.Key
 import Midfall.Proofs.Text.Printed
 import Midfall.Proofs.Text.Stage
+import Midfall.Proofs.Text.LoopHeads
 import Midfall.Proofs.Text.Grammar
 import Midfall.Proofs.Text.Unique
 import Midfall.Proofs.Lowering.Assemble
 import Midfall.Proofs.Main
+import Midfall.Proofs.ZeroSafe.Ties
+import Midfall.Proofs.ZeroSafe.Bridges
+import Midfall.Proofs.ZeroSafe.Statements
+import Midfall.Proofs.Headline
 import Midfall.Proofs.Rarity
 import Midfall.Proofs.TextHeadline
 import Midfall.Proofs.Witness.Curves
@@ -421,6 +432,7 @@ import Midfall.Proofs.Algebra.Stages.Refine
 import Midfall.Proofs.Algebra.Stages.Runs
 import Midfall.Proofs.Algebra.Stages.Scope
 import Midfall.Proofs.Algebra.Stages.Split
+import Midfall.Proofs.Algebra.Stages.ZeroSafe
 import Midfall.Proofs.Algebra.Stages.Transcript
 import Midfall.Proofs.Algebra.Stages.TranscriptCode
 import Midfall.Proofs.Algebra.Stages.TranscriptRel

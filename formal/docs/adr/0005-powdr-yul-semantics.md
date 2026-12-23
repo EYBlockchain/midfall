@@ -19,3 +19,17 @@ itself a draft, so we own the copy and test it against revm on everything we emi
   headline theorem can be proved.
 - A verified Yul-to-bytecode compiler exists for this semantics, which keeps a path below the source
   text open. It rejects `gas()`, which the contract passes to every precompile call today.
+
+## Note of 2026-12-23: what is tested against revm
+
+The decision says that we test our copy "against revm on everything we emit". The tree does something
+else (register, H16):
+
+- The comparisons with revm are of `Meaning.run`, the word-level meaning of the generated code, with the
+  compiled contract: 752 recorded calls (`midfall-accumulator-proofs`). They do not run the vendored
+  semantics. `Lowering` proves that the meaning is what the vendored semantics says of the printed Yul, so
+  they test the semantics only together with that theorem.
+- For the shell around the assembly, the review of 2026-12-23 compared the vendored interpreter
+  (`Interp.run` on `Shell.runtime`) with the compiled code in a small EVM written in Python: 8 builds with solc,
+  7,602 comparisons, no difference. This was done once, and the program is not in the repository.
+- As far as the review found, no test in the tree runs the vendored semantics against an EVM on the contracts we emit.

@@ -425,7 +425,7 @@ def quotientMain (root : String) (only : List String) : IO UInt32 := do
   for d in dirs.qsort (·.fileName < ·.fileName) do
     unless ← (d.path / "vk.json").pathExists do continue
     match ← Case.read d.path with
-    | .error e => IO.println s!"{d.fileName}: skipped, {e}"
+    | .error e => bad := bad + (← notRead d.fileName e)
     | .ok c =>
         match ← Recorded.read d.path with
         | .error e => IO.println s!"{c.name}: FAIL {e}"; bad := bad + 1
@@ -438,7 +438,8 @@ def quotientMain (root : String) (only : List String) : IO UInt32 := do
   IO.println "circuit | program | constants | other | wf"
   for (n, v) in table.reverse do
     IO.println s!"{n} | {v.program} | {v.consts} | {v.rest} | {v.wf}"
-  IO.println s!"{table.length} circuits, {bad} with a difference"
+  bad := bad + (← missing root only (table.map (·.1)) (·.ownV1))
+  IO.println s!"{table.length} circuits, {bad} failures"
   return if bad == 0 && !table.isEmpty then 0 else 1
 
 end Midfall.Corpus

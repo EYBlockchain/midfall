@@ -614,7 +614,7 @@ def Midfall.Corpus.QuotientStage.main (args : List String) : IO UInt32 := do
     | IO.eprintln "usage: QuotientStage <corpus/pin-outputs> <bundle of poseidon> [circuit …]"
       return 2
   let mut bad := 0
-  let mut read := 0
+  let mut done : List String := []
   let mut poseidon : Option Midfall.Gen.Plan := none
   for d in (← System.FilePath.readDir root).qsort (·.fileName < ·.fileName) do
     unless ← (d.path / "Halo2Verifier.sol").pathExists do continue
@@ -622,11 +622,11 @@ def Midfall.Corpus.QuotientStage.main (args : List String) : IO UInt32 := do
     unless ← (d.path / "vk.json").pathExists do continue
     unless only.isEmpty || only.contains d.fileName do continue
     match ← Case.read d.path with
-    | .error e => IO.println s!"{d.fileName}: skipped, {e}"
+    | .error e => bad := bad + (← notRead d.fileName e)
     | .ok c => match qPlan c.input with
       | .error e => IO.println s!"{c.name}: {e}"
       | .ok (p, Q, D) =>
-          read := read + 1
+          done := c.name :: done
           if c.name == "poseidon" then poseidon := some p
           IO.println s!"{c.name}: {Q.prog.length} instructions, {repr p.quotient}, wf {
             Midfall.Ir.Qvm.wf Q.cfg Q.prog}, helpers {Q.helpers.map (·.name)}"
@@ -658,5 +658,6 @@ def Midfall.Corpus.QuotientStage.main (args : List String) : IO UInt32 := do
     | .ok l =>
         for x in l do IO.println s!"  {x.1}: {if x.2 then "equal" else "DIFFERENT"}"
         bad := bad + (← report bundle l)
-  IO.println s!"{read} circuits, {bad} failures"
-  return if bad == 0 && read > 0 then 0 else 1
+  bad := bad + (← missing root only done (·.ownPlanned))
+  IO.println s!"{done.length} circuits, {bad} failures"
+  return if bad == 0 && !done.isEmpty then 0 else 1

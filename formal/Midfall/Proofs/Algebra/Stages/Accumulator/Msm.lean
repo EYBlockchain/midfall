@@ -76,7 +76,10 @@ theorem msm1_answer (hP : HonestPrecompiles Pc product) (hH : Eip2537.Holds g1 c
         rw [show Bytes.empty = ByteArray.empty from rfl, ByteArray.append_empty]
       rw [hf] at ho hp
       refine (honest_output hP (rel := g1MsmRelation) (by simp [honestRelations]) _
-        ?_ ho).trans ?_
+        (.inr (.inr (.inl ⟨rfl, ?_, 1, ?_⟩))) ?_ ho).trans ?_
+      -- 160 bytes: one record
+      · rw [hl, List.length_append, hb', hs]; omega
+      · rw [hl, List.length_append, hb', hs]; rfl
       · show g1MsmValidInput _ = true
         rw [g1MsmValidInput, hp]
         exact msmPairs_valid hH _

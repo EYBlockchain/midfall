@@ -1,0 +1,39 @@
+# The circuits that must be in this folder. A test program that walks the folder fails when one of
+# them is missing or was not compared, and when a folder is here that is not in the list
+# (test/corpus/Corpus.lean, `missing`). name; own: it has its own vk.json, shared: it uses the one
+# of the circuit before `--`; accepted: the Lean generator makes its contracts, refused: it must
+# refuse the key (test/corpus/StageCheck.lean, `mustRefuse`), outside: an option outside version 1.
+bitcoin-signature                                 own    accepted
+ecc-ops                                           own    accepted
+ethereum-signature                                own    refused
+hybrid-mt                                         own    accepted
+ivc-decider                                       own    accepted
+ivc-decider--acc-none                             shared accepted
+ivc-decider--acc-point-pair                       shared accepted
+ivc-decider--external-quotient                    shared outside
+ivc-decider--gas-checkpoints                      shared outside
+ivc-decider--trace                                shared outside
+membership                                        own    accepted
+native-gadget                                     own    accepted
+poseidon                                          own    accepted
+poseidon--embedded-vk                             shared outside
+poseidon--external-quotient                       shared outside
+poseidon--gas-checkpoints                         shared outside
+poseidon--no-truncated-challenges                 own    accepted
+poseidon--outer-fewer-point-sets                  own    outside
+poseidon--outer-single-h-commitment               own    outside
+poseidon--trace                                   shared outside
+public-words--acc-point-and-scalar-fixed-tail     own    refused
+public-words-12--acc-none                         own    accepted
+public-words-12--acc-point-and-scalar             own    accepted
+public-words-8--acc-point-pair                    own    accepted
+rsa-signature                                     own    accepted
+schnorr-sig                                       own    accepted
+sha-preimage                                      own    accepted
+shape-1-simple-selector-current-row-fixed-scale   own    accepted
+shape-2-next-rotation-permutation                 own    accepted
+shape-3-second-phase-lookup                       own    accepted
+shape-4-trash-additive-selector-with-lookup       own    accepted
+shape-5-complex-selector-second-phase-permutation own    accepted
+shape-6-additive-selector-phase2-permutation      own    accepted
+shape-7-full-mixed-lookup-permutation-shape       own    accepted

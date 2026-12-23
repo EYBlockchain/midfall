@@ -14,6 +14,7 @@ printer writes for a tree has the tokens of the tree's Yul (the others).
 | `Verifier.lean`, `Key.lean` | The two contracts: `readVerifier_shell`, `readKey_key` |
 | `Printed.lean` | `printed_of_textOk`: two texts printed with these functions, which passed `textOk`, are read back |
 | `Stage.lean` | `gen_printedText`: `PrintedText` for the certified generator `Midfall.gen` |
+| `LoopHeads.lean` | `gen_loopHeads`: no loop of a generated contract is left from its init or post block, a case for which the Yul semantics has no rule |
 | `Grammar.lean` | A parser for the tokens of a tree (a device of the proof, nobody has to believe it); expressions and names are read back |
 | `Unique.lean` | `tokensOf_inj`: different trees have different tokens; `gen_onlyTrees`: the text of a generated verifier can be read as the verified trees only |
 

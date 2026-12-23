@@ -35,8 +35,8 @@ reference verifier.
 
 \subsection{Four decisions that shape the rest}
 
-\paragraph{The last stage does not trust the planner.} Whatever the records are, a result of this stage satisfies six of the ten
-statements (Table~\ref{tab:nine}): \code{Lowering}, \code{EveryRunAgrees}, \code{FailureMonotone}, \code{GuardFailsClosed}, \code{MemorySafe} and \code{PrintedText}. A mistake in the
+\paragraph{The last stage does not trust the planner.} Whatever the records are, a result of this stage satisfies seven of the fourteen
+statements (Table~\ref{tab:nine}): \code{Lowering}, \code{EveryRunAgrees}, \code{FailureMonotone}, \code{GuardFailsClosed}, \code{MemorySafe}, \code{MemorySafeDespiteFailures} and \code{PrintedText}. A mistake in the
 planner can make $\gen$ refuse a key or print code for the wrong function. \code{Coverage} rules out the first for supported
 keys, and \code{Algebra} the second.
 
@@ -59,19 +59,19 @@ The reasons, and the alternatives that were rejected, are in nine short decision
 \toprule
 Folder of \code{Midfall/} & Role & Code & Comments & Trusted? \\
 \midrule
-\code{Statements.lean} & the eleven statements & 118 & 400 & yes \\
-\code{Spec} & shell, events, supported class, precompile model, text reader & 3{,}791 & 3{,}470 & what the statements use \\
-\code{Reference} & the port of the Rust verifier, and facts about it & 11{,}996 & 8{,}298 & what the statements use \\
-\code{Ir} & annotated code: type, erasure, meaning, check, printed form, builders & 6{,}470 & 5{,}251 & type, erasure, meaning \\
-\code{Gen} & planner, the two quotient compilers, assembly, printing & 4{,}510 & 3{,}818 & no \\
-\code{Proofs} & the proofs & 80{,}963 & 28{,}635 & no \\
+\code{Statements.lean} & the fourteen statements & 153 & 514 & yes \\
+\code{Spec} & shell, events, supported class, precompile model, text reader & 3{,}958 & 3{,}618 & what the statements use \\
+\code{Reference} & the port of the Rust verifier, its zero-safe variant, and facts about it & 12{,}212 & 8{,}415 & what the statements use \\
+\code{Ir} & annotated code: type, erasure, meaning, check, printed form, builders & 6{,}552 & 5{,}255 & type, erasure, meaning \\
+\code{Gen} & planner, the two quotient compilers, assembly, printing & 4{,}564 & 3{,}788 & no \\
+\code{Proofs} & the proofs & 82{,}356 & 29{,}361 & no \\
 \code{Examples} & small worked examples & 2{,}131 & 1{,}252 & no \\
 \midrule
- & of \code{Proofs}: \code{Algebra} 32{,}861, \code{Coverage} 29{,}735, \code{Quotient} 5{,}720, \code{Lowering} 5{,}019,
-  \code{Text} 2{,}608, \code{Yul} 1{,}573, \code{Grouping} 1{,}166, \code{Witness} 834, other 1{,}447 & & & \\
+ & of \code{Proofs}: \code{Algebra} 33{,}285, \code{Coverage} 29{,}753, \code{Quotient} 5{,}720, \code{Lowering} 5{,}161,
+  \code{Text} 2{,}680, \code{Yul} 1{,}782, \code{Grouping} 1{,}166, \code{Witness} 834, \code{ZeroSafe} 427, other 1{,}548 & & & \\
 \bottomrule
 \end{tabularx}
-\caption{Lines of Lean in the library: 110{,}543 of code in 666 files (counted on 2026-12-23). ``Code'' lines are neither blank nor comment. The Yul semantics is a vendored package of 3{,}696 more.}\label{tab:sizes}
+\caption{Lines of Lean in the library: 112{,}502 of code in 678 files (counted on 2026-12-23, after the corrections of the fourth review). ``Code'' lines are neither blank nor comment. The Yul semantics is a vendored package of 3{,}696 more.}\label{tab:sizes}
 \end{table}
 
 The proportions say where the difficulty is. Lowering, which one would expect to dominate, is the smallest of the large proofs, because it is

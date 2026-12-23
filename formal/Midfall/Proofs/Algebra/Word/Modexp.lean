@@ -27,6 +27,7 @@ None.
 * `frMod_eq_r`, `frMod_eq_blsR`: the printed modulus `frMod` is the scalar field's order.
 * `wordBytes_eq`: the bytes of a word are the specification's big-endian encoding.
 * `siIn_frame`: `scalar_inv`'s precompile input is `modexpInvFrame x`.
+* `siIn_sent`: this input has the shape for which honest precompiles are assumed.
 * `siIn_honest`: with honest precompiles, the answer on it is the bytes of `x⁻¹`.
 * `si_inv_link`: **`let y := scalar_inv(z)` binds the inverse of `z` modulo `r`**, with honest
   precompiles, for a nonzero canonical argument.
@@ -94,6 +95,25 @@ theorem siIn_frame (x : U256) : ByteArray.mk (siIn x).toArray = modexpInvFrame x
     Midfall.Bytes.empty, wordBytes]
 
 open Midfall.Yul in
+/-- **`scalar_inv`'s input has the shape that the assumption on modexp speaks of**: 192 bytes that
+    begin with the length words 32, 32, 32 (`Midfall.Spec.SentByContract`). True for any argument
+    `x`, also one that is not canonical. Used by `siIn_honest`. -/
+theorem siIn_sent (x : U256) : Midfall.Spec.SentByContract modexpAddress (siIn x) := by
+  -- Strategy: the frame by `siIn_frame`; it is the header, 96 bytes, and then three words.
+  have h : siIn x = (bytesOfWords [32, 32, 32]).data.toList ++
+      ((bytesNatBE x.toNat wordBytes).data.toList ++
+        ((bytesNatBE (blsR - 2) wordBytes).data.toList ++
+          (bytesNatBE blsR wordBytes).data.toList)) := by
+    have := congrArg (fun b : Bytes => b.data.toList) (siIn_frame x)
+    simpa [modexpInvFrame, modexpFrame, bytesAppend, wordBytes] using this
+  have h0 : (bytesOfWords [32, 32, 32]).data.toList.length = modexpHeaderBytes := by decide
+  have hw (v : ℕ) : (bytesNatBE v wordBytes).data.toList.length = 32 := by
+    simp [bytesNatBE, wordBytes]
+  refine .inl ⟨rfl, ?_, ?_⟩
+  · rw [h, List.length_append, List.length_append, List.length_append, h0, hw, hw, hw]; rfl
+  · rw [h, List.take_left' h0]
+
+open Midfall.Yul in
 /-- **The honest modexp answer on `scalar_inv`'s frame**: for `0 < x < r`, the 32 bytes of
     `x⁻¹` in `ZMod r` (from `modexpInv_correct`). Used by `si_inv_link`. -/
 theorem siIn_honest (P : Precompiles) (product : PairingProduct)
@@ -105,6 +125,7 @@ theorem siIn_honest (P : Precompiles) (product : PairingProduct)
   -- is valid because the model's output exists (`modexpInv_correct`).
   have hm := Midfall.Assumptions.modexpInv_correct x.toNat h0 hr
   have h := hP _ (by simp [honestRelations] : modexpRelation ∈ honestRelations product) (siIn x)
+    (siIn_sent x)
   rw [show modexpRelation.address = BitVec.ofNat 256 5 from rfl] at h
   rw [h, siIn_frame]
   have hv : modexpValidInput (modexpInvFrame x.toNat) = true := by

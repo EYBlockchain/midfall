@@ -125,7 +125,7 @@ def refValue : CommitmentReference (Fr r) G → Option G
     combination.
 
     Proved by `linearize_ok` (`Stages/QuotientV/Linearize.lean`); its field `seen` is
-    `linearize_queries`. Used by `opening_sound` and `opening_complete`
+    `linearizeVia_queries`. Used by `opening_sound` and `opening_complete`
     (`Stages/OpeningRef.lean`). -/
 structure QueriesMatch (qs : Array (VerifierQuery (Fr r) G)) : Prop where
   /-- Slots and points. -/

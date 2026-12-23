@@ -319,16 +319,18 @@ def Midfall.Corpus.OpeningCode.main (args : List String) : IO UInt32 := do
   let onlyCorners := args.contains "--corners"
   let root :: only := args.filter (!·.startsWith "--") | IO.eprintln "usage: StageOpeningCode <corpus/pin-outputs> [circuit …]"; return 2
   let mut bad := 0
+  let mut done : List String := []
   for d in (← System.FilePath.readDir root).qsort (·.fileName < ·.fileName) do
     unless ← (d.path / "generator_config.json").pathExists do continue
     unless only.isEmpty || only.contains d.fileName do continue
     let c ← try Case.read d.path catch e => pure (.error (toString e))
     match c with
-    | .error e => IO.println s!"{d.fileName}: skipped, {e}"
+    | .error e => bad := bad + (← notRead d.fileName e)
     | .ok c =>
       match planOf c.input with
       | .error e => IO.println s!"{c.name}: no plan, {repr e}"
       | .ok p =>
+        done := c.name :: done
         let vk := keyOf p.input.vk
         let acc : Toy × Toy := (.ofAdd (rnd 9 1), .ofAdd (rnd 9 2))
         IO.println s!"{c.name}: sets {p.sets.map fun s => (s.rots.length, s.coms.length)}, rolled {
@@ -357,5 +359,6 @@ def Midfall.Corpus.OpeningCode.main (args : List String) : IO UInt32 := do
         IO.println s!"  verdict: {if e.isEmpty then "all hold" else s!"FALSE {e}"}; controls: {
           if ctl.isEmpty then "all found" else s!"{ctl}"}"
         (← IO.getStdout).flush
-  IO.println s!"{bad} failures"
-  return if bad = 0 then 0 else 1
+  bad := bad + (← missing root only done (·.planned))
+  IO.println s!"{done.length} circuits, {bad} failures"
+  return if bad = 0 && !done.isEmpty then 0 else 1

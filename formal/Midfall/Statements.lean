@@ -3,6 +3,7 @@ import Midfall.Spec.Supported
 import Midfall.Spec.Text
 import Midfall.Spec.Precompiles
 import Midfall.Spec.Setting
+import Midfall.Spec.ZeroSafeEvents
 
 /-!
 # Midfall.Statements: what the project proves, as statements
@@ -55,24 +56,42 @@ it uses are defined in the files listed under References; each is described belo
   inputs, `cd` is the calldata the contract expects for it, and the accumulator carried in the
   public inputs passes Rust's check.
 * `S.Excluded H I cd`: one of the three rare events A1, A2, A3 of SPEC §2.5 occurs on `cd`.
+* `S.ZeroSafeAccepts H I cd`: as `S.RustAccepts`, for the **zero-safe verifier**: the Rust verifier
+  with the one line changed that panics on a zero denominator of a lookup
+  (`Midfall.Reference.ZeroSafe`). `S.ZeroSafeAccPairingCancels` and
+  `S.ZeroSafeEvalChallengeInDomain` are A3 and A2 on its run (`Midfall.Spec.ZeroSafeEvents`).
 
 ## Main definitions
 * `GenError`, `Generator`: the type of a generator.
 * `WindowUntouched World lo hi b`: started in a chain state satisfying `World`, the Yul block `b`
-  neither reads nor writes memory in `[lo, hi)`.
+  neither reads nor writes memory in `[lo, hi)`. `WindowUntouchedDespiteFailures`: the same when
+  every precompile call may also fail.
 * `Statements.SoundDespiteFailures`, `Statements.CertifiedGenerator`, `Statements.Lowering`,
   `Statements.EveryRunAgrees`, `Statements.Algebra`, `Statements.Coverage`,
   `Statements.FailureMonotone`, `Statements.GuardFailsClosed`, `Statements.MemorySafe`,
-  `Statements.PrintedText`, `Statements.CertifiedText`: the statements.
+  `Statements.MemorySafeDespiteFailures`, `Statements.PrintedText`, `Statements.CertifiedText`:
+  the statements.
+* `Statements.SoundDespiteFailuresZeroSafe`, `Statements.CertifiedGeneratorZeroSafe`: the first two
+  against the zero-safe verifier, without the exclusion A1.
 
 ## Main statements
 How to read each one (SPEC §2.4). The first is the one that security rests on; the second adds the
 other direction; the next two compose to give it; the others say that these four are not empty and
-speak of the right contract.
+speak of the right contract. The two zero-safe ones are stronger forms of the first two, against a
+verifier that does not panic on a zero denominator: each implies its original. Of the two security
+statements, SoundDespiteFailures is the easier to read and SoundDespiteFailuresZeroSafe is the one
+to rely on, because it is not silent on the calls of A1, which a prover can bring about.
 * **SoundDespiteFailures.** *The security statement.* Returning `true`, whatever the gas and
   whatever solc reserved, implies that the Rust verifier accepts, unless A1 or A3 occurs. A2 is
   not excluded: in A2 the Rust verifier accepts. Proved here from FailureMonotone,
   CertifiedGenerator and GuardFailsClosed (`soundDespiteFailures_of`).
+* **SoundDespiteFailuresZeroSafe.** The same without the exclusion A1: returning `true` implies that
+  the zero-safe verifier accepts, unless A3 occurs on its run. It implies SoundDespiteFailures. It
+  is the one to read for a proof made to have a zero lookup denominator, where the Rust verifier
+  panics and SoundDespiteFailures is silent. Proved in `Midfall/Proofs/ZeroSafe/` and
+  `Midfall/Proofs/Algebra/ZeroSafe.lean`.
+* **CertifiedGeneratorZeroSafe.** Both directions against the zero-safe verifier, excluding A2 and
+  A3 on its run. It implies CertifiedGenerator.
 * **CertifiedGenerator.** Both directions: a call returns `true` exactly when it carries
   no value and the Rust verifier accepts, unless excluded. This is the sentence a user of the
   contract relies on. Proved here from the next two (`certifiedGenerator_of`).
@@ -107,6 +126,8 @@ speak of the right contract.
   With the free-memory pointer at or below that base, this is what solc's `memory-safe`
   annotation asks for. For `pin` the window is empty and the statement says nothing. Proved with
   the lowering invariant (SPEC §12.1).
+* **MemorySafeDespiteFailures.** The same when any precompile call may fail, the world of
+  SoundDespiteFailures: solc's promise has to be kept in those runs too.
 * **PrintedText** (PLAN §3 decisions 59 and 75). The two Solidity texts that the generator returns
   say what the other statements speak of: a reader, defined without the printer, finds in them the
   shell, the two Yul blocks and the key contract's payload. Without it, a generator that prints
@@ -120,7 +141,8 @@ speak of the right contract.
 that the contract's text means. solc promises to compile a `memory-safe` block as that Yul only
 if the block leaves `[0x80, fmp)` alone, where solc keeps the variables it moved.
 * For `raised`, MemorySafe and the bound `fmp ≤ 0x1000` give that, and above the bound the
-  contract accepts nothing (GuardFailsClosed).
+  contract accepts nothing (GuardFailsClosed). In a run in which a precompile call fails,
+  MemorySafeDespiteFailures gives it.
 * For `pin`, the layout starts at `0x80`, so the block uses that range whenever solc reserved
   any of it. The statements still hold of the Yul, for every `fmp`; that the compiled contract
   behaves as the Yul is then checked per compiled contract by `formal/tools/spillcheck`, not
@@ -138,8 +160,11 @@ if the block leaves `[0x80, fmp)` alone, where solc keeps the variables it moved
   this repository, so the test runs only where there is a copy (`midfall-deployed-key`).
 * That a faithful setting exists. If none did, the three statements that assume one would be empty.
   This is a theorem outside this file, `Midfall.Witness.exists_faithful`: one exists for every
-  input whose points are points of the curves. Its groups are the real ones; its pairing is not the
-  one the EIP computes.
+  input with `Midfall.Witness.RealPoints` (commitments and `g2` are points that the precompiles
+  accept, of order `r`; `g2` is not infinity; `sG2` is a multiple of `g2`). Its groups are the real
+  ones; its pairing is not the one the EIP computes; its precompiles are the byte model itself.
+* That the zero-safe verifier is sound as a proof system on a call in A1, where it goes on and the
+  Rust verifier panics.
 * That A1, A2 and A3 are rare. SPEC §2.5 gives the argument; `Midfall/Proofs/Rarity.lean` proves the
   counts it uses, and not the step from counts to odds.
 * Anything about the Rust verifier with its dummy queries on, or with another committed instance
@@ -165,7 +190,7 @@ SPEC §2 (statements), §9.1 (layout modes), §12 and §12.1 (shell, guard, `mem
 (documentation); PLAN §3, decisions 29 to 34, 43 and 99. Definitions: `Midfall.Spec.Input`,
 `Midfall.Spec.Setting`, `Midfall.Spec.Shell`, `Midfall.Spec.Verdict`, `Midfall.Spec.Precompiles`,
 `Midfall.Spec.Supported`, `Midfall.Spec.Exclusions` (the events), `Midfall.Reference.Accepts`
-(`Reference.Accepts`).
+(`Reference.Accepts`), `Midfall.Reference.ZeroSafe`, `Midfall.Spec.ZeroSafeEvents`.
 -/
 
 set_option autoImplicit false
@@ -247,6 +272,47 @@ def WindowUntouched (World : ExecEnv → Prop) (lo hi : Nat) (b : Block EVM.Op) 
           ExternalGas.any) [] (Shell.entryVars st₁.env) st₂ (.block b) V'' st₂' o ∧
           st₂'.halted = st₁'.halted)
 
+/-- **`WindowUntouched` in the world where any precompile call may fail**: started in a chain state
+    satisfying `World`, the Yul block `b` never writes memory in `[lo, hi)`, and how it can end does
+    not depend on those bytes.
+
+    The text is that of `WindowUntouched` with `Midfall.Ir.mayFail P` in the place of
+    `Midfall.Ir.ordinaryCalls P`: every precompile call may fail as the EVM makes it fail (flag 0,
+    no return data, memory unchanged) or answer as `P`. `gas()` is any word in both. This is the
+    world of `Contract.AcceptsDespiteFailures`.
+    * (a) **no write**: every run ends with every byte of the window as it was at the start,
+      whichever calls failed;
+    * (b) **no dependence**: if a second start state differs from the first only inside the
+      window, then for every run from the first there is a run from the second with the same
+      outcome that halts the same way: the same kind of halt and the same returned bytes.
+
+    Why it is not a consequence of `WindowUntouched`: a run in which a call failed is not a run of
+    the ordinary world, and it goes on to code that the ordinary run may never reach.
+
+    What (b) does not say: that the second run is one in which the same calls failed. It may be
+    another run with the same end. In this world a start state has many runs, and (b) compares the
+    sets of their ends: with the two states exchanged it gives the other inclusion, so the ends
+    possible from two such states are the same.
+
+    What it does not capture: as for `WindowUntouched`. -/
+def WindowUntouchedDespiteFailures (World : ExecEnv → Prop) (lo hi : Nat) (b : Block EVM.Op) :
+    Prop :=
+  (∀ (P : Precompiles) (st : EvmState) (V' : List (String × U256)) (st' : EvmState)
+      (o : Outcome),
+    st.halted = none → World st.env →
+    ExecStmt (evmWithExternal (Midfall.Ir.mayFail P) ExternalCreates.none
+      ExternalGas.any) [] (Shell.entryVars st.env) st (.block b) V' st' o →
+    ∀ a, lo ≤ a → a < hi → st'.memory a = st.memory a) ∧
+  (∀ (P : Precompiles) (st₁ st₂ : EvmState), st₁.halted = none → World st₁.env →
+    AgreeOutside lo hi st₁ st₂ →
+    ∀ (V' : List (String × U256)) (st₁' : EvmState) (o : Outcome),
+      ExecStmt (evmWithExternal (Midfall.Ir.mayFail P) ExternalCreates.none
+        ExternalGas.any) [] (Shell.entryVars st₁.env) st₁ (.block b) V' st₁' o →
+      ∃ (V'' : List (String × U256)) (st₂' : EvmState),
+        ExecStmt (evmWithExternal (Midfall.Ir.mayFail P) ExternalCreates.none
+          ExternalGas.any) [] (Shell.entryVars st₁.env) st₂ (.block b) V'' st₂' o ∧
+          st₂'.halted = st₁'.halted)
+
 /-! ### The statements -/
 
 namespace Statements
@@ -285,6 +351,55 @@ def SoundDespiteFailures (gen : Generator) : Prop :=
     gen H I = .ok A → Linked A W → S.Faithful I P →
     ¬ S.LookupZeroDenominator H I call.calldata → ¬ S.AccPairingCancels H I call.calldata →
     Contract.AcceptsDespiteFailures A fmp W P H call → S.RustAccepts H I call.calldata
+
+/-- **Sound despite failures, against the zero-safe verifier**: the security statement without the
+    exclusion A1.
+
+    In words: if the deployed contract returns `true` on a call, in a world where any precompile
+    call may fail, then the **zero-safe verifier** accepts the calldata, unless two failing pairing
+    checks cancel (A3). The zero-safe verifier is the Rust verifier with one line changed. Where the
+    lookup argument needs, for each denominator of a chunk, the product of the others, Rust computes
+    `product * f.invert().unwrap()` (`proofs/src/plonk/logup.rs:460`), which panics if `f` is 0; the
+    zero-safe verifier multiplies the others. The two give the same numbers whenever Rust gives any.
+
+    Why it is here: `SoundDespiteFailures` says nothing about a call on which some lookup
+    denominator is zero (A1). There the Rust verifier panics and the contract, which multiplies,
+    may return `true`. A prover can bring this about, and that statement is then silent. This one is
+    not: the contract accepts only what a verifier that is written out accepts.
+
+    Hypotheses:
+    * `gen H I = .ok A`, `Linked A W`, `S.Faithful I P`: as in `SoundDespiteFailures`.
+    * `¬ S.ZeroSafeAccPairingCancels H I call.calldata`: the event A3 on the run of the zero-safe
+      verifier. It is another hypothesis than `SoundDespiteFailures` has: the event A3 there speaks
+      of the pairing input of the Rust run, and where Rust panics there is none. On a call that is
+      not in A1 the two are the same event.
+    * No hypothesis about lookup denominators, and none about A2 or the free-memory pointer, as in
+      `SoundDespiteFailures`.
+
+    How it relates to `SoundDespiteFailures`: it implies it, for every generator
+    (`Midfall.Proofs.ZeroSafe.soundDespiteFailures_of_zeroSafe`), because outside A1 the two
+    verifiers accept the same calldata (`accepts_or_a1_of_zeroSafe`), and what Rust accepts the
+    zero-safe one always accepts (`zeroSafe_accepts_of_accepts`).
+
+    What it does not say:
+    * that the zero-safe verifier is sound as a proof system: that a proof it accepts, on a call in
+      A1, shows that its public inputs are right. That is a claim about the lookup argument, and no
+      file here makes it.
+    * that the zero-safe verifier is the Rust program. It differs in the line named above, and in no
+      other: with Rust's line in that place the definitions are the Rust ones, by theorems
+      (`Midfall/Proofs/ZeroSafe/Ties.lean`).
+    * the converse, and that A3 is rare; as for `SoundDespiteFailures`.
+
+    Instance: a proof for the Nightfall verifier is made so that a lookup input `f` has
+    `f(x) + beta = 0`. The Rust verifier panics on it. If the contract returns `true`, then the
+    lookup's identities hold with the partial products multiplied out, the opening argument passes,
+    and both pairing checks hold or cancel. -/
+def SoundDespiteFailuresZeroSafe (gen : Generator) : Prop :=
+  ∀ (S : Setting) (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
+    (P : Precompiles) (call : Call),
+    gen H I = .ok A → Linked A W → S.Faithful I P →
+    ¬ S.ZeroSafeAccPairingCancels H I call.calldata →
+    Contract.AcceptsDespiteFailures A fmp W P H call → S.ZeroSafeAccepts H I call.calldata
 
 /-- **Lowering** (SPEC §2.4, `lowering`).
 
@@ -410,6 +525,37 @@ def CertifiedGenerator (gen : Generator) : Prop :=
     gen H I = .ok A → Linked A W → S.Faithful I P → ¬ S.Excluded H I call.calldata →
     (I.render.layout = .raised → fmp.toNat ≤ I.layoutBase) →
     (Contract.Accepts A fmp W P H call ↔ call.value = 0 ∧ S.RustAccepts H I call.calldata)
+
+/-- **Certified generator, against the zero-safe verifier**: both directions, without the exclusion
+    A1.
+
+    In words: under the hypotheses of `CertifiedGenerator`, the deployed contract returns `true` on
+    a call exactly when the call carries no value and the zero-safe verifier accepts the proof that
+    the calldata encodes, unless the evaluation challenge of an accepted proof is in the domain (A2)
+    or two failing pairing checks cancel (A3). The zero-safe verifier is the Rust verifier with one
+    line changed; `SoundDespiteFailuresZeroSafe` says which.
+
+    Hypotheses: those of `CertifiedGenerator`, with the three events of the Rust run replaced by two
+    events of the zero-safe run. The third, A1, has no zero-safe form: that run does not panic.
+
+    How it relates to the others: it implies `CertifiedGenerator`, for every generator
+    (`Midfall.Proofs.ZeroSafe.certifiedGenerator_of_zeroSafe`). It says what the contract does on a
+    call in A1: exactly what the zero-safe verifier does.
+
+    What it does not say: what `SoundDespiteFailuresZeroSafe` does not say; and that an accepted
+    call returns `true` when precompile calls fail or gas is short.
+
+    Instance: on a proof with a zero lookup denominator the Rust verifier panics; the Nightfall
+    verifier returns `true` exactly when the identities, the opening and the pairing checks hold
+    with the partial products multiplied out, outside A2 and A3. -/
+def CertifiedGeneratorZeroSafe (gen : Generator) : Prop :=
+  ∀ (S : Setting) (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
+    (P : Precompiles) (call : Call),
+    gen H I = .ok A → Linked A W → S.Faithful I P →
+    ¬ S.ZeroSafeEvalChallengeInDomain H I call.calldata →
+    ¬ S.ZeroSafeAccPairingCancels H I call.calldata →
+    (I.render.layout = .raised → fmp.toNat ≤ I.layoutBase) →
+    (Contract.Accepts A fmp W P H call ↔ call.value = 0 ∧ S.ZeroSafeAccepts H I call.calldata)
 
 /-- **The headline, about the two texts** (PLAN §3, decision 117).
 
@@ -542,6 +688,36 @@ def GuardFailsClosed (gen : Generator) : Prop :=
 def MemorySafe (gen : Generator) : Prop :=
   ∀ (H : Halo2.Hash) (I : GenInput) (A : Artifacts),
     gen H I = .ok A → WindowUntouched (Linked A) 0x80 I.layoutBase A.main
+
+/-- **Memory safety despite failures** (SPEC §12.1; the world of SPEC §2.2, `mayFail`).
+
+    In words: for every hash and input on which the generator succeeds, in every chain state where
+    the verifier is linked to its key contract, the main assembly block neither reads nor writes
+    memory in `[0x80, I.layoutBase)`, also when any of its precompile calls fails
+    (`WindowUntouchedDespiteFailures`).
+
+    Why it is needed beside `MemorySafe`: solc's `memory-safe` promise has to be kept in every run
+    of the compiled contract, and on a chain any precompile call may fail, for instance for lack of
+    gas. `MemorySafe` speaks only of runs in which none does. `SoundDespiteFailures`, the
+    statement that security rests on, is about the Yul in the world where calls may fail. It says
+    something about the compiled contract only if solc's variables survive in that world too, which
+    is this statement.
+
+    Hypotheses: those of `MemorySafe`: `gen H I = .ok A`, and `Linked A` of the chain state the
+    block starts in. None on the precompiles, on which calls fail, or on the call.
+
+    What it does not say: what `MemorySafe` does not say. For `pin` the window is empty, and the
+    statement says nothing. For `raised` it keeps the block's side of the promise when
+    `fmp.toNat ≤ I.layoutBase`; above that bound the guard reverts before anything else. It does
+    not say that the runs from two states that differ in the window have the same calls failing:
+    only that they can end in the same ways.
+
+    Instance: for the Nightfall input rendered `raised` and linked to its key, no run of the main
+    block changes or depends on the bytes `0x80 … 0xfff`, even one in which the MODEXP call of
+    `batch_invert` ran out of gas. -/
+def MemorySafeDespiteFailures (gen : Generator) : Prop :=
+  ∀ (H : Halo2.Hash) (I : GenInput) (A : Artifacts),
+    gen H I = .ok A → WindowUntouchedDespiteFailures (Linked A) 0x80 I.layoutBase A.main
 
 /-- **Printed text** (PLAN §3 decisions 59 and 75).
 

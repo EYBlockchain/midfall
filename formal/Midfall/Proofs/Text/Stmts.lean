@@ -407,6 +407,8 @@ theorem lines_cst (hT : TableOk T) : ∀ (c : Cst) (cm : Bool) (ind : Nat), cstO
           simpa [Cst.lines, Cst.toAst, tokensOf, stmtToks] using this
   | .forLoop i c p b lay, cm, ind, h => by
       simp only [cstOk, Bool.and_eq_true] at h
+      -- The two conditions on jumps say nothing of the text.
+      replace h := h.1.1
       have := lines_for hT ind (cm := cm) (i := fun k => linesL k i) (p := fun k => linesL k p)
         (b := fun k => linesL k b) lay (fun k => lines_csts hT i _ k h.1.1.1)
         (reads_show hT c h.1.1.2) (lines_csts hT p false 0 h.1.2)

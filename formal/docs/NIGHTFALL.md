@@ -72,7 +72,8 @@ tools/gates.py --key $G/block_size_8/Halo2VerifyingKeyFee12345B8.sol \
   --verifier $G/block_size_8/Halo2VerifierFee12345B8.sol
 ```
 
-The last line must be `ALL OK`.
+The last line must be `ALL OK`, or `ALL OK, but N checks did not run`. Then the lines above it name these
+checks with the reasons, and the comparison with Nightfall's files must not be among them.
 
 ## What follows
 
@@ -81,24 +82,31 @@ For a contract that `Midfall.gen` returns, these are proved (`Midfall/Statements
 
 * `CertifiedGenerator`: the contract accepts a call exactly when the Rust verifier, as ported to Lean,
   accepts the proof in it. This is under the assumptions of `docs/ARCHITECTURE.md` §8 and outside three
-  named rare events (A1 to A3).
+  named events (A1 to A3).
 * `SoundDespiteFailures`: if the contract returns `true`, the Rust verifier accepts the proof, even when
-  precompile calls may fail, for lack of gas for example. Same assumptions, same events.
+  precompile calls may fail, for lack of gas for example. Same assumptions; the events are A1 and A3.
+* `SoundDespiteFailuresZeroSafe`: the same without A1, which any prover can bring about. In place of the
+  Rust verifier it has that verifier with one line changed, which multiplies where Rust divides and
+  panics on zero.
 * `gen_printedText` and `gen_onlyTrees`: the text can be read as the verified code and as no other.
 
 ## What it does not show
 
 * **The bytecode on a chain.** The files are source code. Nobody has compared them with the code at an
-  address. To do that: compile them with the settings of Nightfall's `foundry.toml` (solc 0.8.35,
-  via-IR, 200 runs, EVM version cancun), and compare with the chain's code, in which the address of the
-  key contract is filled in.
+  address. To do that: compile them with the settings of Nightfall's `foundry.toml` (solc 0.8.35, 200
+  runs, EVM version cancun; via-IR for the two verifiers only, not for the key contracts), and compare
+  with the chain's code, in which the address of the key contract is filled in. (Reported by the review
+  of 2026-12-23 and checked in `foundry.toml` at `d894c0f6`: `via_ir` is `false` by default, and
+  `true` in the entries for the two verifier files. This page said via-IR for both contracts before.)
 * **Other fee tokens.** Nightfall's `foundry.toml` calls 12345 the default and test fee token id. A
   deployment with another id has contracts of its own. They have to go through the same steps.
 * **solc.** That it compiles the text correctly is trusted.
 * **solc's memory (finding F14).** The deployed layout starts at `0x80`, where solc may put variables of
   its own. For block sizes 8 and 64 it was tested that the two never collide (`docs/contract-improvements.md`,
-  F14). This is a test of the paths that ran, not a proof. Another version or other settings of solc need a
-  new test. The Lean generator also has a layout that starts higher and tests for it (`raised`).
+  F14). This is a test of the paths that ran, not a proof. For block size 8 it was run again on
+  2026-12-23 in its new form, which also runs the constructor and looks at the statements that no run
+  executed: 7 of these might touch solc's memory, and none of them can run with this key. Another key,
+  another version or other settings of solc need a new test. The Lean generator also has a layout that starts higher and tests for it (`raised`).
 * **Where the key comes from.** The commitments and the setup's points were read from the key contract, so
   their equality in the key contract says nothing new. What binds them is the digest, a BLAKE2b hash of
   the whole key and the circuit's constraint system, which was computed again. Everything else in the

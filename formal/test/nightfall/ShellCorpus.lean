@@ -1,4 +1,5 @@
 import Harness
+import Corpus
 
 /-!
 # ShellCorpus: the shell and the key contract of other circuits
@@ -243,11 +244,15 @@ def main (args : List String) : IO UInt32 := do
   let entries := (← System.FilePath.readDir root).map (·.fileName) |>.qsort (· < ·)
   let mut good := true
   let mut n := 0
+  let mut done : List String := []
   for name in entries do
     unless ← ((root : System.FilePath) / name / "Halo2Verifier.sol").pathExists do continue
     n := n + 1
+    done := name :: done
     match runCase (← Inputs.read root name) with
     | .ok (ok, s) => IO.println s!"{name}: {s}"; good := good && ok
     | .error e => IO.println s!"{name}: FAILED: {e}"; good := false
+  -- every folder of the list is compared here, those outside version 1 too
+  if (← Midfall.Corpus.missing root [] done fun _ => true) ≠ 0 then good := false
   IO.println s!"{n} outputs: {if good && n > 0 then "OK" else "FAIL"}"
   return if good && n > 0 then 0 else 1

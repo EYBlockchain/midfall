@@ -31,7 +31,7 @@ docs/STAGES.md compares the code with it, and groups V4 and V5 compare it with t
   where the Reference has any.
 
 ## Proof strategy
-The check runs by evaluation. That the values are those which the Reference reads: `partially_ok`
+The check runs by evaluation. That the values are those which the Reference reads: `partiallyVia_ok`
 (`Stages/QuotientV/Identities.lean`).
 
 ## Assumptions

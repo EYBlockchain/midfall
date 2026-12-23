@@ -186,13 +186,13 @@ def directMain (root keys : String) (only : List String) : IO UInt32 := do
   let dirs := (← System.FilePath.readDir root).filter fun d =>
     only.isEmpty || only.contains d.fileName
   let mut bad := 0
-  let mut n := 0
+  let mut done : List String := []
   for d in dirs.qsort (·.fileName < ·.fileName) do
     unless ← (d.path / "direct_program.json").pathExists do continue
     let c ← match ← Case.read (System.FilePath.mk keys / d.fileName) with
-      | .error e => IO.println s!"{d.fileName}: skipped, {e}"; continue
+      | .error e => bad := bad + (← notRead d.fileName e); continue
       | .ok c => pure c
-    n := n + 1
+    done := c.name :: done
     let j := jParse (← IO.FS.readFile (d.path / "direct_program.json"))
     let verifier ← IO.FS.readFile (d.path / "Halo2Verifier.sol")
     let key ← IO.FS.readFile (d.path / "Halo2VerifyingKey.sol")
@@ -214,7 +214,8 @@ def directMain (root keys : String) (only : List String) : IO UInt32 := do
           keys refused by condition and planner"
         for w in ds do IO.println w
         unless ds.isEmpty do bad := bad + 1
-  IO.println s!"{n} circuits, {bad} failures"
-  return if bad == 0 && n > 0 then 0 else 1
+  bad := bad + (← missing root only done (·.inV1))
+  IO.println s!"{done.length} circuits, {bad} failures"
+  return if bad == 0 && !done.isEmpty then 0 else 1
 
 end Midfall.Corpus

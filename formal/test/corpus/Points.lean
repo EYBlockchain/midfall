@@ -33,8 +33,7 @@ def main (dirs : List String) : IO UInt32 := do
   for d in dirs do
     match ← Case.read d with
     | .error e =>
-      if (e.splitOn "outside the v1 profile").length > 1 then IO.println s!"{d}: skipped, {e}"
-      else fails := fails + 1; IO.println s!"{d}: FAIL, not read: {e}"
+      fails := fails + (← notRead d e)
     | .ok c =>
       let points := c.input.vk.fixedCommitments ++ c.input.vk.permutation.commitments
       let ok := points.all g1Ok && g2Ok c.input.srs.g2 && g2Ok c.input.srs.sG2

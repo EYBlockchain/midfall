@@ -380,6 +380,19 @@ theorem memory_safe (hgen : gen H I = .ok A) :
     WindowUntouched (Linked A) 0x80 (layoutBase I) A.main
 ```
 
+Three more statements were added on 2026-12-23. `Midfall/Statements.lean` has the exact text.
+
+- **`SoundDespiteFailuresZeroSafe`** (PLAN §3, decision 157). `sound_despite_failures` without the
+  exclusion A1. In place of the Rust verifier it has the zero-safe verifier: the Rust verifier with one line
+  changed, which multiplies the other factors of a lookup's chunk where Rust divides and panics
+  (`logup.rs:460`). A3 on that verifier's run is the only exclusion. It implies
+  `sound_despite_failures`, for every generator.
+- **`CertifiedGeneratorZeroSafe`.** The same in both directions, without A1; A2 and A3 on the zero-safe
+  run are excluded.
+- **`MemorySafeDespiteFailures`** (decision 158). `memory_safe` in the world where any precompile
+  call may fail. Its second half says that the possible ends do not depend on the window. It does
+  not say that the same calls fail.
+
 `verifyProof` is not payable, so a call that carries value is rejected; `call.value = 0` says so
 (decision 30). `memory_safe` is explained in §12.1.
 
@@ -393,7 +406,7 @@ theorem memory_safe (hgen : gen H I = .ok A) :
   compile a `memory-safe` block as its Yul only if the block leaves `[0x80, fmp)` alone, and
   the pinned layout starts at `0x80`. So for a pinned contract compiled with reserved memory,
   such as the deployed Nightfall verifier (`fmp = 0x8e0`), the step from the Yul to the
-  bytecode rests on `formal/tools/spillcheck`, a test per compiled contract.
+  bytecode rests on `formal/tools/spillcheck`, a test per compiled contract and key (§12.1).
 - The old statements are the case `fmp = 0x80`; the new ones imply them.
 
 **Two corrections that writing the statements in Lean forced** (2026-12-21; decisions 35, 36):
@@ -412,6 +425,7 @@ theorem memory_safe (hgen : gen H I = .ok A) :
     is false for a codec that loses a point (`Proofs/Algebra/Schedule/Codec.lean`).
   - `HonestPrecompiles P product`: `P` is a bare function, so "the precompiles of the EIP-2537
     hypothesis" has to be said: `P` is the byte-level model with the pairing oracle `product`.
+    Since 2026-12-23 this is asked only on the inputs that the contract can send (§2.6).
   - Dummy queries off (decision 22).
   - `RustConstants E` (PLAN §3 decision 68, 2026-12-22): Rust's `F::DELTA` and field constants.
     Without it `algebra` is false for another `DELTA`.
@@ -580,6 +594,12 @@ theorem complete … : Reference.Accepts … call.calldata →
 So a challenge in the domain can never make the contract accept a proof Rust rejects, and
 `sound_despite_failures` excludes A1 and A3 only.
 
+**Without A1** (2026-12-23, PLAN.md §3, decision 157). Against the zero-safe verifier of §2.4 there
+is no event A1, because that verifier does not divide. If the contract accepts, the zero-safe verifier
+accepts, unless A3 occurs on its run. What Rust accepts it accepts too (`zeroSafe_accepts_of_accepts`),
+and what it accepts Rust accepts or A1 has happened (`accepts_or_a1_of_zeroSafe`,
+`Midfall/Proofs/ZeroSafe/Bridges.lean`). That it is sound as a proof system is not proved.
+
 #### Why a prover cannot use the events
 
 The argument has two steps (PLAN.md §3, decision 113).
@@ -610,7 +630,7 @@ polynomials, and the evaluations in a proof are not polynomials.
 | `Eip2537.Holds` | algebra | The precompile function agrees with the abstract group and pairing on valid encodings, and rejects invalid ones. Exists in `Assumptions/Eip2537.lean`. |
 | `Decodes` | algebra | The bytes in the input encode the abstract key and SRS points. |
 | `G1CodecLaws` | algebra | The point codec is a parameter. Its laws: decoding an encoding gives the point back, in the 128-byte and in the 48-byte form; an accepted string is the encoding of its point; the identity is 128 zero bytes; an encoding has the EIP-2537 frame shape. |
-| `HonestPrecompiles` | algebra | The precompile function is the byte-level model of G1ADD, G1MSM, the pairing check and MODEXP, with the pairing product as an oracle. Nothing is said of other addresses. |
+| `HonestPrecompiles` | algebra | On every input that the contract can send (`SentByContract`), the precompile function is the byte-level model of G1ADD, G1MSM, the pairing check and MODEXP, with the pairing product as an oracle. The condition is about the shape only: 256 bytes for G1ADD, a positive multiple of 160 for G1MSM, 768 for the pairing, and for MODEXP 192 bytes that begin with the lengths 32, 32, 32. Nothing is said of other inputs or of other addresses (PLAN §3, decision 155). |
 | Dummy queries off | algebra | The Reference's runtime switch is `false` (decision 22). |
 | `RustConstants` | algebra | The Reference runs with Rust's field constants and `F::DELTA` (decision 68). |
 | Domain | none: checked by `gen` | The key's `omega` has order `n = 2^k` in the scalar field. It is decidable from the input, so `gen` checks it and refuses otherwise (decision 37). The ZKsync proof took the matching step as an axiom. |
@@ -620,9 +640,14 @@ polynomials, and the evaluations in a proof are not polynomials.
 | Port fidelity | meaning of the result | `verifyMsgs` is the Rust verifier. |
 
 **These assumptions do not contradict each other.** `Midfall.Witness.exists_faithful` gives, for every
-input whose points are points, groups, a pairing, codecs, a key and precompiles for which the first
-six rows of the table hold. `hypotheses_hold` adds the other hypotheses of the main theorem. The points
+input with `Witness.RealPoints`, groups, a pairing, codecs, a key and precompiles for which the first
+six rows of the table hold. `RealPoints` asks that the commitments and `g2` be points that the
+precompiles accept (on the curve and of order `r`), that `g2` not be infinity, and that `sG2` be a
+multiple of `g2`; the last cannot be computed from the input. `hypotheses_hold` adds the other hypotheses of the main theorem. The points
 are those of BLS12-381; the pairing is defined from discrete logarithms and is not the ate pairing.
+The precompile function there is the byte model itself, so the theorem is no evidence that a real chain's
+precompiles are honest, and it could not show the place where the model differed from an EIP (register, H12;
+corrected on 2026-12-23). It exhibits no accepted call.
 That the real chain satisfies the assumptions is not proved, and cannot be here (PLAN §3, decision
 101).
 
@@ -1847,7 +1872,21 @@ The generator has two layouts (PLAN.md §3, decision 33):
 | Base of the low regions | `0x80` | `0x1000` |
 | Output | byte-identical with the Rust generator at the pin | differs from `pin` in address constants and two guards |
 | Is the promise kept? | only if solc reserves nothing; it reserved `[0x80, 0x8e0)` for the Nightfall verifier | yes: the guard reverts unless the free pointer is at or below the base |
-| What covers the bytecode | a test per artifact, `formal/tools/spillcheck` | the assumption about solc, and `memory_safe` below |
+| What covers the bytecode | a test per artifact and key, `formal/tools/spillcheck` | the assumption about solc, and `memory_safe` below |
+
+**What the test for `pin` asks** (register F14; PLAN §3, decision 162). It runs solc's optimized
+intermediate code, the constructor included, and reports every read by one side of a byte that the other
+wrote. A statement that no run executed is not passed over. It is decided in two steps:
+
+1. *Can it touch solc's memory?* The text gives an interval for each address it uses.
+2. *Can it run at all with this key?* The code is run once more with everything that depends on the
+   call unknown, and both ways are followed at each decision on an unknown value. What this run does
+   not reach, no call reaches.
+
+If neither excludes it, the answer is NOT CHECKED. Step 2 rests on the key contract being the one examined
+(`Linked`) and on the tool's reading of Yul; it is an argument about a Python program, not a theorem.
+For the Nightfall verifier of block size 8: no interference on the executed paths, and 7 statements that no
+run executes cannot run with this key. Another key needs its own run.
 
 The guard is the first statement of the main block, and of the constructor's self-test:
 
@@ -1875,6 +1914,8 @@ theorem memory_safe (I : GenInput) (A : Artifacts) (h : gen H I = .ok A) :
   `certified_generator` assumes for `raised`, this statement gives that. For `raised` and `fmp`
   above the base, the guard reverts having read only the pointer.
 - For `pin` the window is empty and the statement says nothing.
+- It is about runs in which no precompile call fails. `MemorySafeDespiteFailures` says it of the runs in
+  which calls may fail (2026-12-23, decision 158).
 - It follows from the check: every access of checked code is to a slot of the layout, and the
   layout's slots are outside the window.
 

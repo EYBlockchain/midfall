@@ -2,11 +2,15 @@
 """The checks a change to `formal/` must pass (PLAN phase 1, "Scaffold and gates").
 
     tools/gates.py [--key KEY.sol --verifier VERIFIER.sol] [--accept-statements] [--regenerate]
+                   [--recheck] [--strict]
 
 1. Text of `Midfall/`: no `sorry`, `admit`, `native_decide`, `axiom`; lines of at most 100
    characters (ported files excepted); every file has a module docstring; no generator, IR or Reference file imports a proof;
    the Reference imports no Yul; no region is named by a string (`RegionName.ex`) outside the
-   examples. The names in the module headers exist (`tools/names.py`).
+   examples. No word with which code could keep a declaration from Lean's kernel, or give it another
+   meaning when it runs: `skipKernelTC`, `debug.` options, `unsafe`, `implemented_by`, ... (`UNCHECKED`).
+   The names in the module headers exist (`tools/names.py`). The listings of `docs/design` quote the
+   library as it is (`tools/listings.py`).
 2. The trusted files (the statements and what they are made of) are the approved ones: their
    SHA-256 is in `tools/statements.sha256`. After an approved change, `--accept-statements` writes
    the new values. No file with a definition that a statement depends on is missing from the list
@@ -15,8 +19,13 @@
    `tools/trusted-definitions.txt`; the gate names those that changed, were added or were removed,
    so that a change of a trusted file is approved as a short list. `docs/TRUSTED-DEFINITIONS.md`,
    the list a reviewer reads, must be the one the tree gives. `--accept-statements` writes both.
+   The constants of other packages that the statements mention have a hash there too. Every
+   definition in the namespace `Statements` has a line `example : Statements.X Midfall.gen := …` in
+   the trusted file `Midfall/Proofs/Headline.lean`: so, once the library builds, each is proved, for
+   the generator, as stated.
 3. The library and every test program build; every `#print axioms` report names only `propext`,
-   `Classical.choice` and `Quot.sound`.
+   `Classical.choice` and `Quot.sound`. With `--recheck`, every declaration of the library is sent to
+   the kernel again, from the compiled files (`tools/Recheck.lean`, about five minutes).
 4. The test programs run, in parallel. Those that compare with the deployed Nightfall contracts
    need the two paths and are skipped, and reported as skipped, without them. With solc in
    `.toolchain/solc`: solc's reading of the texts, its use of memory (`tools/spillcheck`), and the
@@ -30,7 +39,9 @@
    it also applies the patches to a copy of the pin, runs Charon and Aeneas (about four minutes) and
    compares their output with the files in `extraction/lean`.
 
-Exit code 0 only if nothing failed. Nothing is written except the fingerprints when asked.
+Exit code 0 only if nothing failed. What did not run is said where it would have run and again at the
+end, with the reason: "ALL OK" is about the rest. With `--strict` a check that did not run is a
+failure, also one that needs a flag. Nothing is written except the fingerprints when asked.
 
     tools/gates.py --definitions          only part 2, after building `Midfall.Statements`
     tools/gates.py --write-definitions    the same, and write the two files of the definitions (not
@@ -60,9 +71,20 @@ TARGETS = ["Midfall", "midfall-conformance", "midfall-text-test", "midfall-qvm-d
 # of Yul are trusted too; they are large, so their directories are fingerprinted as wholes.
 # From `Ir` those that a definition in the statements uses; `tools/TrustedClosure.lean` checks that
 # the list is complete.
-TRUSTED = ["Midfall/Statements.lean", "Midfall/Spec", "Midfall/Reference", "Midfall/Ir/Sem.lean",
+# `Headline.lean` says which theorem proves each statement. The last four decide what is compiled, and
+# how: the toolchain, the revisions of the libraries, the options given to Lean.
+HEADLINE = "Midfall/Proofs/Headline.lean"
+TRUSTED = ["Midfall/Statements.lean", HEADLINE, "Midfall/Spec", "Midfall/Reference", "Midfall/Ir/Sem.lean",
            "Midfall/Ir/World.lean", "Midfall/Ir/Layout.lean", "Midfall/Ir/Expr.lean",
-           "Midfall/Ir/Code.lean", "vendor/yul-semantics"]
+           "Midfall/Ir/Code.lean", "vendor/yul-semantics", "vendor/yul-semantics/lakefile.toml",
+           "lakefile.toml", "lake-manifest.json", "lean-toolchain"]
+# What leaves something unproved, and what keeps a declaration from the kernel or gives it another
+# meaning when it runs. A declaration that the kernel has not seen has no trace in the axiom reports.
+# `opaque` and `partial` are here because such a constant has a value that proofs cannot see. None of
+# these words is in the code of `Midfall/` today, so there are no exceptions.
+UNPROVED = re.compile(r"\b(sorry|admit|native_decide|sorryAx)\b|^\s*axiom\b")
+UNCHECKED = re.compile(r"\b(skipKernelTC|addDeclWithoutChecking|addDeclCore|unsafe|implemented_by|extern|"
+                       r"csimp|opaque|partial)\b|\bdebug\.\w+")
 
 
 def with_lean(env):
@@ -78,6 +100,9 @@ def lean(sub):
     return sorted(p for p in (ROOT / sub).rglob("*.lean") if ".lake" not in p.parts) if (ROOT / sub).is_dir() else [ROOT / sub]
 
 
+QUOTES = re.compile(r"""'\\?"'|r(#*)".*?"\1""", re.S)
+
+
 def strip_comments(s):
     """The text without comments and strings, line breaks kept."""
     out, i, depth = [], 0, 0
@@ -89,6 +114,11 @@ def strip_comments(s):
         if two == "--":
             while i < len(s) and s[i] != "\n": i += 1
             continue
+        # the character `"` opens no string, and a raw string has no escapes: without these two
+        # cases the code up to the next `"` would pass for a string
+        m = QUOTES.match(s, i) if s[i] in "'r" else None
+        if m and (s[i] == "'" or i == 0 or not re.match(r"[\w'.]", s[i - 1])):
+            out.append("\n" * m.group(0).count("\n")); i = m.end(); continue
         if s[i] == '"':
             i += 1
             while i < len(s) and s[i] != '"':
@@ -99,13 +129,52 @@ def strip_comments(s):
     return "".join(out)
 
 
+def forbidden(name, raw):
+    """The words of `UNPROVED` and `UNCHECKED` in the code of a file."""
+    return [f"{name}:{n}: {m.group(0).strip()}" for n, l in enumerate(strip_comments(raw).splitlines(), 1)
+            for m in [*UNPROVED.finditer(l), *UNCHECKED.finditer(l)]]
+
+
+def forbidden_words():
+    """`forbidden` for every file of the library."""
+    return [b for f in [ROOT / "Midfall.lean", *lean("Midfall")]
+            for b in forbidden(str(f.relative_to(ROOT)), f.read_text())]
+
+
+def statements(text):
+    """The names of the definitions in the namespace `Statements` of `Midfall/Statements.lean`."""
+    code = strip_comments(text)
+    decl = (r"^[ \t]*(?:@\[[^\]]*\]\s*)*(?:(?:private|protected|noncomputable|public|nonrec|scoped|local)\s+)*"
+            r"(?:def|abbrev|structure|class|inductive)\s+")
+    inside = "\n".join(re.findall(r"^namespace Statements\b(.*?)^end Statements\b", code, re.M | re.S))
+    return re.findall(decl + r"([^\s:({\[]+)", inside, re.M) + \
+        re.findall(decl + r"Statements\.([^\s:({\[]+)", code, re.M)
+
+
+def headline(text=None, pins=None):
+    """Every statement has its line in `Headline.lean`, with nothing before the colon and the
+    generator `Midfall.gen` as its only argument. That the theorem on the line proves it, the build
+    says."""
+    names_ = statements((ROOT / "Midfall/Statements.lean").read_text() if text is None else text)
+    if pins is None: pins = (ROOT / HEADLINE).read_text() if (ROOT / HEADLINE).exists() else ""
+    pinned = set(re.findall(r"^example : Statements\.(\S+) Midfall\.gen :=", strip_comments(pins), re.M))
+    if not names_: return ["no statement found in Midfall/Statements.lean"]
+    return [f"{HEADLINE}: no line `example : Statements.{n} Midfall.gen := …`"
+            for n in names_ if n not in pinned]
+
+
+def listings():
+    """`tools/listings.py`: the documents quote the library as it is."""
+    p = subprocess.run([sys.executable, "-I", "tools/listings.py"], cwd=ROOT, text=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    return [] if p.returncode == 0 else [l.strip() for l in p.stdout.splitlines()]
+
+
 def text_checks():
-    bad = []
+    bad = forbidden_words()
     for f in lean("Midfall"):
         name, raw = str(f.relative_to(ROOT)), f.read_text()
         for n, l in enumerate(strip_comments(raw).splitlines(), 1):
-            m = re.search(r"\b(sorry|admit|native_decide|sorryAx)\b|^\s*axiom\b", l)
-            if m: bad.append(f"{name}:{n}: {m.group(0).strip()}")
             # The region names of the examples (`RegionName.ex`) stay in the examples: generator
             # and proof code name a region by its constructor, never by a string.
             if not name.startswith(("Midfall/Examples/", "Midfall/Ir/Layout.lean")) and \
@@ -140,10 +209,18 @@ def fingerprints():
     return out
 
 
-def build():
+def changed_files(now, prints=None):
+    """The trusted files whose fingerprint is not the recorded one."""
+    prints = prints or PRINTS
+    old = dict(reversed(l.split("  ")) for l in prints.read_text().splitlines()) if prints.exists() else {}
+    return [f"{t} changed: needs the user's approval" for t in now if old.get(t) != now[t]] + \
+        [f"{t}: recorded in {prints.name}, but not in the list TRUSTED" for t in old if t not in now]
+
+
+def build(targets=TARGETS):
     env = dict(os.environ)
     with_lean(env)
-    p = subprocess.run(["lake", "build", *TARGETS], cwd=ROOT, env=env, text=True,
+    p = subprocess.run(["lake", "build", *targets], cwd=ROOT, env=env, text=True,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     bad = [] if p.returncode == 0 else [l for l in p.stdout.splitlines() if l.startswith("error")]
     if p.returncode and not bad: bad = [p.stdout[-800:]]
@@ -165,6 +242,14 @@ def axiom_walk():
                if f.name != "Midfall.lean" and not imported(f)]
     return [f"{m}: not imported by the library" for m in missing] + \
         ([] if p.returncode == 0 else [p.stdout[-800:]]), p.stdout.strip()
+
+
+def recheck():
+    """`tools/Recheck.lean`: the kernel accepts every declaration of the compiled library."""
+    p = subprocess.run(["lake", "env", "lean", "--run", "tools/Recheck.lean"], cwd=ROOT, env=lean_env(),
+                       text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    return ([] if p.returncode == 0 else [f"exit {p.returncode}", p.stdout[-800:]]), \
+        f" ({p.stdout.strip()})" if p.returncode == 0 else ""
 
 
 UNUSED = ROOT / "tools/unused.txt"
@@ -309,8 +394,9 @@ def source_of(module):
 
 def definitions(p):
     """The constants of the project that the statements depend on, from the `C` lines of
-    `tools/TrustedClosure.lean` (see there), as dictionaries; and the numbers of the other packages'
-    constants they mention, from the `X` lines: {(part, package): number}."""
+    `tools/TrustedClosure.lean` (see there), as dictionaries; with them, as the part `outside`, the
+    other packages' constants that they mention (`O` lines), and the numbers of these by package, from
+    the `X` lines: {(part, package): number}."""
     defs, outside = [], {}
     for line in p.stdout.splitlines():
         f = line.split("\t")
@@ -318,6 +404,8 @@ def definitions(p):
             defs.append(dict(part=f[1], module=f[2], name=f[3], kind=f[4], hash=f[5],
                              first=int(f[6]), last=int(f[7]), own=f[8] == "true", owner=f[9],
                              file=source_of(f[2])))
+        elif f[0] == "O" and len(f) == 5:
+            defs.append(dict(part="outside", module=f[1], name=f[2], kind=f[3], hash=f[4]))
         elif f[0] == "X" and len(f) == 4:
             outside[(f[1], f[2])] = int(f[3])
     return defs, outside
@@ -325,11 +413,12 @@ def definitions(p):
 
 def definitions_text(defs):
     """The text of `tools/trusted-definitions.txt`: a hash, a module and a name on each line."""
-    rows = sorted((d["module"], d["name"], d["hash"]) for d in defs if d["part"] == "main")
+    rows = sorted((d["module"], d["name"], d["hash"]) for d in defs if d["part"] in ("main", "outside"))
     return ("# Generated by tools/gates.py from tools/TrustedClosure.lean (--accept-statements,\n"
             "# --write-definitions). For each constant that the statements depend on, the hash of\n"
             "# its kernel type and value, its module and its name. The list of them for a reader:\n"
-            "# docs/TRUSTED-DEFINITIONS.md.\n"
+            "# docs/TRUSTED-DEFINITIONS.md. The constants of other packages that these mention are here\n"
+            "# too; what those mention in turn is fixed by lake-manifest.json and lean-toolchain only.\n"
             + "".join(f"{h}  {m}  {n}\n" for m, n, h in rows))
 
 
@@ -343,9 +432,10 @@ def definitions_changes(defs):
         if line and not line.startswith("#"):
             h, m, n = line.split("  ", 2)
             old[(m, n)] = h
-    now = {(d["module"], d["name"]): d for d in defs if d["part"] == "main"}
+    now = {(d["module"], d["name"]): d for d in defs if d["part"] in ("main", "outside")}
 
     def at(d):
+        if d["part"] == "outside": return f"{d['kind']} {d['name']} (another package, {d['module']})"
         inside = "" if d["owner"] == d["name"] else f"in {d['owner']}, "
         return f"{d['kind']} {d['name']} ({inside}{d['file']}:{d['first']})"
 
@@ -389,7 +479,7 @@ DOC_HEAD = """# The trusted definitions
 tools/gates.py --write-definitions` writes it again, and `--accept-statements` does too. The gate
 fails when it is not the list that the tree gives.*
 
-The ten statements of `Midfall/Statements.lean` say what they say through the definitions they use.
+The {statements} statements of `Midfall/Statements.lean` say what they say through the definitions they use.
 Lean checks the proofs; that the definitions mean what the documents say, only a reader can check.
 This is what such a reader has to read: every definition of the library and of the vendored model
 of Yul that the statements depend on. Lean computes the list from the statements. It follows types
@@ -414,7 +504,7 @@ whose hash changed, and those added and removed, so that the change is approved 
 Constants are all that Lean has for the rows: constructors, fields, recursors and what it made. The
 lines of code are those that are not blank and not only a comment. The trusted files have
 {files} lines in all. The statements also mention {others} constants of other packages, which are
-not listed ({packages}).
+not listed ({packages}). Each of these has its hash in `tools/trusted-definitions.txt` too.
 
 ## `Coverage`
 
@@ -444,8 +534,9 @@ def definitions_doc(defs, outside):
                     key=lambda x: (-x[1], x[0]))
     coverage = sorted({d["module"] for d in defs if d["part"] == "coverage"}
                       - {d["module"] for d in main})
-    files = sum(len(f.read_text().splitlines()) for t in TRUSTED for f in lean(t))
-    out = [DOC_HEAD.format(totals="\n".join(totals), others=f"{sum(n for _, n in others):,}",
+    files = sum(len(f.read_text().splitlines()) for t in TRUSTED for f in lean(t) if f.suffix == ".lean")
+    out = [DOC_HEAD.format(statements=len(statements((ROOT / "Midfall/Statements.lean").read_text())),
+                           totals="\n".join(totals), others=f"{sum(n for _, n in others):,}",
                            files=f"{files:,}",
                            packages=", ".join(f"{k} {n}" for k, n in others),
                            coverage="\n".join(f"* `{m}`" for m in coverage))]
@@ -463,7 +554,7 @@ def definitions_doc(defs, outside):
     return "\n".join(out)
 
 
-def definitions_check(report, changed_files, write):
+def definitions_check(report, files_changed, write):
     """Part 2 after a build: the closure is complete, the definitions are the recorded ones, the
     list is current. `write`: first write the two files of the definitions."""
     start = time.time()
@@ -478,7 +569,7 @@ def definitions_check(report, changed_files, write):
         DEFS.write_text(definitions_text(defs))
         DEFS_DOC.write_text(definitions_doc(defs, outside))
     changes = definitions_changes(defs)
-    note = "" if changes or not changed_files else "; the trusted files changed, no definition did"
+    note = "" if changes or not files_changed else "; the trusted files changed, no definition did"
     report("trusted definitions", changes,
            f" ({len(main)} constants, {len(listed(main))} declarations, {lines_of(main):,} lines, "
            f"{seconds:.0f} s{note})")
@@ -486,6 +577,8 @@ def definitions_check(report, changed_files, write):
     report("trusted definitions, the list", [] if current else [
         f"{DEFS_DOC.relative_to(ROOT)} is not the list of the tree: tools/gates.py "
         "--write-definitions writes it (after the definitions are approved)"])
+
+
 EXTRACTION = ROOT / "extraction"
 # The functions that Aeneas leaves as declarations with no body and that the theorems reaching the query
 # lookup name without calling: the `Debug::fmt` of the dictionaries of `Result::unwrap` and of the column
@@ -553,6 +646,30 @@ def imported(f):
 REACHED = None
 
 
+def must_be_there(file):
+    """The lines of a list of recorded files, `circuits.txt` (name, own or shared, fate) or `calls.txt`
+    (name, fate), as lists of words. They say what a folder must hold, so that a file that is gone is a
+    failure and not one test less."""
+    return [l.split() for l in (ROOT / file).read_text().splitlines() if l and not l.startswith("#")]
+
+
+def recorded_calls():
+    """The runs on recorded calls, {name: command}, from the two lists `calls.txt`; and what differs
+    between the lists and the folders."""
+    runs, bad = {}, []
+    for kind in ("accumulator", "plain"):
+        folder = f"corpus/{kind}-proofs"
+        rows = must_be_there(f"{folder}/calls.txt")
+        there = {f.stem for f in (ROOT / folder).glob("*.json")}
+        if not rows: bad.append(f"{folder}/calls.txt: an empty list")
+        bad += [f"{folder}/{n}.json: in calls.txt, but not there" for n, _ in rows if n not in there]
+        bad += [f"{folder}/{n}.json: not in calls.txt" for n in sorted(there - {n for n, _ in rows})]
+        for n, fate in rows:
+            runs[f"{kind} proofs, {n}"] = ["midfall-accumulator-proofs",
+                *(["--refused"] if fate == "refused" else []), f"corpus/pin-outputs/{n}", f"{folder}/{n}.json"]
+    return runs, bad
+
+
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("--key"); a.add_argument("--verifier")
@@ -565,8 +682,16 @@ def main():
     a.add_argument("--write-unused", action="store_true",
                    help="write tools/unused.txt, the declarations that nothing uses, from the tree")
     a.add_argument("--regenerate", action="store_true")
+    a.add_argument("--recheck", action="store_true",
+                   help="send every declaration of the library to the kernel again (tools/Recheck.lean)")
+    a.add_argument("--strict", action="store_true", help="a check that did not run is a failure")
     a = a.parse_args()
-    fail = False
+    fail, skipped = False, []
+
+    def skip(name, why):
+        """Say that a check does not run, now and at the end."""
+        skipped.append(f"{name}: {why}")
+        print(f"{name}: SKIPPED ({why})")
 
     def report(name, bad, note=""):
         nonlocal fail
@@ -575,19 +700,24 @@ def main():
         for b in bad[:40]: print("  " + b)
 
     only = a.definitions or a.write_definitions
-    if not only: report("text", text_checks(), NAMES)
+    if not only:
+        report("text", text_checks(), NAMES)
+        report("listings of docs/design", listings())
     now = fingerprints()
     if a.accept_statements:
         PRINTS.write_text("".join(f"{h}  {t}\n" for t, h in now.items()))
-    old = dict(reversed(l.split("  ")) for l in PRINTS.read_text().splitlines()) if PRINTS.exists() else {}
-    changed_files = [t for t in now if old.get(t) != now[t]]
-    report("trusted files", [f"{t} changed: needs the user's approval" for t in changed_files])
+    changed = changed_files(now)
+    report("trusted files", changed)
+    report("a theorem for each statement", headline(),
+           f" ({len(statements((ROOT / 'Midfall/Statements.lean').read_text()))} statements)")
     if only:
         bad = build_statements()
         report("build of Midfall.Statements", bad)
         if not bad:
-            definitions_check(report, changed_files, a.write_definitions or a.accept_statements)
-        print("FAILED" if fail else "ALL OK")
+            definitions_check(report, changed, a.write_definitions or a.accept_statements)
+        if a.strict: skip("everything but the trusted files and definitions", "not with this flag")
+        fail |= a.strict
+        print("FAILED" if fail else "ALL OK, for the trusted files and definitions; nothing else ran")
         return 1 if fail else 0
     bad, n = build()
     report("build and axioms", bad, f" ({n} theorems reported)")
@@ -596,13 +726,20 @@ def main():
         report("axioms of every declaration", lost_axioms, f" ({walk})")
         unused, parts = reach(a.write_unused)
         report("declarations that something uses", unused, parts)
-        definitions_check(report, changed_files, a.accept_statements)
+        definitions_check(report, changed, a.accept_statements)
         ext = extraction(a.regenerate)
-        if ext is None: print("extraction: SKIPPED (no Aeneas library in .toolchain)")
+        if ext is None: skip("extraction", "no Aeneas library in .toolchain")
         else: report("extraction", *ext)
+        if ext is not None and not a.regenerate:
+            skip("extraction, Charon and Aeneas run again", "only with --regenerate")
+        if a.recheck: report("the kernel, a second time", *recheck())
+        else: skip("the kernel, a second time", "only with --recheck")
+    else: skip("everything that needs the build", "it failed")
     pin = ROOT / "corpus/pin-outputs"
     rel = lambda ps: [str(p.relative_to(ROOT)) for p in sorted(ps)]
-    ver = rel(pin.glob("*/Halo2Verifier.sol"))
+    # from the list, not from what is there: a circuit that is gone must be noticed
+    listed_circuits = must_be_there("corpus/pin-outputs/circuits.txt")
+    ver = [f"corpus/pin-outputs/{n}/Halo2Verifier.sol" for n, *_ in listed_circuits]
     # with an external quotient the identities are in the evaluator's contract
     ids = [p.replace("Verifier.sol", "QuotientEvaluator.sol") if "--external-quotient" in p else p
            for p in ver if "--trace" not in p]
@@ -630,8 +767,9 @@ def main():
             "corpus, multi-open": ["midfall-pcs-corpus", *ver],
             "corpus, identities": ["midfall-steps-corpus", *ids, *kept, "--reject", *lost],
             "corpus, accumulator": ["midfall-accumulator-corpus", *ver],
-            "corpus, points": ["midfall-points", *sorted(str(d) for d in [
-                *pin.iterdir(), ROOT / ".toolchain/nightfall-key"] if (d / "vk.json").exists())],
+            "corpus, points": ["midfall-points",
+                               *[f"corpus/pin-outputs/{n}" for n, key, _ in listed_circuits if key == "own"],
+                               *[str(d) for d in [ROOT / ".toolchain/nightfall-key"] if (d / "vk.json").exists()]],
             "corpus, shell": ["midfall-shell-corpus", "corpus/pin-outputs"],
             "printed text": ["midfall-printed-text", "corpus/pin-outputs",
                              *([a.key, a.verifier] if a.key and a.verifier else [])]}
@@ -646,7 +784,7 @@ def main():
              "stages, opening on a real proof": ["midfall-stages", "opening-trace",
                                                  "corpus/pin-outputs/poseidon", bundle]}
     # the direct quotient: program and contracts against Rust's branch, in parts that run side by side
-    circuits = sorted(d.name for d in (ROOT / "corpus/direct-outputs").iterdir() if d.is_dir())
+    circuits = [n for n, _, fate in must_be_there("corpus/direct-outputs/circuits.txt") if fate != "outside"]
     for i in range(3):
         runs[f"direct quotient, part {i + 1} of 3"] = [
             "midfall-direct", "corpus/direct-outputs", "corpus/pin-outputs", *circuits[i::3]]
@@ -656,18 +794,16 @@ def main():
     runs["functions, planted errors"] = ["midfall-function-runs", "--wrong", "corpus/function-runs/wrong.txt"]
     runs["pairing, known answers"] = ["midfall-accumulator-proofs", "--pairing"]
     # and proofs without one; each call runs on both contracts, with the interpreter and with the direct quotient
-    refused = ("fixed-tail", "ethereum-signature")
-    for kind in ("accumulator", "plain"):
-        for f in sorted((ROOT / f"corpus/{kind}-proofs").glob("*.json")):
-            runs[f"{kind} proofs, {f.stem}"] = ["midfall-accumulator-proofs",
-                *(["--refused"] if f.stem.endswith(refused) else []), f"corpus/pin-outputs/{f.stem}", str(f)]
+    calls, wrong_list = recorded_calls()
+    report("recorded calls, against their lists", wrong_list, f" ({len(calls)} files)")
+    runs |= calls
     # Nightfall's proofs are not in the repository; corpus/nightfall-key/README.md says how to get them
     for name, d in (("8", "nightfall-key"), ("64", "nightfall-key-b64")):
         own = ROOT / ".toolchain" / d
         if (own / "calls.json").exists():
             runs[f"nightfall's proofs, block size {name}"] = [
                 "midfall-accumulator-proofs", str(own), str(own / "calls.json")]
-        else: print(f"Nightfall's proofs, block size {name}: SKIPPED (no .toolchain/{d}/calls.json)")
+        else: skip(f"Nightfall's proofs, block size {name}", f"no .toolchain/{d}/calls.json")
     if a.key and a.verifier:
         runs |= {"nightfall": ["midfall-nightfall", a.key, a.verifier],
                  "nightfall, last stage": ["midfall-stage", a.key, a.verifier],
@@ -677,11 +813,12 @@ def main():
         own = ROOT / ".toolchain/nightfall-key"
         if (own / "vk.json").exists():
             runs["nightfall, the generator on its key"] = ["midfall-deployed-key", str(own), a.key, a.verifier]
-        else: print("the generator on Nightfall's key: SKIPPED (no .toolchain/nightfall-key)")
+        else: skip("the generator on Nightfall's key", "no .toolchain/nightfall-key")
     else:
-        print("deployed Nightfall contracts: SKIPPED (no --key, --verifier)")
+        skip("deployed Nightfall contracts", "no --key, --verifier")
     if not bad:
         cmds = {k: [str(BIN / c[0]), *c[1:]] for k, c in runs.items()}
+        cmds["recorded outputs, against their manifest"] = [sys.executable, "-I", "tools/manifest.py"]
         solc = sorted((ROOT / ".toolchain/solc").glob("solc-*"))
         if solc:
             cmds["printed text, solc's reading"] = [
@@ -693,7 +830,7 @@ def main():
             cmds["release check, known answers"] = [
                 sys.executable, "-I", "tools/release_selftest.py", str(solc[-1]),
                 *([a.key, a.verifier] if a.key and a.verifier else [])]
-        else: print("solc: not in .toolchain/solc, its reading of the texts, its use of memory and the release check are SKIPPED")
+        else: skip("solc's reading of the texts, its use of memory, the release check", "no .toolchain/solc")
         with cf.ThreadPoolExecutor(4) as ex:
             # the recorded proofs take longest, so they start first; the report keeps the order above
             jobs = {k: ex.submit(subprocess.run, cmds[k], cwd=ROOT, text=True,
@@ -703,7 +840,16 @@ def main():
             r = jobs[k].result()
             report(k, [] if r.returncode == 0 else
                    [f"exit {r.returncode}"] + [l for l in r.stdout.splitlines() if "FAIL" in l or "differ" in l][:20])
-    print("FAILED" if fail else "ALL OK")
+            # a program that passes and says that it left a case out: show what it did
+            left = [l.split(": SKIPPED") for l in r.stdout.splitlines() if ": SKIPPED" in l]
+            if r.returncode == 0 and left:
+                print("\n".join("  " + l for l in r.stdout.splitlines()))
+                skipped += [f"{k}, {case}: {why.strip(' ()')}" for case, why in left]
+    if skipped:
+        print(f"{len(skipped)} checks did not run{', which --strict does not allow' if a.strict else ''}:")
+        for l in skipped: print("  " + l)
+        fail |= a.strict
+    print("FAILED" if fail else f"ALL OK, but {len(skipped)} checks did not run" if skipped else "ALL OK")
     return 1 if fail else 0
 
 

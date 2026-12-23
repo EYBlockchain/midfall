@@ -32,6 +32,7 @@ in-circuit-fewer-point-sets = ["halo2_solidity_verifier/in-circuit-fewer-point-s
 outer-fewer-point-sets = ["halo2_solidity_verifier/outer-fewer-point-sets"]
 outer-single-h-commitment = ["halo2_solidity_verifier/outer-single-h-commitment"]
 evm = []
+rust-verifier-trace = ["halo2_solidity_verifier/rust-verifier-trace"]
 [patch.crates-io]
 midnight-proofs = { path = "PIN_TREE/proofs" }
 midnight-curves = { path = "PIN_TREE/curves" }

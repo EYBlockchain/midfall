@@ -123,6 +123,7 @@ theorem msm_points (hP : HonestPrecompiles Pc product) (hH : Eip2537.Holds g1 c�
   -- the model accepted the input
   have hv : g1MsmValidInput ⟨(wordsBytes f (5 * k)).toArray⟩ = true := by
     have hr := hP g1MsmRelation (by simp [honestRelations]) (wordsBytes f (5 * k))
+      (sent_msm k (by omega) f)
     rw [show g1MsmRelation.address = BitVec.ofNat 256 0x0c from rfl, h] at hr
     by_contra hn
     have hn' : g1MsmRelation.validInput ⟨(wordsBytes f (5 * k)).toArray⟩ = false :=

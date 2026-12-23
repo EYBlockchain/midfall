@@ -69,9 +69,19 @@ solc compiles the Solidity around the blocks to `Shell.runtime` (SPEC §12), and
 the Yul they contain.
 
 **Not covered.** The text of a refused contract may still compile. Text that solc refuses may be
-accepted (a number above 256 bits, two variables of one name): then there is no contract. The
-statement says nothing on the values of the constants beyond their use in the two blocks: with a
-wrong `EXPECTED_VK_LENGTH` the constructor reverts, and there is no contract either.
+accepted: then there is no contract. The kinds known, found by giving 846 texts to this reader and
+to solc 0.8.30 and 0.8.35 (the list need not be complete):
+* a number above 256 bits;
+* two variables of one name;
+* a constant of 39 to 41 hexadecimal digits, which Solidity takes for an address;
+* a contract whose name is a reserved word or the name of a local variable (`address`, `success`,
+  `scratch`, `x`; for the key contract `payload`, `runtime`);
+* a constant named `require`, `this`, `super` or `type`.
+
+The generator prints none of them. In those 846 texts none was accepted here and compiled by solc
+to other code than the reader says. The statement says nothing on the values of the constants
+beyond their use in the two blocks: with a wrong `EXPECTED_VK_LENGTH` the constructor reverts, and
+there is no contract either.
 
 That two different trees never have the same tokens is proved, for tokens that come from a text
 (`tokensOf_inj` in `Midfall/Proofs/Text/Unique.lean`): nobody has to believe it.

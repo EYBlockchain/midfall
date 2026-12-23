@@ -288,16 +288,14 @@ def main (args : List String) : IO UInt32 := do
   let root :: bundles := args
     | IO.eprintln "usage: midfall-schedule <corpus/pin-outputs> <bundle> …"; return 2
   let mut bad := 0
-  let mut read := 0
+  let mut done : List String := []
   let mut disagree : Array String := #[]
   for d in (← System.FilePath.readDir root).qsort (·.fileName < ·.fileName) do
     unless ← (d.path / "vk.json").pathExists do continue
     match ← Case.read d.path with
-    | .error e =>
-        IO.println s!"{d.fileName}: {if e.startsWith "outside" then "skipped" else "FAIL"}, {e}"
-        unless e.startsWith "outside" do bad := bad + 1
+    | .error e => bad := bad + (← notRead d.fileName e)
     | .ok c =>
-        read := read + 1
+        done := c.name :: done
         let counts := jParse (← IO.FS.readFile (d.path / "proof_evaluation_counts.json"))
         match counts.bind (countChecks c) with
         | .error e => IO.println s!"{c.name}: FAIL {e}"; bad := bad + 1
@@ -326,5 +324,6 @@ def main (args : List String) : IO UInt32 := do
     match (do bundleChecks (← vk) (← cs) (← inst) (← trace) proof) with
     | .error e => IO.println s!"{b}: FAIL {e}"; bad := bad + 1
     | .ok l => bad := bad + (← report s!"{b}: proof of {proof.size} bytes" l)
-  IO.println s!"{read} circuits and {bundles.length} proofs read, {bad} failures"
-  return if bad == 0 && read > 0 then 0 else 1
+  bad := bad + (← missing root [] done (·.ownV1))
+  IO.println s!"{done.length} circuits and {bundles.length} proofs read, {bad} failures"
+  return if bad == 0 && !done.isEmpty then 0 else 1

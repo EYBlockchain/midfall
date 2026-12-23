@@ -270,7 +270,7 @@ theorem constOk_constants : ∀ c ∈ constants D, constOk c = true := by
   obtain ⟨h1, h2, -⟩ := capOk_iff (nameParts_cap l hl _ ha)
   have hi : isInert (note n.what).toList = true := by
     unfold note; split
-    · assumption
+    · next h => exact (Bool.and_eq_true _ _ ▸ h).1
     · decide
   have ht : (" // " ++ note n.what).toList =
       Midfall.Proofs.Text.noteTail 1 (note n.what).toList := by

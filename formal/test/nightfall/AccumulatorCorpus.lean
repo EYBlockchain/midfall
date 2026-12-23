@@ -210,4 +210,4 @@ def main (args : List String) : IO UInt32 := do
         if ok then good := good + 1
   IO.println s!"{good} of {args.length - skipped} compared verifiers as expected; {skipped} not \
     compared"
-  return if good + skipped = args.length then 0 else 1
+  return if good + skipped = args.length && good > 0 then 0 else 1

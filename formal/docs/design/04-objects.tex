@@ -1,6 +1,6 @@
 \section{The objects of the statements}\label{sec:objects}
 
-The eleven statements are about four verdicts on the same calldata. This section defines them, from the contract up to the mathematics:
+The fourteen statements are about four verdicts on the same calldata, and a variant of the last. This section defines them, from the contract up to the mathematics:
 
 \begin{center}\small
 \begin{tabularx}{\textwidth}{@{}lYl@{}}
@@ -128,7 +128,7 @@ def Contract.Accepts (A : Artifacts) (fmp : U256) (W : ExecEnv) (P : Precompiles
 \code{Contract.AcceptsDespiteFailures} is the same definition with \code{mayFail P} in place of \code{ordinaryCalls P}.
 
 \paragraph{Is ``some run'' the right notion?} A real EVM is deterministic, so there is one run, and it reports one amount of gas. The relation allows all amounts. If the contract accepts in
-reality, that run is among those of the relation, so it accepts in our sense. The other direction needs that all runs agree, whatever \code{gas()} returns. The proof of \code{Lowering} shows it, though the statement does not say it: every run ends as the meaning says, and the meaning does not depend on the gas.
+reality, that run is among those of the relation, so it accepts in our sense. The other direction needs that all runs agree, whatever \code{gas()} returns. That is the statement \code{EveryRunAgrees} (Section~\ref{sec:everyrun}): if one run returns \code{true}, every run of the call that ends does.
 
 \need{8.9}
 \subsection{The key contract is linked}\label{sec:linked}
@@ -265,7 +265,25 @@ def Accepts (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
 \end{reading}
 
 The first conjunct is needed because the Rust verifier takes any number of public inputs. A proof for another number would count as accepted here, and the contract rejects it. The last conjunct is not a part of Rust's
-\code{verify}: whoever verifies such a proof in Rust has to call a second function. The contract does both.
+\code{verify}: whoever verifies such a proof in Rust has to call a second function, \code{Accumulator::check}. The contract does both.
+
+\paragraph{Which Rust functions this is, and which not.} ``Rust accepts'' means the proof check followed by the separate check of the accumulator. Three public functions of the Rust crates do something else, and no statement is about them (register, B6):
+\begin{itemize}
+\item \code{IvcVerifier::verify\_final} (\code{aggregation/src/ivc/verifier.rs}) also checks that the key named in the instance is the verifier's own and that the application's decider accepts the state. The contract checks neither: the contract that calls it has to.
+\item \code{zk\_stdlib::verify} takes an optional committed instance. The reference has the identity there (\code{[[1]]} above), so a call with another commitment is outside.
+\item \code{zk\_stdlib::batch\_verify} checks several proofs together. The reference checks one.
+\end{itemize}
+
+\paragraph{The zero-safe verdict.} Two statements need a variant of this verdict: \code{CertifiedGeneratorZeroSafe} and \code{SoundDespite\allowbreak FailuresZeroSafe}. It is \code{Accepts} with one line of the verifier changed: where the lookup argument divides by a denominator, and Rust panics if it is zero, the zero-safe verifier multiplies the other denominators (Section~\ref{sec:zerosafe}). \code{AcceptsVia} is \code{Accepts} with that line as a parameter; with Rust's line it \emph{is} \code{Accepts}, by a theorem (\code{acceptsVia\_rust}).
+
+\need{6.8}
+\src{Midfall/Reference/ZeroSafe.lean}
+\begin{lean}
+def ZeroSafe.Accepts (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁) (ni : Nat)
+    (acc : Option AccumulatorEncoding) (cd : Bytes) : Prop :=
+  AcceptsVia zeroSafePartials E H F params vk ni acc cd
+\end{lean}
 
 \code{accepts\_iff} gives an equivalent form, which the proofs use. It speaks about the list of messages and not about Rust's bytes.
 

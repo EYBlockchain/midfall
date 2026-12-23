@@ -161,7 +161,7 @@ end Midfall.StepsTest
 open Midfall.StepsTest in
 /-- See the module docstring. -/
 def main (args : List String) : IO UInt32 := do
-  if args.isEmpty then
+  if args.isEmpty || args.head? == some "--reject" then
     IO.eprintln "usage: midfall-steps-corpus <verifier .sol> … [--reject <verifier .sol> …]"
     return 2
   for o in rareForms do IO.println o.msg

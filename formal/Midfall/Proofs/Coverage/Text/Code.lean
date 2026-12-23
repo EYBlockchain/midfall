@@ -10,6 +10,7 @@ puts a list together, so that `simp` goes through a builder and leaves one equat
 constant. Layer: coverage (SPEC §3).
 
 ## Main definitions
+* `stayL`: nothing jumps out of a list of statements, asked of a loop's init and post blocks.
 * `pOk`, `codeOk`, `okL`, `fnOk`: the test of the tree of an expression, a statement, a list of
   statements, a function.
 
@@ -205,13 +206,28 @@ attribute [local simp] codeOk PCode.toCst cstsOk cstOk exprOk argsOk fmtOk_dec f
     (ForLayout.broken != .flat) = true := rfl
 @[text_ok, inherit_doc line_ne_flat] theorem tall_ne_flat :
     (ForLayout.tall != .flat) = true := rfl
-/-- A loop is good if its four parts are. The builders write the step and the body the same way in
+/-- No `leave`, `break` or `continue` ends the list of statements (`Midfall.Ir.noJumpL`, of the Yul
+    that it prints). Asked of a loop's init and post block. -/
+def stayL (l : List PCode) : Bool := noJumpL (toAstL (toCstL l))
+/-- The empty list has no jump. -/
+@[text_ok] theorem stayL_nil : stayL [] = true := rfl
+/-- A `let` is no jump. The init blocks of the builders are made of these. -/
+@[text_ok] theorem stayL_letE (x : String) (e : PExpr) (l : List PCode) :
+    stayL (.letE x e :: l) = stayL l := by
+  simp [stayL, toCstL, PCode.toCst, toAstL, Cst.toAst, noJumpL, noJump]
+/-- An assignment is no jump. The post blocks of the builders are made of these. -/
+@[text_ok] theorem stayL_assign (x : String) (e : PExpr) (l : List PCode) :
+    stayL (.assign x e :: l) = stayL l := by
+  simp [stayL, toCstL, PCode.toCst, toAstL, Cst.toAst, noJumpL, noJump]
+/-- A loop is good if its four parts are and nothing jumps out of its init or post block. The
+    builders write the step and the body the same way in
     every iteration, so iteration 0 stands for all. The body has no comments if the loop is on one
     line (`flat`). -/
 @[text_ok] theorem codeOk_forN (n : Nat) (init : List PCode) (c : PExpr)
     (post body : Nat → List PCode) (lay : ForLayout) :
     codeOk T cm (.forN n init c post body lay) = (okL T (cm && lay == .tall) init && pOk T true c &&
-      okL T false (post 0) && okL T (cm && lay != .flat) (body 0)) := by simp [okL, pOk]
+      okL T false (post 0) && okL T (cm && lay != .flat) (body 0) && stayL init &&
+      stayL (post 0)) := by simp [okL, pOk, stayL]
 /-- A call is good if the names and the arguments are, and if a `let` has a name. -/
 @[text_ok] theorem codeOk_call (d : Bool) (rs : List String) (f : String) (as : List PExpr)
     (inst : List ACode) : codeOk T cm (.call d rs f as inst) =

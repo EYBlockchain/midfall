@@ -64,21 +64,19 @@ def certificateCase (c : Case) (rec : Recorded) (root : Nat) :
   return (es.length, diff)
 
 /-- **The run**: every circuit under `root`, or those named. Exit code 0 when nothing differs. A
-    program that the compiler refuses is reported with the reason, and is no failure. -/
+    program that the compiler refuses is reported with the reason; it counts as not compared, which is
+    a failure for a circuit of the folder's list (`missing`). -/
 def certificateMain (root : String) (only : List String) : IO UInt32 := do
   let dirs := (← System.FilePath.readDir root).filter fun d =>
     only.isEmpty || only.contains d.fileName
   let mut bad := 0
   let mut n := 0
   let mut refused := 0
+  let mut done : List String := []
   for d in dirs.qsort (·.fileName < ·.fileName) do
     unless ← (d.path / "generator_config.json").pathExists do continue
     let c ← match ← Case.read d.path with
-      | .error e =>
-          unless e.startsWith "outside" do
-            IO.println s!"{d.fileName}: FAIL {e}"
-            bad := bad + 1
-          continue
+      | .error e => bad := bad + (← notRead d.fileName e); continue
       | .ok c => pure c
     let rec ← IO.ofExcept (← Recorded.read d.path)
     let cert ← IO.ofExcept (jParse (← IO.FS.readFile (d.path / "quotient_certificate.json")))
@@ -86,11 +84,16 @@ def certificateMain (root : String) (only : List String) : IO UInt32 := do
       | throw (IO.userError "no certificate hash")
     match certificateCase c rec hash with
     | .error e => IO.println s!"{c.name}: refused, {e}"; refused := refused + 1
-    | .ok (k, []) => IO.println s!"{c.name}: EQUAL, {k} identities"; n := n + 1
+    | .ok (k, []) =>
+        IO.println s!"{c.name}: EQUAL, {k} identities"
+        n := n + 1
+        done := c.name :: done
     | .ok (_, l) =>
+        done := c.name :: done
         IO.println s!"{c.name}: FAIL"
         for e in l.take 8 do IO.println s!"  {e}"
         bad := bad + 1
+  bad := bad + (← missing root only done (·.inV1))
   IO.println s!"{n} certificates equal, {refused} programs refused, {bad} failures"
   return if bad == 0 && n > 0 then 0 else 1
 

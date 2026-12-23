@@ -135,8 +135,11 @@ theorem pairing_answer (hP : HonestPrecompiles Pc product) (h : Eip2537.Holds g1
     rw [Midfall.Yul.pairingOutput, hv]; rfl
   have k1 : (Midfall.Yul.pairingRelation product).output = Midfall.Yul.pairingOutput product := rfl
   have k2 : (Midfall.Yul.pairingRelation product).validInput = pairingValidInput := rfl
+  have hs : SentByContract (BitVec.ofNat 256 0x0f) F.data.toList := by
+    rw [← hw]
+    exact .inr (.inr (.inr ⟨rfl, Midfall.Proofs.Yul.Bytes.wordsBytes_length f 24⟩))
   have ha := honest_output hP (rel := Midfall.Yul.pairingRelation product)
-    (by simp [Midfall.Yul.honestRelations]) F (by rw [k2]; exact hv) (by rw [k1]; exact ho)
+    (by simp [Midfall.Yul.honestRelations]) F hs (by rw [k2]; exact hv) (by rw [k1]; exact ho)
   have h01 : (1 : U256) ≠ 0 := by decide
   refine ⟨if product F then 1 else 0, ?_, ?_, ?_⟩
   · rw [hw]

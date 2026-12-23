@@ -1,5 +1,6 @@
 import Midfall.Gen.KeyContract
 import Midfall.Gen.Shell
+import Midfall.Ir.LoopHead
 import Midfall.Spec.Text
 
 /-!
@@ -12,6 +13,9 @@ something else than the tree. This file is the generator's own test against that
 of a contract's lines when every name, number format and comment in its assembly can be written and
 read back. `Midfall.Proofs.Text.Printed` proves that it is enough: the reader of
 `Midfall.Spec.Text` then finds the trees' tokens in the text. Layer 3 (`Gen`) of SPEC §5.3.
+
+It has one condition that is not about reading back: no loop is left from its init or post block
+(`Midfall.Ir.LoopHead`), a case that the Yul semantics leaves out.
 
 It asks more than `badNames` of `Midfall.Gen.Names`, which only compares the names of constants in
 the assembly with their declarations, and serves to say which constant is wrong.
@@ -85,7 +89,12 @@ mutual
 /-- The statement can be written and read back. A loop's condition is always printed on one line,
     without its comments. A loop's init block is put on one line but for the layout `tall`, and its
     post block always gets something behind its last line, so the post block may have no comment
-    (one before its last line would do no harm in the layout `tall`; it is refused too). -/
+    (one before its last line would do no harm in the layout `tall`; it is refused too).
+
+    The last two conditions on a loop are not about the text: no `leave`, `break` or `continue` ends
+    its init or post block (`Midfall.Ir.noJumpL`), because the Yul semantics has no rule for that,
+    while solc compiles a `leave` there. They are here because this test visits every loop of every
+    assembly block. No builder writes such a loop (`Midfall.Proofs.Coverage.Text.codeOk_forN`). -/
 def cstOk (T : Table) (cm : Bool) : Cst → Bool
   | .letDecl xs e => !xs.isEmpty && xs.all (nameOk T) &&
       (match e with | some e => exprOk T cm e | none => true)
@@ -94,7 +103,8 @@ def cstOk (T : Table) (cm : Bool) : Cst → Bool
   | .block b => cstsOk T cm b
   | .cond c b fl => exprOk T cm c && cstsOk T (cm && !fl) b
   | .forLoop i c p b lay => cstsOk T (cm && lay == .tall) i && exprOk T true c &&
-      cstsOk T false p && cstsOk T (cm && lay != .flat) b
+      cstsOk T false p && cstsOk T (cm && lay != .flat) b && noJumpL (toAstL i) &&
+      noJumpL (toAstL p)
   | .funDef f ps rs b => nameOk T f && ps.all (nameOk T) && rs.all (nameOk T) && cstsOk T cm b
   | .switch e n key arm fmt => exprOk T cm e && ((List.range n).all fun j =>
       (fmt j).pre.all (triviaOk cm) && fmtOk T (key j) (fmt j).key &&

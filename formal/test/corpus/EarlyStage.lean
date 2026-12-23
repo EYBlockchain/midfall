@@ -770,12 +770,14 @@ def main (args : List String) : IO UInt32 := do
   let root := args.headD "corpus/pin-outputs"
   let only := args.drop 1
   let mut bad := 0
-  let mut n := 0
+  let mut done : List String := []
   let mut total := 0
   for d in (← System.FilePath.readDir root).qsort (·.fileName < ·.fileName) do
     unless only.isEmpty || only.contains d.fileName do continue
     unless ← (d.path / "generator_config.json").pathExists do continue
-    let .ok c ← Case.read d.path | continue
+    let c ← match ← Case.read d.path with
+      | .error e => bad := bad + (← notRead d.fileName e); continue
+      | .ok c => pure c
     let rec ← IO.ofExcept (← Recorded.read d.path)
     let q := sizesOf rec
     let .ok p := Plan.of c.input q | IO.println s!"{c.name}: no plan"; continue
@@ -788,7 +790,7 @@ def main (args : List String) : IO UInt32 := do
       pieceChecks p vk inst cd ++ accChecks p vk ++ decoderChecks p ++
       garbageChecks p
     let wrong := checks.filter fun k => !k.2
-    n := n + 1
+    done := c.name :: done
     total := total + checks.length
     bad := bad + wrong.length
     IO.println s!"{c.name}: {checks.length} checks, {wrong.length} fail; ni {p.ni}, l \
@@ -797,7 +799,8 @@ def main (args : List String) : IO UInt32 := do
     for k in tailChecks p vk do IO.println s!"  tail, {k.1}: {k.2}"
     if c.name = "poseidon" then
       for k in [p.ni, 165, 166, 200] do IO.println s!"  table, {overrun c.input q k}"
-  IO.println s!"{n} circuits, {total} checks, {bad} failures"
-  return if bad == 0 && n > 0 then 0 else 1
+  bad := bad + (← missing root only done (·.planned))
+  IO.println s!"{done.length} circuits, {total} checks, {bad} failures"
+  return if bad == 0 && !done.isEmpty then 0 else 1
 
 end Midfall.Corpus.EarlyStage

@@ -1,7 +1,7 @@
 -- |
 -- Midfall.Conformance.Bundle
 --
--- Typed loading of the exporter bundle (docs/conformance-schema.md) through
+-- Typed loading of the exporter bundle (corpus/conformance/SCHEMA.md) through
 -- `Midfall.Common.Json`. Every field is read with a strict accessor: a missing key,
 -- a float where a nat is required, a hex string of the wrong width or the wrong
 -- case all fail rather than defaulting, which is the whole reason

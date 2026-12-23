@@ -16,6 +16,7 @@ or `Midfall.Proofs`.
 | `Sem.lean` | The meaning `sem`/`semL` on variables and store, with precompile answers by site (the oracle) |
 | `World.lean` | The call relations of the two worlds (`ordinaryCalls`, `mayFail`), named by the statements and the proofs |
 | `Check.lean` | The static state `SState` (scope, known values, meaningful slots, `clean`, flags) and the check `check`/`checkL` |
+| `LoopHead.lean` | The test that no `leave`, `break` or `continue` ends the init or post block of a loop (`headsOk`), a case for which the Yul semantics has no rule |
 | `Lint.lean` | The reads-before-writes lint (diagnostics only, unproved) |
 | `Deco.lean` | What the printed bytes depend on beyond the Yul: number formats (`NumFmt`), trivia lines (`Trivia`), the five `for` layouts (`ForLayout`), how a `switch` case is written (`CaseFmt`) |
 | `Cst.lean` | The decorated Yul tree the printer prints (`CExpr`, `Cst`) and its erasure to the vendored Yul syntax (`Cst.toAst`, `toAstL`) |

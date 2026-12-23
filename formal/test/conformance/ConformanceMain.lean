@@ -1,7 +1,7 @@
 -- |
 -- Conformance (exe root)
 --
--- The Phase 3 conformance runner (PLAN section 5, docs/conformance-schema.md).
+-- The Phase 3 conformance runner (PLAN section 5, corpus/conformance/SCHEMA.md).
 -- Built as `lake exe midfall-conformance`; the `lean_exe` stanza already exists in
 -- `lakefile.toml` and `defaultTargets` now names it, so `lake build` compiles it and
 -- a broken runner cannot hide.
@@ -10,11 +10,10 @@
 --
 --   lake exe midfall-conformance [bundle-dir]
 --
--- with `bundle-dir` defaulting to `fixtures/conformance/poseidon` under the Lean
--- tree. The bundle is produced by the Rust exporter:
---
---   cargo test -p halo2_solidity_verifier --features rust-verifier-trace \
---     --test conformance_export -- --nocapture
+-- with `bundle-dir` defaulting to `corpus/conformance/poseidon` under the Lean
+-- tree. The bundle is produced by the Rust exporter,
+-- `corpus/pin-outputs/helper/tests/conformance_export.rs`; the README of
+-- `corpus/conformance` says how to run it.
 --
 -- EXIT CODES ARE THE CONTRACT. 0 only when every comparison agreed and at least one
 -- comparison was made; 1 on any trace mismatch; 2 when the bundle itself could not

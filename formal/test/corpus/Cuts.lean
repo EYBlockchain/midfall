@@ -133,9 +133,13 @@ def boundsMain (root : String) (only : List String) : IO UInt32 := do
     only.isEmpty || only.contains d.fileName
   let mut bad := 0
   let mut n := 0
+  let mut done : List String := []
   for d in dirs.qsort (·.fileName < ·.fileName) do
     unless ← (d.path / "generator_config.json").pathExists do continue
-    let .ok c ← Case.read d.path | continue
+    let c ← match ← Case.read d.path with
+      | .error e => bad := bad + (← notRead d.fileName e); continue
+      | .ok c => pure c
+    done := c.name :: done
     let out := (mustRefuse.find? (·.1 = c.name)).isSome
     for mode in [LayoutMode.pin, .raised] do
       n := n + 1
@@ -146,20 +150,25 @@ def boundsMain (root : String) (only : List String) : IO UInt32 := do
         else if out then "a section fails, as it must" else "FAIL"}"
       for l in ls do IO.println s!"  {(l.take 400).toString}"
       if ls.isEmpty == out then bad := bad + 1
+  bad := bad + (← missing root only done (·.inV1))
   IO.println s!"{n} runs, {bad} not as expected"
-  return if bad == 0 then 0 else 1
+  return if bad == 0 && n > 0 then 0 else 1
 
-/-- The states at the cuts of the circuits named, in both layouts. -/
+/-- The states at the cuts of the circuits named, in both layouts. This prints what the proofs' bounds
+    were read from; it is no test, but it fails when no circuit is named or a state cannot be
+    computed. -/
 def cutsMain (root : String) (only : List String) : IO UInt32 := do
+  if only.isEmpty then IO.eprintln "usage: --cuts <corpus/pin-outputs> <name> …"; return 2
+  let mut bad := 0
   for n in only do
     let d : System.FilePath := root / n
     let c ← IO.ofExcept (← Case.read d)
     for mode in [LayoutMode.pin, .raised] do
       IO.println s!"{c.name}, {repr mode}:"
       match cutsCase c mode with
-      | .error e => IO.println s!"  FAIL {e}"
+      | .error e => IO.println s!"  FAIL {e}"; bad := bad + 1
       | .ok ls => for l in ls do IO.println l
-  return 0
+  return if bad == 0 then 0 else 1
 
 
 /-- The numbers that `OpeningFits` bounds: rotations, sets, members of the sets, and the largest
@@ -174,14 +183,20 @@ def openingSizes (I : GenInput) : String :=
 /-- **The class `Supported` (as tests, `supportedChecks`), against the generator**, on every circuit
     under `root`: the conditions that fail, whether `Plan.build` and `gen` succeed, and the sizes the
     conditions bound (point sets; public inputs and blinding rows against the Lagrange table;
-    the end of memory). A circuit is a failure when the class and `gen` disagree. -/
+    the end of memory). A circuit is a failure when the class and `gen` disagree, when it cannot be
+    read, or when it is in the folder's list and was not compared. -/
 def supportedMain (root : String) (only : List String) : IO UInt32 := do
   let dirs := (← System.FilePath.readDir root).filter fun d =>
     only.isEmpty || only.contains d.fileName
   let mut bad := 0
+  let mut wrong := 0
+  let mut done : List String := []
   for d in dirs.qsort (·.fileName < ·.fileName) do
     unless ← (d.path / "generator_config.json").pathExists do continue
-    let .ok c ← Case.read d.path | continue
+    let c ← match ← Case.read d.path with
+      | .error e => bad := bad + (← notRead d.fileName e); continue
+      | .ok c => pure c
+    done := c.name :: done
     let I := c.input
     let fails := (Midfall.Proofs.Coverage.supportedChecks I).filter (!·.2) |>.map (·.1)
     let built := Plan.build keccak256 I
@@ -194,11 +209,12 @@ def supportedMain (root : String) (only : List String) : IO UInt32 := do
           s!"{Midfall.Spec.keySize I.vk}, " ++ openingSizes I
       | .error e => s!"Plan.build: {(repr e).pretty.take 80}"
     let agree := fails.isEmpty == made || (fails.isEmpty && !built.toOption.isSome)
-    unless fails.isEmpty == made do bad := bad + 1
+    unless fails.isEmpty == made do wrong := wrong + 1
     let m := if fails.isEmpty then "inside" else s!"outside {fails}"
     let g := if made then "ok" else "refuses"
     IO.println (s!"{c.name}: {m} the class, gen {g}{if agree then "" else " DISAGREE"}; " ++ sizes)
-  IO.println s!"{bad} disagreements"
-  return if bad == 0 then 0 else 1
+  bad := bad + (← missing root only done (·.inV1))
+  IO.println s!"{done.length} circuits, {wrong} disagreements, {bad} other failures"
+  return if wrong == 0 && bad == 0 && !done.isEmpty then 0 else 1
 
 end Midfall.Corpus

@@ -341,17 +341,17 @@ def Midfall.Corpus.TranscriptStage.main (args : List String) : IO UInt32 := do
   let root :: bundles := args
     | IO.eprintln "usage: TranscriptStage <corpus/pin-outputs> <bundle of poseidon> …"; return 2
   let mut bad := 0
-  let mut read := 0
+  let mut done : List String := []
   let mut poseidon : Option Midfall.Gen.Plan := none
   for d in (← System.FilePath.readDir root).qsort (·.fileName < ·.fileName) do
     unless ← (d.path / "Halo2Verifier.sol").pathExists do continue
     match ← Case.read d.path with
-    | .error e => IO.println s!"{d.fileName}: skipped, {e}"
+    | .error e => bad := bad + (← notRead d.fileName e)
     | .ok c =>
         match Midfall.Gen.Plan.of c.input ⟨0, 0, 0, 0, 0⟩ with
         | .error e => IO.println s!"{c.name}: no plan, {repr e}"
         | .ok p =>
-            read := read + 1
+            done := c.name :: done
             if c.name == "poseidon" then poseidon := some p
             let P := p.protocol
             bad := bad + (← report s!"{c.name}: phases {P.advicePhases.map List.length} {
@@ -382,5 +382,6 @@ def Midfall.Corpus.TranscriptStage.main (args : List String) : IO UInt32 := do
         | .ok l =>
             for x in l do IO.println s!"  {x.1}: {if x.2 then "equal" else "DIFFERENT"}"
             bad := bad + (← report b l)
-  IO.println s!"{read} circuits and {bundles.length} proofs, {bad} failures"
-  return if bad == 0 && read > 0 then 0 else 1
+  bad := bad + (← missing root [] done (·.planned))
+  IO.println s!"{done.length} circuits and {bundles.length} proofs, {bad} failures"
+  return if bad == 0 && !done.isEmpty then 0 else 1

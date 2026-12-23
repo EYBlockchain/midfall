@@ -1,5 +1,7 @@
 import Midfall.Ir.Entry
 import Midfall.Proofs.Lowering.Block
+import Midfall.Proofs.Lowering.MayFail
+import Midfall.Proofs.Yul.WorldLe
 import Midfall.Statements
 
 /-!
@@ -17,6 +19,7 @@ world of the statements (`Midfall.Spec.Contract.Accepts`: calls answer as `P`, `
 ## Main definitions
 * `RomEntry`, `RomLinked`: what the read-only region asks of the entry state and of the chain.
 * `MainChecked I A`: the five facts about the generator's output that `memory_safe` needs.
+* `EndsRet p`: the code `p` ends with a `return`; needed where calls may fail.
 
 The slots meaningful when a block starts are `Layout.entryD` (`Midfall.Ir.Entry`).
 
@@ -34,6 +37,10 @@ The slots meaningful when a block starts are `Layout.entryD` (`Midfall.Ir.Entry`
 * `windowUntouched_empty`: an empty window (`hi ≤ lo`) is left alone by every block.
 * `windowUntouched_of_check_kill`: the statement for code checked from the entry state
   `Layout.entryD lo hi`, which kills the window and the read-only region.
+* `failingWindow_of_check`, `failingWindowUntouched_of_check_kill`,
+  `failingWindowUntouched_empty`: the same three facts in the world where any precompile call may
+  fail, for code that ends with a `return`.
+* `memorySafeDespiteFailures_of`: so the statement `Midfall.Statements.MemorySafeDespiteFailures`.
 * `memorySafe_of`: a generator whose every output satisfies `MainChecked` satisfies the proposed
   statement `Midfall.Statements.MemorySafe`.
 * `footprint_ofRegions`: the footprint fact of `MainChecked`, by a test on the table of regions.
@@ -55,6 +62,13 @@ entry state `Layout.entryD` meets the slot hypotheses by `DSet.has_kill`, except
 window,
 which `windowUntouched_empty` covers: two states that agree outside no byte are equal.
 `memorySafe_of` is `windowUntouched_of_check_kill` at `[0x80, I.layoutBase)`, in the linked worlds.
+
+Where calls may fail, (i) is again the frame. For (ii) soundness is not enough: it gives a run from
+the second state, but for a choice of failing calls that we do not control. Two choices suffice. A
+run that returns met no failure that mattered, so the run without failures returns the same word
+(`mono_semL`). For a run that reverts, the run in which every call fails reverts too. Both are runs
+of a world with exact answers, where soundness has one meaning, and such runs are runs of the larger
+world (`step_mono`).
 
 ## Assumptions
 For the statement form: the block has the shape `IsBlockOf` (decision 40), and the chain state holds
@@ -98,6 +112,29 @@ theorem post_halted {L : Layout} {env : ExecEnv} {fs : Option (List String)} {n0
       obtain ⟨rfl, hr2, -⟩ := h2
       exact ⟨rfl, hr1.trans hr2.symm⟩
 
+/-- **The invariant does not look into the window**: if it holds at `st`, and no meaningful slot
+    meets the window (`hD`), it holds at every state that differs from `st` only there, for the
+    same store and variables. Used by `window_of_check` and `failingWindow_of_check`. -/
+theorem inv_agreeOutside {L : Layout} {env : ExecEnv} {S : SState} {σ : Store} {V : Vars}
+    {st st₂ : EvmState} {lo hi : Nat}
+    (hD : ∀ r i, S.D.has L r i = true → ivDisjoint (L.addr r i, 32) (lo, hi - lo) = true)
+    (hI : Inv L env S σ V st) (hag : AgreeOutside lo hi st st₂) : Inv L env S σ V st₂ := by
+  obtain ⟨heq, hout⟩ := hag
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := hI
+  have hh : st₂.halted = st.halted := by rw [heq]
+  have he : st₂.env = st.env := by rw [heq]
+  -- A byte of a meaningful slot is outside the window, hence the same at both states.
+  have hsame : ∀ r i, S.D.has L r i = true → ∀ k < 32,
+      st₂.memory (L.addr r i + k) = st.memory (L.addr r i + k) := fun r i hri k hk => by
+    have hd := hD r i hri
+    simp only [ivDisjoint, Bool.or_eq_true, decide_eq_true_eq] at hd
+    exact hout _ (by omega)
+  refine ⟨h1, h2, h3, ⟨fun r i hri => ?_, fun ro hr i hi hri k hk => ?_, h4.2.2⟩, hh.trans h5,
+    he.trans h6, h7, h8⟩
+  · rw [← h4.1 r i hri]
+    exact Word.loadWord_congr _ _ _ fun k hk => hsame r i hri k hk
+  · rw [hsame _ _ hri k hk]; exact h4.2.1 ro hr i hi hri k hk
+
 /-- **Checked code leaves a window of memory alone.** Reading guide:
     * Statement: let the check accept `p` from `S` outside any function, with call sites
       `0 … n-1`, and let the window `[lo, hi)` miss the layout's footprint (`hfp`) and the bytes of
@@ -138,22 +175,8 @@ theorem window_of_check (P : Precompiles) (C : Ctx)
   have T := holds_ordinaryAny P C p S R h n hs env funs hF V σ st hI
   refine ⟨fun V' st' o hr a h1 h2 => (T.1 V' st' o hr).2 a (hfp a h1 h2), ?_⟩
   -- (2)
-  rintro st₂ ⟨heq, hout⟩ V' st' o hr
-  have hI₂ : Inv C.L env S σ V st₂ := by
-    obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := hI
-    have hh : st₂.halted = st.halted := by rw [heq]
-    have he : st₂.env = st.env := by rw [heq]
-    -- A byte of a meaningful slot is outside the window, hence the same at both states.
-    have hsame : ∀ r i, S.D.has C.L r i = true → ∀ k < 32,
-        st₂.memory (C.L.addr r i + k) = st.memory (C.L.addr r i + k) := fun r i hri k hk => by
-      have hd := hD r i hri
-      simp only [ivDisjoint, Bool.or_eq_true, decide_eq_true_eq] at hd
-      exact hout _ (by omega)
-    refine ⟨h1, h2, h3, ⟨fun r i hri => ?_, fun ro hr i hi hri k hk => ?_, h4.2.2⟩, hh.trans h5,
-      he.trans h6, h7, h8⟩
-    · rw [← h4.1 r i hri]
-      exact Word.loadWord_congr _ _ _ fun k hk => hsame r i hri k hk
-    · rw [hsame _ _ hri k hk]; exact h4.2.1 ro hr i hi hri k hk
+  intro st₂ hag V' st' o hr
+  have hI₂ : Inv C.L env S σ V st₂ := inv_agreeOutside hD hI hag
   -- (3)
   obtain ⟨V'', st₂', o'', hr₂, hq₂, -⟩ :=
     (holds_ordinaryAny P C p S R h n hs env funs hF V σ st₂ hI₂).2
@@ -337,6 +360,170 @@ theorem windowUntouched_of_check_kill (C : Ctx) (World : ExecEnv → Prop)
       ⟨fun ro hr => ⟨hv ro hr, entryD_rom C.L lo hi ro hr⟩, entryD_tab C.L lo hi⟩ R h n hs lo hi hfp
       (entryD_window C.L lo hi hlh)
 
+/-! ### The world where any precompile call may fail -/
+
+/-- **The code ends with a `return`**: its last statement is `return(a, 0x20)`. So its meaning never
+    ends normally (`endsRet_next`). The main block of every generated contract is such code
+    (`Midfall.Ir.finalPC`). -/
+def EndsRet (p : List ACode) : Prop := ∃ q a r i, p = q ++ [.ret a r i]
+
+/-- Code before does not change how it ends. Used by `endsRet_of_assemble`. -/
+theorem EndsRet.append {p : List ACode} (h : EndsRet p) (l : List ACode) : EndsRet (l ++ p) := by
+  obtain ⟨q, a, r, i, rfl⟩ := h
+  exact ⟨l ++ q, a, r, i, (List.append_assoc ..).symm⟩
+
+/-- Code that ends with a `return` does not end normally, whatever the precompiles answer. Used by
+    `failingWindow_of_check`. -/
+theorem endsRet_next {p : List ACode} (h : EndsRet p) (C : Ctx) (env : ExecEnv) (ω : Oracle)
+    (V : Vars) (σ : Store) (V' : Vars) (σ' : Store) : semL C env ω p V σ ≠ .next V' σ' := by
+  -- Induction on the statements before the `return`: one that ends normally hands over to the rest.
+  obtain ⟨q, a, r, i, rfl⟩ := h
+  induction q generalizing V σ with
+  | nil => simp [semL, ACode.sem]
+  | cons c q ih =>
+      simp only [List.cons_append, semL]
+      cases hc : c.sem C env ω V σ with
+      | next V₁ σ₁ => exact ih V₁ σ₁
+      | _ => simp
+
+/-- **Checked code leaves a window of memory alone, whichever precompile calls fail.** Reading
+    guide:
+    * Statement: as `window_of_check`, in the world of
+      `Midfall.Spec.Contract.AcceptsDespiteFailures`, where every precompile call may fail or answer
+      as `P`: (i) every run ends with each byte of the window as it was; (ii) for every run from
+      `st` there is a run from `st₂` with the same outcome and the same `halted` field.
+    * Hypotheses: those of `window_of_check`, and `hret`: the code ends with a `return`.
+    * What `hret` is for: soundness says how a run ends for *some* choice of failing calls, and
+      that some run exists, but not that a run exists for a choice given in advance. So for (ii)
+      the run from `st₂` is not the one in which the same calls fail. If the given run returns a
+      word, the run without failures returns it too (`mono_semL`), and exists from `st₂`. If it
+      reverts, then so does the run in which every call fails: the check allows
+      a `return` only where no call has failed, so were it to return, it would have made no call,
+      and the given run would return as well. A
+      normal end would be a third case; `hret` excludes it.
+    * It does not say: which calls fail in the run from `st₂`.
+    * Used by `failingWindowUntouched_of_check_kill`. -/
+theorem failingWindow_of_check (P : Precompiles) (C : Ctx)
+    (p : List ACode) (S : SState) (R : CRes) (hret : EndsRet p)
+    (h : checkL C none S 0 p = .ok R) (n : Nat) (hs : sitesL p 0 = some n) (lo hi : Nat)
+    (hfp : ∀ a, lo ≤ a → a < hi → ¬ C.L.InFootprint a)
+    (hD : ∀ r i, S.D.has C.L r i = true → ivDisjoint (C.L.addr r i, 32) (lo, hi - lo) = true)
+    (env : ExecEnv) (V : Vars) (σ : Store) (st : EvmState) (hI : Inv C.L env S σ V st) :
+    (∀ V' st' o, Step (DG (Midfall.Ir.mayFail P) ExternalGas.any)
+        [scopeOf C.F] V st (.stmts (emitL p)) (.sres V' st' o) →
+        ∀ a, lo ≤ a → a < hi → st'.memory a = st.memory a) ∧
+    (∀ st₂, AgreeOutside lo hi st st₂ → ∀ V' st' o,
+      Step (DG (Midfall.Ir.mayFail P) ExternalGas.any)
+        [scopeOf C.F] V st (.stmts (emitL p)) (.sres V' st' o) →
+      ∃ V'' st₂', Step (DG (Midfall.Ir.mayFail P) ExternalGas.any)
+          [scopeOf C.F] V st₂ (.stmts (emitL p)) (.sres V'' st₂' o) ∧
+        st₂'.halted = st'.halted) := by
+  -- Strategy: (1) soundness at `st` gives the frame, hence (i), and the choice `c` of failing calls
+  -- that the given run follows; (2) from `st₂`, a precompile function `Q` whose answers the world
+  -- permits at every call has a run that ends as the meaning at `Q` says; (3) the two cases, with
+  -- `Q = P` when the given run returns and `Q` = "always fail" when it reverts.
+  have T := holds_of_check (World.mayFail P) C p S R h n hs env [scopeOf C.F]
+    (FunsOk.of_scope C.F []) V σ st (Oracle.chosen P fun _ => false) ⟨_, rfl⟩ hI
+  refine ⟨fun V' st' o hr a h1 h2 => (T.1 V' st' o hr).2 a (hfp a h1 h2), ?_⟩
+  intro st₂ hag V' st' o hr
+  obtain ⟨⟨_, ⟨c, rfl⟩, _, hq⟩, _⟩ := T.1 V' st' o hr
+  simp only at hq
+  have hI₂ : Inv C.L env S σ V st₂ := inv_agreeOutside hD hI hag
+  -- (2)
+  have run (Q : Precompiles)
+      (hQ : ∀ req s r, (ordinaryCalls Q).Call req s r → (Midfall.Ir.mayFail P).Call req s r) :
+      ∃ V'' st₂' o'', Step (DG (Midfall.Ir.mayFail P) ExternalGas.any) [scopeOf C.F] V st₂
+          (.stmts (emitL p)) (.sres V'' st₂' o'') ∧
+        Post C.L env none S.ns.length (semL C env (Oracle.ordinary Q) p V σ) R V'' st₂' o'' := by
+    obtain ⟨V'', st₂', o'', hr₂, hq₂, -⟩ := (holds_ordinaryAny Q C p S R h n hs env [scopeOf C.F]
+      (FunsOk.of_scope C.F []) V σ st₂ hI₂).2
+    have hr₂ := step_mono hQ hr₂
+    have hf : castFuns (c₁ := ordinaryCalls Q) (c₂ := Midfall.Ir.mayFail P) (g := ExternalGas.any)
+        [scopeOf C.F] = [scopeOf C.F] := by
+      simp [castFuns, scopeOf, castDecl, FnSig.decl]
+    rw [hf] at hr₂
+    exact ⟨V'', st₂', o'', hr₂, hq₂⟩
+  -- (3)
+  cases hsem : semL C env (Oracle.chosen P c) p V σ with
+  | next V₁ σ₁ => exact absurd hsem (endsRet_next hret C env _ V σ V₁ σ₁)
+  | «leave» V₁ σ₁ => rw [hsem] at hq; obtain ⟨_, _, _, _, hf, _⟩ := hq; cases hf
+  | returned w σ₁ =>
+      rw [hsem] at hq
+      -- The given run returned on a path without failure: without failures the word is the same.
+      have hord : semL C env (Oracle.ordinary P) p V σ = .returned w σ₁ := by
+        rw [mono_semL C env (chosen_le P c) p V σ (by rw [hsem]; exact hq.2.2), hsem]
+      obtain ⟨V'', st₂', o'', hr₂, hq₂⟩ := run P fun _ _ _ hc => .inr (Option.some.inj hc).symm
+      rw [hord] at hq₂
+      obtain ⟨rfl, hh, -⟩ := hq
+      obtain ⟨rfl, hh₂, -⟩ := hq₂
+      exact ⟨V'', st₂', hr₂, hh₂.trans hh.symm⟩
+  | reject =>
+      rw [hsem] at hq
+      obtain ⟨V'', st₂', o'', hr₂, hq₂⟩ :=
+        run (fun _ _ => none) fun _ _ _ hc => .inl (Option.some.inj hc).symm
+      cases hall : semL C env (Oracle.ordinary fun _ _ => none) p V σ with
+      | next V₁ σ₁ => exact absurd hall (endsRet_next hret C env _ V σ V₁ σ₁)
+      | «leave» V₁ σ₁ => rw [hall] at hq₂; obtain ⟨_, _, _, _, hf, _⟩ := hq₂; cases hf
+      | returned w σ₁ =>
+          -- It returned although every call fails, so the given run would return as well.
+          rw [hall] at hq₂
+          have := mono_semL C env (ω1 := Oracle.ordinary fun _ _ => none)
+            (ω2 := Oracle.chosen P c) (fun _ _ _ => .inl rfl) p V σ
+            (by rw [hall]; exact hq₂.2.2)
+          rw [hsem, hall] at this
+          cases this
+      | reject =>
+          rw [hall] at hq₂
+          obtain ⟨rfl, hh⟩ := hq
+          obtain ⟨rfl, hh₂⟩ := hq₂
+          exact ⟨V'', st₂', hr₂, Eq.trans hh₂ (Eq.symm hh)⟩
+
+/-- **An empty window is left alone by every block, whichever calls fail**: as
+    `windowUntouched_empty`. Used by `failingWindowUntouched_of_check_kill`. -/
+theorem failingWindowUntouched_empty (World : ExecEnv → Prop) (lo hi : Nat) (hlh : hi ≤ lo)
+    (b : Block EVM.Op) : WindowUntouchedDespiteFailures World lo hi b := by
+  refine ⟨fun _ _ _ _ _ _ _ _ a h1 h2 => absurd (Nat.lt_of_le_of_lt h1 h2) (by omega), ?_⟩
+  rintro P st₁ st₂ _ _ ⟨heq, hout⟩ V' st₁' o hr
+  have hm : st₂.memory = st₁.memory := funext fun a => hout a (by omega)
+  rw [hm] at heq
+  subst heq
+  exact ⟨V', st₁', hr, rfl⟩
+
+/-- **The memory-window statement in the world where calls may fail**, for code checked from the
+    entry state `Layout.entryD`. Reading guide:
+    * Statement: `Midfall.WindowUntouchedDespiteFailures World lo hi b` for every main block `b` of
+      the code `p`.
+    * Hypotheses: those of `windowUntouched_of_check_kill`, and `hret`: the code ends with a
+      `return` (`failingWindow_of_check` says what for).
+    * It does not say: anything about the first assembly block.
+    * Used by `memorySafeDespiteFailures_of`, with `lo = 0x80` and `hi` the layout's base. -/
+theorem failingWindowUntouched_of_check_kill (C : Ctx) (World : ExecEnv → Prop)
+    (hW : ∀ W, World W → RomLinked C.L W) (hv : ∀ ro, C.L.rom = some ro → ro.var = "vk")
+    (p : List ACode) (b : List (Stmt EVM.Op)) (hb : IsBlockOf C.F p b) (hret : EndsRet p)
+    (lo hi : Nat) (R : CRes)
+    (h : checkL C none
+        { ns := ["vk", "shell_selector"], K := [], D := C.L.entryD lo hi, clean := true,
+          flags := [] } 0 p = .ok R)
+    (n : Nat) (hs : sitesL p 0 = some n) (hfp : ∀ a, lo ≤ a → a < hi → ¬ C.L.InFootprint a) :
+    WindowUntouchedDespiteFailures World lo hi b := by
+  by_cases hlh : hi ≤ lo
+  · exact failingWindowUntouched_empty World lo hi hlh _
+  -- As in `windowUntouched_of_check`: unwrap the block, move its run to the erasure, apply the
+  -- theorem on checked code, and move the second run back.
+  have hE : RomEntry C.L (C.L.entryD lo hi) :=
+    ⟨fun ro hr => ⟨hv ro hr, entryD_rom C.L lo hi ro hr⟩, entryD_tab C.L lo hi⟩
+  have key (P : Precompiles) (st : EvmState) (hh : st.halted = none) (hw : World st.env) :=
+    failingWindow_of_check P C p _ R hret h n hs lo hi hfp (entryD_window C.L lo hi hlh) st.env
+      _ _ st (inv_entry C.L _ hE st hh (hW _ hw))
+  refine ⟨fun P st V' st' o hh hw hr => ?_, fun P st₁ st₂ hh hw hag V' st₁' o hr => ?_⟩
+  · cases hr with
+    | block hr => exact (key P st hh hw).1 _ _ _ ((step_block hb [] _ _ _ _ _).mp hr)
+  · cases hr with
+    | block hr =>
+        obtain ⟨V'', st₂', hr₂, hh₂⟩ :=
+          (key P st₁ hh hw).2 st₂ hag _ _ _ ((step_block hb [] _ _ _ _ _).mp hr)
+        exact ⟨_, st₂', Step.block ((step_block hb [] _ _ _ _ _).mpr hr₂), hh₂⟩
+
 /-! ### What the generator must establish -/
 
 /-- **The footprint of a layout made from a table misses a window that every entry misses**: the
@@ -404,6 +591,26 @@ theorem memorySafe_of (gen : Midfall.Generator)
   obtain ⟨hb, ⟨R, hc⟩, ⟨n, hs⟩, hfp, hrom⟩ := h H I A hA
   refine windowUntouched_of_check_kill A.ctx (Midfall.Spec.Linked A) (fun W hL ro hr => ?_)
     (fun ro hr => (hrom ro hr).1) A.code A.main hb 0x80 I.layoutBase R hc n hs hfp
+  rw [hL.code, (hrom ro hr).2]; rfl
+
+/-- **`MemorySafeDespiteFailures` from what the generator establishes.** Reading guide:
+    * Statement: if every output of `gen` satisfies `MainChecked` and has a main code that ends with
+      a `return`, then on every input that `gen` accepts, in every chain state where the verifier is
+      linked to its key contract, the main assembly block neither changes nor depends on the bytes
+      of `[0x80, I.layoutBase)`, whichever precompile calls fail.
+    * Hypotheses: `h`, the facts for each output. The second is the one that `memorySafe_of` does
+      not need.
+    * It does not say: that a given generator establishes them.
+    * Proof: `failingWindowUntouched_of_check_kill` at `lo = 0x80`, `hi = I.layoutBase`.
+    * Used by: `Midfall.Proofs.gen_memorySafeDespiteFailures`. -/
+theorem memorySafeDespiteFailures_of (gen : Midfall.Generator)
+    (h : ∀ H I A, gen H I = .ok A → MainChecked I A ∧ EndsRet A.code) :
+    Midfall.Statements.MemorySafeDespiteFailures gen := by
+  intro H I A hA
+  obtain ⟨⟨hb, ⟨R, hc⟩, ⟨n, hs⟩, hfp, hrom⟩, hret⟩ := h H I A hA
+  refine failingWindowUntouched_of_check_kill A.ctx (Midfall.Spec.Linked A)
+    (fun W hL ro hr => ?_) (fun ro hr => (hrom ro hr).1) A.code A.main hb hret 0x80 I.layoutBase R
+    hc n hs hfp
   rw [hL.code, (hrom ro hr).2]; rfl
 
 /-- **A call to a linked verifier starts in a linked chain state.** `Shell.callState` changes the

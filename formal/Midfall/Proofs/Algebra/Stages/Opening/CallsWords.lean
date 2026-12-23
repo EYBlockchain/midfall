@@ -18,6 +18,7 @@ None.
 ## Main statements
 * `wordsBytes_of_words`: **words read from a byte string, written back, are the string.**
 * `honest_output`: an honest precompile answers what the model computes.
+* `sent_msm`: the shape that the assumption asks for, for a multiplication.
 * `msm_answer`: **the call of `G1MSM`.**
 * `add_answer`: **the call of `G1ADD`.**
 * `flagCall_point`: **the guarded call whose answer is a point.**
@@ -74,14 +75,24 @@ theorem wordsBytes_pt {G : Type} [Group G] {g1 : G1Codec G} (hc : G1CodecLaws g1
 
 /-! ### The answers -/
 
-/-- **An honest precompile answers what the model computes**, on an input that the model accepts. -/
+/-- **An honest precompile answers what the model computes**, on an input that the model accepts and
+    that has the shape of the contract's calls (`hs`, `Midfall.Spec.SentByContract`: the caller
+    gives the length). -/
 theorem honest_output {Pc : Precompiles} {product : Midfall.Yul.PairingProduct}
     (hP : HonestPrecompiles Pc product) {rel : Midfall.Yul.ExternalCallRelation}
     (hr : rel ∈ Midfall.Yul.honestRelations product) (b : Bytes) {o : Bytes}
+    (hs : SentByContract rel.address b.data.toList)
     (hv : rel.validInput b = true) (ho : rel.output b = some o) :
     Pc rel.address b.data.toList = some o.data.toList := by
-  rw [hP rel hr]
+  rw [hP rel hr _ hs]
   simp [Midfall.Yul.ExternalCallRelation.respond, hv, ho]
+
+/-- **`k ≥ 1` pairs of five words are a multiplication that the contract can send**: 160 bytes for
+    each pair. Used by `msm_answer`, `msm_points`. -/
+theorem sent_msm (k : ℕ) (hk : 0 < k) (f : ℕ → U256) :
+    SentByContract (BitVec.ofNat 256 0x0c) (wordsBytes f (5 * k)) := by
+  have hl : (wordsBytes f (5 * k)).length = 160 * k := by rw [wordsBytes_length]; omega
+  exact .inr (.inr (.inl ⟨rfl, by omega, k, hl⟩))
 
 section Answers
 variable {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
@@ -123,10 +134,12 @@ theorem msm_answer (hP : HonestPrecompiles Pc product) (h : Eip2537.Holds g1 c�
       (∀ j < 4, f (5 * i + j) = ptWord g1 q.1 j) ∧ f (5 * i + 4) = wd q.2) :
     Pc (BitVec.ofNat 256 0x0c) (Midfall.Ir.Bytes.wordsBytes f (5 * ps.length)) =
       some (g1.toEip (ps.map fun q => gsmul q.2 q.1).prod).data.toList := by
-  rw [msmFrame_words hc ps f hf]
+  -- `k ≥ 1` pairs of five words are a positive multiple of 160 bytes
+  have hs := sent_msm ps.length (List.length_pos_iff.2 hne) f
+  rw [msmFrame_words hc ps f hf] at hs ⊢
   have ho := g1MsmOutput_pairs h hc ps hne
   refine honest_output hP (rel := Midfall.Yul.g1MsmRelation)
-    (by simp [Midfall.Yul.honestRelations]) _ ?_ ho
+    (by simp [Midfall.Yul.honestRelations]) _ hs ?_ ho
   show Midfall.Yul.g1MsmValidInput _ = true
   rw [Midfall.Yul.g1MsmValidInput, g1MsmPairs_frame hc ps hne]
   exact msmPairs_valid h ps
@@ -156,9 +169,11 @@ theorem add_answer (hP : HonestPrecompiles Pc product) (h : Eip2537.Holds g1 c�
     · intro h; cases h
   have e1 : Midfall.Yul.g1AddRelation.output = Midfall.Yul.g1AddOutput := rfl
   have e2 : Midfall.Yul.g1AddRelation.validInput = Midfall.Yul.g1AddValidInput := rfl
-  rw [hw]
+  have hs : SentByContract (BitVec.ofNat 256 0x0b) (wordsBytes f 8) :=
+    .inr (.inl ⟨rfl, wordsBytes_length f 8⟩)
+  rw [hw] at hs ⊢
   exact honest_output hP (rel := Midfall.Yul.g1AddRelation)
-    (by simp [Midfall.Yul.honestRelations]) (Midfall.Yul.g1AddFrame (g1.toEip Q) (g1.toEip R))
+    (by simp [Midfall.Yul.honestRelations]) (Midfall.Yul.g1AddFrame (g1.toEip Q) (g1.toEip R)) hs
     (by rw [e2]; exact hv _ _ ho) (by rw [e1]; exact ho)
 
 /-! ### The guarded call -/

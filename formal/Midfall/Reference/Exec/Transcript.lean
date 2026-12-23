@@ -357,7 +357,7 @@ def transcriptKats_ok : Bool :=
   [ transcriptKat_eof, transcriptKat_decode, transcriptKat_read,
     transcriptKat_empty, transcriptKat_trailing, transcriptKat_reseed,
     transcriptKat_chain, transcriptKat_readN,
-    transcriptKat_keccak, transcriptKat_challenge ].all id
+    transcriptKat_keccak, transcriptKat_challenge, codecKat_endianness ].all id
 
 #guard transcriptKats_ok
 end Midfall.Halo2

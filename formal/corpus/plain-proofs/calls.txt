@@ -1,0 +1,21 @@
+# The files of recorded calls that must be here, one <name>.json for each line. tools/gates.py runs each
+# and fails when one is missing or not in the list. refused: the Lean generator refuses the key, so the
+# run is given --refused and only the port is compared.
+bitcoin-signature                                 accepted
+ecc-ops                                           accepted
+ethereum-signature                                refused
+hybrid-mt                                         accepted
+membership                                        accepted
+native-gadget                                     accepted
+poseidon                                          accepted
+poseidon--no-truncated-challenges                 accepted
+rsa-signature                                     accepted
+schnorr-sig                                       accepted
+sha-preimage                                      accepted
+shape-1-simple-selector-current-row-fixed-scale   accepted
+shape-2-next-rotation-permutation                 accepted
+shape-3-second-phase-lookup                       accepted
+shape-4-trash-additive-selector-with-lookup       accepted
+shape-5-complex-selector-second-phase-permutation accepted
+shape-6-additive-selector-phase2-permutation      accepted
+shape-7-full-mixed-lookup-permutation-shape       accepted

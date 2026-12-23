@@ -25,7 +25,9 @@ contract's precompile function. Imported by those two files.
   baseline commit.
 * `CallRequest`, `CallOutcome`, `ExternalCallRelation`, one relation per precompile, and
   `honestRelations product`; `PairingProduct`, the one result not computed.
-* The `…Kats_ok` known-answer checks.
+* The `…Kats_ok` known-answer checks. Two groups beside the frames the generator builds: short and
+  oversized modexp inputs (`modexpShortHeaderKats_ok`, `modexpEdgeKats_ok`), and one check per
+  EIP-2537 error case (`g1AddFailureKats_ok`, `g1MsmFailureKats_ok`, `pairingFailureKats_ok`).
 
 ## Main statements
 None (definitions only). The `…Kats_ok` Booleans are checked by `#guard` when the file is
@@ -47,6 +49,7 @@ None is made here. What is and is not modelled:
 | the G1ADD and G1MSM results | computed |
 | the PAIRING_CHECK result | not computed (it needs Fp12); the parameter `PairingProduct` |
 | the modexp result (base^exp) mod modulus | computed by square-and-multiply |
+| EIP-198 right-padding of a short input | modelled, for the header, the operands and the exponent head |
 | EIP-7823 modexp maximum-size rejection | modelled |
 | the caller's calldatacopy / returndatacopy | out of scope: `input` is the already-copied slice |
 
@@ -551,11 +554,16 @@ def modexpInvFrame (x : Nat) : Bytes :=
     (bytesNatBE blsR wordBytes)
 
 /-- The three modexp length words, read from the header with the EIP-198
-    right-padding rule. -/
+    right-padding rule: a header word that the input ends inside of is completed with zero
+    bytes on the right, and one that lies wholly beyond the input is 0. The padding changes the
+    number read, because the words are big-endian: the 95-byte input `00 .. 00 01` declares a
+    modulus of 256 bytes (last word `00 .. 01 00`), not of 1. Checked by
+    `modexpShortHeaderKats_ok`.
+    -- eip: https://eips.ethereum.org/EIPS/eip-198 (call data is taken as "infinitely right-padded with zero bytes") -/
 def modexpSizes (input : Bytes) : Nat × Nat × Nat :=
-  (bytesToNatBE (bytesSlice input 0 wordBytes),
-   bytesToNatBE (bytesSlice input wordBytes wordBytes),
-   bytesToNatBE (bytesSlice input (2 * wordBytes) wordBytes))
+  (bytesToNatBE (bytesSlicePad input 0 wordBytes),
+   bytesToNatBE (bytesSlicePad input wordBytes wordBytes),
+   bytesToNatBE (bytesSlicePad input (2 * wordBytes) wordBytes))
 
 /-- EIP-7823: any of the three lengths above 1024 bytes is rejected outright. -/
 def modexpWithinLimits (input : Bytes) : Bool :=
@@ -588,14 +596,16 @@ def modexpParse? (input : Bytes) : Option ModexpFrame :=
 
 /-- The exponent value the iteration count is taken from: the integer value of
     the first min(expsize, 32) exponent bytes, i.e. the HIGH bytes when the
-    exponent is longer than a word. See divergence 3.
+    exponent is longer than a word. See divergence 3. The bytes are read with the right-padding
+    rule, like the exponent itself (`modexpParse?`), so an exponent cut short by the end of the
+    input is priced as the exponent that is computed with. Only the gas formulas use it.
     -- eip: https://eips.ethereum.org/EIPS/eip-198 ("If length_of_EXPONENT <= 32, then return the index of 
     -- the highest bit in EXPONENT ... If length_of_EXPONENT > 32, then ... plus the index of the highest 
     -- bit in the first 32 bytes of EXPONENT")
     -- revm: revm-precompile-16.2.0/src/modexp.rs, exp_highp = left_pad of right_padded_highp[..min(exp_len,32)] -/
 def modexpExpHigh (input : Bytes) : Nat :=
   match modexpSizes input with
-  | (bl, el, _) => bytesToNatBE (bytesSlice input (modexpHeaderBytes + bl) (min el wordBytes))
+  | (bl, el, _) => bytesToNatBE (bytesSlicePad input (modexpHeaderBytes + bl) (min el wordBytes))
 
 /-! ### Gas schedules -/
 
@@ -992,7 +1002,8 @@ def honestRelations (product : PairingProduct) : List ExternalCallRelation :=
 /-! ### Known-answer vectors
 
 Every expected value below is read off the Rust generator's rendered output (at the baseline
-commit) or the EIP text, not off this file's implementation. -/
+commit), follows from the EIP text, or was computed by a program outside Lean (said where it is so);
+none is read off this file's implementation. -/
 
 section Kats
 
@@ -1216,6 +1227,152 @@ def modexpKats_ok : Bool :=
          (match modexpOutput Bytes.empty with | some o => o.size == 0 | none => false)
      | none => false)
 
+/-- **Modexp on inputs that end inside the header.** EIP-198 takes the input as continued by
+    zero bytes for ever. Every length word is big-endian, so cutting its last byte off multiplies
+    the number by 256 instead of leaving it. The expected values are that rule applied by hand:
+
+    * 0 bytes: three lengths 0, so the call succeeds and returns nothing;
+    * 31 bytes ending in 1: the base has 256 bytes, the other two lengths are 0;
+    * 63 bytes ending in 1: the exponent has 256 bytes, the other two lengths are 0;
+    * 95 bytes ending in 1: the modulus has 256 bytes and is 0, so the answer is 256 zero bytes;
+    * 95 bytes ending in 4 and in 5: a modulus of 1024 bytes, accepted, and of 1280 bytes, which
+      EIP-7823 refuses. The same at 31 and 63 bytes for the two other lengths;
+    * 32 and 64 bytes: a header cut at a word boundary, where the missing words are 0.
+
+    The 95-byte case is the witness of the error this check was written for: the header was read
+    without the padding, and the model answered one byte. -/
+def modexpShortHeaderKats_ok : Bool :=
+  let short (n v : Nat) : Bytes := bytesAppend (bytesZero (n - 1)) (bytesNatBE v 1)
+  let returns (i : Bytes) (n : Nat) : Bool :=
+    modexpValidInput i && modexpOutputLen i == some n &&
+      (match modexpOutput i with | some o => bytesEq o (bytesZero n) | none => false)
+  let refused (i : Bytes) : Bool :=
+    !modexpValidInput i && (modexpParse? i).isNone && (modexpOutput i).isNone
+  (short 95 1).size == 95 &&
+    modexpSizes Bytes.empty == (0, 0, 0) && returns Bytes.empty 0 &&
+    modexpSizes (short 31 1) == (256, 0, 0) && returns (short 31 1) 0 &&
+    modexpSizes (short 63 1) == (0, 256, 0) && returns (short 63 1) 0 &&
+    modexpSizes (short 95 1) == (0, 0, 256) && returns (short 95 1) 256 &&
+    returns (short 31 4) 0 && returns (short 63 4) 0 && returns (short 95 4) 1024 &&
+    refused (short 31 5) && refused (short 63 5) && refused (short 95 5) &&
+    modexpSizes (bytesOfWords [7]) == (7, 0, 0) && returns (bytesOfWords [7]) 0 &&
+    modexpSizes (bytesOfWords [7, 9]) == (7, 9, 0) && returns (bytesOfWords [7, 9]) 0
+
+/-- **Modexp beyond the generator's frames**: the EIP-198 examples not covered above, a zero
+    modulus, the EIP-7823 limit on each of the three lengths, and the price of an exponent that
+    the input cuts short.
+
+    * EIP-198, fourth and fifth examples: `3 ^ 0xffff mod 2 ^ 255`, once with an excess byte `07`
+      after the modulus and once with 31 bytes of the modulus missing. The expected number is the
+      power computed outside Lean.
+    * EIP-198, second example: a base of length 0 is 0, and so is the answer.
+    * A zero modulus of `n` bytes answers `n` zero bytes. EIP-198 fixes the length of the answer
+      and does not say what a zero modulus gives; zero is what the clients return (revm, as cited at
+      `modexpOutputLen`).
+    * EIP-7823: 1024 is allowed and 1025 is not, whichever of the lengths it is.
+    * Price: the input ends after the first byte `80` of a 32-byte exponent, so the exponent is
+      `2 ^ 255`, the iteration count is 255, and the prices are `16 * 255 / 3 = 1360` (EIP-2565)
+      and `16 * 255 = 4080` (EIP-7883). -/
+def modexpEdgeKats_ok : Bool :=
+  let answers (i : Bytes) (v n : Nat) : Bool :=
+    modexpValidInput i && modexpOutputLen i == some n &&
+      (match modexpOutput i with | some o => bytesEq o (bytesNatBE v n) | none => false)
+  let power := 0x3b01b01ac41f2d6e917c6d6a221ce793802469026d9ab7578fa2e79e4da6aaab
+  let start := bytesAppend (bytesOfWords [1, 2, 32]) (bytesNatBE 0x03ffff 3)
+  answers (bytesAppend start (bytesAppend (bytesOfWords [2^255]) (bytesNatBE 7 1))) power 32 &&
+    answers (bytesAppend start (bytesNatBE 0x80 1)) power 32 &&
+    answers (bytesOfWords [0, 32, 32, 2^256 - 2^32 - 978, 2^256 - 2^32 - 977]) 0 32 &&
+    answers (bytesOfWords [32, 32, 32, 3, 5, 0]) 0 32 &&
+    answers (modexpFrame 1 1 1 (bytesNatBE 3 1) (bytesNatBE 5 1) (bytesZero 1)) 0 1 &&
+    modexpValidInput (bytesOfWords [1024, 0, 0]) && !modexpValidInput (bytesOfWords [1025, 0, 0]) &&
+    modexpValidInput (bytesOfWords [0, 1024, 0]) && !modexpValidInput (bytesOfWords [0, 1025, 0]) &&
+    modexpValidInput (bytesOfWords [0, 0, 1024]) && !modexpValidInput (bytesOfWords [0, 0, 1025]) &&
+    (let cut := bytesAppend (bytesOfWords [32, 32, 32, 3]) (bytesNatBE 0x80 1)
+     modexpExpHigh cut == 2^255 && modexpGasEip2565 cut == 1360 && modexpGasEip7883 cut == 4080)
+
+/-- Nine 128-byte strings in the place of a G1 point that the EIP refuses. Most are one change away
+    from the generator, so that one rule alone refuses them. In order: a non-zero byte
+    at the bottom, then at the top, of the 16 padding bytes of `x`; the same for `y`; `x + p` for
+    `x`, then `y + p` for `y` (both fit in 48 bytes, so the padding is still zero and only "less
+    than p" fails); `p` itself in both coordinates; and two points off the curve: the generator with
+    `y + 1`, and `(1, 1)` (`1 ≠ 1 + 4`).
+    -- eip: https://eips.ethereum.org/EIPS/eip-2537 (error cases: invalid coordinate encoding; neither a point on the curve nor the point of infinity) -/
+def katBadG1s : List Bytes :=
+  let gx := 0x17f1d3a73197d7942695638c4fa9ac0fc3688c4f9774b905a14e3a3f171bac586c55e83ff97a1aeffb3af00adb22c6bb
+  let gy := 0x08b3f481e3aaa0f1a09e30ed741d8ae4fcf5e095d5d00af600db18cb2c04b3edd03cc744a2888ae40caa232946c5e7e1
+  [(gx + 2^384, gy), (gx + 2^511, gy), (gx, gy + 2^384), (gx, gy + 2^511),
+   (gx + blsP, gy), (gx, gy + blsP), (blsP, blsP), (gx, gy + 1), (1, 1)].map
+    (fun q => bytesAppend (bytesNatBE q.1 64) (bytesNatBE q.2 64))
+
+/-- The error cases of G1ADD: the empty input, lengths one below and one above `0x100` and of a
+    single point, and every bad point of `katBadG1s` in the first and in the second position. The
+    good point beside it is the generator. (G1ADD has no subgroup check: `g1AddKats_ok`.) -/
+def g1AddFailureKats_ok : Bool :=
+  let g := bytesOfWords katG1GenWords
+  let refused (i : Bytes) : Bool :=
+    !g1AddValidInput i && (g1AddOutput i).isNone && (g1AddOutputLen i).isNone
+  refused Bytes.empty && refused g && refused (bytesZero (g1AddInputBytes - 1)) &&
+    refused (bytesZero (g1AddInputBytes + 1)) &&
+    katBadG1s.all (fun b => refused (g1AddFrame b g) && refused (g1AddFrame g b))
+
+/-- The error cases of G1MSM: the empty input, lengths that are no multiple of `0xa0`, every bad
+    point of `katBadG1s`, and the curve point outside the subgroup; each point once alone and once
+    behind a good pair. The scalar is 0 in one of the two, since a point is checked whatever its
+    scalar is. -/
+def g1MsmFailureKats_ok : Bool :=
+  let g := bytesOfWords katG1GenWords
+  let refused (i : Bytes) : Bool :=
+    !g1MsmValidInput i && (g1MsmOutput i).isNone && (g1MsmOutputLen i).isNone
+  refused Bytes.empty && refused g && refused (bytesZero (g1MsmPairBytes - 1)) &&
+    refused (bytesZero (g1MsmPairBytes + 1)) && refused (bytesZero (2 * g1MsmPairBytes - 32)) &&
+    (bytesOfWords katOffSubgroupWords :: katBadG1s).all (fun b =>
+      refused (g1MsmFrame [(b, bytesNatBE 1 frBytes)]) &&
+        refused (g1MsmFrame [(g, bytesNatBE 1 frBytes), (b, bytesZero frBytes)]))
+
+/-- A point of the twist outside the subgroup, as eight words: `x = 2` and a square root `y` of
+    `x^3 + 4 (1 + v)`. Found and checked outside Lean, with an independent implementation of the
+    group law: `y^2 = x^3 + 4 (1 + v)`, and `r` times the point is not the point of infinity,
+    while `r` times the G2 generator is. -/
+def katG2OffSubgroupWords : List Nat :=
+  [0, 2, 0, 0,
+   0x18c6b864ae17dc9da64203ffefb96630,
+   0x6425a7bc6aeb7c75247438372716284a4173830420cd476ba1a365b95bfcec38,
+   0x172e93db764a8400a7d5071b6b6f5de0,
+   0xda2f0f4a063119abca014006b7c40a2cfe291a1924e65db0d6d0fcfbf3bf3d5c]
+
+/-- The error cases of PAIRING_CHECK: the empty input, lengths that are no multiple of `0x180`,
+    every bad G1 point and the one outside the subgroup, and on the G2 side a padding byte that is
+    not zero and a coordinate of `p` or more in each of the four coordinates, a point off the
+    twist (`(1, 1)`: `1 ≠ 5 + 4 v`), and a point of the twist outside the subgroup. The point is
+    refused also when the other point of its pair is the point of infinity, although the pairing
+    of that pair is 1. The oracle passed to `pairingOutput` always says yes, so the refusal is the
+    model's own. The first line is the control: the good pair is accepted. -/
+def pairingFailureKats_ok : Bool :=
+  let g := bytesOfWords katG1GenWords
+  let g2 := bytesOfWords katG2GenWords
+  let refused (i : Bytes) : Bool :=
+    !pairingValidInput i && (pairingOutput (fun _ => true) i).isNone && (pairingOutputLen i).isNone
+  let bump (k d : Nat) : Bytes :=
+    bytesOfWords (katG2GenWords.zipIdx.map (fun w => if w.2 == k then w.1 + d else w.1))
+  let coord (k v : Nat) : Bytes :=
+    (List.range 4).foldl (fun (acc : Bytes) (i : Nat) =>
+      bytesAppend acc (if i == k then bytesNatBE v 64 else bytesSlice g2 (64 * i) 64)) Bytes.empty
+  pairingValidInput (pairingFrame [(g, g2)]) &&
+    refused Bytes.empty && refused (bytesZero (pairingPairBytes - 1)) &&
+    refused (bytesZero (pairingPairBytes + 1)) && refused (bytesZero (pairingPairBytes + 0x80)) &&
+    (bytesOfWords katOffSubgroupWords :: katBadG1s).all (fun b =>
+      refused (pairingFrame [(b, g2)]) && refused (pairingFrame [(b, bytesZero g2Bytes)])) &&
+    (List.range 4).all (fun i =>
+      refused (pairingFrame [(g, bump (2 * i) (2^128))]) &&
+        refused (pairingFrame [(g, bump (2 * i) (2^255))]) &&
+        refused (pairingFrame [(g, coord i blsP)])) &&
+    (match g2Of? (bytesOfWords katG2OffSubgroupWords) with
+     | some q => affineOnCurve fp2Ops q && !g2InSubgroup q
+     | none => false) &&
+    [bytesOfWords [0, 1, 0, 0, 0, 1, 0, 0], bytesOfWords katG2OffSubgroupWords].all (fun b =>
+      refused (pairingFrame [(g, b)]) && refused (pairingFrame [(bytesZero g1Bytes, b)]) &&
+        refused (pairingFrame [(g, g2), (g, b)]))
+
 /-- The gas constants the generator schedules, and the EIP formulas behind them. -/
 def gasScheduleKats_ok : Bool :=
   g1AddGasScheduled == 375 && g1MsmOnePairGasScheduled == 12000 &&
@@ -1294,6 +1451,11 @@ end Kats
 #guard g1MsmKats_ok
 #guard pairingKats_ok
 #guard modexpKats_ok
+#guard modexpShortHeaderKats_ok
+#guard modexpEdgeKats_ok
+#guard g1AddFailureKats_ok
+#guard g1MsmFailureKats_ok
+#guard pairingFailureKats_ok
 #guard gasScheduleKats_ok
 #guard modexpGasKats_ok
 #guard subgroupKats_ok

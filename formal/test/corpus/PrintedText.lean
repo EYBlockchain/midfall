@@ -1,4 +1,5 @@
 import AssemblyPieces
+import Corpus
 import Midfall.Gen.Printable
 
 /-!
@@ -292,11 +293,22 @@ def tokLine : Tok → String
   | .num n => s!"n {n}"
   | .punct c => s!"p {c}"
 
-/-- The assembly blocks that the reader found in a text, as lists of tokens: the two of
-    `verifyProof` for a verifier, the constructor's for a key contract. None: refused. -/
+/-- The constructor's probe of a verifier that the reader accepts, as it reads it. `readVerifier` checks
+    this block (`isProbe`) and does not return it, so it is read again here, with the reader's own
+    functions: the block after the two lines before which the reader starts it. None if it is not
+    found, or is not a probe. -/
+def readProbe (text : String) (consts : List (String × Nat)) : Option (List Tok) := do
+  let start := "    function require_eip2537_precompiles() private view {".toList
+  let ls := (codeLines text).dropWhile (· != start)
+  let (ts, _) ← readBody (asmTable consts) 0 (ls.drop 2)
+  if isProbe ts then some ts else none
+
+/-- The assembly blocks that the reader found in a text, as lists of tokens, in the order of the text:
+    the constructor's probe and the two blocks of `verifyProof` for a verifier, the constructor's for a
+    key contract. None: refused. -/
 def readBlocks (text : String) : Option (List (List Tok)) :=
   match readVerifier text with
-  | some fr => some [fr.head, fr.main]
+  | some fr => some [(readProbe text fr.consts).getD [], fr.head, fr.main]
   | none => (readKey text).map fun pay =>
       [tokensOf (keyConstructor ((List.range (pay.length / 32)).map fun i =>
         ((pay.drop (32 * i)).take 32).foldl (fun n b => 256 * n + b.toNat) 0))]
@@ -337,6 +349,7 @@ def main (args : List String) : IO UInt32 := do
            return 2
   let mut good := true
   let mut n := 0
+  let mut done : List String := []
   -- the recorded outputs; those under `defects` have no file of options and are of the usual
   -- version
   let outputs ← (System.FilePath.mk root).walkDir
@@ -353,6 +366,9 @@ def main (args : List String) : IO UInt32 := do
     IO.println s!"{dir.fileName.getD ""}: {s}"
     good := good && ok
     n := n + 1
+    done := dir.fileName.getD "" :: done
+  -- every folder of the list is read here, those outside version 1 too (they must be refused)
+  if (← Midfall.Corpus.missing root [] done fun _ => true) ≠ 0 then good := false
   IO.println s!"{n} recorded outputs"
   if let some (k, v) := files then
     let key ← IO.FS.readFile k

@@ -99,7 +99,7 @@ theorem QComp.queryKey (S : QComp E H F p vk inst rd lg tr alg t₁) : QueryKey 
     * the bucket number of every identity is the position of a simple selector.
 
     Not said: any value. Used by `linearize_cases` (`QuotientV/Linearize.lean`): the first two parts
-    are the hypotheses of `linearize_queries`, the others those of `linCom_ok`. -/
+    are the hypotheses of `linearizeVia_queries`, the others those of `linCom_ok`. -/
 theorem shapes_ok
     (S : QComp E H F p vk inst rd lg tr alg t₁) :
     TraceShape vk tr ∧ AlgebraShape vk (committedColumns F) alg ∧

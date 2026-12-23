@@ -278,8 +278,8 @@ def blsRejects_kats_ok : Bool :=
 def blsStillAccepts_kats_ok : Bool :=
   fixturePoints.all fun h => (G1Affine.ofCompressed? (hexToBytes h)).isSome
 
-#eval Midfall.Instances.blsRejects_kats_ok      -- expect true
-#eval Midfall.Instances.blsStillAccepts_kats_ok -- expect true
+#guard Midfall.Instances.blsRejects_kats_ok
+#guard Midfall.Instances.blsStillAccepts_kats_ok
 
 
 -- The BLS12-381 G1 generator: compressed form and published y, taken from the
@@ -353,13 +353,13 @@ def blsEipCanonical_kats_ok : Bool :=
         | some _ => false))
 
 end Kats
-#eval Midfall.Instances.blsEipCanonical_kats_ok  -- expect true
-#eval Midfall.Instances.blsGenerator_kats_ok    -- expect true
-#eval Midfall.Instances.blsRejects2_kats_ok     -- expect true
+#guard Midfall.Instances.blsEipCanonical_kats_ok
+#guard Midfall.Instances.blsGenerator_kats_ok
+#guard Midfall.Instances.blsRejects2_kats_ok
 
-#eval Midfall.Instances.blsDecompress_kats_ok   -- expect true
-#eval Midfall.Instances.blsEip_kats_ok         -- expect true
-#eval Midfall.Instances.blsInfinity_kats_ok    -- expect true
-#eval Midfall.Instances.blsWidth_kats_ok       -- expect true
+#guard Midfall.Instances.blsDecompress_kats_ok
+#guard Midfall.Instances.blsEip_kats_ok
+#guard Midfall.Instances.blsInfinity_kats_ok
+#guard Midfall.Instances.blsWidth_kats_ok
 
 end Midfall.Instances

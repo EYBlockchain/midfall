@@ -84,7 +84,7 @@ private theorem trash_query {xs : Array (Fr r)} {idx : Option Nat} {i : Nat} {v 
 
     What it does not say: which values the lists have.
 
-    Used by `trashIds_eq`, and by the comparison with the Reference (`partially_ok`,
+    Used by `trashIds_eq`, and by the comparison with the Reference (`partiallyVia_ok`,
     `Stages/QuotientV/Identities.lean`). -/
 theorem evaluate_ok {cs : ConstraintSystem (Fr r)} {L : QLayout} {e : Expression (Fr r)}
     {t : QExpr (Fr r)} (h : lower cs L e = .ok t) {a : IdIn (Fr r)} (hs : Sized cs L a) :
@@ -248,8 +248,8 @@ theorem sized : Sized vk.cs p.qWords.toQLayout (idInOf p.protocol vk rd lg) := b
 omit rd lg in
 /-- **Every expression of a trash argument was lowered**: its selector, its constraints; because the
     planner lowered them (`trashTerms`), or it would have failed. With `evaluate_ok` each has a
-    value. Used by `trashIds_eq`, and by the comparison with the Reference (`partially_ok`), which
-    needs the success of the evaluation and not only the value. -/
+    value. Used by `trashIds_eq`, and by the comparison with the Reference (`partiallyVia_ok`),
+    which needs the success of the evaluation and not only the value. -/
 theorem trash_lowered : ∀ t ∈ vk.cs.trashcans.toList,
     ∀ e, e = t.selector ∨ e ∈ t.constraintExpressions →
       ∃ x, lower vk.cs p.qWords.toQLayout e = .ok x := by

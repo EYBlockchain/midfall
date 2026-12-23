@@ -1,4 +1,5 @@
 import Midfall.Proofs.Algebra.Schedule.PointSets
+import Midfall.Proofs.ZeroSafe.Ties
 
 /-!
 # Midfall.Proofs.Algebra.Schedule.Opening: what the second half of the verifier reads
@@ -15,11 +16,12 @@ None.
 ## Main statements
 * `buildQ_size`: the multi-open keeps the number of point sets when it reorders them.
 * `reads_multiPrepare`: the kinds read by the multi-open, with the dummy queries off.
-* `reads_secondHalf`: the kinds read by `prepareFromAlgebra`, and that the number of point sets is
-  `pointSetsAt vk F x`.
-* `run_reads`: **the walk through the whole verifier**. A successful run has read
+* `reads_secondHalfVia`: the kinds read by `prepareFromAlgebraVia`, and that the number of point
+  sets is `pointSetsAt vk F x`.
+* `run_readsVia`: **the walk through the whole verifier**, whatever way the partial products of a
+  lookup are computed (`Midfall/Reference/ZeroSafe.lean`). A successful run has read
   `commitReads ++ evalReads ++ openReads n`, where `n` is the number of point sets at its
-  challenge.
+  challenge. `run_reads`: the same for the Rust verifier.
 
 ## Proof strategy
 The calculus of `Reads.lean`, as in `Walk.lean`. Two steps are not instances of its rules. The
@@ -42,6 +44,7 @@ namespace Midfall.Reference.Schedule
 
 open Midfall Midfall.Halo2 Midfall.Lowering
 open Midfall.Proofs (bind_ok sortById_perm)
+open Midfall.Proofs.ZeroSafe (prepareVia_rust)
 
 /-! ### The number of sets survives the reordering -/
 
@@ -207,27 +210,29 @@ theorem reads_rerun {α : Type} {m : TranscriptM α} {K : List WireSlot} {Q : α
   exact ⟨hb, recs, hl, hrec, hq, fun c hc => by rw [hrun, hrep c hc]⟩
 
 /-- **The second half of the verifier** reads the opening proof, with one scalar for each point
-    set that the key's queries have at the challenge of the run.
+    set that the key's queries have at the challenge of the run, whatever way the partial products
+    of a lookup are computed (`chunkPartials`): that computation reads nothing.
 
     * Hypotheses: the trace and the evaluations have the key's sizes, which the first half gives
       (`reads_firstHalf`).
     * The postcondition says that the number exists. -/
-theorem reads_secondHalf (c : G1Codec G₁) (fc : FieldConsts (Fr p)) (delta : Fr p) (F : Features)
+theorem reads_secondHalfVia (chunkPartials : ChunkPartials p) (c : G1Codec G₁)
+    (fc : FieldConsts (Fr p)) (delta : Fr p) (F : Features)
     {vk : VerifyingKey (Fr p) G₁} (inst : Array (Fr p)) {tr : VerifierTrace (Fr p) G₁}
     (ht : TraceShape vk tr) {alg : Verifier.AlgebraRead (Fr p) G₁}
     (ha : AlgebraShape vk (committedColumns F) alg) :
-    Reads (prepareFromAlgebra delta F (Pcs.kzg (G₂ := G₂) (Gₜ := Gₜ) c fc F false) vk
-        solCommitted (solInstances inst) tr alg)
+    Reads (prepareFromAlgebraVia chunkPartials delta F
+        (Pcs.kzg (G₂ := G₂) (Gₜ := Gₜ) c fc F false) vk solCommitted (solInstances inst) tr alg)
       (openReads ((pointSetsAt vk F alg.x).getD 0))
       fun _ => ∃ n, pointSetsAt vk F alg.x = some n := by
-  unfold prepareFromAlgebra
+  unfold prepareFromAlgebraVia
   have hc : (if F.committedInstances = true then solCommitted
       else arrayReplicate (solInstances inst).size (#[] : Array G₁)).size = 1 := by
     split <;> rfl
   refine Reads.bind₀ (Reads.lift (Q := fun qs : Array (VerifierQuery (Fr p) G₁) =>
     ∀ r, constructIntermediateSets (kzgCommitBeq (G₂ := G₂) (Gₜ := Gₜ)) qs = .ok r →
       pointSetsAt vk F alg.x = some r.2.size) fun qs h => ?_) fun qs hqs => ?_
-  · obtain ⟨h1, h2⟩ := linearize_queries ht ha hc h
+  · obtain ⟨h1, h2⟩ := linearizeVia_queries ht ha hc h
     exact fun r hr => pointSetsAt_of_ok h1 h2 hr
   · have h := Reads.imp (Q' := fun _ => ∃ n, pointSetsAt vk F alg.x = some n)
       (reads_multiPrepare (G₂ := G₂) (Gₜ := Gₜ) c fc F qs ((pointSetsAt vk F alg.x).getD 0)
@@ -241,14 +246,43 @@ theorem reads_secondHalf (c : G1Codec G₁) (fc : FieldConsts (Fr p)) (delta : F
 
 /-! ### The whole run -/
 
-/-- **One walk through the verifier.** If the run on the proof `π` succeeds, then for some
-    challenge `x` at which the key has `n` point sets, the recorded reads are the slices of `π`
-    with the widths of `commitReads ++ evalReads ++ openReads n`, one after the other from the
-    first byte on.
+/-- **One walk through the verifier**, whatever way the partial products of a lookup are computed.
+    If the run on the proof `π` succeeds, then for some challenge `x` at which the key has `n` point
+    sets, the recorded reads are the slices of `π` with the widths of
+    `commitReads ++ evalReads ++ openReads n`, one after the other from the first byte on.
 
     * Hypothesis: the dummy queries are off.
     * Not claimed: that all of `π` is read; the callers add it (`readMsgs`, `prepareMsgs`).
-    * Used for all three facts of `Facts.lean`, and in `Replay.lean`. -/
+    * Used by `run_reads`, for the Rust verifier, and by `schedWireVia_schedule` (`Facts.lean`). -/
+theorem run_readsVia {chunkPartials : ChunkPartials p} {E : VerifierEnv p G₁ G₂ Gₜ}
+    (hE : E.dummyQueries = false) {H : Hash}
+    {F : Features} {vk : VerifyingKey (Fr p) G₁} {inst : Array (Fr p)} {π : Bytes}
+    {g : DualMSM (Fr p) G₁ G₂ Gₜ} {t : Transcript}
+    (h : (prepareVia (Gₜ := Gₜ) chunkPartials E F vk inst).run (Transcript.initWithHash H π) =
+      .ok (g, t)) :
+    t.buffer = π ∧ ∃ x n, pointSetsAt vk F x = some n ∧
+      Records π 0 (commitReads vk F ++ evalReads vk F ++ openReads n) t.log.toList t.pos := by
+  -- Split the run at `x`; the first half is `reads_firstHalf`, the second `reads_secondHalfVia` for
+  -- the trace and evaluations of the first.
+  unfold prepareVia at h
+  rw [hE] at h
+  have h' : ((prepareUpToAlgebra E.g1 F vk solCommitted (solInstances inst)).run
+      (Transcript.initWithHash H π)) >>= (fun q => (prepareFromAlgebraVia chunkPartials E.delta F
+        (Pcs.kzg (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F false) vk solCommitted (solInstances inst)
+          q.1.1 q.1.2).run q.2) = .ok (g, t) := h
+  obtain ⟨⟨⟨tr, alg⟩, t₁⟩, h1, h2⟩ := bind_ok h'
+  obtain ⟨hb₁, r₁, hl₁, hrec₁, ⟨htr, halg⟩, -⟩ := reads_firstHalf E.g1 F vk inst _ _ _ h1
+  obtain ⟨hb₂, r₂, hl₂, hrec₂, ⟨n, hn⟩, -⟩ :=
+    reads_secondHalfVia chunkPartials E.g1 E.field E.delta F inst htr halg _ _ _ h2
+  refine ⟨hb₂.trans hb₁, alg.x, n, hn, ?_⟩
+  rw [hn] at hrec₂
+  rw [hb₁] at hrec₂
+  have := hrec₁.append hrec₂
+  rw [hl₂, hl₁]
+  simpa [Transcript.initWithHash] using this
+
+/-- **One walk through the Rust verifier**: `run_readsVia` at Rust's way of computing the partial
+    products (`prepareVia_rust`). Used for the facts of `Facts.lean`, and in `Replay.lean`. -/
 theorem run_reads {E : VerifierEnv p G₁ G₂ Gₜ} (hE : E.dummyQueries = false) {H : Hash}
     {F : Features} {vk : VerifyingKey (Fr p) G₁} {inst : Array (Fr p)} {π : Bytes}
     {g : DualMSM (Fr p) G₁ G₂ Gₜ} {t : Transcript}
@@ -257,22 +291,8 @@ theorem run_reads {E : VerifierEnv p G₁ G₂ Gₜ} (hE : E.dummyQueries = fals
         (solInstances inst)).run (Transcript.initWithHash H π) = .ok (g, t)) :
     t.buffer = π ∧ ∃ x n, pointSetsAt vk F x = some n ∧
       Records π 0 (commitReads vk F ++ evalReads vk F ++ openReads n) t.log.toList t.pos := by
-  -- Split the run at `x`; the first half is `reads_firstHalf`, the second `reads_secondHalf` for
-  -- the trace and evaluations of the first.
-  rw [prepare_split, hE] at h
-  have h' : ((prepareUpToAlgebra E.g1 F vk solCommitted (solInstances inst)).run
-      (Transcript.initWithHash H π)) >>= (fun q => (prepareFromAlgebra E.delta F
-        (Pcs.kzg (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F false) vk solCommitted (solInstances inst)
-          q.1.1 q.1.2).run q.2) = .ok (g, t) := h
-  obtain ⟨⟨⟨tr, alg⟩, t₁⟩, h1, h2⟩ := bind_ok h'
-  obtain ⟨hb₁, r₁, hl₁, hrec₁, ⟨htr, halg⟩, -⟩ := reads_firstHalf E.g1 F vk inst _ _ _ h1
-  obtain ⟨hb₂, r₂, hl₂, hrec₂, ⟨n, hn⟩, -⟩ :=
-    reads_secondHalf E.g1 E.field E.delta F inst htr halg _ _ _ h2
-  refine ⟨hb₂.trans hb₁, alg.x, n, hn, ?_⟩
-  rw [hn] at hrec₂
-  rw [hb₁] at hrec₂
-  have := hrec₁.append hrec₂
-  rw [hl₂, hl₁]
-  simpa [Transcript.initWithHash] using this
+  refine run_readsVia (chunkPartials := rustPartials) (H := H) (inst := inst) hE (g := g) ?_
+  rw [prepareVia_rust]
+  exact h
 
 end Midfall.Reference.Schedule

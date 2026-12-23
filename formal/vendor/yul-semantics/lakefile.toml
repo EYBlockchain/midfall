@@ -12,15 +12,17 @@ defaultTargets = ["YulSemantics"]
 #     removes the Batteries rev conflict with mathlib;
 #   * warningAsError is left off while the v4.35.0 linter surface settles;
 #   * the EVM dialect gained two built-ins, `memoryguard` and `setimmutable`, so that
-#     solc's textual via-IR can be imported verbatim (formal/docs/design.md D-P15). They
+#     solc's textual via-IR can be imported verbatim (the first plan of the project; see
+#     formal/docs/adr/0005-powdr-yul-semantics.md for the choice of this model). They
 #     are additive: `Op`/`opName`/`parse`/`effects` in YulSemantics/Dialect/EVMOp.lean
 #     and two `stepOp` arms in YulSemantics/Dialect/EVMExec.lean, each documented at the
 #     site with the measurement that motivated it. Upstream excludes both on the ground
 #     that they are eliminable in the *bytecode*; that argument does not reach the IR
-#     artifact, which still calls both by name after optimization. Gates and the run
-#     derivations that depend on them live outside the fork, in Midfall/Yul/Builtins.lean.
-# All Midfall-specific additions live in ../../Midfall/Yul/ and are
-# upstreamable independently of this vendored copy.
+#     artifact, which still calls both by name after optimization. Nothing in Midfall
+#     uses the two today: the statements are about the assembly blocks and a shell written
+#     with the literal that solc puts for `memoryguard(128)` (Midfall/Spec/Shell.lean).
+# Midfall's own lemmas about this model are in ../../Midfall/Proofs/Yul/; none is in
+# this vendored copy.
 
 [[lean_lib]]
 name = "YulSemantics"

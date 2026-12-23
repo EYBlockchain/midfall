@@ -192,7 +192,7 @@ theorem r_frMod : r = Midfall.Ir.frMod := by decide +kernel
 \item \code{grind} closes goals about sets of slots, after a small macro (\code{slots}) has unfolded them.
 \end{itemize}
 
-\code{native\_decide} would run compiled code and trust the compiler. It is forbidden, and \code{tools/gates.py} searches for it, for \code{sorry} and for \code{axiom}.
+\code{native\_decide} would run compiled code and trust the compiler. It is forbidden. \code{tools/gates.py} searches for it, for \code{sorry} and \code{axiom}, and for words that could keep a declaration from the kernel or put other code in the place of a definition: \code{skipKernelTC}, \code{addDeclWithoutChecking}, options that begin with \code{debug.}, \code{unsafe}, \code{implemented\_by}, \code{extern}, \code{csimp}, \code{opaque}, \code{partial}. A search for words can be evaded. So \code{gates.py --recheck} gives every compiled declaration to Lean's kernel once more (about 5 minutes; off by default).
 
 \subsection{Test before proving}
 
@@ -204,4 +204,8 @@ theorem r_frMod : r = Midfall.Ir.frMod := by decide +kernel
 
 \textbf{Problem.} A change to a definition in a statement changes what is proved, and no proof fails.
 
-\textbf{Idea.} The files and folders that the statements other than \code{Coverage} depend on are listed, with their hashes, in \file{tools/statements.sha256}. A program computes from Lean's environment which files these are, and fails if one is missing from the list. A change is shown to a person before the new value is accepted.
+\textbf{Idea.} The files and folders that the statements other than \code{Coverage} depend on are listed, with their hashes, in \file{tools/statements.sha256}. A program computes from Lean's environment which files these are, and fails if one is missing from the list. A change is shown to a person before the new value is accepted. The list also has the files that fix the packages and the Lean version, and each constant of another package that a statement mentions has a hash of its own.
+
+A theorem can also drift away from its statement: one more hypothesis, the same name, and no fingerprint moves. So \code{Midfall/Proofs/Headline.lean}, itself a trusted file, says for each statement which theorem proves it, and does not build when the type is another. A gate checks that no statement is missing there.
+
+What this does not prevent: the change that needs new fingerprints can also write them. Who may do so is a rule for the repository, not for the tool.

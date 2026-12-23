@@ -17,6 +17,9 @@ on the same inputs and its output compared byte for byte.
 * `readInput`: the whole `GenInput`.
 * `audit`: facts recorded by the exporter that the Reference verifier's functions can recompute.
 * `Case`, `Case.read`: a circuit's directory.
+* `Listed`, `readList`: the list `circuits.txt` of a folder, which says what must be there.
+* `notRead`, `missing`: what every program over a folder does with a circuit it cannot read,
+  and with a listed circuit that it did not compare.
 
 ## Main statements
 None (a test).
@@ -255,5 +258,110 @@ def Case.read (dir : System.FilePath) : IO (Except String Case) := do
     let cs ← cs
     let I ← readInput vk cs (← params) (← cfg)
     return ⟨dir.fileName.getD "", I, ← audit vk cs I, sol, key⟩
+
+/-! ### What a folder must hold
+
+A program that walks a folder says nothing about a circuit that is not there. So the folder has a
+list, `circuits.txt`, and each program ends by comparing the circuits it compared with the list. -/
+
+/-- What becomes of a listed circuit. -/
+inductive Fate where
+  /-- In version 1, and the generator makes its contracts. -/
+  | accepted
+  /-- Read, but the planner or the generator refuses the key, as it must (`mustRefuse`). -/
+  | refused
+  /-- Made with an option outside version 1: `readInput` refuses it. -/
+  | outside
+deriving DecidableEq, Repr
+
+/-- A line of `circuits.txt`. -/
+structure Listed where
+  /-- The folder's name. -/
+  name : String
+  /-- Whether the folder has its own `vk.json`. The others use the file of the circuit whose name is
+      before `--`, and some programs leave them out: their key is tested there. -/
+  own : Bool
+  /-- What becomes of it. -/
+  fate : Fate
+
+/-- One line, `name own|shared accepted|refused|outside`. -/
+def Listed.ofLine (l : String) : Except String Listed :=
+  match (l.splitOn " ").filter (· ≠ "") with
+  | [n, k, f] => do
+      let own ← match k with
+        | "own" => .ok true
+        | "shared" => .ok false
+        | _ => .error s!"circuits.txt: {l}"
+      let fate ← match f with
+        | "accepted" => .ok Fate.accepted
+        | "refused" => .ok .refused
+        | "outside" => .ok .outside
+        | _ => .error s!"circuits.txt: {l}"
+      return ⟨n, own, fate⟩
+  | _ => .error s!"circuits.txt: {l}"
+
+/-- The list of a folder; none if it has no file `circuits.txt` (a folder that somebody made for his
+    own circuits). A line that is not understood, and an empty list, are errors. -/
+def readList (root : System.FilePath) : IO (Option (List Listed)) := do
+  let file := root / "circuits.txt"
+  unless ← file.pathExists do return none
+  let lines := ((← IO.FS.readFile file).splitOn "\n").filter fun l => l ≠ "" && !l.startsWith "#"
+  let l ← IO.ofExcept (lines.mapM Listed.ofLine)
+  if l.isEmpty then throw (IO.userError s!"{file}: an empty list")
+  return some l
+
+/-- Whether `readInput` refused the circuit because of an option that version 1 does not have. Any
+    other message says that a file is damaged. -/
+def isOutside (e : String) : Bool := e.startsWith "outside the v1 profile: "
+
+/-- **A circuit that was not read**: `skipped` only for an option outside version 1; anything else is
+    a failure. The result is the number of failures, 0 or 1. -/
+def notRead (name e : String) : IO Nat := do
+  if isOutside e then IO.println s!"{name}: skipped, {e}"; return 0
+  else IO.println s!"{name}: FAIL, not read: {e}"; return 1
+
+/-- **The listed circuits that were not compared**, each printed as a failure; the result is their
+    number. `only`: the circuits that were asked for, all if none. `compared`: those that the program
+    compared. `want`: those of the list that this program compares.
+
+    When none was named, every wanted circuit of the list must have been compared, and every folder
+    with a file `generator_config.json` or `direct_program.json` must be in the list. When some were
+    named, each of them must have been compared. A folder without a list has only the second test, and
+    the output says so. -/
+def missing (root : System.FilePath) (only compared : List String) (want : Listed → Bool) :
+    IO Nat := do
+  let mut bad := 0
+  let list ← readList root
+  let due := match list with
+    | some l => if only.isEmpty then (l.filter want).map Listed.name else only
+    | none => only
+  for n in due do
+    unless compared.contains n do
+      IO.println s!"{n}: FAIL, not compared"
+      bad := bad + 1
+  match list with
+  | none => IO.println s!"{root} has no circuits.txt: a circuit that is missing is not noticed"
+  | some l =>
+      for d in (← root.readDir).qsort (·.fileName < ·.fileName) do
+        if (← (d.path / "generator_config.json").pathExists) ||
+            (← (d.path / "direct_program.json").pathExists) then
+          unless l.any (·.name == d.fileName) do
+            IO.println s!"{d.fileName}: FAIL, not in circuits.txt"
+            bad := bad + 1
+  IO.println s!"{compared.length} circuits compared{
+    if bad = 0 then ", none missing" else ""}"
+  return bad
+
+/-- In version 1: the generator is given the key. -/
+def Listed.inV1 (l : Listed) : Bool := l.fate != .outside
+
+/-- In version 1, with the key's own files. -/
+def Listed.ownV1 (l : Listed) : Bool := l.inV1 && l.own
+
+/-- The planner accepts the key. -/
+def Listed.planned (l : Listed) : Bool := l.fate == .accepted
+
+/-- The planner accepts the key, which has its own files. -/
+def Listed.ownPlanned (l : Listed) : Bool := l.planned && l.own
 
 end Midfall.Corpus

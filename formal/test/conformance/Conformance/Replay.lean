@@ -3,7 +3,7 @@
 --
 -- The Phase 3 replay: Lean re-runs the verifier's Fiat-Shamir transcript over the
 -- exporter's bundle and compares every value. This is the thin slice of PLAN
--- section 5 and docs/conformance-schema.md acceptance step 1.
+-- section 5 and corpus/conformance/SCHEMA.md acceptance step 1.
 --
 -- WHAT IS INDEPENDENTLY DERIVED, AND WHAT IS NOT. The runner is given `vk.json`,
 -- `instances.json` and `proof.bin`, and from those it computes the absorb prefix
@@ -15,18 +15,16 @@
 -- reddens the run, which is the point - hazard 6 says a harness that cannot fail
 -- manufactures confidence.
 --
--- WHY NOT `verifyNative` ITSELF. `Exec/Native.lean`'s `verifyNative` and
--- `decodeRust` are generic over an `AdmissiblePairing`, and the only
--- `AdmissiblePairing` in the tree is the exponent model (R-28), whose codec cannot
--- decode a real 48-byte BLS12-381 point. `Midfall/Instances/Bls12_381.lean`
--- supplies a real codec but deliberately not a group law or a pairing, so the full
--- pipeline cannot be executed on real bytes yet. PLAN section 5 names the fallback:
--- "if the pairing is not executable in Lean, it compares the pairing *inputs* and
--- the Rust check result". That is what the `dual_msm` checks do - every MSM term is
--- re-decoded and re-encoded on the Lean side, and the Rust verdict is compared with
--- the verdict Lean reaches from the transcript. What IS executed here is the
--- transcript half of `decodeRust`: reads, decodes, absorbs, squeezes, at the real
--- modulus with the real curve codec.
+-- WHAT DRIVES THE REPLAY. The order of the steps is that of Rust's trace: the runner
+-- goes through the recorded events, and at each one computes the value in Lean. It does
+-- NOT run the port's `prepare` or `verify`, so it does not test in which order the port
+-- reads and squeezes, nor what it does with the values; the `dual_msm` checks re-encode
+-- the recorded points and compare Rust's verdict with "the transcript was replayed".
+-- When this was written the port could not run on real bytes, for want of an executable
+-- pairing. That reason is gone: `midfall-accumulator-proofs` runs the port's `prepare`
+-- and `verify`, with a real curve and pairing written in Lean, on the calls recorded in
+-- `corpus/plain-proofs` and `corpus/accumulator-proofs`. What this runner adds is the
+-- comparison of each value on the way, and not only of the verdict.
 --
 -- THE THREE BUGS THIS WOULD HAVE CAUGHT. R-20 (a digest or repr emitted
 -- little-endian) is caught by the digest comparison and by every absorb-width

@@ -16,24 +16,27 @@ queries are the ones of the contract's plan, with the contract's values; if it f
 of a lookup is 0. It is the result of this folder. Layer: algebra (SPEC §10), part 2, groups V4 and
 V5 of docs/STAGES.md.
 
-    perm_ok, lookup_run, lagr_ok ────── partially_ok ──┐
-                                        linCom_ok ─────┼── linearize_ok, linearize_err
-    shapes_ok ── linearize_queries     collect_ok ─────┘
+    perm_ok, lookupVia_run, lagr_ok ── partiallyVia_ok ──┐
+                                       linCom_ok ────────┼── linearize_ok, linearize_err,
+    shapes_ok ── linearizeVia_queries  collect_ok ───────┘   linearize_zeroSafe
 
 ## Main definitions
 * `lookupDenominator`: `f(x) + beta` for one input `f` of a lookup, as Rust computes it.
 * `SomeDenominatorZero`: some input of some lookup of the key has the denominator 0.
 
 ## Main statements
-* `linearize_cases`: both outcomes in one statement.
+* `linearizeVia_cases`: both outcomes in one statement, for every way to compute the partial
+  products of a lookup; `linearize_cases`: for the Rust verifier.
+* `linearize_zeroSafe`: **the zero-safe verifier's linearization never fails**, and has the
+  contract's queries.
 * `linearize_ok`: **a successful linearization has the contract's queries.**
 * `linearize_err`: **the only failure is a panic**, exclusion A1.
 * `linearize_panics_iff`: **it panics exactly when some lookup input has the denominator 0**.
 
 ## Proof strategy
-`linearize` has three steps: the identities (`partially_ok`), the linearization's query
+`linearize` has three steps: the identities (`partiallyVia_ok`), the linearization's query
 (`linCom_ok`), the list of all queries (`collect_ok`). Only the first can fail. The names and the
-points of the queries come from `linearize_queries` (library), whose hypotheses are the sizes
+points of the queries come from `linearizeVia_queries` (library), whose hypotheses are the sizes
 (`shapes_ok`).
 
 ## The only failure
@@ -88,10 +91,11 @@ set_option autoImplicit false
 namespace Midfall.Proofs.Algebra.Stages
 
 open Midfall Midfall.Halo2 Midfall.Assumptions Midfall.Spec Midfall.Reference Midfall.Lowering
-open Midfall.Reference.Schedule (TraceShape AlgebraShape committedColumns linearize_queries)
+open Midfall.Reference.Schedule (TraceShape AlgebraShape committedColumns linearizeVia_queries)
 open Midfall.Gen (Plan)
 open Midfall.Gen.Quotient (Target selectorCols)
 open Midfall.Proofs.Quotient
+open Midfall.Proofs.ZeroSafe (linearizeAtVia)
 
 section
 variable {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
@@ -106,28 +110,29 @@ variable {G₁ G₂ Gₜ : Type} [Group G₁] [Group G₂] [Group Gₜ]
 /-- The values that the identities read. -/
 local notation "vals" => idInOf p.protocol vk rd lg
 
-/-- **The run of `linearizeAt`**: it stops at the inversion of a lookup's denominator, or it
-    succeeds with queries that match the plan's.
+/-- **The run of the linearization**, for every way `cp` to compute the partial products of a
+    lookup: it stops where `cp` fails, or it succeeds with queries that match the plan's.
 
     In words: both outcomes of the Reference's linearization, for a planned key and a run whose
-    first half agrees with the reads (`QComp`). `linearize_ok` and `linearize_err` are its two
-    halves, and their docstrings say what each means.
+    first half agrees with the reads (`QComp`). `linearize_cases` is the case of the Rust verifier,
+    `linearize_zeroSafe` that of the zero-safe one.
 
     Strategy: `hlin` says that the linearization's query exists for the typed list of identities and
     has the typed stage's values. Then each outcome is followed through the three steps of the
     function: a failure can only come from the first step; a success gives the lists of
-    `collect_ok`, and `linearize_queries` gives names and points. -/
-theorem linearize_cases
-    (S : QComp E H F p vk inst rd lg tr alg t₁) :
-    match linearizeAt E F vk inst tr alg with
+    `collect_ok`, and `linearizeVia_queries` gives names and points. -/
+theorem linearizeVia_cases {cp : ChunkPartials r} {Fails : List (Fr r) → Prop} {f : Fault}
+    (hcp : PartialsLike cp Fails f) (S : QComp E H F p vk inst rd lg tr alg t₁) :
+    match linearizeAtVia cp E F vk inst tr alg with
     | .ok qs => QueriesMatch p vk rd (quotientT p vk frDelta rd lg)
         (linStage p.protocol.k rd.x) qs ∧
-        ¬ ∃ l ∈ (vals).lookups.toList.zip (chunkedT vk.cs vk.csDegree), ZeroDen vals l.1 l.2
-    | .error e => e = .panic lookupInvertSite ∧
-        ∃ l ∈ (vals).lookups.toList.zip (chunkedT vk.cs vk.csDegree), ZeroDen vals l.1 l.2 := by
+        ¬ ∃ l ∈ (vals).lookups.toList.zip (chunkedT vk.cs vk.csDegree), SomeChunk Fails vals l.1 l.2
+    | .error e => e = f ∧
+        ∃ l ∈ (vals).lookups.toList.zip (chunkedT vk.cs vk.csDegree),
+          SomeChunk Fails vals l.1 l.2 := by
   obtain ⟨hT, hA, hn, hs, ht⟩ := shapes_ok S
   have hx : alg.x = rd.x := by rw [S.first.algebra]; rfl
-  have hids := partially_ok S
+  have hids := partiallyVia_ok hcp S
   have hlin : ∀ (es : Array (Option Nat × Fr r)),
       es.toList = (identsT vals vk.cs vk.csDegree frDelta).map (fun i =>
         (i.1.key (selectorCols vk.cs), i.2)) →
@@ -161,21 +166,21 @@ theorem linearize_cases
       have hj : a.2 < (selectorCols vk.cs).length := (List.mem_zipIdx ha).2.1 |> fun h => by omega
       simp [quotientT, quotOf, hj]
   -- the three steps
-  have hrun : linearizeAt E F vk inst tr alg = Verifier.linearize E.delta vk
+  have hrun : linearizeAtVia cp E F vk inst tr alg = linearizeVia cp E.delta vk
       tr.adviceCommitments solCommitted tr.y tr.beta tr.gamma tr.theta tr.trashChallenge
       tr.challenges alg := by
-    unfold linearizeAt
+    unfold linearizeAtVia
     rw [S.key.committed]
     rfl
   rw [hrun]
-  cases hr : Verifier.linearize E.delta vk tr.adviceCommitments solCommitted tr.y tr.beta tr.gamma
+  cases hr : linearizeVia cp E.delta vk tr.adviceCommitments solCommitted tr.y tr.beta tr.gamma
       tr.theta tr.trashChallenge tr.challenges alg with
   | error e =>
       dsimp only
-      unfold Verifier.linearize at hr
-      dsimp only at hr
+      unfold linearizeVia at hr
       revert hids hr
-      generalize partiallyEvaluateIdentities (delta := E.delta) (vk := vk) _ _ _ _ _ _ _ _ _ _ _ _
+      generalize partiallyEvaluateIdentitiesVia cp (delta := E.delta) (vk := vk) _ _ _ _ _ _ _
+        _ _ _ _ _
         _ _ = R
       intro hids hr
       cases R with
@@ -188,11 +193,11 @@ theorem linearize_cases
           cases hr
   | ok qs =>
       dsimp only
-      have hq := (linearize_queries hT hA (by rfl) hr).1
-      unfold Verifier.linearize at hr
-      dsimp only at hr
+      have hq := (linearizeVia_queries hT hA (by rfl) hr).1
+      unfold linearizeVia at hr
       revert hids hr
-      generalize partiallyEvaluateIdentities (delta := E.delta) (vk := vk) _ _ _ _ _ _ _ _ _ _ _ _
+      generalize partiallyEvaluateIdentitiesVia cp (delta := E.delta) (vk := vk) _ _ _ _ _ _ _
+        _ _ _ _ _
         _ _ = R
       intro hids hr
       cases R with
@@ -212,6 +217,36 @@ theorem linearize_cases
             simp [evalT, h2]
           · rw [h5, h6, List.map_append, List.map_append, h8]
             simp [comT, h3]
+
+/-- **The run of `linearizeAt`**: it stops at the inversion of a lookup's denominator, or it
+    succeeds with queries that match the plan's. `linearizeVia_cases` at Rust's way.
+
+    `linearize_ok` and `linearize_err` are its two halves, and their docstrings say what each
+    means. -/
+theorem linearize_cases (S : QComp E H F p vk inst rd lg tr alg t₁) :
+    match linearizeAt E F vk inst tr alg with
+    | .ok qs => QueriesMatch p vk rd (quotientT p vk frDelta rd lg)
+        (linStage p.protocol.k rd.x) qs ∧
+        ¬ ∃ l ∈ (vals).lookups.toList.zip (chunkedT vk.cs vk.csDegree), ZeroDen vals l.1 l.2
+    | .error e => e = .panic lookupInvertSite ∧
+        ∃ l ∈ (vals).lookups.toList.zip (chunkedT vk.cs vk.csDegree), ZeroDen vals l.1 l.2 :=
+  linearizeVia_cases rustPartials_like S
+
+/-- **The zero-safe linearization always succeeds, with the contract's queries.**
+
+    In words: in the same setting, `linearizeAtVia zeroSafePartials` succeeds, and its queries match
+    the plan's list with the values of `quotientT` and `linStage`; also when a denominator of a
+    lookup is 0, where the Rust verifier panics. This is the fact that removes exclusion A1 from the
+    soundness statement. Used by `zeroSafeLinearizes_gen` (`Midfall/Proofs/Algebra/ZeroSafe.lean`).
+     -/
+theorem linearize_zeroSafe (S : QComp E H F p vk inst rd lg tr alg t₁) :
+    ∃ qs, linearizeAtVia zeroSafePartials E F vk inst tr alg = .ok qs ∧
+      QueriesMatch p vk rd (quotientT p vk frDelta rd lg) (linStage p.protocol.k rd.x) qs := by
+  have h := linearizeVia_cases (zeroSafePartials_like (.panic "")) S
+  split at h
+  · exact ⟨_, ‹_›, h.1⟩
+  · obtain ⟨-, _, -, _, -, h⟩ := h
+    exact h.elim
 
 /-- **When the Reference's linearization succeeds, its queries are those of the contract.**
 

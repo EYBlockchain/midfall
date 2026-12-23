@@ -621,7 +621,7 @@ them go into F. Of these only `rotate_omega` and `Expression::evaluate`, `Expres
    map to our map; address to slot number; Rayon to loop; cyclic bound removed; text of a panic removed.
    A change of no named kind needs a written reason.
 3. *A test in Rust*, with compiler 1.90.0. It runs the real `prepare` and the copy on the same inputs and
-   compares the verdict and the transcript position. **Fact:** the material exists: 664 calls for 17 keys
+   compares the verdict and the transcript position. **Fact:** the material exists: 698 calls for 18 keys
    (`corpus/plain-proofs`), 120 calls for 3 keys with an accumulator (`corpus/accumulator-proofs`), all
    with Rust's verdict. To these, add changes at every message of a proof, which is cheap in Rust.
    Functions that are private to the crate are reached through a test-only copy of the whole crate with

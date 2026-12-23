@@ -85,24 +85,26 @@ def stageCase (c : Case) (mode : LayoutMode) : Bool × String :=
       | some d => (false, s!"{n}; FAIL, a text differs, {d}")
 
 /-- Every v1 circuit under `root` (or those named), in both layouts. Exit code 0 when the stage
-    accepts all but `mustRefuse` and the `pin` texts are the recorded ones. -/
+    accepts all but `mustRefuse`, the `pin` texts are the recorded ones, every folder was read or is
+    outside version 1 (`notRead`), and no circuit of the folder's list is missing (`missing`). -/
 def stageMain (root : String) (only : List String) : IO UInt32 := do
   let dirs := (← System.FilePath.readDir root).filter fun d =>
     only.isEmpty || only.contains d.fileName
   let mut bad := 0
-  let mut n := 0
+  let mut done : List String := []
   for d in dirs.qsort (·.fileName < ·.fileName) do
     unless ← (d.path / "generator_config.json").pathExists do continue
     let c ← match ← Case.read d.path with
-      | .error e => IO.println s!"{d.fileName}: skipped, {e}"; continue
+      | .error e => bad := bad + (← notRead d.fileName e); continue
       | .ok c => pure c
-    n := n + 1
+    done := c.name :: done
     for mode in [LayoutMode.pin, .raised] do
       let (ok, s) := stageCase c mode
       IO.println s
       (← IO.getStdout).flush
       unless ok do bad := bad + 1
-  IO.println s!"{n} circuits in two layouts, {bad} failures"
-  return if bad == 0 && n > 0 then 0 else 1
+  bad := bad + (← missing root only done (·.inV1))
+  IO.println s!"{done.length} circuits in two layouts, {bad} failures"
+  return if bad == 0 && !done.isEmpty then 0 else 1
 
 end Midfall.Corpus

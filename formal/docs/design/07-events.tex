@@ -94,6 +94,16 @@ def SomeDenominatorZero (vk : VerifyingKey (Fr r) G₁) (tr : VerifierTrace (Fr 
 
 In words: Rust's linearization panics exactly when some lookup of the key has an input whose denominator, computed from the proof's evaluations, is 0. The denominator is the one of the protocol: the input's expressions evaluated, compressed by $\theta$, plus $\beta$. The proof follows the walk of the Reference over the chunks of each lookup, shows that the walk leaves no input out, and that every expression of a generated key has a value.
 
+\subsection{Without A1: a verifier that does not divide}\label{sec:a1zerosafe}
+
+The exclusion of A1 can be avoided by comparing with another verifier. Take the Rust verifier and replace the one line that inverts: where it computes the product of all factors times $(f_j(x)+\beta)^{-1}$, compute $\prod_{k\ne j}(f_k(x)+\beta)$. The two agree whenever no factor is zero, and the second never panics. The contract multiplies as well, so it agrees with this \emph{zero-safe verifier} with no exception for A1. If the contract returns true, the zero-safe verifier accepts, unless A3 occurs on its run (\code{SoundDespiteFailuresZeroSafe}, Section~\ref{sec:zerosafe}). Outside A1 the two verifiers accept the same calldata, so this statement implies the earlier one.
+
+It does not say that the zero-safe verifier is a sound proof system. What speaks for it is that the identity of the protocol, $h(x)\prod_j(f_j(x)+\beta)=\sum_j\prod_{k\ne j}(f_k(x)+\beta)$, has no inverse in it.
+
+\paragraph{It is not a second port.} The functions from the verdict down to the line are written once, with the line as a parameter (\code{Midfall/Reference/ZeroSafe.lean}). With Rust's line there, each of them is proved equal to the port's, and so is the verdict: \code{acceptsVia\_rust}. So a reader has to compare two short definitions, \code{rustPartials} and \code{zeroSafePartials} (Section~\ref{sec:zerosafe}). Two theorems relate the verdicts (\code{Proofs/ZeroSafe/Bridges.lean}): what Rust accepts, the zero-safe verifier accepts (\code{zeroSafe\_\allowbreak accepts\_of\_accepts}); what the zero-safe verifier accepts, Rust accepts, or A1 has happened (\code{accepts\_or\_a1\_\allowbreak of\_zeroSafe}).
+
+\paragraph{The other two events} are stated again on the run of the zero-safe verifier, in \file{Midfall/Spec/ZeroSafeEvents.lean}. Rust's A3 speaks of the pairing input of Rust's run. Where Rust panics there is none, and the event would exclude nothing.
+
 \need{13.1}
 \subsection{A2: the evaluation point is a row of the circuit}
 
@@ -292,11 +302,11 @@ What is not in Lean: the odds; that the lookup expressions of a key, evaluated o
 
 \paragraph{Found by writing the counts.} An earlier version of this section said that no prover can steer a proof into any of the three events. For A1 this was wrong. The count for $x$ needs polynomials fixed before $x$ is drawn, and writing it in Lean made plain that the evaluations of a proof are not such polynomials: the prover chooses them after $x$. The same work found that A3's odds are $2/r$, not $1/r$, because of the replacement of 0 by 1. The register (\code{contract-improvements.md}, A1) has the entry.
 
-\paragraph{What follows.} Only A3 can make the deployed contract accept where Rust rejects, and A1 where Rust panics on a
-proof the protocol accepts. A cheating prover who makes $2^{80}$ tries reaches A2 or A3, or A1 with true evaluations,
+\paragraph{What follows.} Only A3 can make the deployed contract accept where Rust rejects, and A1 where Rust panics. In the second case
+the zero-safe verifier accepts too, unless A3 happens on its run: this is proved. A cheating prover who makes $2^{80}$ tries reaches A2 or A3, or A1 with true evaluations,
 with odds below $2^{-150}$. Reaching A1 \emph{and} acceptance needs a wrong evaluation that passes the multi-open check,
-which is what the binding of KZG commitments excludes; this document assumes it, as the protocol does. Removing the events would mean changing the Rust templates, whose text is what goes on chain: revert on a zero
-denominator, and make two pairing calls. Nothing above asks for it. The bounds are about the challenges only: that the
+which is what the binding of KZG commitments excludes; this document assumes it, as the protocol does. To remove A2 and A3 one would have to change Rust code: the verifier or the templates, whose text is what goes on chain (for A3, two pairing calls). Nothing above asks for it.
+For A1 this is not so. The fault is in the Rust verifier, and the contract computes the identity that the protocol states. So the soundness statement can do without this exclusion, by a change in Lean alone: \code{SoundDespiteFailuresZeroSafe} is stated against a verifier that does not divide (Section~\ref{sec:a1zerosafe}). An earlier version of this section said that all three need a change of the templates. The bounds are about the challenges only: that the
 proof system is sound when no event occurs is a separate claim, and this document does not make it.
 
 \subsection{Which keys are supported}\label{sec:class}

@@ -2,7 +2,7 @@
 
 | Directory / file | Contents |
 | --- | --- |
-| **`Main.lean`** | **The headline theorems about `Midfall.gen`**: `gen_lowering`, `gen_failureMonotone`, `gen_guardFailsClosed`, `gen_memorySafe`; and what is reduced to `Algebra`, which is proved in `Algebra/Main.lean` |
+| **`Main.lean`** | **The headline theorems about `Midfall.gen`**: `gen_lowering`, `gen_failureMonotone`, `gen_guardFailsClosed`, `gen_memorySafe`, `gen_memorySafeDespiteFailures`; and what is reduced to `Algebra`, which is proved in `Algebra/Main.lean` |
 | `Yul/` | Facts about the vendored Yul semantics: words and bytes, big-step run rules, the two worlds of precompile calls, memory and the invariant on meaningful slots |
 | `Lowering/` | Soundness of the check: the printed Yul does what the meaning says (`sound`), in the ordinary and the may-fail world, and failure monotonicity |
 | `Coverage/` | Acceptance for every parameter value: the check is monotone (`check_mono`), lower-bound triples and the loop rules, sequencing, the frame lemmas (names; `clean`), larger helper tables; the block families' triples (`Blocks/`) |

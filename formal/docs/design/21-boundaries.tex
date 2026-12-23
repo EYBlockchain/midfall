@@ -9,25 +9,26 @@ links between ``Lean says so'' and ``the chain is safe'', and what an error in e
 \toprule
  & What & How it is covered & If it is wrong \\
 \midrule
-\textbf{Proved} & The eleven statements about \code{Midfall.gen} & Lean's kernel and its three standard axioms (propositional
+\textbf{Proved} & The fourteen statements about \code{Midfall.gen} & Lean's kernel and its three standard axioms (propositional
   extensionality, choice, quotients) & A bug in the kernel could let a false theorem through. \\
 \midrule
 \textbf{Trusted} & The statements and their definitions say what we mean & reading; two separate audits, both by language models; none yet by a person outside the project & The theorem is true and says something else. \\
- & The Lean port is the Rust verifier & line-by-line audit; replay of two recorded runs; the same verdict on 862 calls for 22 keys & The contract agrees with the port and not with Rust. \\
+ & The Lean port is the Rust verifier & line-by-line audit; replay of two recorded runs; the same verdict on 896 calls for 23 keys & The contract agrees with the port and not with Rust. \\
  & The Yul semantics, and our model of the Solidity around the assembly & review & The deployed contract may do what no theorem describes. \\
  & The reader sees what the compiler sees & comparison on 81 texts & The deployed text could hold other code than the proved one. \\
  & The Solidity compiler and the EVM & outside the proof & The bytecode differs from the text. \\
  & For one contract: compiled Lean ran $\gen$ correctly & Lean's compiler, for that run & That text may not be an output of the proved function. \\
 \midrule
 \textbf{Tested} & Lean text $=$ Rust text & 23 circuits and Nightfall's two keys & The theorems hold for the Lean text only. \\
- & No memory collision in layout \code{pin} & a run for each contract; done for Nightfall's block sizes 8 and 64 & Variables are overwritten, and the verdict can be wrong. \\
+ & No memory collision in layout \code{pin} & for each contract and key: runs, and an argument for the statements that did not run (Section~\ref{sec:twolayouts}); done for Nightfall's block size 8; for 64 the runs only & Variables are overwritten, and the verdict can be wrong. \\
 \midrule
-\textbf{Assumed} & The precompiles follow their specification on the real curve (a chain with the Osaka rules) & hypothesis; known answers and sampled group laws & The theorem says nothing on that chain. \\
+\textbf{Assumed} & The precompiles follow their specification on the real curve (a chain with the Osaka rules) & hypothesis, about the inputs that the contract can send and no others; for the byte model, known answers and proved group laws & The theorem says nothing on that chain. \\
  & The verifier points to the generated key contract & hypothesis $\Linked$ & The contract may run foreign code. \\
  & The input encodes the intended key & hypothesis & The contract verifies another circuit. \\
 \midrule
 \parbox[t]{12mm}{\textbf{Not\\claimed}} & The proof system is sound; the circuit is correct & \multicolumn{2}{>{\hsize=1.95\hsize}Y@{}}{The claim is equality with the Rust verifier, bugs included.} \\
- & The three events are rare & \multicolumn{2}{>{\hsize=1.95\hsize}Y@{}}{The counts are proved (\code{Proofs/Rarity.lean}); the odds are an argument in prose, and A1 with acceptance rests on the binding of KZG commitments (Section~\ref{sec:rare}).} \\
+ & The three events are rare & \multicolumn{2}{>{\hsize=1.95\hsize}Y@{}}{The counts are proved (\code{Proofs/Rarity.lean}); the odds are an argument in prose, and A1 with acceptance rests on the binding of KZG commitments (Section~\ref{sec:rare}). Against the zero-safe verifier A1 is no event.} \\
+ & The zero-safe verifier is sound where a denominator is zero & \multicolumn{2}{>{\hsize=1.95\hsize}Y@{}}{An argument in prose (Section~\ref{sec:a1zerosafe}).} \\
  & The gas a call needs; constructors, deployment, ownership, size limits & \multicolumn{2}{>{\hsize=1.95\hsize}Y@{}}{Too little gas can only reject. The rest is out of scope.} \\
 \bottomrule
 \end{tabularx}
@@ -39,8 +40,8 @@ links between ``Lean says so'' and ``the chain is safe'', and what an error in e
 Proofs need no reading, since the kernel checks them. Nor do the planner, the builders, the compiler, the check and the printer: a mistake there would have made a
 theorem unprovable, not false. What needs human eyes is what the statements mention.
 
-Counted by file, that is about 38{,}000 lines with comments. Counted by \emph{definition} it is much less. We walked from the
-eight statements other than \code{Coverage} through every definition they unfold to, without entering proofs:
+Counted by file, that is about 38{,}000 lines with comments. Counted by \emph{definition} it is much less. When there were nine statements we walked from the
+eight other than \code{Coverage} through every definition they unfold to, without entering proofs. The numbers in the table are of that walk:
 
 \begin{center}\small
 \begin{tabularx}{\textwidth}{@{}lrrY@{}}
@@ -61,19 +62,21 @@ Total & 1{,}311 & 5{,}036 & \\
 \code{Coverage} adds the supported class, and with it a large part of the generator (Section~\ref{sec:supported}). It is a claim about usefulness and not about safety, so it can be
 reviewed apart.
 
+\paragraph{Since then.} The current list, with its counts, is \code{docs/TRUSTED-DEFINITIONS.md}, which \code{tools/gates.py} writes: 695 declarations with 4{,}555 lines of code, and 1{,}936 constants behind them (2026-12-23). The changes of 2026-12-23 add 33 constants for the zero-safe verifier, its events and its two statements. Of these a reader has to compare two short definitions with each other, \code{rustPartials} and \code{zeroSafePartials}; that the others are the port's functions is proved (Section~\ref{sec:a1zerosafe}). They also add \code{SentByContract} and the definition for memory safety when calls fail. \code{Midfall/Proofs/Headline.lean} is now a trusted file too: it says which theorem proves which statement.
+
 \subsection{Audits and tests}
 
 \paragraph{Audits.} Two separate audits by other AI models, by reading and small experiments, looked for holes. The first read the statements and found one in the reader, which is
 closed. The second read the port against Rust, the meaning of the code type, the supported class and the memory test. It found no error in a
 definition, and one in the memory test, which could pass without having checked anything; that is fixed too. There has been no audit by a person outside the project.
 
-\paragraph{Tests.} \code{tools/gates.py} runs everything a change must pass: no \code{sorry} and no non-standard axiom, import rules, a fingerprint of the trusted files, the builds, and
-the test programs. They compare the printed texts with recorded Rust outputs, replay two recorded Rust runs through the Reference, and run whole calls through the port and the contracts. Other programs, in \code{test/corpus}, run the sections' meaning against the typed stages. They are started by hand and are not part of \code{gates.py}, and the linearization has none.
+\paragraph{Tests.} \code{tools/gates.py} runs everything a change must pass: no \code{sorry} and no non-standard axiom, no word that keeps a declaration from the kernel, import rules, a theorem of the right type for each statement (\code{Proofs/Headline.lean}), fingerprints of the trusted files, of the files that fix the build and of each trusted definition, the listings of this document, the builds, and
+the test programs. At the end it lists what did not run, with the reason. With \code{--recheck} it also gives every compiled declaration to Lean's kernel a second time. The run on the tree with all the changes of 2026-12-23 and 2026-12-24 accepted all 44{,}611 declarations of 697 modules. It uses Lean's own kernel, so it would find a declaration that was never checked, and not an error of the kernel. The test programs compare the printed texts with recorded Rust outputs, replay two recorded Rust runs through the Reference (Rust's record drives the replay, so it tests the values of the transcript and not the order in which the port reads), and run whole calls through the port and the contracts. One more program in \code{test/corpus}, \code{midfall-stages}, runs the sections' meaning against the typed stages, the linearization among them. \code{gates.py} runs it too. The recorded files that must be there are listed, and one that is missing, changed or unreadable is a failure.
 
 \paragraph{Proofs with an accumulator.} Nightfall's public inputs carry an accumulator, and the two recorded runs do not. \code{midfall-accumulator-proofs}
 therefore runs whole calls. The curve and the pairing are computed, not replaced by a toy. Each call goes through the Lean port and through the meaning of the generated contract; the answers are compared
 with the pinned Rust verifier's and with those of the compiled contract in an EVM. There are 120 calls with our own proofs, for the three forms of accumulator, and 78 made from the four proofs
-in Nightfall's tests (block sizes 8 and 64). There was no difference. One form, the tail of fixed bases, is refused by our generator: its 47 calls test the port only. That is a sample, not a proof.
+in Nightfall's tests (block sizes 8 and 64). There was no difference. One form, the tail of fixed bases, is refused by our generator: its 47 calls test the port only. That is a sample, not a proof. Rust has an encoder of the accumulator and no decoder. ``Rust's verdict'' on these calls therefore uses a decoder written for the test from that encoder (\code{corpus/pin-outputs/helper/src/calls.rs}). A misreading of the format that this decoder and the port share would not be seen (register, I6).
 
 \paragraph{Single functions, on random inputs.} A recorded call follows one path, and its data have the right form. So we also run 19 parts of the port alone, against the real Rust functions:
 the grouping of the openings, the identities of the three arguments, the degrees and the number of blinding rows, the Lagrange values, the interpolation, and others. The inputs are random, many values are small so that
@@ -81,11 +84,11 @@ repetitions and zeros are frequent, and some inputs are broken on purpose. The p
 The runs found one wrong label: for a certain broken input both sides panic, and the port named the wrong line of Rust. No verdict depends on that name; it is corrected.
 To see whether such a test would notice a mistake, we planted 76 errors in copies of the Rust code, one at a time: a sign, a missing summand, a comparison by value instead of by address. The first inputs noticed 71 of 77; they were then improved, and the 200 stored runs of each part notice all 76 that are left. \code{midfall-function-runs} repeats this. The transcript, the decoding of the proof and the final pairing are not among these parts; the recorded calls test them.
 
-\paragraph{This document.} \code{tools/listings.py} compares its Lean listings, and the Lean side of its reading tables, with the library, and fails if one of them is not quoted as it is. Listings
+\paragraph{This document.} \code{tools/listings.py} compares its Lean listings, and the Lean side of its reading tables, with the library, and fails if one of them is not quoted as it is. \code{tools/gates.py} runs it. Listings
 of old code and of proposals are marked and are not compared. No tool checks the words.
 
 \paragraph{The direct quotient.} Its text is equal to that of the pinned Rust generator with the direct mode of an unmerged branch added by a patch, byte for byte, on the 23 recorded circuits that version~1 supports and on Nightfall's two keys. \code{midfall-accumulator-proofs} runs
-each call on both contracts, the one with the interpreter and the one with the direct quotient, and on 664 more calls for 17 circuits without an accumulator. The two contracts and Rust agree on all 718 calls for keys that the generator accepts. (One of the 17 keys, \code{ethereum-signature}, is refused, so its 97 calls test the port only, like the 47 above.)
+each call on both contracts, the one with the interpreter and the one with the direct quotient, and on 698 more calls for 18 circuits without an accumulator, one of them with untruncated challenges. The two contracts and Rust agree on all 752 calls for keys that the generator accepts. (One of the 18 keys, \code{ethereum-signature}, is refused, so its 97 calls test the port only, like the 47 above.)
 
 \paragraph{What this revision re-checked.} For the assessment in Section~\ref{sec:assess} we checked the following on the reviewed commit, independently of the project's own scripts.
 
@@ -93,7 +96,7 @@ each call on both contracts, the one with the interpreter and the one with the d
 \item The library builds from source without errors (559 modules, with prebuilt dependencies).
 \item The theorems have exactly the types in \code{Statements.lean} and use only \code{propext}, \code{Classical.choice} and \code{Quot.sound}.
 \item No \code{sorry}, \code{admit}, \code{axiom}, \code{native\_decide}, \code{unsafe}, \code{partial} or \code{implemented\_by} is used in the library.
-\item The precompile model gives the ten groups of known answers in \code{Externals.lean}, and sampled group laws hold in it on real curve points. That is a sample.
+\item The precompile model gives the ten groups of known answers in \code{Externals.lean}, and sampled group laws hold in it on real curve points. The known answers are a sample. The group laws are now proved: on the points of both curves the model computes mathlib's group law (\code{Midfall/Proofs/Witness/Law.lean}).
 \item $\gen$ on the rebuilt Nightfall key prints the two deployed files.
 \end{itemize}
 

@@ -9,6 +9,7 @@ import Midfall.Proofs.Coverage.Cursor
 import Midfall.Proofs.Algebra.Rules
 import Midfall.Proofs.Text.Link
 import Midfall.Proofs.Text.Stage
+import Midfall.Proofs.Text.LoopHeads
 import Midfall.Proofs.Text.Unique
 import Midfall.Proofs.Coverage.Sections.Transcript.OfPlan
 import Midfall.Proofs.Coverage.Sections.Key
@@ -136,6 +137,13 @@ open Midfall.Examples
 #print axioms windowUntouched_of_check_kill
 #print axioms footprint_ofRegions
 #print axioms memorySafe_of
+-- Lowering: the same window where any precompile call may fail
+#print axioms Midfall.Proofs.Yul.step_mono
+#print axioms endsRet_next
+#print axioms failingWindow_of_check
+#print axioms failingWindowUntouched_empty
+#print axioms failingWindowUntouched_of_check_kill
+#print axioms memorySafeDespiteFailures_of
 #print axioms linked_callState
 -- Lowering: the whole contract (the shell and its two blocks), and five headline statements
 #print axioms accepts_iff_blocks
@@ -151,6 +159,7 @@ open Midfall.Examples
 #print axioms memorySafe_of_facts
 #print axioms genFacts_of_assembleParts
 #print axioms genFacts_of_assemble
+#print axioms endsRet_of_assemble
 #print axioms genFacts_of_stage
 #print axioms mainMap_ok
 -- Examples: why `HeadChecked` has the field `shape`; a complete small contract
@@ -426,9 +435,37 @@ open Midfall.Examples
 #print axioms Midfall.Proofs.gen_failureMonotone
 #print axioms Midfall.Proofs.gen_guardFailsClosed
 #print axioms Midfall.Proofs.gen_memorySafe
+#print axioms Midfall.Proofs.gen_memorySafeDespiteFailures
 #print axioms Midfall.Proofs.gen_certified
 #print axioms Midfall.Proofs.gen_certifiedText
 #print axioms Midfall.Proofs.gen_soundDespiteFailures
+-- The statements against the zero-safe verifier, and what relates it to the Rust one
+#print axioms Midfall.Proofs.gen_soundDespiteFailuresZeroSafe
+#print axioms Midfall.Proofs.gen_certifiedZeroSafe
+#print axioms Midfall.Proofs.Algebra.gen_zeroSafeAlgebra
+#print axioms Midfall.Proofs.ZeroSafe.soundDespiteFailures_of_zeroSafe
+#print axioms Midfall.Proofs.ZeroSafe.certifiedGenerator_of_zeroSafe
+#print axioms Midfall.Proofs.ZeroSafe.rustPartials_cases
+#print axioms Midfall.Proofs.ZeroSafe.zeroSafe_accepts_of_accepts
+#print axioms Midfall.Proofs.ZeroSafe.accepts_or_a1_of_zeroSafe
+#print axioms Midfall.Proofs.ZeroSafe.zeroSafe_accPairingCancels_of_a3
+#print axioms Midfall.Proofs.ZeroSafe.a3_or_a1_of_zeroSafe
+#print axioms Midfall.Proofs.ZeroSafe.a2_or_a1_of_zeroSafe
+#print axioms Midfall.Proofs.ZeroSafe.lookupExpressionsVia_rust
+#print axioms Midfall.Proofs.ZeroSafe.partiallyEvaluateIdentitiesVia_rust
+#print axioms Midfall.Proofs.ZeroSafe.linearizeVia_rust
+#print axioms Midfall.Proofs.ZeroSafe.prepareFromAlgebraVia_rust
+#print axioms Midfall.Proofs.ZeroSafe.prepareVia_rust
+#print axioms Midfall.Proofs.ZeroSafe.prepareMsgsVia_rust
+#print axioms Midfall.Proofs.ZeroSafe.verifyVia_rust
+#print axioms Midfall.Proofs.ZeroSafe.readMsgsVia_rust
+#print axioms Midfall.Proofs.ZeroSafe.repackVia_rust
+#print axioms Midfall.Proofs.ZeroSafe.acceptsVia_rust
+#print axioms Midfall.Proofs.ZeroSafe.carriesVia_rust
+#print axioms Midfall.Proofs.ZeroSafe.pairingCancelsOnVia_rust
+#print axioms Midfall.Proofs.ZeroSafe.accPairingCancelsVia_rust
+#print axioms Midfall.Proofs.ZeroSafe.evalChallengeInDomainVia_rust
+-- The other headlines
 #print axioms Midfall.Proofs.Algebra.gen_algebra
 #print axioms Midfall.Proofs.Algebra.linearize_panics_iff_gen
 -- The counts behind the rarity of the events (no statement uses them)
@@ -445,6 +482,13 @@ open Midfall.Examples
 #print axioms Midfall.Proofs.Text.printed_of_textOk
 #print axioms Midfall.Proofs.Text.printed_of_assemble
 #print axioms Midfall.Proofs.Text.gen_printedText
+-- Text: no loop is left from its init or post block, for which the Yul semantics has no rule
+#print axioms Midfall.Proofs.Yul.leave_init_stuck
+#print axioms Midfall.Proofs.Yul.noJump_outcome
+#print axioms Midfall.Proofs.Yul.loopHead_outcome
+#print axioms Midfall.Proofs.Text.headsOk_of_cstsOk
+#print axioms Midfall.Proofs.Text.headsOk_of_assemble
+#print axioms Midfall.Proofs.Text.gen_loopHeads
 #print axioms Midfall.Proofs.Text.Unique.tokensOf_inj
 #print axioms Midfall.Proofs.Text.Unique.tree_unique
 #print axioms Midfall.Proofs.Text.Unique.gen_onlyTrees
@@ -571,10 +615,11 @@ open Midfall.Examples
 #print axioms Midfall.Proofs.Algebra.Stages.permLinks_adds
 #print axioms Midfall.Proofs.Algebra.Stages.permSets_adds
 #print axioms Midfall.Proofs.Algebra.Stages.lookup_ok
+#print axioms Midfall.Proofs.Algebra.Stages.lookup_zeroSafe
 #print axioms Midfall.Proofs.Algebra.Stages.linCom_ok
 #print axioms Midfall.Proofs.Algebra.Stages.shapes_ok
 #print axioms Midfall.Proofs.Algebra.Stages.collect_ok
-#print axioms Midfall.Proofs.Algebra.Stages.partially_ok
+#print axioms Midfall.Proofs.Algebra.Stages.partiallyVia_ok
 #print axioms Midfall.Proofs.Algebra.Stages.linearize_ok
 #print axioms Midfall.Proofs.Algebra.Stages.linearize_err
 #print axioms Midfall.Proofs.Algebra.Stages.lkRels

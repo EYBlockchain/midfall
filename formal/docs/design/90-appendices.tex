@@ -135,7 +135,7 @@ Constructor & Effect \\
 
 \section{From a claim to its proof}\label{app:index}
 
-Each row goes from a claim in words to the theorem that proves it, the file under \code{Midfall/}, and the section of this document that explains it. The first ten are the statements of
+Each row goes from a claim in words to the theorem that proves it, the file under \code{Midfall/}, and the section of this document that explains it. The first fourteen are the statements of
 \code{Statements.lean}, for \code{Midfall.gen}.
 
 {\footnotesize
@@ -151,14 +151,21 @@ The contract accepts exactly when the meaning does & \code{gen\_lowering} & \fil
 If one run returns \code{true}, every run does & \code{gen\_everyRunAgrees} & \file{Proofs/Main.lean} & \ref{sec:everyrun} \\
 The meaning accepts exactly when Rust does, outside the events & \code{gen\_algebra} & \file{Proofs/Algebra/Main.lean} & \ref{sec:alg} \\
 What the contract accepts, Rust accepts, also if calls fail & \code{gen\_soundDespiteFailures} & \file{Proofs/Main.lean} & \ref{sec:nine} \\
+What the contract accepts, the zero-safe verifier accepts, also if a lookup denominator is zero & \code{gen\_soundDespiteFailures\allowbreak ZeroSafe} & \file{Proofs/Main.lean} & \ref{sec:zerosafe} \\
+The contract accepts exactly when the zero-safe verifier does, outside two events & \code{gen\_certifiedZeroSafe} & \file{Proofs/Main.lean} & \ref{sec:certzerosafe} \\
 A failed call can only turn yes into no & \code{gen\_failureMonotone} & \file{Proofs/Main.lean} & \ref{sec:failproof} \\
 Too much memory reserved: nothing is accepted & \code{gen\_guardFailsClosed} & \file{Proofs/Main.lean} & \ref{sec:failproof} \\
 \code{solc}'s memory is left alone & \code{gen\_memorySafe} & \file{Proofs/Main.lean} & \ref{sec:failproof} \\
+The same when calls fail & \code{gen\_memorySafe\allowbreak DespiteFailures} & \file{Proofs/Main.lean} & \ref{sec:memorysafefail} \\
 The printed texts say the code & \code{gen\_printedText} & \file{Proofs/Text/Stage.lean} & \ref{sec:textproof} \\
+The headline, for the two printed strings & \code{gen\_certifiedText} & \file{Proofs/TextHeadline.lean} & \ref{sec:certtext} \\
 The generator succeeds on every supported key & \code{gen\_coverage} & \file{Proofs/Coverage/Main.lean} & \ref{sec:accept} \\
 \midrule
 What A1 is: a lookup input with $f(x)+\beta=0$ & \code{linearize\_panics\_iff\_gen} & \file{Proofs/Algebra/Main.lean} & \ref{sec:events} \\
 The counts behind the rarity of the events & \code{a1\_beta\_count}, \code{a1\_x\_count}, \code{a2\_count}, \code{a3\_atMostOne} & \file{Proofs/Rarity.lean} & \ref{sec:rare} \\
+With Rust's line, the zero-safe definitions are the port & \code{acceptsVia\_rust} & \file{Proofs/ZeroSafe/Ties.lean} & \ref{sec:a1zerosafe} \\
+The zero-safe verifier accepts what Rust accepts; the converse holds outside A1 & \code{zeroSafe\_accepts\_\allowbreak of\_accepts}, \code{accepts\_or\_a1\_of\_zeroSafe} & \file{Proofs/ZeroSafe/Bridges.lean} & \ref{sec:a1zerosafe} \\
+No loop head has a \code{leave}, \code{break} or \code{continue} & \code{gen\_loopHeads} & \file{Proofs/Text/LoopHeads.lean} & \ref{sec:loophead} \\
 The printed texts say no other code & \code{gen\_onlyTrees}, \code{tokensOf\_inj} & \file{Proofs/Text/Unique.lean} & \ref{sec:textproof} \\
 The headline's hypotheses can hold together & \code{hypotheses\_hold} & \file{Proofs/Witness/Headline.lean} & \ref{sec:witness} \\
 \midrule

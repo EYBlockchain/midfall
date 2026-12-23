@@ -218,6 +218,7 @@ def unitForms : List (String × QExpr (Fr r) × List Nat) :=
     when every value is right. -/
 def valuesMain (root : String) (only : List String) : IO UInt32 := do
   let mut bad := 0
+  let mut done : List String := []
   for (n, e, want) in unitForms do
     let (ok, code) := valueOk e
     let ops := usedOps code
@@ -230,8 +231,9 @@ def valuesMain (root : String) (only : List String) : IO UInt32 := do
   for d in dirs.qsort (·.fileName < ·.fileName) do
     unless ← (d.path / "vk.json").pathExists do continue
     match ← Case.read d.path with
-    | .error e => IO.println s!"{d.fileName}: skipped, {e}"
+    | .error e => bad := bad + (← notRead d.fileName e)
     | .ok c =>
+      done := c.name :: done
       let cs := c.input.vk.cs
       let rec ← IO.ofExcept (← Recorded.read d.path)
       match layoutOf c rec with
@@ -253,7 +255,8 @@ def valuesMain (root : String) (only : List String) : IO UInt32 := do
             {if wrong.isEmpty then "right" else s!"WRONG at {wrong}"}; accumulator and buckets \
             {foldS}; gates that need a refused instruction {refused}"
           IO.println s!"  forms: {tally (gs.flatMap fun g => usesOf (emitFuel g.expr) g.expr)}"
-  IO.println s!"{bad} failures"
-  return if bad == 0 then 0 else 1
+  bad := bad + (← missing root only done (·.ownV1))
+  IO.println s!"{done.length} circuits, {bad} failures"
+  return if bad == 0 && !done.isEmpty then 0 else 1
 
 end Midfall.Corpus

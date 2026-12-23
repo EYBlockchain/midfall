@@ -126,7 +126,7 @@ theorem gate_lowered (h : Midfall.Gen.Quotient.gateIds cs L = .ok gs) :
     every gate have a target. Then the gates' part of `partiallyEvaluateIdentities` (`refGates`)
     succeeds, and returns the values with the columns of the targets' selectors.
 
-    Used by `loop_adds`, and by the comparison with the Reference (`partially_ok`,
+    Used by `loop_adds`, and by the comparison with the Reference (`partiallyVia_ok`,
     `Stages/QuotientV/Identities.lean`). -/
 theorem gate_refs {cb : Expression.Callbacks (Fr r) (Except Fault (Fr r))}
     (h : ∀ g ∈ cs.gates.toList, (∃ t, targetOf (selectorCols cs) g = .ok t) ∧

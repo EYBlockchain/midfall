@@ -95,19 +95,50 @@ def strip_comments(s):
     return s
 
 
-def tokenize(s):
-    toks, pos, line = [], 0, 1
+SRC = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
+
+
+class Line(int):
+    """A line number that also carries `src`, the source range `(start, end)` in force there: solc
+    prints `@src file:start:end` when the range changes, and it holds until the next one. None for
+    code that has no source (`-1:-1:-1`)."""
+    src = None
+
+    @classmethod
+    def at(cls, line, src):
+        r = cls(line)
+        r.src = src
+        return r
+
+
+def sources(text):
+    """The `@src` marks of solc's IR, as `(position, range)`, in order."""
+    out = []
+    for c in SRC.finditer(text):
+        for m in re.finditer(r"@src (-?\d+):(-?\d+):(-?\d+)", c.group(0)):
+            a, b = int(m.group(2)), int(m.group(3))
+            out.append((c.end(), (a, b) if a >= 0 else None))
+    return out
+
+
+def tokenize(s, marks=(), offset=0):
+    """The tokens of `s`, which has no comments left. `marks` are the `@src` marks of the text that
+    `s` starts at position `offset` of: each token's line then carries its source range."""
+    toks, pos, line, mi, src = [], 0, 1, 0, None
     while pos < len(s):
         m = TOK.match(s, pos)
         if not m:
             raise SyntaxError(f"bad char {s[pos]!r} at line {line}")
         kind = m.lastgroup
         text = m.group(0)
+        while mi < len(marks) and marks[mi][0] <= pos + offset:
+            src = marks[mi][1]
+            mi += 1
         if kind != "ws":
-            toks.append((kind, text, line))
+            toks.append((kind, text, Line.at(line, src)))
         line += text.count("\n")
         pos = m.end()
-    toks.append(("eof", "", line))
+    toks.append(("eof", "", Line(line)))
     return toks
 
 
@@ -222,16 +253,26 @@ class P:
         raise SyntaxError(f"unexpected {text!r} at line {line}")
 
 
-def parse_deployed(path):
-    src = strip_comments(open(path).read())
-    m = re.search(r'object\s+"[^"]*_deployed"\s*\{\s*code\s*', src)
+def parse_object(path, name):
+    """The code of the first object whose name matches the regular expression `name`."""
+    text = open(path).read()
+    src = strip_comments(text)
+    m = re.search(r'object\s+"' + name + r'"\s*\{\s*code\s*', src)
     if not m:
-        raise SystemExit("no deployed object")
-    head = src[:m.end()]
-    toks = tokenize(src[m.end():])
-    base = head.count("\n")
-    toks = [(k, t, ln + base) for k, t, ln in toks]
-    return P(toks).block()
+        raise SystemExit(f"no object {name}")
+    base = src[:m.end()].count("\n")
+    toks = tokenize(src[m.end():], sources(text), m.end())
+    return P([(k, t, Line.at(ln + base, ln.src)) for k, t, ln in toks]).block()
+
+
+def parse_deployed(path):
+    """The runtime code."""
+    return parse_object(path, r'[^"]*_deployed')
+
+
+def parse_creation(path):
+    """The creation code: the constructor."""
+    return parse_object(path, r'\w+')
 
 
 # ---------------------------------------------------------------- machine
@@ -282,6 +323,7 @@ class Machine:
         self.no_spill = False
         self.fail_at = None  # the index of the precompile call that fails
         self.seen = set()          # lines of executed statements
+        self.done = set()          # the executed statements (`id`: several can share a line)
 
     # ---- memory with ownership
     def _grow(self, a, n):
@@ -333,6 +375,10 @@ class Machine:
             p = SPILL if spill else VER
             self.literal_forms.setdefault((a[1], op, a[2], p), set()).add(line)
             return p
+        return VER
+
+    def owner(self, line):
+        """The party of an access that no moved variable makes: in the runtime code, the verifier."""
         return VER
 
     def ev(self, e, env):
@@ -419,19 +465,19 @@ class Machine:
 
     def b_mcopy(self, a, x, l):
         self.party_of("mcopy", x, l)
-        data = self.read(VER, a[1], a[2], l, "mcopy.src")
-        self.write(VER, a[0], data, l, "mcopy.dst")
+        data = self.read(self.owner(l), a[1], a[2], l, "mcopy.src")
+        self.write(self.owner(l), a[0], data, l, "mcopy.dst")
         return []
 
     def b_calldatacopy(self, a, x, l):
         self.party_of("calldatacopy", x, l)
         seg = self.cd[a[1]:a[1] + a[2]] if a[1] < len(self.cd) else b""
-        self.write(VER, a[0], seg.ljust(a[2], b"\0"), l, "calldatacopy")
+        self.write(self.owner(l), a[0], seg.ljust(a[2], b"\0"), l, "calldatacopy")
         return []
 
     def b_keccak256(self, a, x, l):
         self.party_of("keccak256", x, l)
-        data = self.read(VER, a[0], a[1], l, "keccak256")
+        data = self.read(self.owner(l), a[0], a[1], l, "keccak256")
         self.keccaks.append((l, a[0], a[1]))
         self.obs.append(("keccak", data.hex()))
         return [int.from_bytes(keccak256(data), "big")]
@@ -444,19 +490,26 @@ class Machine:
 
     def b_extcodecopy(self, a, x, l):
         code = self.vk_code if a[0] == self.vk_addr else b""
-        self.write(VER, a[1], code[a[2]:a[2] + a[3]].ljust(a[3], b"\0"), l, "extcodecopy")
+        self.write(self.owner(l), a[1], code[a[2]:a[2] + a[3]].ljust(a[3], b"\0"), l, "extcodecopy")
         return []
 
     def b_return(self, a, x, l):
         self.party_of("return", x, l)
-        raise Halt("return", self.read(VER, a[0], a[1], l, "return"), l)
+        raise Halt("return", self.read(self.owner(l), a[0], a[1], l, "return"), l)
 
     def b_revert(self, a, x, l):
-        raise Halt("revert", self.read(VER, a[0], a[1], l, "revert"), l)
+        raise Halt("revert", self.read(self.owner(l), a[0], a[1], l, "revert"), l)
+
+    def curve(self, addr, inp):
+        """A stub for G1ADD and G1MSM: 128 bytes that depend on the input."""
+        h = keccak256(bytes([addr]) + inp)
+        g = keccak256(h)
+        out = bytes(16) + h + g[:16] + bytes(16) + g[16:] + h[:16] + bytes(16)
+        return out[:128]
 
     def b_staticcall(self, a, x, l):
         _, addr, ip, isz, op, osz = a
-        inp = self.read(VER, ip, isz, l, "staticcall.in")
+        inp = self.read(self.owner(l), ip, isz, l, "staticcall.in")
         if len(self.calls) == self.fail_at:  # this call fails: no output, no return data
             self.calls.append((l, addr, ip, isz, op, osz))
             self.obs.append(("failed call", addr, inp.hex(), osz))
@@ -470,10 +523,7 @@ class Machine:
             m = int.from_bytes(body[bs + es:bs + es + ms], "big")
             out = (pow(b, e, m) if m else 0).to_bytes(ms, "big")
         elif addr in (0x0b, 0x0c):
-            h = keccak256(bytes([addr]) + inp)
-            g = keccak256(h)
-            out = bytes(16) + h + g[:16] + bytes(16) + g[16:] + h[:16] + bytes(16)
-            out = out[:128]
+            out = self.curve(addr, inp)
         elif addr == 0x0f:
             out = (1).to_bytes(32, "big")
         else:
@@ -481,7 +531,7 @@ class Machine:
         self.calls.append((l, addr, ip, isz, op, osz))
         self.obs.append(("call", addr, inp.hex(), osz))
         self.rds = len(out)
-        self.write(VER, op, out[:osz].ljust(min(osz, len(out)), b"\0"), l, "staticcall.out")
+        self.write(self.owner(l), op, out[:osz].ljust(min(osz, len(out)), b"\0"), l, "staticcall.out")
         return [1]
 
     # ---- statements
@@ -518,6 +568,7 @@ class Machine:
         k = s[0]
         if k in ("expr", "let", "assign", "if", "switch", "for"):
             self.seen.add(s[-1])
+            self.done.add(id(s))
         if k == "expr":
             e = s[1]
             if e[0] == "call":
@@ -575,6 +626,63 @@ class Machine:
             pass
         else:
             raise ValueError(k)
+
+
+class Creation(Machine):
+    """The machine for the creation code. No solc variable is told from the verifier's memory by its
+    spelling here: solc's own code (the argument, the immutable, the free pointer, the runtime code
+    it returns) uses memory as well as the constructor's assembly. The party of an access is the
+    source range that solc prints with it: inside an `assembly` block it is the verifier's.
+
+    `image`: the creation bytecode; the constructor's arguments follow it in `args`. `runtime`: solc's
+    runtime bytecode, a part of the image. `slots`: the offsets of the immutables in it.
+    `source`: the bytes of the Solidity file."""
+
+    def __init__(self, image, args, runtime, slots, source, vk_addr, vk_code):
+        super().__init__(b"", vk_addr, vk_code, 1 << 64, False, set())
+        self.lo = 0
+        self.code, self.size = image + args, len(image)
+        self.runtime, self.at, self.slots, self.source = runtime, image.index(runtime), slots, source
+        self.owners = {}
+
+    def _note(self, *_):
+        pass  # the whole memory is the window: `events` says what matters
+
+    def owner(self, line):
+        src = getattr(line, "src", None)
+        if src is None:
+            raise ValueError(f"line {line}: a memory access without a source range")
+        if src not in self.owners:
+            self.owners[src] = VER if self.source[slice(*src)].startswith(b"assembly") else SPILL
+        return self.owners[src]
+
+    def party_of(self, op, args, line):
+        return self.owner(line)
+
+    def call(self, e, env):
+        _, name, argx, line = e
+        if name in ("datasize", "dataoffset"):
+            inner = "_deployed" in argx[0][2]
+            return [(len(self.runtime) if inner else self.size) if name == "datasize"
+                    else (self.at if inner else 0)]
+        if name == "setimmutable":  # its second argument is a name
+            value, base = self.ev(argx[2], env), self.ev(argx[0], env)
+            for off in self.slots:
+                self.write(self.owner(line), base + off, value.to_bytes(32, "big"), line, name)
+            return []
+        return super().call(e, env)
+
+    def b_codesize(self, a, x, l): return [len(self.code)]
+
+    def b_codecopy(self, a, x, l):
+        self.write(self.owner(l), a[0], self.code[a[1]:a[1] + a[2]].ljust(a[2], b"\0"), l, "codecopy")
+        return []
+
+    def curve(self, addr, inp):
+        """The probe asks for sums of the point at infinity, whose encoding is zero bytes."""
+        if any(inp):
+            raise NotImplementedError("the constructor calls a curve precompile on another point")
+        return bytes(128)
 
 
 # ---------------------------------------------------------------- inputs

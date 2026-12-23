@@ -122,7 +122,7 @@ theorem kzgCommitBeq_slot {a b : CommitmentReference (Fr p) G₁}
       | linear _ _ _ => rw [← h rfl rfl, kzgCommitBeq_linear]; rfl
 
 /-- **The number of point sets a run finds is `pointSetsAt` at its challenge.** If queries of the
-    key's shape (`linearize_queries`) are grouped into point sets, there are as many as the key's
+    key's shape (`linearizeVia_queries`) are grouped into point sets, there are as many as the key's
     own queries have at `x`.
 
     The commitments that occur are the ones with a slot, compared by slot in both groupings, and

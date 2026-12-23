@@ -32,7 +32,7 @@ This is one of the two parts of `tools/release.py`, which is the command to use 
 The other part is about the compiled contract (`tools/spillcheck`).
 
 ## Main definitions
-* `contractName`, `rename`: the name of a contract in its text; what is printed, under other names.
+* `isIdentifier`, `contractName`, `rename`: the name of a contract in its text; what is printed, under other names.
 * `saysDeployed`: `Text.Printed`, decided on given texts.
 * `Setup`, `setups`: the setups that are known by name, and which of them are approved.
 * `compressG2`, `setupLine`: the point of a key contract in the form of setup files; the third
@@ -69,11 +69,29 @@ open Midfall Midfall.Spec Midfall.Assumptions Midfall.Gen Midfall.Ir
 
 /-! ### The text -/
 
+/-- A Solidity identifier: letters, digits, `_` and `$`, and no digit first. Letters are those of
+    ASCII, as in Solidity. -/
+def isIdentifier (s : String) : Bool :=
+  let letter (c : Char) : Bool := c.isAlpha || c = '_' || c = '$'
+  match s.toList with
+  | [] => false
+  | c :: cs => letter c && cs.all fun d => letter d || d.isDigit
+
 /-- **The name of the contract in a text**: the word after `contract` in the first line that starts
-    with it. The trusted reader accepts no text with a second one. -/
+    with it, if it is an identifier; otherwise the text has no name that can be compared. Without
+    this condition the word may be any text without a space, such as `A{}contract/**/B`, which is
+    another contract and the start of a second one. `rename` would then write the same text into what
+    the generator prints, and the comparison would find the two equal. -/
 def contractName (text : String) : Option String :=
-  (text.splitOn "\n").findSome? fun l =>
-    if l.startsWith "contract " then (l.splitOn " ")[1]? else none
+  ((text.splitOn "\n").findSome? fun l =>
+    if l.startsWith "contract " then (l.splitOn " ")[1]? else none).filter isIdentifier
+
+#guard contractName "pragma;\ncontract Halo2VerifierFee12345B8 {" = some "Halo2VerifierFee12345B8"
+#guard contractName "contract _$9 {" = some "_$9"
+#guard contractName "contract A{}contract/**/B {" = none
+#guard contractName "contract A{" = none
+#guard contractName "contract 9A {" = none
+#guard contractName "contract  {" = none
 
 /-- **What the generator printed, under other names**: `v` for the verifier and `k` for the key
     contract. Every `contract Halo2Verifier…` is renamed, in comments too, as Nightfall does. The
@@ -190,7 +208,7 @@ def deployedKeyCase (I : GenInput) (verifier key : String) : List (Bool × Strin
          let ok := saysDeployed A verifier key
          (ok, s!"reading: the trusted reader {if ok then "finds" else "DOES NOT FIND"} in the two \
            files the blocks and the payload of the theorems")]
-  | _, _ => [(false, "text: one of the files has no line `contract NAME`")]
+  | _, _ => [(false, "text: one of the files has no line `contract NAME {` with an identifier for NAME")]
 
 /-- **The control**: the same key with another digest. Nothing of the above may hold for it, or the
     comparison compares nothing. -/

@@ -33,7 +33,7 @@ The rest are equalities of lists, element by element.
 None.
 
 ## Not covered
-That the values are the evaluations of the proof: `partially_ok`
+That the values are the evaluations of the proof: `partiallyVia_ok`
 (`Stages/QuotientV/Identities.lean`).
 
 ## References
@@ -348,7 +348,7 @@ local notation "permA" => permArgOf vals vk.cs vk.csDegree frDelta
     `QCommon.queried` is used: for a key with a column that has no query, the Reference stops with
     a panic on every proof.
 
-    Used by `permVals_eq`, and by the comparison with the Reference (`partially_ok`,
+    Used by `permVals_eq`, and by the comparison with the Reference (`partiallyVia_ok`,
     `Stages/QuotientV/Identities.lean`). -/
 theorem perm_ok (S : QCommon p vk pp ls ts) :
     Permutation.expressions vk.cs vk.csDegree (vals).sets ⟨(vals).sigma⟩ (vals).advice

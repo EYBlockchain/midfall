@@ -187,25 +187,36 @@ def interpreterCase (c : Case) (rec : Recorded) : List String × Option Bool :=
   ([text, s!"wf {wf}; check {chk}; {note}; {changed}"],
     some (wf && sameText && accepted && natOk && control))
 
+/-- The one recorded circuit that needs an instruction of `leftOut`. The generator refuses its key for
+    another reason (`mustRefuse`). -/
+def notCovered : String := "ethereum-signature"
+
 /-- Every v1 circuit under `root` (or those named) whose verifier contains the interpreter. Exit
-    code 0 when every text is equal and every check accepts, but for the circuits that need an
-    instruction of `leftOut`. -/
+    code 0 when every text is equal and every check accepts. A circuit that needs an instruction of
+    `leftOut` counts as not compared; of the folder's list only `notCovered` may be one. -/
 def interpreterMain (root : String) (only : List String) : IO UInt32 := do
   let dirs := (← System.FilePath.readDir root).filter fun d =>
     only.isEmpty || only.contains d.fileName
   let mut good := 0
+  let mut done : List String := []
   let mut bad := 0
   let mut out := 0
   for d in dirs.qsort (·.fileName < ·.fileName) do
     unless ← (d.path / "vk.json").pathExists do continue
-    let (.ok c, .ok rec) := (← Case.read d.path, ← Recorded.read d.path) | continue
+    let c ← match ← Case.read d.path with
+      | .error e => bad := bad + (← notRead d.fileName e); continue
+      | .ok c => pure c
+    let rec ← match ← Recorded.read d.path with
+      | .error e => IO.println s!"{c.name}: FAIL, not read: {e}"; bad := bad + 1; continue
+      | .ok rec => pure rec
     let (ls, ok) := interpreterCase c rec
     IO.println s!"{c.name}:"
     for l in ls do IO.println s!"  {l}"
     match ok with
-    | some true => good := good + 1
-    | some false => bad := bad + 1
+    | some true => good := good + 1; done := c.name :: done
+    | some false => bad := bad + 1; done := c.name :: done
     | none => out := out + 1
+  bad := bad + (← missing root only done fun l => l.ownV1 && l.name != notCovered)
   IO.println s!"{good} circuits hold, {bad} do not, {out} not covered"
   return if bad == 0 && good > 0 then 0 else 1
 

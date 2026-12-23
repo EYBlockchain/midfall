@@ -25,6 +25,7 @@ None.
 * `genFacts_of_assembleParts`: with the decoder's field, for code that starts with the key section.
 * `genFacts_of_assemble`: **success of the stage gives `GenFacts`**, with no other hypothesis;
   `genFacts_of_stage`: so for every output of a generator that ends with the stage.
+* `endsRet_of_assemble`: the main code of the result ends with a `return`.
 * `mainMap_ok`: the memory regions computed from any sizes do not overlap; `planMap_ok`: those of
   a plan.
 
@@ -196,6 +197,27 @@ theorem genFacts_of_assemble {I : GenInput} {M : MainPlan} {S : ShellPlan} {K : 
     obtain ⟨rest, hc⟩ := partsCode_parts M
     exact genFacts_of_assembleParts h M.key hP (by rw [hn]; rfl)
       (beforeKey_straight M.mode) hc
+
+/-- **The main code of every contract ends with a `return`**, whatever the records: the last section
+    of the block is `Midfall.Ir.finalPC`. Hypothesis: the stage succeeded. Used for
+    `MemorySafeDespiteFailures`. -/
+theorem endsRet_of_assemble {I : GenInput} {M : MainPlan} {S : ShellPlan} {K : KeyPlan}
+    {A : Artifacts} (h : assemble I M S K = .ok A) : EndsRet A.code := by
+  unfold assemble at h
+  cases hr : recordsAgree I.render.layout M S K (shellLines S (partsCst M.parts)) with
+  | error e => simp only [hr] at h; cases h
+  | ok u =>
+    simp only [hr] at h
+    obtain ⟨-, -, -, -, hc⟩ := assembleParts_facts h
+    -- The code is the sections one after the other, and the last one is `mstore`, `return`.
+    have hf : EndsRet (toACodeL (finalPC M.pairing.lowMptr)) := ⟨[_], _, _, _, rfl⟩
+    rw [hc]
+    show EndsRet (partsCode M.parts)
+    rw [Midfall.Proofs.mainCode_eq]
+    -- From the end: the pairing; the opening, the linearization and the quotient, one statement
+    -- each; the Lagrange section, the transcript, the accumulator; the key; `r`; the guard.
+    exact (((hf.append _).append [_]).append [_]).append [_] |>.append _ |>.append _ |>.append _
+      |>.append [_] |>.append _ |>.append _
 
 /-- **A generator that ends with this stage satisfies the hypothesis of the four statements'
     theorems.** Hypothesis `h`: every output of `gen` is a result of the stage, for the same input

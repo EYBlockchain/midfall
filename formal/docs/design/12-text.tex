@@ -16,7 +16,7 @@ def Printed (A : Artifacts) : Prop :=
 \end{lean}
 
 So the printer need not be trusted. The reader must be. The claim one has to believe, stated in the file, is: when it accepts a text, the Solidity compiler sees in it what
-the result says, or refuses the text. We compared it with the compiler's own syntax tree on 81 texts, and all 665{,}921 tokens agree. The review found one text, which $\gen$ never
+the result says, or refuses the text. We compared it with the compiler's own syntax tree on 81 texts, and all 682{,}093 tokens agree, those of the constructor's probe included. The first review found one text, which $\gen$ never
 prints, for which the claim was false; the reader now refuses it (Section~\ref{sec:probe}).
 
 \paragraph{The text is the text of one tree only.} Equal tokens would be worth little if another tree could have the same ones. This is excluded by a theorem, \code{gen\_onlyTrees}: the two assembly blocks of a generated verifier
@@ -41,5 +41,12 @@ operations replaced by stubs: on three random proofs and one rejected input, and
 \item \code{raised} moves the data up to \code{0x1000} and adds a guard that rejects every call if the
 compiler reserved more than the space below. The statements \code{MemorySafe} and \code{GuardFailsClosed} replace the test.
 \end{itemize}
+
+\paragraph{What the test for \code{pin} asks.} \code{tools/spillcheck} runs \code{solc}'s last intermediate code, the constructor included, and reports every read by one side of a byte that the other side wrote. A run says nothing about a statement that it did not execute. Such a statement is therefore decided in two steps:
+\begin{enumerate}
+\item \emph{Can it touch \code{solc}'s memory?} For each address that it uses, an interval is computed from the text.
+\item \emph{Can it run at all with this key?} The code is run once more with everything that depends on the call unknown: the calldata, the gas, the answers of the precompiles. What the key fixes is known, above all the interpreter's program. At a decision on an unknown value both ways are followed, and what differs afterwards becomes unknown. A statement that this run never reaches cannot run in any call.
+\end{enumerate}
+If neither step excludes the statement, the answer is ``not checked'', which is not a yes. In the verifiers of the \code{ivc-decider} family, Nightfall's with block size 8 among them, 7 statements are left after the first step. They are in the interpreter's arm for \code{modarith7}, and the second step shows that no call reaches them with these keys. The verdict says how many there are. The second step rests on the key contract being the one that was examined (\Linked) and on the tool's reading of Yul, which is tested against the runs and on random programs. It is an argument about a Python program, not a theorem. And it is about one key: another key needs its own run (register, F14).
 
 \paragraph{Why memory safety assumes $\Linked$.} The interpreter executes data copied from the key contract. The verifier compares the size and the hash of that contract's code first. But no statement assumes that two different codes have different hashes. If the address held other code with the same size and hash, the interpreter would execute it, and nothing could be promised about the memory it touches.

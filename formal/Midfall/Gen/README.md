@@ -20,7 +20,7 @@ these two use. Nothing here imports `Midfall.Proofs`; what is proved about `gen`
 | `KeyContract.lean` | The verifying-key contract (`KeyPlan`, `keyLines`) |
 | `Main.lean` | The main assembly block put together from the sections' plans (`MainPlan`, `MainPlan.parts`): its tree, its code and its helper table (`partsCst`, `partsCode`, `partsFns`) |
 | `Names.lean` | Which constants named in the assembly have another value than the declared one (`badNames`): for error messages and tests |
-| `Printable.lean` | The generator's own test that its two texts read back as their trees (`textOk`, `printable`); `gen` refuses a contract that fails it |
+| `Printable.lean` | The generator's own test that its two texts read back as their trees (`textOk`, `printable`); `gen` refuses a contract that fails it. It also tests that no loop is left from its init or post block (`Midfall/Ir/LoopHead.lean`) |
 | `Assemble.lean` | The last stage: from the planner's three records to `Artifacts`, or an error (`assemble`), with every check the lowering theorems rely on; the memory map from the sizes (`LayoutPlan.mainMap`). Its theorem is `Midfall.Proofs.Lowering.genFacts_of_assemble` |
 
 Declarations whose name extends an `Ir` type (`PCode.toCst`, `Cst.lines`, …) live in that

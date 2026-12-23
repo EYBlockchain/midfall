@@ -13,12 +13,15 @@ the algebra proof uses, and proves them from the one walk of `Opening.lean`. Alg
 
 ## Main definitions
 * `SchedRead`, `SchedWire`, `SchedPrefix`: the three facts, for an arbitrary list of kinds `K` and
-  an arbitrary cut.
+  an arbitrary cut. `SchedWireVia`: the second one for the verifier with another way to compute the
+  partial products of a lookup.
 
 ## Main statements
 * `schedRead_schedule`: every complete read has the kinds of `schedule vk F`.
 * `schedWire_schedule`: a message list of these kinds on which the message-level run succeeds is
-  read back from its wire bytes.
+  read back from its wire bytes. `schedWireVia_schedule` is the general form.
+* `readMsgsVia_scheduled`: a complete read has these kinds and encodes back to the proof, whatever
+  way the partial products of a lookup are computed.
 * `schedPrefix_schedule`: on such wire bytes, the first half of the run reads the first
   `scheduleCut vk F` messages.
 * `readKindsDetermined_schedule`, `readKindsPrefix_schedule`: two of the three schedule hypotheses
@@ -52,6 +55,7 @@ namespace Midfall.Reference.Schedule
 
 open Midfall Midfall.Halo2 Midfall.Lowering Midfall.Assumptions
 open Midfall.Proofs (bind_ok)
+open Midfall.Proofs.ZeroSafe (prepareMsgsVia_rust readMsgsVia_rust readMsgsVia_eq_some_iff)
 
 variable {p : ℕ} [Fact (Nat.Prime p)] {G₁ G₂ Gₜ : Type}
   [Group G₁] [Group G₂] [Group Gₜ]
@@ -75,6 +79,15 @@ def SchedWire (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
   ∀ (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) (g : DualMSM (Fr p) G₁ G₂ Gₜ),
     ms.map Msg.slot = K → prepareMsgs (Gₜ := Gₜ) E H F vk inst ms = .ok g →
     readMsgs (Gₜ := Gₜ) E H F vk inst (msgsWire E ms) = some ms
+
+/-- **Fact 2 for the verifier with a given way to compute the partial products** of a lookup
+    (`Midfall/Reference/ZeroSafe.lean`): the same sentence, with `prepareMsgsVia` and
+    `readMsgsVia`. -/
+def SchedWireVia (chunkPartials : ChunkPartials p) (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash)
+    (F : Features) (vk : VerifyingKey (Fr p) G₁) (K : List WireSlot) : Prop :=
+  ∀ (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) (g : DualMSM (Fr p) G₁ G₂ Gₜ),
+    ms.map Msg.slot = K → prepareMsgsVia (Gₜ := Gₜ) chunkPartials E H F vk inst ms = .ok g →
+    readMsgsVia (Gₜ := Gₜ) chunkPartials E H F vk inst (msgsWire E ms) = some ms
 
 /-- **Fact 3.** On the wire bytes of a message list of kinds `K`, the first half of the run, if it
     succeeds, has read exactly the first `k₁` messages. -/
@@ -247,7 +260,73 @@ theorem schedRead_schedule {E : VerifierEnv p G₁ G₂ Gₜ} (hE : E.dummyQueri
   rw [hrec.slots hmap, pointSetsAt_eq_count (.inr hF) hn]
   rfl
 
-/-- **Fact 2: a message list of the scheduled kinds is read back from its wire bytes.**
+/-- **Decoded slices encode back to the bytes they stand in.** If `recs` are consecutive slices of
+    `buf` from `i` to `j` and they decode to `ms`, then the encodings of `ms`, appended to the first
+    `i` bytes of `buf`, are the first `j` bytes.
+
+    Hypothesis `hc`: decompressing a compressed point returns the point. Induction on the slices.
+    Used by `readMsgsVia_scheduled`. -/
+theorem Records.wire {E : VerifierEnv p G₁ G₂ Gₜ} (hc : E.g1.compressedRoundtrip) {buf : Bytes}
+    {i j : Nat} {K : List WireSlot} {recs : List (Nat × Bytes)} (h : Records buf i K recs j) :
+    ∀ {ms : List (Msg (Fr p) G₁)}, recs.mapM (logDispatch E) = some ms →
+      ms.foldl (fun acc m => ByteArray.append acc (msgWire E m)) (buf.extract 0 i) =
+        buf.extract 0 j := by
+  induction h with
+  | nil => intro ms h; rw [List.mapM_nil] at h; cases h; rfl
+  | @cons i j s K b recs hb _ ih =>
+      intro ms h
+      rw [List.mapM_cons] at h
+      obtain ⟨m, hm, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨ms', hms, h⟩ := Option.bind_eq_some_iff.mp h
+      cases h
+      have hm' := msgWire_logDispatch (p := p) E hc (slotWidth s, b) m
+        (by cases s; exacts [.inr rfl, .inl rfl]) hm
+      rw [List.foldl_cons, hm', ← ih hms]
+      congr 1
+      unfold bytesTake at hb
+      split at hb
+      · cases hb
+        apply ByteArray.ext
+        change (buf.extract 0 i ++ (⟨buf.data.extract i (i + slotWidth s)⟩ : ByteArray)).data = _
+        rw [ByteArray.data_append, ByteArray.data_extract, ByteArray.data_extract,
+          Array.extract_append_extract]
+        congr 1
+        omega
+      · cases hb
+
+/-- **What a complete read is**, whatever way the partial products of a lookup are computed: the
+    messages have the kinds of the key's schedule, and their encodings are the proof.
+
+    In plain words: if the verifier reads the proof `π` to its end as `ms`, then `ms` has points and
+    scalars exactly where `schedule vk F` has them, and writing `ms` as bytes gives `π` again.
+
+    * `hE`, `hF`: as in `schedRead_schedule`, whose sentence is the first half, for the Rust
+      verifier.
+    * `hc`: decompressing a compressed point returns the point; for the second half.
+    * Not claimed: that any proof is read to the end.
+    * Used by `zeroSafe_complete` (`Midfall/Proofs/Algebra/Stages/ZeroSafe.lean`). -/
+theorem readMsgsVia_scheduled {chunkPartials : ChunkPartials p} {E : VerifierEnv p G₁ G₂ Gₜ}
+    (hE : E.dummyQueries = false) {H : Hash} {F : Features} {vk : VerifyingKey (Fr p) G₁}
+    (hF : PointSetsFixed vk F) (hc : E.g1.compressedRoundtrip) {inst : Array (Fr p)} {π : Bytes}
+    {ms : List (Msg (Fr p) G₁)}
+    (h : readMsgsVia (Gₜ := Gₜ) chunkPartials E H F vk inst π = some ms) :
+    ms.map Msg.slot = schedule vk F ∧ msgsWire E ms = π := by
+  obtain ⟨g, t, hrun, hpos, hmap⟩ := (readMsgsVia_eq_some_iff chunkPartials E H F vk inst π ms).mp h
+  obtain ⟨hbuf, x, n, hn, hrec⟩ := run_readsVia hE (H := H) (inst := inst) hrun
+  refine ⟨?_, ?_⟩
+  · rw [hrec.slots hmap, pointSetsAt_eq_count (.inr hF) hn]
+    rfl
+  · have hw := hrec.wire hc hmap
+    unfold msgsWire
+    have h0 : (Bytes.empty : Bytes) = (Transcript.initWithHash H π).buffer.extract 0 0 := by
+      apply ByteArray.ext
+      rw [ByteArray.data_extract]
+      simp [Bytes.empty]
+    rw [h0]
+    exact hw.trans (extract_whole π t.pos (by rw [hpos, hbuf]))
+
+/-- **Fact 2: a message list of the scheduled kinds is read back from its wire bytes**, whatever way
+    the partial products of a lookup are computed.
 
     In plain words: encode a list of points and scalars of the kinds `schedule vk F`; if the
     verifier's run on these bytes succeeds, the messages it read are the list. So the message-level
@@ -264,16 +343,17 @@ theorem schedRead_schedule {E : VerifierEnv p G₁ G₂ Gₜ} (hE : E.dummyQueri
     * No condition on the key: the length of the bytes fixes the number of point sets.
     * Not claimed: that the run succeeds.
     * Used by: the message form of `Reference.Accepts`, from messages to a native proof. -/
-theorem schedWire_schedule {E : VerifierEnv p G₁ G₂ Gₜ} (hE : E.dummyQueries = false)
-    (hp : p ≤ 2 ^ 256) (hc : G1CodecLaws E.g1) (H : Hash) (F : Features)
-    (vk : VerifyingKey (Fr p) G₁) : SchedWire E H F vk (schedule vk F) := by
+theorem schedWireVia_schedule (chunkPartials : ChunkPartials p) {E : VerifierEnv p G₁ G₂ Gₜ}
+    (hE : E.dummyQueries = false) (hp : p ≤ 2 ^ 256) (hc : G1CodecLaws E.g1) (H : Hash)
+    (F : Features) (vk : VerifyingKey (Fr p) G₁) :
+    SchedWireVia chunkPartials E H F vk (schedule vk F) := by
   intro inst ms g hk h
   -- (1) a successful message-level run is a run that ends at the last byte
-  rw [prepareMsgs_eq_run] at h
+  unfold prepareMsgsVia at h
   obtain ⟨⟨g', t⟩, hrun, h⟩ := bind_ok h
   obtain ⟨_, hempty, -⟩ := bind_ok h
   have hend : t.pos = t.buffer.size := ((assertEmpty_ok_iff t).mp hempty).symm
-  obtain ⟨hbuf, x, n, -, hrec⟩ := run_reads hE hrun
+  obtain ⟨hbuf, x, n, -, hrec⟩ := run_readsVia hE hrun
   -- (2) the length of the bytes fixes the number of point sets
   have hn : n = pointSetCount vk F := by
     have h1 := hrec.end_eq
@@ -282,12 +362,22 @@ theorem schedWire_schedule {E : VerifierEnv p G₁ G₂ Gₜ} (hE : E.dummyQueri
     omega
   subst hn
   -- (3) the slices are the encodings of the messages
-  refine (readMsgs_eq_some_iff E H F vk inst _ ms).mpr ⟨g', t, hrun, hend, ?_⟩
+  refine (readMsgsVia_eq_some_iff chunkPartials E H F vk inst _ ms).mpr ⟨g', t, hrun, hend, ?_⟩
   have := Records.decode_wire (K₂ := []) hp hc.compressedWidth hc.ofCompressed_toCompressed
     (a := ByteArray.empty)
     (by rw [hk, List.append_nil]) (by rw [ByteArray.empty_append]; exact hrec)
   rwa [List.take_of_length_le] at this
   rw [← List.length_map (f := Msg.slot), hk]
+
+/-- **Fact 2 for the Rust verifier**: `schedWireVia_schedule` at Rust's way of computing the partial
+    products (`prepareMsgsVia_rust`, `readMsgsVia_rust`). The hypotheses are explained there. -/
+theorem schedWire_schedule {E : VerifierEnv p G₁ G₂ Gₜ} (hE : E.dummyQueries = false)
+    (hp : p ≤ 2 ^ 256) (hc : G1CodecLaws E.g1) (H : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) : SchedWire E H F vk (schedule vk F) := by
+  have h := schedWireVia_schedule rustPartials hE hp hc H F vk
+  unfold SchedWireVia at h
+  rw [prepareMsgsVia_rust, readMsgsVia_rust] at h
+  exact h
 
 /-- **Fact 3: the first half of the run reads the first `scheduleCut vk F` messages.**
 

@@ -10,8 +10,9 @@ names the gate, and every line has the formula it computes. This file has these 
 else, so that the files that make code stay short. Layer 3 (`Gen`) of SPEC §5.3; design: ADR 0009.
 
 ## Main definitions
-* `note`: a comment that ends at the end of its line. Every text that contains a name from the
-  circuit goes through it.
+* `isDirectional`: the characters that change the direction in which a text is written.
+* `note`: a comment that ends at the end of its line and has none of them. Every text that
+  contains a name from the circuit goes through it.
 * `symConst`, `Read.sym`, `sym`: a constant, an evaluation and an expression as a formula.
 * `Limbs.describe`: a vector in words.
 * `sumNote`, `pairsNote`: the lines before a call of `sum_exprs` or `sum_exprs_by_degree`.
@@ -25,7 +26,8 @@ None (definitions only).
 
 ## Proof strategy
 A comment has no meaning, so nothing is proved about these texts but that they are comments, and
-`note` makes that true for any text.
+`note` makes that true for any text (`noteOk_note`, `note_undirected` in
+`Midfall.Proofs.Coverage.Text.Direct.Tree`).
 
 ## Assumptions
 None.
@@ -43,14 +45,30 @@ set_option autoImplicit false
 namespace Midfall.Gen.Direct
 open Midfall.Ir Midfall.Halo2 Midfall.Gen.Quotient
 
-/-- **A comment that is only a comment**: `s`, if it ends at the end of its line and tells the
-    compiler nothing (`isInert`), else a short text in its place.
+/-- **The directional formatting characters of Unicode that solc counts in a comment**: the
+    embeddings, the overrides and their end (U+202A to U+202E), and the isolates and their end
+    (U+2066 to U+2069). Such a character changes the order in which an editor shows the text after
+    it, so solc refuses a comment in which one is opened and not closed, or closed and not
+    opened. -/
+def isDirectional (c : Char) : Bool :=
+  (0x202a ≤ c.toNat && c.toNat ≤ 0x202e) || (0x2066 ≤ c.toNat && c.toNat ≤ 0x2069)
+
+/-- **A comment that is only a comment**: `s`, if it ends at the end of its line, tells the
+    compiler nothing (`isInert`) and has no directional character (`isDirectional`), else a short
+    text in its place.
 
     The names of gates and constraints are chosen by the author of a circuit. Rust prints them as
-    they are, so a name with a line break would put the rest of the name into the code. Here such a
-    name is not printed. For all other names the text is Rust's. -/
+    they are, so a name with a line break would put the rest of the name into the code, and one with
+    an unclosed directional override would make a contract that solc refuses. Here a comment with
+    such a name is not printed. The test is stricter than solc's, which accepts these characters in
+    matching pairs: a comment about code has no use for them. For all other names the text is
+    Rust's.
+
+    The reader of the texts (`Midfall.Spec.Text`) accepts a comment with directional characters.
+    That is no error in it: it says what a text means if solc compiles it, not that solc does. -/
 def note (s : String) : String :=
-  if Midfall.Spec.Text.isInert s.toList then s else "(not a one-line comment)"
+  if Midfall.Spec.Text.isInert s.toList && !s.toList.any isDirectional then s
+  else "(not a one-line comment)"
 
 /-! ### Formulas -/
 

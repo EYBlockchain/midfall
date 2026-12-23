@@ -92,11 +92,18 @@ structure G1CodecLaws {G₁ : Type} [Group G₁] (c : G1Codec G₁) : Prop where
 
 This is where the theorem touches the chain. It is done in two steps. First, the precompiles do what an executable \emph{model on bytes} does:
 
-\need{7.6}
+\need{10.6}
 \src{Midfall/Spec/Precompiles.lean}
 \begin{lean}
+def SentByContract (address : Word256) (input : List UInt8) : Prop :=
+  (address = modexpAddress ∧ input.length = modexpFrameBytes ∧
+    input.take modexpHeaderBytes = (bytesOfWords [32, 32, 32]).data.toList) ∨
+  (address = g1AddAddress ∧ input.length = g1AddInputBytes) ∨
+  (address = g1MsmAddress ∧ 0 < input.length ∧ g1MsmPairBytes ∣ input.length) ∨
+  (address = pairingAddress ∧ input.length = pairingTwoPairBytes)
 def HonestPrecompiles (P : Precompiles) (product : Midfall.Yul.PairingProduct) : Prop :=
   ∀ rel ∈ Midfall.Yul.honestRelations product, ∀ input : List UInt8,
+    SentByContract rel.address input →
     P rel.address input =
       (rel.respond ⟨.staticcall, 0, rel.address, 0, ⟨input.toArray⟩⟩).map
         (fun o => o.returndata.data.toList)
@@ -105,12 +112,18 @@ def HonestPrecompiles (P : Precompiles) (product : Midfall.Yul.PairingProduct) :
 \need{6.0}
 \begin{reading}{Midfall/Spec/Precompiles.lean}
 \rd{∀ rel ∈ Midfall.Yul.honestRelations product,}{For each of the four modelled precompiles (addition, multi-scalar multiplication, pairing check, modular exponentiation)}
-\rd{∀ input : List UInt8,}{and for each input, of any length and any content,}
+\rd{∀ input : List UInt8, SentByContract rel.address input →}{and for each input of a shape that the contract can send to it, with any content:}
+\rd{input.length = modexpFrameBytes ∧ input.take modexpHeaderBytes = (bytesOfWords [32, 32, 32]).data.toList}{for the exponentiation 192 bytes, the first 96 of which say that each of the three numbers has 32 bytes;}
+\rd{(address = g1AddAddress ∧ input.length = g1AddInputBytes)}{for the addition 256 bytes;}
+\rd{0 < input.length ∧ g1MsmPairBytes ∣ input.length}{for the multi-scalar multiplication one or more times 160 bytes;}
+\rd{(address = pairingAddress ∧ input.length = pairingTwoPairBytes)}{for the pairing check 768 bytes, two pairs;}
 \rd{P rel.address input = (rel.respond ⟨...⟩).map (fun o => o.returndata.data.toList)}{the chain answers with the bytes of the model, and fails when the model fails.}
 \end{reading}
 
 The model is a Lean program of the kind one would write to implement the precompile: it checks the length, reads the coordinates, checks that they are below the modulus, that the point is on the curve ($y^2=x^3+4$ for $G_1$) and, where the EIP asks for it, in
 the right subgroup, and computes. Only the pairing is left as a parameter (\code{product}).
+
+\paragraph{Why only these shapes.} Until 2026-12-23 the hypothesis was about every input. Then it was false of every real chain: the model read the three lengths of a short exponentiation input without the zeros that EIP-198 adds (register, H12). The model is corrected, and the hypothesis asks only for what the contract can use. It is weaker, so the theorems are stronger, and it no longer depends on the length limit that EIP-7823 adds to the exponentiation. The \emph{contents} stay free: soundness needs the precompiles to refuse bad points, so nothing may be left out there. \code{P} has no gas in it. It stands for the answer of a call with enough gas; the world with failing calls is that of \code{SoundDespiteFailures}.
 
 Second, this model computes the group operations of the abstract groups:
 
@@ -152,7 +165,7 @@ the headline would have been empty. The file keeps the old text and proves that 
 
 \subsection{Can all of this hold at once?}
 
-Yes. \code{exists\_faithful} constructs groups, a pairing, encodings and precompiles for which all six hold, for every input whose commitments are points of the right group and whose setup is a real one (\code{RealPoints}):
+Yes. \code{exists\_faithful} constructs groups, a pairing, encodings and precompiles for which all six hold, for every input that satisfies \code{RealPoints}: its commitments are points of order dividing $r$, its \code{g2} is a valid point other than infinity, and its \code{sG2} is a multiple of \code{g2}:
 
 \need{8.0}
 \src{Midfall/Proofs/Witness/Headline.lean}
@@ -172,4 +185,9 @@ theorem hypotheses_hold (H : Halo2.Hash) (I : GenInput) (hI : Supported I) (hP :
   ...
 \end{lean}
 
-The structure is given field by field there, hence the length. Section~\ref{sec:witness} says how the proof goes. What it does not show is that the pairing of the \emph{real} precompile is such a pairing, or that Rust's format of 48 bytes is such an encoding. The first is the assumption about the chain.
+The structure is given field by field there, hence the length. Section~\ref{sec:witness} says how the proof goes. It shows that the assumptions do not contradict each other. It does not show that they hold of a chain:
+\begin{itemize}
+\item Its precompile function is the byte model itself. So \code{HonestPrecompiles} holds there by construction. The theorem is no evidence that a real chain's precompiles are honest, and it could not show the place where the model differed from the EIP (register, H12; corrected since).
+\item Its pairing is made up, from discrete logarithms, and so is its encoding of 48 bytes. That the pairing of the \emph{real} precompile is such a pairing is the assumption about the chain.
+\item No accepted call is exhibited.
+\end{itemize}

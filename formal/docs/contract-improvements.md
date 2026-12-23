@@ -35,7 +35,7 @@ check that does not check what it claims; **low** = latent, unreachable with tod
 
 | ID | Title | Kind | Severity | Status |
 | --- | --- | --- | --- | --- |
-| A1 | Lookup with a zero denominator | verdict difference | high | read in code; exclusion; what it is, proved (`linearize_panics_iff_gen`) |
+| A1 | Lookup with a zero denominator | verdict difference | high | read in code; exclusion; what it is, proved (`linearize_panics_iff_gen`); soundness without this exclusion proved against a verifier that does not divide (`SoundDespiteFailuresZeroSafe`, 2026-12-23); the difference from Rust remains |
 | A2 | Challenge `x` with `x^n = 1` | verdict difference | medium | read in code; exclusion |
 | A3 | Batched accumulator pairing | verdict difference | high | read in code; exclusion |
 | A4 | Point-pair accumulator rejects identity points | verdict difference | info | read in code; by design; Reference decoder rejects them too |
@@ -46,7 +46,7 @@ check that does not check what it claims; **low** = latent, unreachable with tod
 | B3 | Accumulator validated before the instance range check | hardening | low | read in code |
 | B4 | Pairing result tested by its low bit | hardening | info | read in code |
 | B5 | Identity flag makes the coordinate words free | hardening | low | read in code |
-| B6 | The verifier does not check the key representation or the decider | by design | info | read in code |
+| B6 | The verifier does not check the key representation or the decider | by design | info | read in code; two more functions outside the claim named (2026-12-23) |
 | B7 | The final `return true` is unconditional | hardening | low | prototype check, by mutation |
 | C1 | `staticcall(gas(), …)` everywhere | structure | info | |
 | C2 | Memory reused across phases | structure | info | |
@@ -100,7 +100,7 @@ check that does not check what it claims; **low** = latent, unreachable with tod
 | F36 | A challenge after the last advice phase is squeezed by the contract only | generator bug | low | refused by the Lean generator |
 | F37 | The generator orders the opening queries differently from the verifier | structure | info | same point sets on 25 outputs |
 | F38 | The transcript buffer can be too small for the first run | generator bug | high for such a key, none for the deployed one | read in code; the Lean generator refuses such keys |
-| F39 | The direct quotient prints gate names into comments as they are | generator bug (unmerged branch) | low | read in code; fixed in the Lean generator |
+| F39 | The direct quotient prints gate names into comments as they are | generator bug (unmerged branch) | low | read in code; fixed in the Lean generator; for names with a directional override since 2026-12-23 |
 | F40 | solc cannot compile the interpreter's verifier of one small key | generator hazard | low | **reproduced** on a generated key (2026-12-23); the Lean text is Rust's |
 | H1 | The comparison of the two memory layouts compared nothing | our test | medium | fixed; has a control now |
 | H2 | The lint of written slots did not finish on a real contract | our tool | low | fixed |
@@ -113,7 +113,22 @@ check that does not check what it claims; **low** = latent, unreachable with tod
 | H9 | The corpus reader built the domain from the degree, which hid A6 | our test | low | fixed: the reader builds the key's own domain |
 | H10 | The corpus reader refused gates with challenges or scaled terms | our test | low | fixed |
 | H11 | The supported class left out keys that the generator accepts | our class | low | fixed: the class tests the gates that the program holds |
-| F14 | The memory layout starts where solc puts spilled stack variables; `memory-safe` is false | compiler hazard | latent: the two share memory in the deployed build but never collide (measured) | shell model; fixed in the Lean generator (decision 33) |
+| H12 | **The MODEXP model reads a short header without EIP-198's padding** | our assumption | medium | run and proved: no real chain satisfied `HonestPrecompiles`; **fixed** 2026-12-23: the model pads, and honesty is asked only on inputs the contract sends |
+| H13 | The Yul semantics has no rule for `leave` in the `init` or `post` block of a `for` | our semantics | low | proved for `init`; in none of the 38 recorded verifiers; **closed** 2026-12-23: the generator refuses it, proved (`gen_loopHeads`); the semantics is unchanged |
+| H14 | `MemorySafe` speaks only of the world where no precompile call fails | our statement | low | read; **fixed** 2026-12-23: `MemorySafeDespiteFailures`, proved |
+| H15 | The reader accepts more kinds of text that solc refuses than its docstring says | our trusted reader | info | run; none reachable from `gen`; **fixed** 2026-12-24: the docstring names the kinds known |
+| H16 | Documents and docstrings that say something else than the tree | documentation | info | read; **fixed** 2026-12-23, the vendored files 2026-12-24 |
+| I1 | **No gate checks that the headline theorems have their stated types** | gap in a check | medium | read; not exploited: the types are right today; **fixed** 2026-12-23 (`Proofs/Headline.lean` and a gate) |
+| I2 | **`release.py` can say MAY BE DEPLOYED for a checkout with `sorry` or changed statements** | gap in a check | medium | read; **fixed** 2026-12-23, with controls run |
+| I3 | The axiom gates do not see a declaration added with the kernel's check off | gap in a check | low | run in an experiment; not used in the tree; **fixed** 2026-12-23: the words are refused, and `gates.py --recheck` runs the kernel again |
+| I4 | Corpus tests pass on an empty folder and skip what they cannot read | gap in a check | medium | **reproduced**; **fixed** 2026-12-23: lists of what must be there, and an unreadable file is a failure |
+| I5 | Nothing ties the recorded Rust outputs to the pinned generator but a manual list | gap in a check | medium | checked; **fixed** 2026-12-23 (`tools/manifest.py`, a gate) |
+| I6 | No call with untruncated challenges, and an accumulator decoder of our own, in the tests against Rust | gap in a check | low | checked; calls without truncation **added** 2026-12-23; the decoder is still the test's own, and said to be |
+| I7 | The conformance bundles cannot be made again, and some known-answer tests are not guards | gap in a check | low | checked; **fixed** 2026-12-23; one bundle not exported again |
+| I8 | The comparison with solc's syntax tree skips the constructor's probe | gap in a check | low | read; **fixed** 2026-12-23: the probe is compared |
+| I9 | What the fingerprints do not cover, and who may renew them | gap in a check | low | read; **fixed** 2026-12-23, but for who may renew them |
+| I10 | `ALL OK` does not say what was skipped, and other small gaps of the tools | gap in a check | low | read, one part run; **fixed** 2026-12-23; the workflow was not seen to pass |
+| F14 | The memory layout starts where solc puts spilled stack variables; `memory-safe` is false | compiler hazard | latent: the two share memory in the deployed build but never collide (measured) | shell model; fixed in the Lean generator (decision 33); for `pin`, a test per contract and key, which since 2026-12-23 also covers the constructor and statements that no run executed; the compiler's hash is in the release record since 2026-12-24, and any version is still taken |
 | E1 | Sepolia demo cannot be regenerated | hygiene | info | |
 | E2 | Nested CI workflow probably never runs | hygiene | low | not confirmed |
 | E3 | Nightfall contracts renamed, inputs not kept | hygiene | info | |
@@ -125,7 +140,9 @@ check that does not check what it claims; **low** = latent, unreachable with tod
 ## A. Places where the contract and the Rust verifier give different verdicts
 
 Each of A1 to A3 is a named exclusion in the headline theorem. Fixing one in the Rust generator
-or the Rust verifier removes its exclusion.
+or the Rust verifier removes its exclusion. For A1 there are since 2026-12-23 two statements without
+the exclusion, proved in Lean alone, which compare the contract with a verifier that does not divide
+(A1).
 
 ### A1. Lookup with a zero denominator
 
@@ -152,6 +169,44 @@ or the Rust verifier removes its exclusion.
     2026-12-22, PLAN §3, decision 113). The count for `x` needs polynomials fixed before `x` is drawn,
     and the evaluations of a proof are chosen after it. Not run; read in the Rust code
     (`logup.rs:416-461`) and in the Lean port.
+- **What it means for the security statement (2026-12-23).** `SoundDespiteFailures` assumes that A1 does
+  not happen, and any prover can make it happen. So the statement is silent on a set of calls that an
+  attacker chooses. Read as a specification, the statements are satisfied by a generator whose contract
+  returns `true` on every A1 call. That the contract goes on correctly there was said in prose
+  only (this entry and `design/07-events.tex`) until the fix below.
+  - **The exclusion can be removed in Lean alone.** `design/07-events.tex` said that removing the
+    events would mean changing the Rust templates. For A1 that is wrong. The fault is in the
+    Rust verifier, which divides (`proofs/src/plonk/logup.rs:460`); the contract multiplies the other
+    factors, which is the identity that the protocol states. The proof has most of what is needed:
+    - `lookup_run` (`Midfall/Proofs/Algebra/Stages/QuotientV/Lookup.lean:233`) says that Rust's
+      identities are the values without a division (`lookupVals`), or that it panics;
+    - `Part1` (`Stages/Parts.lean:175`), which relates the contract's meaning to the typed program,
+      has no exclusion;
+    - A1 enters only where the panic is taken out (`linearize_err`, used in `main_sound_of_stages`,
+      `Stages/Split.lean:162`).
+  - **Found by:** the fourth review, which read the statements as a specification and asked which
+    generators satisfy all of them. A contract that returns `true` on every A1 call was one. Reading then
+    where the exclusion enters the proof showed that it is not needed for this direction. It was
+    read then, and proved the same day (next point).
+  - **Fixed by (2026-12-23), in Lean only:** a second security statement,
+    `Statements.SoundDespiteFailuresZeroSafe`, proved for `Midfall.gen`
+    (`gen_soundDespiteFailuresZeroSafe`, `Midfall/Proofs/Main.lean`). If the contract returns `true`, then the
+    *zero-safe verifier* accepts, with no exception for a zero denominator; A3, on that verifier's run, is
+    the only exclusion. That verifier is the Rust verifier with one line replaced:
+    `product * f.invert().unwrap()` (`logup.rs:460`) becomes the product of the other factors. So the
+    event is no longer a hole in what is proved about the contract. It remains a difference from the
+    Rust program, and the suggested change stands for whoever wants the two to agree.
+    - **Definitions:** `Midfall/Reference/ZeroSafe.lean` (`rustPartials`, `zeroSafePartials`, `AcceptsVia`,
+      `ZeroSafe.Accepts`) and `Midfall/Spec/ZeroSafeEvents.lean`, both trusted. The functions from the
+      verdict down to the line are written once, with the line as a parameter; at Rust's line each is
+      proved equal to the port's, up to `acceptsVia_rust` (`Midfall/Proofs/ZeroSafe/Ties.lean`).
+    - **The two verifiers:** if Rust accepts, so does the zero-safe one (`zeroSafe_accepts_of_accepts`); if
+      the zero-safe one accepts, Rust does or A1 happens (`accepts_or_a1_of_zeroSafe`). So the new
+      statement implies the old one, for every generator (`soundDespiteFailures_of_zeroSafe`).
+    - **The two-sided form** is `Statements.CertifiedGeneratorZeroSafe` (`gen_certifiedZeroSafe`).
+    - **Run:** the library builds; the new theorems rest on `propext`, `Classical.choice` and `Quot.sound`.
+      No earlier statement and no earlier definition of the Reference changed (0 changed, 33 added).
+    - **Not proved:** that the zero-safe verifier is sound as a proof system on such a call.
 - **Suggested change:** revert when the denominator product of a chunk is zero (one `iszero` per
   chunk, on a value already computed).
 
@@ -368,6 +423,15 @@ This is a bug of the native verifier (`midnight-proofs`), not of the contract.
   instances, "expected IVC outputs" included.
 - **Effect on the proof:** none. The Reference verdict is the proof check and the accumulator
   check, not `verify_final`. Listed so that nobody reads the theorem as covering `verify_final`.
+- **Two more functions outside the claim (2026-12-23).**
+  - `zk_stdlib::verify` with a committed instance that is not the identity
+    (`zk_stdlib/src/lib.rs:1804-1832`): the Reference has the identity in that column (`[[1]]` in
+    `Midfall/Reference/Verdict.lean`).
+  - `zk_stdlib::batch_verify` (`lib.rs:1837`): several proofs in one check.
+  - **Found by:** the fourth review, which asked of each public Rust function that verifies a proof
+    whether `Reference.Accepts` is its verdict. This entry had `verify_final`; the design document
+    had none of the three. No fault was found in what `Reference.Accepts` means.
+  - **Fixed by (2026-12-23):** `design/04-objects.tex` and `05-statements.tex` name the three now.
 
 ### B7. The final `return true` is unconditional
 
@@ -954,6 +1018,104 @@ model, any word, and the statements say what they need of it:
   to the bytecode, because solc's promise does not cover a block that uses `[0x80, fmp)`. For
   the Nightfall build (`fmp = 0x8e0`) that step remains the test above.
 
+**Three limits of the check, 2026-12-23**
+
+- **The verdict ignores what did not run, and `release.py` did not show it.** `spillcheck.py:232`
+  prints the statements that were never executed, and the verdict at line 237 does not depend on them.
+  `release.py` kept only the last line of the output, so whoever deployed never saw the list. An
+  experiment: `mstore(0x300, 5)` was planted in the interpreter's arm `q_pair_block` of
+  `ivc-decider--acc-point-pair`, which no test proof reaches. The tool ended with exit code 0 and
+  "VERDICT: no interference on the executed paths."
+- **The constructor is not looked at.** `spillcheck.py:141-153` takes only the `_deployed` object. In
+  `pin` the constructor's probe writes `[0x80, 0x380)`, and solc's own memory of the creation code is
+  there too (`memoryguard(0xa0)`, with the immutable's value at `0x80`). Read in the IR it looks harmless.
+  It was not executed.
+- **One way to compile.** The tool compiles via-IR, for cancun, with the standard optimizer steps; only
+  the path of solc and `--runs` can be chosen. `release.py` accepts any version of solc and does not
+  hash the binary. (That other settings are not covered is said above; that nothing pins the version is
+  new.)
+- **Measured on the corpus**, with solc 0.8.30 and 0.8.35: the free memory pointer is `0x80` for the
+  small shapes, and `0xe0`, `0x100`, `0x380` to `0x3e0` and `0x8e0` for others; the largest is `0x960`.
+  All are below `0x1000`, the base of the layout `raised`.
+- **Found by:** the fourth review, which read `spillcheck.py` and `release.py` with the question what a
+  yes rests on, then planted the write in a branch that does not run. The pointer was measured by compiling
+  the recorded contracts.
+- **Fixed by (2026-12-23), in the tools only, the first two limits:** the rule on unexecuted statements
+  (`tools/spillcheck/unrun.py`), a run with the call unknown (`tools/spillcheck/reach.py`), and the run of the
+  constructor (`tools/spillcheck/spillcheck.py`). `tools/spillcheck/README.md` has the method and the argument.
+  - **Statements that no run executed.** Such a statement counts against the contract, and the verdict is NOT
+    CHECKED, unless one of two things holds:
+    1. *Its addresses are outside solc's part of memory.* An interval for each address is computed from the text.
+    2. *It cannot run with this key.* The code is run once more with everything that depends on the call
+       unknown: calldata, gas, the value sent, the success and the answer of every call. What the key fixes is
+       known. A decision on an unknown value goes both ways. A statement that this run does not reach cannot
+       run in any call with this key.
+  - **The creation code.** The constructor runs in the same interpreter, on solc's optimized creation IR,
+    with a record of who wrote each byte: with the right key, with a key that has one changed byte, and with
+    each of the three precompile calls failing. The runtime code that it returns is compared with solc's, byte
+    for byte. Interference has its own verdict and exit code 1.
+  - **`release.py`** always prints the line about the statements that were never executed, and all of the
+    output when the verdict is not clean.
+  - **Found by the review:** a store planted in an arm that no program reaches was called clean, because
+    statements that no run executed were ignored.
+- **What the review's control says now.** The meaning of the answer changed, not the answer: **a store planted
+  in an arm that no program of this key reaches is again called clean.** The reason is now stated, no call can
+  run it with this key, and the verdict counts it. What the review objected to was a statement ignored only
+  because the tests did not happen to run it. That now counts against the contract: the same store behind
+  a test of one word of calldata gives NOT CHECKED.
+- **Verdicts** (run by the agent that wrote the change, the same with solc 0.8.30 and 0.8.35; the creation
+  code is clean in all):
+
+  | Verifier | Verdict | Set aside: cannot run with this key |
+  | --- | --- | --- |
+  | `poseidon` | clean | none |
+  | `ivc-decider`, `ivc-decider--acc-point-pair`, `moonlight-wrap` (Sepolia), Nightfall with block size 8 | clean | 7 statements in each |
+
+  The 7 are in the interpreter's arm for opcode `0x21` (`modarith7`): one store under `if q_has_top`, and six
+  statements of the loop `q_pair_block`, three of them solc's own, for a loop counter that it keeps at `0x80`.
+  The verdict gives their number. In none of the five is there a store at an address that depends on the call.
+- **Controls:** `selftest.py`, run on the integrated tree with solc 0.8.30 and 0.8.35: 18 lines ok, 0 FAIL, each.
+  Among them: the store behind a test of the calldata, behind a variable that such a test sets, and before a
+  `revert` (NOT CHECKED); a key whose program uses the arm, with the planted store (INTERFERENCE) and without it
+  (clean); a store at an address from calldata without a bound (NOT CHECKED). `release_selftest.py`, with solc
+  0.8.35: every case that ran is ok; the deployed Nightfall pair was not given.
+- **A flaw in `reach.py` itself, corrected before it was used for a record.** In the first block of a `for`,
+  after a statement that is a decision on the call, the tool went on with the state from before the decision. What
+  the decision's side did was dropped. In
+
+  ```yul
+  let z := 0 for { if c { z := 5 } } lt(z, 3) { z := add(z, 1) } { pop(1) } if eq(z, 5) { pop(2) } if eq(z, 3) { pop(3) }
+  ```
+
+  with `c` a word of calldata, it did not reach `pop(2)`, which a call with `c ≠ 0` runs. No verdict on a verifier
+  changed: solc's optimized code has no such loop.
+  - **Found by:** reading `reach.py` rule by rule against the invariant that it states, when the changes were put
+    together. The random programs could not find it: their loops all began with `let v := 0` alone.
+  - **Fixed:** the tool goes on with the joined state. The program above is the 17th with a known answer in the
+    self-test, and the random programs now put a statement in the first block of some loops. With them the
+    old `reach.py` fails, and the new one passes 6,000 programs with 72,000 runs.
+- **What this rests on, and what it does not cover:**
+  - It is an argument about a Python program, not a theorem. It rests on the key contract at the linked
+    address being the one examined (`Linked`), and on the tool's reading of Yul. As a check of the second, every
+    statement that a test run executed must have been reached, or the answer is NOT CHECKED.
+  - The answer is for one key. Another key needs its own run, also with the same verifier text.
+  - Statements that do run are still tested only, on the values tried.
+  - In the creation code every unexecuted statement that may touch memory counts, as `reach.py` is not used
+    there; no recorded verifier has one. A constructor in which solc moved variables to memory gives NOT
+    CHECKED, and one with other arguments than a key address is not covered.
+  - No run of this form is recorded for Nightfall's block size 64. The measurement above is of the older form.
+- **The third limit, fixed in part (2026-12-24).** `release.py` now prints the SHA-256 of the solc binary in its
+  record, and says whether the list of official builds beside the binary (`list.json` of
+  `binaries.soliditylang.org`, as `formal/.toolchain/solc` keeps it) has that hash (`compiler` in
+  `tools/release.py`).
+  - **What was run:** the function on the two binaries of `.toolchain/solc` ("an official build,
+    0.8.30+commit.73712a01" and "0.8.35+commit.47b9dedd"), on a copy with no list beside it ("no list.json
+    beside it to compare with"), and on a copy with one byte added ("NOT in the list.json beside it").
+  - **What is left, on purpose:** it is a record, not a verdict. The tool still takes any version of solc; which
+    versions are acceptable is for whoever deploys to decide (PLAN §3, decision 165). The answer about memory
+    is for the compiler given. The other settings are fixed in the tool, and a deployment with others is not
+    covered.
+
 ### F13. Dummy queries: the generator and the proof system decide by different switches
 
 - The generator lays out the proof with dummy evaluations when its own feature
@@ -1319,6 +1481,26 @@ Deployed contract, native bodies and inline identities.
   `Gen/Plan/Direct/Comment.lean`); for every other name its text is Rust's. `noteOk_note` proves that
   the comment is always one harmless line. The Rust branch is left as it is. Fix there: refuse or
   escape a name with a line break.
+- **"One harmless line" is too much (2026-12-23).** `note` tests only `isInert`
+  (`Gen/Plan/Direct/Comment.lean:52`). A name with a bidirectional override passes it: U+202A, U+202B,
+  U+202D or U+202E without its end, or U+202C alone. solc refuses a comment with one ("Mismatching
+  directional override markers"). Then there is no contract, so the harm is that a key cannot be
+  served, not a wrong verdict. It needs `quotientLowering := .direct` and a circuit with such a name.
+  `noteOk_note` is true: it says that `isInert` holds, and the sentence that explains it
+  (`Proofs/Coverage/Text/Direct/Tree.lean:45`, and the status above) says more.
+  - **Found by:** the fourth review, which gave every Unicode character in a comment to the reader and
+    to solc and looked for those that only the reader accepts. `note` and the comment were tested
+    apart, not end to end through `gen`.
+  - **Fixed by (2026-12-23), in Lean only:** `note` puts the fixed text in place of a name with any of
+    U+202A to U+202E or U+2066 to U+2069 too (`isDirectional`, `Gen/Plan/Direct/Comment.lean`).
+    `note_undirected` (`Proofs/Coverage/Text/Direct/Tree.lean`) proves that the result has none, and the
+    docstring of `noteOk_note` says what is proved: one line that the reader drops. The test is
+    stricter than solc's, which accepts these characters in matching pairs. The trusted reader is
+    unchanged.
+    - **Run:** `midfall-corpus --direct corpus/direct-outputs corpus/pin-outputs`: "25 circuits, 0
+      failures", so the text of the recorded circuits is unchanged.
+    - **Not run:** solc on a name with such a character through the generator. That solc refuses the
+      comment is from the review.
 
 ### F40. solc cannot compile the interpreter's verifier of one small key
 
@@ -1378,7 +1560,9 @@ Two things a proof still has to confirm, because reading does not settle them:
 ## H. Faults in this development, found by its own controls
 
 Not bugs of the contract or of the Rust generator. They are here because a test that cannot fail, or
-a check that is too strict, hides the bugs that the rest of this file is about.
+a check that is too strict, hides the bugs that the rest of this file is about. H12 to H16 were found
+by the fourth review (2026-12-23), not by a control. What a check would let through, without a fault
+behind it, is in section I.
 
 ### H1. The comparison of the two memory layouts compared nothing
 
@@ -1557,3 +1741,407 @@ a check that is too strict, hides the bugs that the rest of this file is about.
   tests the gates of the program as the generator picks them, at the first plan. `gen_coverage` is
   still proved; the second plan picks the same native gates (`quotientProgram_up`). The class and
   the generator agree on the 25 recorded circuits and the 53 generated keys.
+
+### H12. The MODEXP model reads a short header without EIP-198's padding
+
+- **What:** EIP-198 reads its input as if zeros followed it without end. The byte model does so for the
+  operands (`bytesSlicePad`, `Midfall/Spec/Externals.lean:198`) and not for the three length words:
+  `modexpSizes` (`:555`) and `modexpExpHigh` (`:596`) use `bytesSlice`, which stops at the last byte
+  present. The docstring of `modexpSizes` says that it follows the padding rule.
+- **Example:** 94 zero bytes and then the byte 1. By the EIP the modulus length is `0x0100`, so the
+  answer is 256 zero bytes. The model reads the length 1 and answers with one byte.
+- **Effect:** on what the theorems are worth, not on a contract. `HonestPrecompiles P product`
+  (`Midfall/Spec/Precompiles.lean`) asked that `P` be the model on *every* input. The precompile
+  function of a real chain is not, so the hypothesis was false for it, and so was `S.Faithful I P`.
+  `SoundDespiteFailures`, `CertifiedGenerator`, `Algebra` and `CertifiedText` then said nothing
+  about a real chain. No step of a proof is wrong, and the generated contract sends only MODEXP
+  frames of `0xc0` bytes, on which the model and the EIP agree.
+- **Why the theorem on the hypotheses did not show it:** in `hypotheses_hold` the function `P` *is* the
+  model (`honestFn`, `Midfall/Proofs/Witness/Main.lean`). It shows that the hypotheses do not
+  contradict each other, not that a chain satisfies them.
+- **Seen in the same audit:**
+  - `HonestPrecompiles` has no gas in it, so "every input" has to be read as "with enough gas".
+  - The known-answer tests lack several failure cases. Run on them, the model was right.
+  - The rules for valid points of G1ADD, G1MSM and the pairing check, and every clause of `Holds`,
+    `G1CodecLaws` and `Decodes`, were compared with their sources and are correct.
+- **Known before:** only that the hypothesis is false on a chain without the length limit of EIP-7823
+  (PLAN §3, decision 93).
+- **Found by:** the fourth review: an agent compared the byte model of each precompile with its EIP,
+  clause by clause; the operands are read with one function and the header with another. Confirmed by
+  running the model on the 95 bytes (an answer of 1 byte) and on the same input padded to 96 bytes
+  (256 bytes), and by a proof in Lean, with the standard axioms, that a `P` which answers the first
+  input with 256 bytes is not honest.
+- **Fixed by (2026-12-23), twice:**
+  - **The model.** `modexpSizes` and `modexpExpHigh` (`Midfall/Spec/Externals.lean`) read with
+    `bytesSlicePad`, so a header or an exponent that the input cuts short is completed with zero bytes. No
+    clamped read is left in the MODEXP model. On the 95 bytes it now answers 256 bytes.
+  - **The assumption.** `HonestPrecompiles` asks `P` to be the model only on the inputs that the contract can
+    send, by their shape (`SentByContract`, `Midfall/Spec/Precompiles.lean`): for MODEXP 192 bytes that begin
+    with the lengths 32, 32, 32; for G1ADD 256 bytes; for G1MSM a positive multiple of 160 bytes; for the
+    pairing 768 bytes. The contents stay free, because soundness needs the precompiles to refuse bad
+    points. The hypothesis is weaker, so every theorem that has it is stronger, and it no longer depends
+    on short inputs or on the length limit of EIP-7823. The proofs needed that each call has such a
+    shape (`sent_msm`, `siIn_sent`; `honest_output` has the new hypothesis).
+  - **New known-answer checks**, which the build guards: `modexpShortHeaderKats_ok` (inputs of 0, 31, 32,
+    63, 64 and 95 bytes), `modexpEdgeKats_ok`, and the failure cases `g1AddFailureKats_ok`,
+    `g1MsmFailureKats_ok` and `pairingFailureKats_ok`.
+  - **Run:** the library builds, with `hypotheses_hold`; three trusted definitions changed and three were
+    added to the list. No generated text depends on the change.
+- **What remains:**
+  - `P` has no gas in it: it stands for the answer when the call has enough gas.
+  - EIP-198 does not say what a zero modulus of non-zero length gives. The model answers zero bytes, as
+    the clients do.
+  - For an exponent of more than 32 bytes the model uses the high bytes (the file's "divergence 3"). The
+    contract sends none.
+  - The EIPs were read through a fetch that summarises, not as raw text.
+  - No run compares the model with the precompiles of a real chain on these inputs.
+
+### H13. The Yul semantics has no rule for `leave` in the `init` or `post` block of a `for`
+
+- **What:** in the vendored semantics (`vendor/yul-semantics`) a `leave` in the first or the third block of a
+  `for` has no rule, so such a program has no run. solc compiles it.
+- **Effect:** none on a recorded contract: none of the 2,636 such blocks of the 38 recorded verifiers has a
+  `leave`. No theorem says that a generated block never has one.
+- **Found by:** the fourth review's audit of the vendored semantics against solc. What gave it away is
+  not in the review's notes. Confirmed by a proof in Lean for `init` (no run exists), and by counting the
+  blocks of the recorded verifiers.
+- **Fixed by (2026-12-23):** the generator refuses such a loop, and this is proved. `Midfall/Ir/LoopHead.lean`
+  defines the condition (`noJumpL`, `headsOkL`): no `leave`, `break` or `continue` in the `init` or `post`
+  block of any `for`, at any depth, but for the bodies of nested function definitions. It is a part of
+  `cstOk` (`Midfall/Gen/Printable.lean`), the test of the printed trees that `assemble` runs, dead code and
+  uncalled helpers included.
+  - **Theorems:** `Text.gen_loopHeads`: whatever `gen` returns satisfies the condition, in the main block and
+    in the guard's. `loopHead_outcome` (`Midfall/Proofs/Yul/LoopHead.lean`): the two blocks of such a loop
+    end normally or halt, the two cases for which the semantics has a rule. `leave_init_stuck` states the
+    gap itself, on the smallest case. `gen_coverage` holds without a new hypothesis.
+  - **Run:** the printed texts are unchanged (25 circuits in two layouts, 0 failures; `midfall-printed-text`
+    OK).
+  - **Limits:** the vendored semantics still has the gap. The condition is a little stricter than needed:
+    it also refuses a `break` of a loop that stands inside an `init` block.
+
+### H14. `MemorySafe` speaks only of the world where no precompile call fails
+
+- **What:** `WindowUntouched` (`Midfall/Statements.lean:233-247`) is about runs in which every call answers
+  as `P` says (`ordinaryCalls P`). `SoundDespiteFailures` is about the world in which a call may fail
+  (`mayFail P`). So the promise to solc, on which the step to the bytecode rests, is not stated for
+  the runs that the security statement speaks of.
+- **Effect:** a gap between two statements, in the layout `raised`. For `pin` the window is empty and the
+  statement says nothing in either world (F14). No run is known that breaks the promise.
+- **Found by:** the fourth review's audit of the semantics and the shell, by reading the two statements.
+  What gave it away is not in the review's notes.
+- **Fixed by (2026-12-23):** a twin statement, `Statements.MemorySafeDespiteFailures`, over
+  `WindowUntouchedDespiteFailures` (`Midfall/Statements.lean`), which is `WindowUntouched` with `mayFail P` for
+  `ordinaryCalls P`. Proved for `Midfall.gen` (`gen_memorySafeDespiteFailures`, `Midfall/Proofs/Main.lean`; the
+  work is in `Midfall/Proofs/Lowering/Window.lean`), with the standard axioms. `WindowUntouched` is unchanged.
+  - **Limit:** the second half says that two states that differ only in the window have the same possible
+    ends. It does not say that the same calls fail in the two runs.
+  - **Unchanged:** for `pin` the window is empty, and `spillcheck` is still what covers the step to the
+    bytecode (F14).
+
+### H15. The reader accepts more kinds of text that solc refuses than its docstring says
+
+- **What:** the docstring of `Midfall/Spec/Text.lean` says that text which solc refuses may be accepted, and
+  names two kinds: a number above 256 bits, and two variables of one name. There are more:
+  - a constant of 39 to 41 hexadecimal digits, which Solidity takes for an address;
+  - a contract with a reserved name or the name of a local variable (`address`, `success`, `scratch`,
+    `x`; for the key contract `payload`, `runtime`);
+  - constants named `require`, `this`, `super` or `type`.
+- **Effect:** none. Such a text gives no contract, and `gen` prints none of them. No text was found that
+  the reader accepts and solc compiles to other code.
+- **Found by:** the fourth review, which gave 846 texts to the reader and to solc 0.8.30 and 0.8.35 and
+  compared the two.
+- **Fixed by (2026-12-24):** the docstring of `Midfall/Spec/Text.lean` ("Not covered") lists the five kinds
+  known, says where they come from, and says that the list need not be complete. No definition changed: the
+  gate on trusted definitions answered "the trusted files changed, no definition did", and the hashes of all
+  definitions are the same before and after. The fingerprint of `Midfall/Spec` was accepted a second time
+  (`docs/reviews.md`, R7).
+
+### H16. Documents and docstrings that say something else than the tree
+
+- **What:**
+  - `design/04-objects.tex` said that no statement says that every run agrees; `EveryRunAgrees` does.
+  - `design/07-events.tex` said that removing the events would mean changing the Rust templates (A1).
+  - `design/21-boundaries.tex` said that the programs that run the sections' meaning against the typed
+    stages are started by hand and that the linearization has none. `tools/gates.py:640-647` runs them, and
+    one is for the linearization. It also spoke of sampled group laws for the byte model, which are
+    proved (`Midfall/Proofs/Witness/Law.lean`).
+  - `design/12-text.tex` gave the comparison with solc's syntax tree without its exception (I8).
+  - The design said of `hypotheses_hold` that the setup is "a real one" and did not say that its
+    precompile function is the model itself (H12).
+  - ADR 0005 says that the semantics is tested against revm "on everything we emit". The comparisons
+    with revm run `Meaning.run` and not the vendored semantics. For the shell around the assembly
+    the review made that comparison once, outside the repository: 8 builds with solc, a small EVM
+    in Python against `Interp.run` on `Shell.runtime`, 7,602 comparisons, no difference.
+  - `NIGHTFALL.md` said to compile both contracts via-IR. Nightfall's `foundry.toml` does so for the
+    verifiers only.
+  - `README.md` said that "skipped" means options outside version 1 (I4).
+  - The vendored `lakefile.toml` and `YulSemantics/Dialect/EVMOp.lean:23` cite `formal/docs/design.md`, and the
+    first also `Midfall/Yul/Builtins.lean`; neither file exists. The docstring of `litValue` (`EVMOp.lean:87`)
+    says that a string is padded on the left; the code pads on the right.
+  - The number of statements is "nine" in some places and "ten" in others; it was eleven at the reviewed
+    commit.
+- **Effect:** a reader is misled; no theorem and no contract is concerned.
+- **Found by:** the fourth review, which read the documents beside the code. Each passage was looked up in
+  the file it speaks of.
+- **Fixed by (2026-12-23), but for the vendored files:** the passages in `design/`, `README.md`, `NIGHTFALL.md` and
+  ADR 0005 are rewritten. The number of statements is fourteen everywhere, but where a text speaks of an
+  earlier date. The docstrings of `Midfall/Spec/Setting.lean`, `Midfall/Statements.lean` and
+  `Midfall/Proofs/Witness/Headline.lean` said that a faithful setting exists for every input "whose points are
+  points of the curves"; they now say what `RealPoints` asks, and that the precompiles of the setting found
+  are the byte model itself.
+- **Fixed by (2026-12-24), the vendored files:** the comments of `vendor/yul-semantics/lakefile.toml` and of
+  `YulSemantics/Dialect/EVMOp.lean` no longer name the two files that do not exist; they point to ADR 0005, and
+  say that nothing in Midfall uses the two added built-ins today and that Midfall's lemmas about the model are
+  in `Midfall/Proofs/Yul/`. The docstring of `litValue` says that the bytes of a string are at the high end of
+  the word, with zero bytes after them. Comments only: no definition's hash changed (as for H15), and the
+  fingerprints of `vendor/yul-semantics` and of its `lakefile.toml` were accepted a second time (R7).
+
+## I. Gaps in the checks
+
+A theorem is worth nothing to a reader who cannot tell that it is still the theorem, and a test nothing
+if it passes without testing. This section lists what the gates, the test programs and the release check
+would let through. In none of them is a fault known to have passed: each was found by asking what the check
+would say if something were wrong. A check that did give a wrong answer is in section H. All ten
+were found by the fourth review (2026-12-23), at the commit `422c0892`.
+
+### I1. No gate checks that the headline theorems have their stated types
+
+- **What:** `tools/gates.py:144-154` reads only the lines "depends on axioms" of the build's log.
+  `Midfall/Proofs/Checks.lean` has only `#print axioms`, and `Midfall/Proofs/Main.lean` is not among the trusted
+  files (`gates.py:63-65`). `tools/Reach.lean:91-96` recognises the headline theorems by their type and
+  prints how many there are; `gates.py:223` does not test the number.
+- **What would pass:** `theorem gen_certified (h : Extra) : Statements.CertifiedGenerator gen`, or the
+  statement with `∨ True` behind it. So would deleting a theorem together with its `#print` line.
+- **Effect:** none today: for each of the eleven statements, `example : Statements.X Midfall.gen := gen_X`
+  is accepted by Lean.
+- **Found by:** reading the gate and asking which line compares a theorem with its statement. There is
+  none. The tree was not changed to try it.
+- **Fixed by (2026-12-23):** `Midfall/Proofs/Headline.lean`, a trusted and fingerprinted file that the library
+  imports. It has one line `example : Statements.X Midfall.gen := theorem` for each of the fourteen
+  statements, and restates the full types of `hypotheses_hold` and `gen_onlyTrees`. `tools/gates.py` has the
+  check "a theorem for each statement": it reads the definitions of the namespace `Statements` and
+  fails if one has no such line.
+  - **Tried:** with a hypothesis `(_h : 2 = 2)` added to `gen_memorySafe` the build stops with
+    `Headline.lean: Type mismatch`.
+
+### I2. `release.py` can say MAY BE DEPLOYED for a checkout with `sorry` or changed statements
+
+- **What:** its question about the proofs is the exit code of `lake build Midfall midfall-deployed-key`
+  (`tools/release.py:45-52, 121-126`). A `sorry` is a warning, so the build succeeds. The axioms and the
+  fingerprints are not looked at. For changed files it prints "WITH UNCOMMITTED CHANGES", and the answer
+  stays the same.
+- **Said and not said:** the script's docstring says that `gates.py` checks the axioms and the trusted
+  files. `README.md` and `design/24-status.tex` said only "if the proofs build".
+- **Effect:** the last command before a deployment can say yes where the theorems are not proved. The
+  comparison of the texts, the setup and the memory test do not depend on it.
+- **Found by:** reading the script and asking of each line of its answer what it rests on. It was not run
+  on a tree with a `sorry`.
+- **Fixed by (2026-12-23):** the question about the proofs is now the build, the forbidden words, the pinned
+  statements (I1), the walk over the axioms, the fingerprints of the files and the hashes of the
+  definitions, with the functions of `gates.py`. Uncommitted changes to tracked files give DO NOT DEPLOY;
+  with `--allow-dirty` they do not, and the line with the verdict says so.
+  - **Tried:** a gap in a proof that the search for words cannot see (the tactic `stop`) gives "the library
+    rests on other axioms: [sorryAx]" and "DO NOT DEPLOY: proofs"; a tree with changes gives "DO NOT
+    DEPLOY: setup, uncommitted changes". `release_selftest.py` has 16 new controls.
+  - **Not seen:** MAY BE DEPLOYED, end to end, since the change. Nightfall's files are not in this repository.
+
+### I3. The axiom gates do not see a declaration added with the kernel's check off
+
+- **What:** Lean has an option, `debug.skipKernelTC`, that adds a declaration without the kernel's check. In
+  an experiment outside the tree, `bogus : False := True.intro` was added this way. `#print axioms` says that it
+  uses no axiom, and so does a copy of the walk of `tools/AxiomWalk.lean`. The text gate looks for
+  `sorry`, `admit`, `native_decide`, `sorryAx` and `axiom` only (`gates.py:105`). No independent checker
+  (`lean4checker`) is run.
+- **Effect:** none today: the tree uses nothing of the kind.
+- **Found by:** the review of the gates, which tried whether a false theorem can pass the axiom
+  checks. Confirmed by the experiment.
+- **Fixed by (2026-12-23), by two checks:**
+  - **The text gate** refuses, in `Midfall/`, `skipKernelTC`, `addDeclWithoutChecking`, `addDeclCore`, options that
+    begin with `debug.`, and `unsafe`, `implemented_by`, `extern`, `csimp`, `opaque` and `partial`. The tree uses
+    none of them.
+  - **A second run of the kernel.** `tools/Recheck.lean`, started by `gates.py --recheck`, gives every
+    declaration of `Midfall` and of the vendored Yul model to Lean's kernel again, from the compiled files:
+    44,259 declarations of 686 modules, all accepted. It takes about 4.7 minutes and 3.6 GB, so it is
+    off by default. That run was on the tree of the agent that wrote the tool, before the other changes came
+    in. It was repeated on the tree with all changes on 2026-12-24, as a line of the whole
+    `gates.py --recheck`: "44611 declarations of 697 modules accepted by the kernel".
+  - **Tried:** `Midfall.bogus : False`, added with the kernel's check off, passes the build and the walk over
+    the axioms. The text gate names it, and the second run fails with "declaration type mismatch".
+- **Found while fixing it:** the text gate removes comments and strings before it searches, and took the
+  code after the character literal `'"'` or after a raw string for a string. A forbidden word could hide
+  there. None did. Corrected, with a case in the self-test. **Found by:** adding words to the search and
+  asking what the removal does with every kind of literal.
+- **Limits:**
+  - The second run uses Lean's own kernel. It finds declarations that were not checked, not errors of the
+    kernel. It is no independent checker: the toolchain's `leanchecker` ends in a segmentation fault
+    on more than one module.
+  - The search for words can be evaded by building an option's name from pieces. Only `--recheck` finds that.
+
+### I4. Corpus tests pass on an empty folder and skip what they cannot read
+
+- **What:**
+  - `test/corpus/StageCheck.lean:96-97` prints "skipped" for any error while reading a circuit and goes on. With
+    a truncated `vk.json` the test said `sha-preimage: skipped, … unexpected end of input` and ended with
+    exit code 0. `README.md` said that "skipped" means options outside version 1.
+  - `midfall-corpus --supported` leaves out a circuit that it cannot read and says nothing
+    (`test/corpus/Cuts.lean:184`). On an empty folder it says "0 disagreements", with exit code 0.
+  - `--quotient-values` and `midfall-stages opening-code` end with exit code 0 on an empty folder.
+  - No test says how many circuits it expects. A folder with `poseidon` alone passes the default mode
+    and `--stage`, `--plan`, `--quotient`, `--quotient-values`, `--interpreter`, `--certificate`,
+    `--build` and `--supported`. `gates.py:661` takes the recorded calls from the files that are there, so a
+    missing file is not noticed.
+- **Effect:** none known: with the recorded folder the last run of `--stage` compared 25 circuits. But a
+  damaged or missing file would turn a test into nothing, as in H1.
+- **Found by:** running the programs on empty and on damaged folders.
+- **Fixed by (2026-12-23):** `notRead` and `missing` in `test/corpus/Corpus.lean`, which all programs over a folder of
+  circuits use. "Skipped" is said only of a circuit with an option outside version 1; any other error while
+  reading is a failure. The circuits that must be there are listed in `circuits.txt` (`corpus/pin-outputs` 34,
+  `corpus/direct-outputs` 27, `corpus/generated/keys` 53), and the files of recorded calls in `calls.txt`
+  (`corpus/plain-proofs` 18, `corpus/accumulator-proofs` 3), which `tools/gates.py` reads. `midfall-points`,
+  `midfall-accumulator-corpus` and `midfall-steps-corpus` refuse an empty run.
+  - **Run** (by the agent that made the change): every mode on an empty folder, on a truncated `vk.json`
+    with and without a list, and on a folder where a listed circuit is missing. All fail, with one
+    exception that is right: `midfall-printed-text` reads only the `.sol` files, and fails on a truncated one. An
+    empty list of calls and a truncated file of calls fail too. The numbers of circuits compared are as before
+    (`--stage` 25, the default mode 23, the generated keys 53).
+  - **Limits:** `--identities`, and `--direct` on the recorded direct outputs, stopped on these small folders
+    because another file was missing, so for them the new tests were not seen at work. A folder without a list
+    can still lack a circuit; the output says so.
+
+### I5. Nothing ties the recorded Rust outputs to the pinned generator but a manual list
+
+- **What:** `corpus/pin-outputs/MANIFEST.md` has the SHA-256 of 364 files. No tool reads it. 362 match;
+  `helper/src/accumulator_proofs.rs` and `helper/src/calls.rs` do not. Both are sources of the program that wrote
+  the folder, not outputs of the generator.
+- **Effect:** "the Lean text is Rust's text" is a comparison with these files. If a recorded `.sol` were
+  replaced by the Lean generator's output, every gate would pass.
+- **Found by:** computing the hashes of the listed files and looking for a tool that does. What led to
+  the question is not in the review's notes. Confirmed by a second computation when this entry was written.
+- **Fixed by (2026-12-23):** `tools/manifest.py`, run by `tools/gates.py`. It compares every hash, asks that every file be
+  listed, and that the circuits be those of `circuits.txt`.
+  - **Run,** also on the integrated tree: "367 files of 34 circuits and of the helper listed, 367 there, 0
+    wrong". On a copy, a changed file and a removed file were both reported.
+  - **The two hashes:** commit `a30c354c` changed the two files, three to four hours after they were added. It
+    changed how the helper tells the kinds of a proof's places. No recorded output changed.
+  - **Found by the new tool:** two files of the helper, `generated.rs` and `shape_variants.rs`, were not listed.
+    They are now.
+  - **Limit:** who changes a file can change its line too. That the outputs are the pinned generator's is seen
+    only by running it again.
+
+### I6. No call with untruncated challenges, and an accumulator decoder of our own, in the tests against Rust
+
+- **What:**
+  - The theorems hold for both settings of the challenges' truncation. The one recorded key without
+    truncation, `corpus/pin-outputs/poseidon--no-truncated-challenges`, has a test of its text and no
+    calls. Every circuit with recorded calls has `truncated_challenges: true`.
+  - Rust has an encoder of the accumulator and no decoder. The verdict called "Rust's" on such calls
+    uses a decoder written for the test (`corpus/pin-outputs/helper/src/calls.rs:125-127`).
+- **Effect:** the port without truncation is not compared with Rust on any call. For accumulators, a
+  misreading of the format that the test's decoder and the port share would not be seen.
+- **Checked and in order:** for the keys on which Rust rejects a valid proof and its contract accepts
+  (the family of A5), the Lean generator refuses all (`corpus/generated/results.tsv`).
+- **Found by:** the audit of the Reference's top level, which compared what the theorem quantifies over
+  with what the recorded calls contain.
+- **Fixed by (2026-12-23), the first point:** `corpus/plain-proofs/poseidon--no-truncated-challenges.json` has 34 calls for
+  the key without truncation, with Rust's verdicts; one is accepted.
+  - **Run** (by the agent that made the change): "34 calls: the port, both contracts and Rust differ on 0; 1 are
+    accepted". As a control, the same calls on the key `poseidon`, which truncates, differ on the valid proof.
+- **The second point is said, not changed:** Rust has no decoder to compare with. `design/21-boundaries.tex` now
+  says that the verdict on these calls comes from a decoder of the test, written from Rust's encoder. A misreading
+  that this decoder and the port share would still not be seen.
+
+### I7. The conformance bundles cannot be made again, and some known-answer tests are not guards
+
+- **What:**
+  - `corpus/conformance/README.md` and the files of `test/conformance` name the program
+    `conformance_export.rs` and the document `docs/conformance-schema.md`. Neither is in this tree.
+  - The "replay" follows Rust's trace step by step. It does not run the port's `prepare` or `verify`. The
+    reason in `test/conformance/Conformance/Replay.lean:18-29`, that the pairing cannot be computed in
+    Lean, is out of date: `midfall-accumulator-proofs` runs the port on whole calls, pairing included.
+  - `codecKat_endianness` (`Midfall/Reference/Exec/Transcript.lean:342`) is evaluated by nothing.
+    `test/conformance/Conformance/Bls12_381.lean:281-363` writes `#eval … -- expect true`, which passes when
+    the answer is `false`; `#guard` would fail.
+- **Effect:** the two bundles stand as they are and cannot be made again from here. Several tests of
+  `gates.py` read them.
+- **Found by:** the same audit as I6. What gave it away is not in the review's notes. Confirmed by
+  looking for the two files in the tree.
+- **Fixed by (2026-12-23):**
+  - **The exporter is back:** `corpus/pin-outputs/helper/tests/conformance_export.rs`, from commit `6ad79fc2`, with its
+    feature in `Cargo.toml.txt`; the schema is `corpus/conformance/SCHEMA.md`. It asks for an output folder, so
+    it cannot overwrite a stored bundle.
+  - **The guards:** the nine `#eval` of `Bls12_381.lean` are `#guard`. `codecKat_endianness` is a part of
+    `transcriptKats_ok`, which the build guards.
+  - **The words:** the README and the comments say that Rust's trace drives the replay. So it tests the values of
+    the transcript and not the order in which the port reads, and it does not run `prepare` or `verify`.
+  - **Run** (by the agent that made the change): built against the pin, the exporter gives `vk.json`, `cs.json`,
+    `params.json` and `instances.json` of `poseidon-testsrs` byte for byte, and the replay accepts a bundle that it
+    wrote. With its expected byte changed, the guard on `codecKat_endianness` fails.
+- **Not done:** the bundle `ivc` was not exported again: it needs the production setup.
+  `extraction/rusttest/src/conformance_json.rs:3` still names the old place of the exporter.
+
+### I8. The comparison with solc's syntax tree skips the constructor's probe
+
+- **What:** `tools/solctokens.py` compares the assembly blocks that solc finds in a text with the tokens of the
+  reader. When a text has three blocks it drops the first (`got = asm[1:] if len(asm) == 3 else asm`): the
+  constructor's probe, which the reader compares by itself and for which it returns no tokens. The
+  documents reported "81 texts, 665,921 tokens agree" without this exception.
+- **Effect:** that solc reads the probe as the reader does is not tested by this tool. The reader made a
+  mistake about this very block before (H7).
+- **Found by:** reading the script to see what the number counts.
+- **Fixed by (2026-12-23):** the probe is compared too. `test/corpus/PrintedText.lean` writes its tokens, and
+  `tools/solctokens.py` leaves no block out. A second control changes a number in the probe.
+  - **Run** (by the agent that made the change), with the deployed pair: 81 texts equal, 682,093 tokens agree,
+    16,172 of them in the probes of 41 verifiers. solc refuses 5 texts. Both controls are found.
+
+### I9. What the fingerprints do not cover, and who may renew them
+
+- **What:**
+  - The statements mention 438 constants of other packages (`PrimeOrderWith` of ArkLib,
+    `BLS12_381.scalarFieldSize` of CompPoly, and others). They are counted and not hashed, and
+    `lake-manifest.json`, `lakefile.toml` and `lean-toolchain`, which fix those packages, are not in
+    `tools/statements.sha256`.
+  - The change that needs `--accept-statements` can run it itself. The repository's `CODEOWNERS` has one
+    general rule and none for the trusted files.
+  - The approved setup points were never compared with the ceremonies (known, D6).
+- **Effect:** none known. A changed definition in a package would change the meaning of a statement
+  without changing a fingerprint; a reviewer would have to see it in the manifest.
+- **Found by:** the review of the gates, by reading what is hashed and who can write the hashes.
+- **Fixed by (2026-12-23), but for who may renew them:** the fingerprinted files now include
+  `Midfall/Proofs/Headline.lean`, `lakefile.toml`, `lake-manifest.json`, `lean-toolchain` and
+  `vendor/yul-semantics/lakefile.toml`. `tools/TrustedClosure.lean` writes a hash of the type and value of
+  each of the constants of other packages that the statements mention (451 with the new
+  statements: Init 345, Mathlib 100, ArkLib 3, CompPoly 3) into
+  `tools/trusted-definitions.txt`.
+  - **Limit:** one step only. What those constants mention in turn is fixed by the manifest and the
+    toolchain file.
+  - **Not changed:** `--accept-statements` can still be run by the change that needs it. Rules for owners
+    are for the repository's owner to decide. The setup points are as they were (D6).
+
+### I10. `ALL OK` does not say what was skipped, and other small gaps of the tools
+
+- **What:**
+  - Without `--key` and `--verifier`, solc, the Aeneas library or Nightfall's keys, `gates.py` prints
+    "SKIPPED" for some checks and still ends with `ALL OK` and exit code 0.
+  - `release_selftest.py` prints "the deployed Nightfall pair: SKIPPED", but `gates.py:702-705` shows a
+    program's output only when it fails. So the one case that must pass can be missing while the
+    gate says `ok`.
+  - The workflow `formal.yml` has never passed in the runs that are listed; they are of older workflows at
+    that path. Its header names what it skips, and leaves out the memory test and the self-test of
+    the release check.
+  - `gates.py` runs `names.py` and not `listings.py`.
+  - `contractName` (`test/corpus/DeployedKey.lean:74`) takes any word after `contract ` for the name. A "name"
+    that contained a second contract got `ok: text … EQUAL`. The next question, the reader's, refused the
+    text, so the answer as a whole was no.
+- **Effect:** none known; each lets a reader believe that more was checked than was.
+- **Found by:** the review of the gates, by reading the tools and the list of the workflow's runs. The
+  made-up name was given to `midfall-deployed-key`.
+- **Fixed by (2026-12-23):**
+  - `gates.py` lists at the end every check that did not run, with its reason, and then says "ALL OK, but N
+    checks did not run". With `--strict` a check that did not run is a failure. When a program passes
+    and prints SKIPPED, its output is shown.
+  - `gates.py` runs `tools/listings.py` (PLAN §3, decision 160, which reverses this point of decision 111).
+  - `contractName` accepts only an identifier; six `#guard`s test it, and the name
+    `A{}contract/**/Halo2VerifyingKey` is refused.
+  - The header of `formal.yml` lists every check that the workflow does not run.
+  - The count of statements in `docs/TRUSTED-DEFINITIONS.md` is taken from the tree.
+  - **Not done:** the workflow has not been seen to pass.

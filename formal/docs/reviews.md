@@ -302,3 +302,42 @@ of `RegionName` with what Lean derives for them.
 
 **Your answer:** do you approve the trusted changes, so that their fingerprints are accepted? **Yes**
 ("Approve them", 2026-12-23).
+
+## R7. The changes after the fourth review (2026-12-23)
+
+**State.** You asked for every point of the fourth review to be addressed, and during the work you wrote
+"approved, re-accept the fingerprints once everything is in".
+
+**What you had seen when you wrote it.**
+
+- The exact text of the changed MODEXP definitions, of `SentByContract` and of the new `HonestPrecompiles`.
+- A description in words of `MemorySafeDespiteFailures`, with its weaker second half.
+- Not the zero-safe definitions and the two zero-safe statements: they did not exist yet.
+
+**What was shown afterwards.**
+
+- Before the acceptance, with the invitation to object: the exact text of `SoundDespiteFailuresZeroSafe`,
+  `CertifiedGeneratorZeroSafe`, `rustPartials` and `zeroSafePartials`. No objection came.
+- Only in the final report, after the acceptance: the exact text of `WindowUntouchedDespiteFailures` and of the
+  rest of the zero-safe chain.
+
+**What was accepted** (2026-12-23, `tools/gates.py --accept-statements --write-definitions`).
+
+- **Definitions:** 3 changed (`modexpSizes`, `modexpExpHigh`, `HonestPrecompiles`), 489 added, 0 removed. Of the
+  489, 451 are constants of other packages, hashed for the first time.
+- **Files changed:** `Midfall/Statements.lean`, `Midfall/Spec`, `Midfall/Reference`.
+- **Files fingerprinted for the first time:** `Midfall/Proofs/Headline.lean`, `lakefile.toml`,
+  `lake-manifest.json`, `lean-toolchain`, `vendor/yul-semantics/lakefile.toml`.
+- **Unchanged:** `Midfall/Ir/*` and `vendor/yul-semantics`.
+
+**A second acceptance** (2026-12-24, the same command), after comments were corrected in trusted files (PLAN §3,
+decision 164).
+
+- **Files changed:** `Midfall/Spec` (the docstring of the reader, `Midfall/Spec/Text.lean`),
+  `vendor/yul-semantics` (two comments of `YulSemantics/Dialect/EVMOp.lean`) and
+  `vendor/yul-semantics/lakefile.toml` (its comments).
+- **Definitions:** 0 changed, 0 added, 0 removed. The gate answered "the trusted files changed, no definition
+  did", and the hash of every definition is the same as after the first acceptance.
+- **Not shown to you before it was done.** It rests on the approval above.
+
+**So the approval was given in advance for a part of the text.** You can still veto; nothing is committed.

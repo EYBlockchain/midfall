@@ -1,8 +1,8 @@
 \section{Critical assessment}\label{sec:assess}
 
-This section judges the development as a reviewer would. None of the findings breaks one of the nine theorems. The first made a sentence in a trusted file false. The next four are about
+This section judges the development as a reviewer would. None of the findings breaks a theorem. The first made a sentence in a trusted file false. The next four are about
 what the theorems are worth to a reader. The others are about simplicity and upkeep. Six of them are corrected in the version you are reading, and their headings say so: we keep them because the
-reasons matter more than the changes. Numbers are those of the reviewed commit (\code{49e411ca}), unless we say otherwise.
+reasons matter more than the changes. Numbers are those of the reviewed commit (\code{49e411ca}), unless we say otherwise. Three later rounds are at the end. The fourth (Section~\ref{sec:fourth}) found that one hypothesis of the theorems was false of every real chain, by a mistake in a model. It was corrected the same day.
 
 \subsection{What is well designed}
 
@@ -75,7 +75,7 @@ The risk was real: an earlier text of one clause of \code{Eip2537.Holds} \emph{w
 The theorem \code{hypotheses\_hold} now excludes it. Section~\ref{sec:witness} explains it.
 A test (\code{midfall-points}) computes its condition on the points for every recorded key and for Nightfall's.
 
-\emph{What it does not show:} that some call is accepted, for which one needs a valid proof; and that BLS12-381 with the ate pairing is such an example. That stays an assumption about the chain.
+\emph{What it does not show:} that some call is accepted, for which one needs a valid proof; and that a real chain is such an example. The pairing of the example is made up, and its precompile function is the byte model itself, so the theorem cannot notice a place where the model is not what the EIP says. The fourth review found one (register, H12), which is corrected since.
 
 \subsection{The headline was hard to read (corrected)}\label{sec:telescope}
 
@@ -327,6 +327,60 @@ After the second review the user asked us to fix what could be fixed here (PLAN 
 
 The changes of the trusted files (the new statement, the class, the type of region names) were shown to the user and approved (\code{docs/reviews.md}, R6; decision 132).
 
+\subsection{A fourth round: the statements, the assumptions and the gates}\label{sec:fourth}
+
+A fourth critical review (2026-12-23, at the commit \code{422c0892}) was made by a language model, Fable 5.2, with five Opus agents. Nothing in the repository was changed by it. It read this document, \code{Statements.lean} and the trusted definitions. It asked Lean for the types and the axioms of the headline theorems. It compared the models of the precompiles, the Yul semantics and the reader with their sources, and it tried the tools on inputs that should make them fail, with experiments in Lean, \code{solc} 0.8.30 and 0.8.35, and Python.
+
+\paragraph{What it found.} Each finding has an entry in the register, with the evidence and how it was found. What was corrected the same day, and what is left, is said below. The list says what was found, as it was at that commit.
+
+\begin{itemize}
+\item \textbf{A hypothesis that no real chain satisfies} (H12). The model of modular exponentiation reads the three length words of a short input without the zeros that EIP-198 adds. \code{HonestPrecompiles} asks for the model's answer on every input. So it is false of a real chain, and the theorems that assume it say nothing about one. No contract is concerned, because the generated code sends only inputs of full length. The hypothesis has to be repaired, and the proofs with it.
+\item \textbf{The security statement is silent where any prover can go} (A1). The event was known, and also that a prover reaches it at will. New is the consequence: a contract that accepts every such call would satisfy all the statements. New is also that the exclusion can go by a change in Lean alone, against what Section~\ref{sec:rare} said.
+\item \textbf{The gates do not compare a theorem with its statement} (I1). A theorem with one more hypothesis and the old name would pass. A declaration added with the kernel's check off would pass too (I3), and the fingerprints leave out the packages from which some definitions come (I9).
+\item \textbf{The release check asks less than it seems} (I2, F14). ``The proofs build'' is an exit code, which a \code{sorry} does not change. The memory test says ``no interference'' also when a clash is in a branch that did not run, and its list of such branches is not shown. It does not look at the constructor.
+\item \textbf{Tests that pass without testing} (I4 to I8, I10). Some programs end well on an empty folder or skip a damaged circuit. Nothing but a list that no tool reads says that the recorded outputs are Rust's. No recorded call has untruncated challenges. The comparison with \code{solc}'s syntax tree leaves out the constructor's probe.
+\item \textbf{Smaller points.} A comment with a bidirectional override is refused by \code{solc} (F39). The Yul semantics has no rule for \code{leave} in two places where \code{solc} allows it (H13). \code{MemorySafe} is stated for one world of two (H14). The reader's docstring names two of several kinds of text that \code{solc} refuses (H15). Some documents were out of date (H16). The scope of ``Rust accepts'' was not in this document (B6).
+\end{itemize}
+
+\paragraph{What was fixed the same day.} All in Lean and in the tools; the Rust generator is as it was, and so are the printed texts (25 circuits in two layouts, no failure).
+\begin{itemize}
+\item \textbf{The hypothesis on the precompiles} (H12). The model pads every read, and \code{HonestPrecompiles} is asked only on inputs of the shapes that the contract can send (Section~\ref{sec:precompiles}). The hypothesis is weaker than before, so the theorems say more.
+\item \textbf{The security statement} (A1). \code{SoundDespiteFailuresZeroSafe} has no exclusion for a zero denominator. It compares the contract with the Rust verifier with one line changed, and implies the earlier statement (Section~\ref{sec:zerosafe}). That this verifier is a sound proof system there is not proved.
+\item \textbf{Two gaps in what is stated} (H13, H14). Memory safety is proved for runs in which calls fail, and the generator is proved to print no loop head without a rule.
+\item \textbf{The gates} (I1, I3, I9, I10). The types of the headline theorems are pinned in a trusted file; the kernel can be run a second time; the packages are in the fingerprints; what did not run is listed. For the first a theorem with one more hypothesis was tried, and for the second a false theorem added behind the kernel's back: both are caught.
+\item \textbf{The release check and the comment} (I2, F39). \code{release.py} asks for the axioms, the pinned types and the fingerprints, and refuses a tree with uncommitted changes. Its yes was not seen from end to end since, because Nightfall's files are not in the repository. A comment with a directional character is replaced; \code{solc} was not run on one through $\gen$.
+\item \textbf{The memory test} (F14). It runs the constructor too. A statement that no run executed now counts against the contract, unless its text shows that it cannot touch \code{solc}'s memory or no call can reach it with this key (Section~\ref{sec:twolayouts}). So the store that the review planted in an unused arm is again called clean, now for a stated reason, and the verdict counts it. The same store behind a test of the calldata is no longer called clean. When the changes were put together, reading the new tool against its own invariant found a flaw in it, which is corrected; no verdict on a verifier changed.
+\item \textbf{The tests} (I4 to I8). What must be there is listed, and a file that is missing or unreadable is a failure. The hashes of the recorded outputs are compared. There are 34 calls with untruncated challenges, one of them accepted. The exporter of the conformance bundles is back. The constructor's probe is compared with \code{solc}'s syntax tree.
+\end{itemize}
+
+\paragraph{What is left of it.}
+\begin{itemize}
+\item \textbf{Corrected a day later} (2026-12-24): the docstring of the reader names the five known kinds of text that \code{solc} refuses (H15), and the three wrong comments in the vendored semantics are right (H16). Both are trusted files, so their fingerprints were accepted a second time; the hash of every definition behind the statements is the same before and after (decision 164). \code{release.py} records the hash of the compiler, and says whether it is one of \code{solc}'s own builds (F14).
+\item \textbf{Left as it is, on purpose:} \code{release.py} takes any version of \code{solc} (decision 165). Who may renew the fingerprints is for the repository's owner to decide (I9).
+\item \textbf{Run on the tree with all changes} (2026-12-24): the whole of \code{gates.py --recheck}. Every check that ran passed, the second pass of the kernel included (44{,}611 declarations of 697 modules); five did not run. \textbf{Not run there:} the extraction regenerated, and the checks that need Nightfall's key and files; the memory test was run on the pair of block size 8 in the working copy of the agent that wrote it, and not in its new form on that of block size 64.
+\item \textbf{Limits that stay.} Statements that do run are tested, on the values tried. That a statement cannot run is an argument about a Python program, for one key. For accumulators, Rust's verdict comes from a decoder of the test (I6). One conformance bundle was not exported again, because it needs the production setup (I7).
+\end{itemize}
+
+The changed trusted definitions were approved by the user, for a part of the text in advance (\code{docs/reviews.md}, R7; PLAN \S3, decision 153). The choices made are decisions 154 to 163.
+
+\paragraph{What held up.}
+\begin{itemize}
+\item The eleven theorems, \code{hypotheses\_hold} and \code{gen\_onlyTrees} have their stated types and use only the three standard axioms. The walk over the declarations reached 78{,}183.
+\item The generator's texts are the recorded ones: of 25 circuits, 23 are equal byte for byte in the layout \code{pin} and 2 are refused, as intended.
+\item No text was found that the reader accepts and \code{solc} compiles to other code: 846 texts with two versions of \code{solc}, and every Unicode character in a comment. 33 key contracts, compiled in three ways, deploy exactly \code{0xfe} and the payload.
+\item The model of the shell and the compiled code agreed in 7{,}602 comparisons on 8 builds.
+\item The rules for valid points and every clause of \code{Eip2537.Holds}, \code{G1CodecLaws} and \code{Decodes} are what their sources say. No defect was found in what \code{Reference.Accepts} means.
+\item The fingerprints of the nine trusted files and of the definitions match.
+\end{itemize}
+
+\paragraph{What it did not check.}
+\begin{itemize}
+\item The gates' gaps I1 and I2 were read, not tried: the tree was not changed, and \code{release.py} was not run with a \code{sorry}.
+\item The constructor's use of memory was read in \code{solc}'s intermediate code and not executed. The name with an override was not taken through $\gen$ from end to end.
+\item The setup points were not compared with the ceremonies (D6).
+\item It was again a review by language models. The audit by a person outside the project is still open.
+\end{itemize}
+
 \subsection{What to do next}
 
 \begin{center}\small
@@ -342,6 +396,12 @@ The changes of the trusted files (the new statement, the class, the type of regi
 6 & Lower gates once; one function for the check and its reason; structures for the states of the proofs & medium & done (decisions 119, 122, 126) \\
 7 & Remove the 234 unused declarations of the trusted files & small & waits for the owner's approval \\
 8 & An audit by someone outside the project & & open \\
+9 & Repair the hypothesis on the precompiles (H12), and state soundness without A1 & medium & done (decisions 154, 155, 157) \\
+10 & Close the gaps of the gates and the release check (I1 to I3, I9, I10) & medium & done (decisions 160, 161), but for who may renew the fingerprints \\
+11 & Close the gaps of the memory test and of the tests against Rust (F14, I4 to I8) & medium & done (decisions 162, 163, 165); any version of \code{solc} is still taken \\
+12 & Prove that the zero-safe verifier is sound where a denominator is zero, or make the contract reject there (A1) & large; small & open \\
+13 & Run what was not run on the final tree: the checks with Nightfall's key and files, block size 64 included (\code{gates.py --recheck} was run, 2026-12-24) & small & open; the files are not in the repository \\
+14 & Correct the reader's docstring (H15) and the comments of the vendored semantics (H16) & small & done (decision 164); the fingerprints were accepted a second time \\
 \bottomrule
 \end{tabularx}
 \end{center}

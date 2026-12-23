@@ -244,17 +244,13 @@ def buildMain (root : String) (only : List String) : IO UInt32 := do
   let dirs := (← System.FilePath.readDir root).filter fun d =>
     only.isEmpty || only.contains d.fileName
   let mut bad := 0
-  let mut n := 0
+  let mut done : List String := []
   for d in dirs.qsort (·.fileName < ·.fileName) do
     unless ← (d.path / "generator_config.json").pathExists do continue
     let c ← match ← Case.read d.path with
-      | .error e =>
-          unless e.startsWith "outside" do
-            IO.println s!"{d.fileName}: FAIL {e}"
-            bad := bad + 1
-          continue
+      | .error e => bad := bad + (← notRead d.fileName e); continue
       | .ok c => pure c
-    n := n + 1
+    done := c.name :: done
     match buildCase c with
     | .error e => IO.println s!"{c.name}: FAIL {e}"; bad := bad + 1
     | .ok (s, l) =>
@@ -263,7 +259,8 @@ def buildMain (root : String) (only : List String) : IO UInt32 := do
           comparisons; {s}"
         for w in wrong do IO.println w
         unless wrong.isEmpty do bad := bad + 1
-  IO.println s!"{n} circuits, {bad} failures"
-  return if bad == 0 && n > 0 then 0 else 1
+  bad := bad + (← missing root only done (·.inV1))
+  IO.println s!"{done.length} circuits, {bad} failures"
+  return if bad == 0 && !done.isEmpty then 0 else 1
 
 end Midfall.Corpus

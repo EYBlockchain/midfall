@@ -830,7 +830,10 @@ private theorem modexpInvFrame_sizes (x : ℕ) :
     modexpSizes (modexpInvFrame x) = (wordBytes, wordBytes, wordBytes) := by
   classical
   obtain ⟨s0, s1, s2, -, -, -⟩ := modexpInvFrame_slices x
-  rw [modexpSizes, s0, s1, s2,
+  -- each header word lies wholly inside the frame, so the right-padding adds nothing
+  rw [modexpSizes, bytesSlicePad_of_size _ _ _ (by rw [s0, mfw_size]),
+    bytesSlicePad_of_size _ _ _ (by rw [s1, mfw_size]),
+    bytesSlicePad_of_size _ _ _ (by rw [s2, mfw_size]), s0, s1, s2,
     bytesToNatBE_mfw wordBytes (by decide : wordBytes < 256 ^ wordBytes)]
 
 /-- The frame is inside the EIP-7823 limits, so the parser does not reject it. -/

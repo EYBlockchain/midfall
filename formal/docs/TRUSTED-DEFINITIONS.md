@@ -4,7 +4,7 @@
 tools/gates.py --write-definitions` writes it again, and `--accept-statements` does too. The gate
 fails when it is not the list that the tree gives.*
 
-The ten statements of `Midfall/Statements.lean` say what they say through the definitions they use.
+The 14 statements of `Midfall/Statements.lean` say what they say through the definitions they use.
 Lean checks the proofs; that the definitions mean what the documents say, only a reader can check.
 This is what such a reader has to read: every definition of the library and of the vendored model
 of Yul that the statements depend on. Lean computes the list from the statements. It follows types
@@ -24,14 +24,14 @@ whose hash changed, and those added and removed, so that the change is approved 
 
 | | modules | declarations | constants | lines | of them code |
 |---|---:|---:|---:|---:|---:|
-| `Midfall` | 48 | 570 | 1478 | 7,307 | 3,440 |
-| `YulSemantics` (vendored) | 5 | 97 | 420 | 1,328 | 846 |
-| all | 53 | 667 | 1898 | 8,635 | 4,286 |
+| `Midfall` | 50 | 598 | 1516 | 7,804 | 3,709 |
+| `YulSemantics` (vendored) | 5 | 97 | 420 | 1,329 | 846 |
+| all | 55 | 695 | 1936 | 9,133 | 4,555 |
 
 Constants are all that Lean has for the rows: constructors, fields, recursors and what it made. The
 lines of code are those that are not blank and not only a comment. The trusted files have
-39,066 lines in all. The statements also mention 438 constants of other packages, which are
-not listed (Init 336, Mathlib 96, ArkLib 3, CompPoly 3).
+40,113 lines in all. The statements also mention 451 constants of other packages, which are
+not listed (Init 345, Mathlib 100, ArkLib 3, CompPoly 3). Each of these has its hash in `tools/trusted-definitions.txt` too.
 
 ## `Coverage`
 
@@ -672,6 +672,26 @@ or smaller than the documents say, but cannot make a wrong contract.
 | `Midfall.Reference.readMsgs` | 19 | [Midfall/Reference/Verdict.lean:96](../Midfall/Reference/Verdict.lean#L96) |
 | `Midfall.Reference.repack` | 9 | [Midfall/Reference/Verdict.lean:116](../Midfall/Reference/Verdict.lean#L116) |
 
+### `Midfall.Reference.ZeroSafe`
+
+[`Midfall/Reference/ZeroSafe.lean`](../Midfall/Reference/ZeroSafe.lean): 13 declarations, 236 lines, 179 of them code.
+
+| name | lines | where |
+|---|---:|---|
+| `Midfall.Reference.ChunkPartials` | 4 | [Midfall/Reference/ZeroSafe.lean:79](../Midfall/Reference/ZeroSafe.lean#L79) |
+| `Midfall.Reference.zeroSafePartials` | 6 | [Midfall/Reference/ZeroSafe.lean:93](../Midfall/Reference/ZeroSafe.lean#L93) |
+| `Midfall.Reference.lookupExpressionsVia` | 37 | [Midfall/Reference/ZeroSafe.lean:108](../Midfall/Reference/ZeroSafe.lean#L108) |
+| `Midfall.Reference.partiallyEvaluateIdentitiesVia` | 52 | [Midfall/Reference/ZeroSafe.lean:146](../Midfall/Reference/ZeroSafe.lean#L146) |
+| `Midfall.Reference.linearizeVia` | 29 | [Midfall/Reference/ZeroSafe.lean:199](../Midfall/Reference/ZeroSafe.lean#L199) |
+| `Midfall.Reference.prepareFromAlgebraVia` | 21 | [Midfall/Reference/ZeroSafe.lean:241](../Midfall/Reference/ZeroSafe.lean#L241) |
+| `Midfall.Reference.prepareVia` | 12 | [Midfall/Reference/ZeroSafe.lean:263](../Midfall/Reference/ZeroSafe.lean#L263) |
+| `Midfall.Reference.prepareMsgsVia` | 11 | [Midfall/Reference/ZeroSafe.lean:276](../Midfall/Reference/ZeroSafe.lean#L276) |
+| `Midfall.Reference.verifyVia` | 9 | [Midfall/Reference/ZeroSafe.lean:288](../Midfall/Reference/ZeroSafe.lean#L288) |
+| `Midfall.Reference.readMsgsVia` | 18 | [Midfall/Reference/ZeroSafe.lean:298](../Midfall/Reference/ZeroSafe.lean#L298) |
+| `Midfall.Reference.repackVia` | 7 | [Midfall/Reference/ZeroSafe.lean:317](../Midfall/Reference/ZeroSafe.lean#L317) |
+| `Midfall.Reference.AcceptsVia` | 12 | [Midfall/Reference/ZeroSafe.lean:325](../Midfall/Reference/ZeroSafe.lean#L325) |
+| `Midfall.Reference.ZeroSafe.Accepts` | 18 | [Midfall/Reference/ZeroSafe.lean:338](../Midfall/Reference/ZeroSafe.lean#L338) |
+
 ### `Midfall.Spec.Assumptions.Codec`
 
 [`Midfall/Spec/Assumptions/Codec.lean`](../Midfall/Spec/Assumptions/Codec.lean): 1 declarations, 32 lines, 10 of them code.
@@ -711,11 +731,12 @@ or smaller than the documents say, but cannot make a wrong contract.
 
 ### `Midfall.Spec.Exclusions`
 
-[`Midfall/Spec/Exclusions.lean`](../Midfall/Spec/Exclusions.lean): 14 declarations, 252 lines, 91 of them code.
+[`Midfall/Spec/Exclusions.lean`](../Midfall/Spec/Exclusions.lean): 15 declarations, 257 lines, 93 of them code.
 
 | name | lines | where |
 |---|---:|---|
 | `Midfall.Reference.prepareUpToAlgebra` | 22 | [Midfall/Spec/Exclusions.lean:132](../Midfall/Spec/Exclusions.lean#L132) |
+| `Midfall.Reference.msgsWire` | 5 | [Midfall/Spec/Exclusions.lean:212](../Midfall/Spec/Exclusions.lean#L212) |
 | `Midfall.Reference.solCommitted` | 4 | [Midfall/Spec/Exclusions.lean:218](../Midfall/Spec/Exclusions.lean#L218) |
 | `Midfall.Reference.solInstances` | 5 | [Midfall/Spec/Exclusions.lean:223](../Midfall/Spec/Exclusions.lean#L223) |
 | `Midfall.Reference.runUpToAlgebra` | 9 | [Midfall/Spec/Exclusions.lean:229](../Midfall/Spec/Exclusions.lean#L229) |
@@ -732,108 +753,110 @@ or smaller than the documents say, but cannot make a wrong contract.
 
 ### `Midfall.Spec.Externals`
 
-[`Midfall/Spec/Externals.lean`](../Midfall/Spec/Externals.lean): 98 declarations, 685 lines, 348 of them code.
+[`Midfall/Spec/Externals.lean`](../Midfall/Spec/Externals.lean): 100 declarations, 698 lines, 350 of them code.
 
 | name | lines | where |
 |---|---:|---|
-| `Midfall.Yul.blsP` | 7 | [Midfall/Spec/Externals.lean:108](../Midfall/Spec/Externals.lean#L108) |
-| `Midfall.Yul.blsR` | 4 | [Midfall/Spec/Externals.lean:116](../Midfall/Spec/Externals.lean#L116) |
-| `Midfall.Yul.g1B` | 3 | [Midfall/Spec/Externals.lean:121](../Midfall/Spec/Externals.lean#L121) |
-| `Midfall.Yul.g2B` | 3 | [Midfall/Spec/Externals.lean:125](../Midfall/Spec/Externals.lean#L125) |
-| `Midfall.Yul.modexpAddress` | 4 | [Midfall/Spec/Externals.lean:129](../Midfall/Spec/Externals.lean#L129) |
-| `Midfall.Yul.g1AddAddress` | 4 | [Midfall/Spec/Externals.lean:134](../Midfall/Spec/Externals.lean#L134) |
-| `Midfall.Yul.g1MsmAddress` | 6 | [Midfall/Spec/Externals.lean:139](../Midfall/Spec/Externals.lean#L139) |
-| `Midfall.Yul.pairingAddress` | 4 | [Midfall/Spec/Externals.lean:146](../Midfall/Spec/Externals.lean#L146) |
-| `Midfall.Yul.modexpMaxLen` | 5 | [Midfall/Spec/Externals.lean:151](../Midfall/Spec/Externals.lean#L151) |
-| `Midfall.Yul.wordBytes` | 3 | [Midfall/Spec/Externals.lean:159](../Midfall/Spec/Externals.lean#L159) |
-| `Midfall.Yul.bytesReplicate` | 5 | [Midfall/Spec/Externals.lean:163](../Midfall/Spec/Externals.lean#L163) |
-| `Midfall.Yul.bytesZero` | 2 | [Midfall/Spec/Externals.lean:169](../Midfall/Spec/Externals.lean#L169) |
-| `Midfall.Yul.bytesNatBE` | 12 | [Midfall/Spec/Externals.lean:172](../Midfall/Spec/Externals.lean#L172) |
-| `Midfall.Yul.bytesAppend` | 2 | [Midfall/Spec/Externals.lean:185](../Midfall/Spec/Externals.lean#L185) |
-| `Midfall.Yul.bytesSlice` | 4 | [Midfall/Spec/Externals.lean:191](../Midfall/Spec/Externals.lean#L191) |
-| `Midfall.Yul.bytesSlicePad` | 5 | [Midfall/Spec/Externals.lean:196](../Midfall/Spec/Externals.lean#L196) |
-| `Midfall.Yul.bytesOfWords` | 4 | [Midfall/Spec/Externals.lean:202](../Midfall/Spec/Externals.lean#L202) |
-| `Midfall.Yul.fpBytes` | 3 | [Midfall/Spec/Externals.lean:209](../Midfall/Spec/Externals.lean#L209) |
-| `Midfall.Yul.fpPadBytes` | 3 | [Midfall/Spec/Externals.lean:213](../Midfall/Spec/Externals.lean#L213) |
-| `Midfall.Yul.g1Bytes` | 6 | [Midfall/Spec/Externals.lean:217](../Midfall/Spec/Externals.lean#L217) |
-| `Midfall.Yul.g2Bytes` | 4 | [Midfall/Spec/Externals.lean:224](../Midfall/Spec/Externals.lean#L224) |
-| `Midfall.Yul.frBytes` | 6 | [Midfall/Spec/Externals.lean:229](../Midfall/Spec/Externals.lean#L229) |
-| `Midfall.Yul.g1AddInputBytes` | 4 | [Midfall/Spec/Externals.lean:236](../Midfall/Spec/Externals.lean#L236) |
-| `Midfall.Yul.g1MsmPairBytes` | 10 | [Midfall/Spec/Externals.lean:241](../Midfall/Spec/Externals.lean#L241) |
-| `Midfall.Yul.pairingPairBytes` | 5 | [Midfall/Spec/Externals.lean:252](../Midfall/Spec/Externals.lean#L252) |
-| `Midfall.Yul.modexpHeaderBytes` | 4 | [Midfall/Spec/Externals.lean:262](../Midfall/Spec/Externals.lean#L262) |
-| `Midfall.Yul.modPow` | 11 | [Midfall/Spec/Externals.lean:294](../Midfall/Spec/Externals.lean#L294) |
-| `Midfall.Yul.fpInv` | 4 | [Midfall/Spec/Externals.lean:306](../Midfall/Spec/Externals.lean#L306) |
-| `Midfall.Yul.FieldOps` | 15 | [Midfall/Spec/Externals.lean:311](../Midfall/Spec/Externals.lean#L311) |
-| `Midfall.Yul.AffinePt` | 5 | [Midfall/Spec/Externals.lean:327](../Midfall/Spec/Externals.lean#L327) |
-| `Midfall.Yul.affineIsInfinity` | 3 | [Midfall/Spec/Externals.lean:333](../Midfall/Spec/Externals.lean#L333) |
-| `Midfall.Yul.affineOnCurve` | 5 | [Midfall/Spec/Externals.lean:337](../Midfall/Spec/Externals.lean#L337) |
-| `Midfall.Yul.affineDouble` | 16 | [Midfall/Spec/Externals.lean:347](../Midfall/Spec/Externals.lean#L347) |
-| `Midfall.Yul.affineAdd` | 14 | [Midfall/Spec/Externals.lean:364](../Midfall/Spec/Externals.lean#L364) |
-| `Midfall.Yul.affineSmul` | 7 | [Midfall/Spec/Externals.lean:379](../Midfall/Spec/Externals.lean#L379) |
-| `Midfall.Yul.fpOps` | 11 | [Midfall/Spec/Externals.lean:387](../Midfall/Spec/Externals.lean#L387) |
-| `Midfall.Yul.fp2Ops` | 25 | [Midfall/Spec/Externals.lean:399](../Midfall/Spec/Externals.lean#L399) |
-| `Midfall.Yul.g1InSubgroup` | 5 | [Midfall/Spec/Externals.lean:425](../Midfall/Spec/Externals.lean#L425) |
-| `Midfall.Yul.g2InSubgroup` | 3 | [Midfall/Spec/Externals.lean:431](../Midfall/Spec/Externals.lean#L431) |
-| `Midfall.Yul.fpCoordBytes` | 9 | [Midfall/Spec/Externals.lean:437](../Midfall/Spec/Externals.lean#L437) |
-| `Midfall.Yul.fpCoordOf?` | 13 | [Midfall/Spec/Externals.lean:447](../Midfall/Spec/Externals.lean#L447) |
-| `Midfall.Yul.g1Of?` | 8 | [Midfall/Spec/Externals.lean:461](../Midfall/Spec/Externals.lean#L461) |
-| `Midfall.Yul.g1PointBytes` | 3 | [Midfall/Spec/Externals.lean:470](../Midfall/Spec/Externals.lean#L470) |
-| `Midfall.Yul.g2Of?` | 10 | [Midfall/Spec/Externals.lean:474](../Midfall/Spec/Externals.lean#L474) |
-| `Midfall.Yul.g2PointBytes` | 4 | [Midfall/Spec/Externals.lean:485](../Midfall/Spec/Externals.lean#L485) |
-| `Midfall.Yul.g1PointAddValid` | 4 | [Midfall/Spec/Externals.lean:490](../Midfall/Spec/Externals.lean#L490) |
-| `Midfall.Yul.g1PointMsmValid` | 7 | [Midfall/Spec/Externals.lean:495](../Midfall/Spec/Externals.lean#L495) |
-| `Midfall.Yul.g2PointValid` | 4 | [Midfall/Spec/Externals.lean:503](../Midfall/Spec/Externals.lean#L503) |
-| `Midfall.Yul.g1AddFrame` | 5 | [Midfall/Spec/Externals.lean:510](../Midfall/Spec/Externals.lean#L510) |
-| `Midfall.Yul.g1MsmFrame` | 6 | [Midfall/Spec/Externals.lean:516](../Midfall/Spec/Externals.lean#L516) |
-| `Midfall.Yul.pairingFrame` | 12 | [Midfall/Spec/Externals.lean:523](../Midfall/Spec/Externals.lean#L523) |
-| `Midfall.Yul.modexpSizes` | 6 | [Midfall/Spec/Externals.lean:553](../Midfall/Spec/Externals.lean#L553) |
-| `Midfall.Yul.modexpWithinLimits` | 4 | [Midfall/Spec/Externals.lean:560](../Midfall/Spec/Externals.lean#L560) |
-| `Midfall.Yul.ModexpFrame` | 9 | [Midfall/Spec/Externals.lean:565](../Midfall/Spec/Externals.lean#L565) |
-| `Midfall.Yul.modexpParse?` | 13 | [Midfall/Spec/Externals.lean:575](../Midfall/Spec/Externals.lean#L575) |
-| `Midfall.Yul.modexpExpHigh` | 10 | [Midfall/Spec/Externals.lean:589](../Midfall/Spec/Externals.lean#L589) |
-| `Midfall.Yul.g1AddGasScheduled` | 4 | [Midfall/Spec/Externals.lean:602](../Midfall/Spec/Externals.lean#L602) |
-| `Midfall.Yul.g1MultiplicationCost` | 4 | [Midfall/Spec/Externals.lean:607](../Midfall/Spec/Externals.lean#L607) |
-| `Midfall.Yul.msmMultiplier` | 4 | [Midfall/Spec/Externals.lean:612](../Midfall/Spec/Externals.lean#L612) |
-| `Midfall.Yul.g1MsmDiscount` | 13 | [Midfall/Spec/Externals.lean:617](../Midfall/Spec/Externals.lean#L617) |
-| `Midfall.Yul.g1MsmMaxDiscount` | 4 | [Midfall/Spec/Externals.lean:631](../Midfall/Spec/Externals.lean#L631) |
-| `Midfall.Yul.g1MsmGasPairs` | 10 | [Midfall/Spec/Externals.lean:636](../Midfall/Spec/Externals.lean#L636) |
-| `Midfall.Yul.pairingGasPairs` | 4 | [Midfall/Spec/Externals.lean:647](../Midfall/Spec/Externals.lean#L647) |
-| `Midfall.Yul.modexpMultComplexity2565` | 5 | [Midfall/Spec/Externals.lean:652](../Midfall/Spec/Externals.lean#L652) |
-| `Midfall.Yul.modexpMultComplexity7883` | 6 | [Midfall/Spec/Externals.lean:658](../Midfall/Spec/Externals.lean#L658) |
-| `Midfall.Yul.modexpIterationCount` | 7 | [Midfall/Spec/Externals.lean:665](../Midfall/Spec/Externals.lean#L665) |
-| `Midfall.Yul.modexpGasEip2565` | 9 | [Midfall/Spec/Externals.lean:673](../Midfall/Spec/Externals.lean#L673) |
-| `Midfall.Yul.modexpGasEip7883` | 8 | [Midfall/Spec/Externals.lean:683](../Midfall/Spec/Externals.lean#L683) |
-| `Midfall.Yul.modexpGas` | 8 | [Midfall/Spec/Externals.lean:692](../Midfall/Spec/Externals.lean#L692) |
-| `Midfall.Yul.CallKind` | 8 | [Midfall/Spec/Externals.lean:725](../Midfall/Spec/Externals.lean#L725) |
-| `Midfall.Yul.CallRequest` | 17 | [Midfall/Spec/Externals.lean:734](../Midfall/Spec/Externals.lean#L734) |
-| `Midfall.Yul.CallOutcome` | 9 | [Midfall/Spec/Externals.lean:752](../Midfall/Spec/Externals.lean#L752) |
-| `Midfall.Yul.ExternalCallRelation` | 14 | [Midfall/Spec/Externals.lean:762](../Midfall/Spec/Externals.lean#L762) |
-| `Midfall.Yul.ExternalCallRelation.respond` | 11 | [Midfall/Spec/Externals.lean:781](../Midfall/Spec/Externals.lean#L781) |
-| `Midfall.Yul.g1AddValidInput` | 8 | [Midfall/Spec/Externals.lean:795](../Midfall/Spec/Externals.lean#L795) |
-| `Midfall.Yul.g1AddOutputLen` | 4 | [Midfall/Spec/Externals.lean:804](../Midfall/Spec/Externals.lean#L804) |
-| `Midfall.Yul.g1AddOutput` | 6 | [Midfall/Spec/Externals.lean:809](../Midfall/Spec/Externals.lean#L809) |
-| `Midfall.Yul.g1AddGas` | 2 | [Midfall/Spec/Externals.lean:816](../Midfall/Spec/Externals.lean#L816) |
-| `Midfall.Yul.g1AddRelation` | 7 | [Midfall/Spec/Externals.lean:819](../Midfall/Spec/Externals.lean#L819) |
-| `Midfall.Yul.g1MsmPairs?` | 16 | [Midfall/Spec/Externals.lean:829](../Midfall/Spec/Externals.lean#L829) |
-| `Midfall.Yul.g1MsmValidInput` | 9 | [Midfall/Spec/Externals.lean:846](../Midfall/Spec/Externals.lean#L846) |
-| `Midfall.Yul.g1MsmOutputLen` | 4 | [Midfall/Spec/Externals.lean:856](../Midfall/Spec/Externals.lean#L856) |
-| `Midfall.Yul.g1MsmOutput` | 13 | [Midfall/Spec/Externals.lean:861](../Midfall/Spec/Externals.lean#L861) |
-| `Midfall.Yul.g1MsmGas` | 2 | [Midfall/Spec/Externals.lean:875](../Midfall/Spec/Externals.lean#L875) |
-| `Midfall.Yul.g1MsmRelation` | 7 | [Midfall/Spec/Externals.lean:878](../Midfall/Spec/Externals.lean#L878) |
-| `Midfall.Yul.pairingPairs?` | 19 | [Midfall/Spec/Externals.lean:888](../Midfall/Spec/Externals.lean#L888) |
-| `Midfall.Yul.pairingValidInput` | 6 | [Midfall/Spec/Externals.lean:908](../Midfall/Spec/Externals.lean#L908) |
-| `Midfall.Yul.pairingOutputLen` | 4 | [Midfall/Spec/Externals.lean:915](../Midfall/Spec/Externals.lean#L915) |
-| `Midfall.Yul.PairingProduct` | 5 | [Midfall/Spec/Externals.lean:920](../Midfall/Spec/Externals.lean#L920) |
-| `Midfall.Yul.pairingOutputWord` | 6 | [Midfall/Spec/Externals.lean:926](../Midfall/Spec/Externals.lean#L926) |
-| `Midfall.Yul.pairingOutput` | 3 | [Midfall/Spec/Externals.lean:933](../Midfall/Spec/Externals.lean#L933) |
-| `Midfall.Yul.pairingGasOfInput` | 2 | [Midfall/Spec/Externals.lean:937](../Midfall/Spec/Externals.lean#L937) |
-| `Midfall.Yul.pairingRelation` | 7 | [Midfall/Spec/Externals.lean:940](../Midfall/Spec/Externals.lean#L940) |
-| `Midfall.Yul.modexpValidInput` | 4 | [Midfall/Spec/Externals.lean:950](../Midfall/Spec/Externals.lean#L950) |
-| `Midfall.Yul.modexpOutputLen` | 10 | [Midfall/Spec/Externals.lean:955](../Midfall/Spec/Externals.lean#L955) |
-| `Midfall.Yul.modexpOutput` | 11 | [Midfall/Spec/Externals.lean:966](../Midfall/Spec/Externals.lean#L966) |
-| `Midfall.Yul.modexpRelation` | 7 | [Midfall/Spec/Externals.lean:978](../Midfall/Spec/Externals.lean#L978) |
-| `Midfall.Yul.honestRelations` | 5 | [Midfall/Spec/Externals.lean:986](../Midfall/Spec/Externals.lean#L986) |
+| `Midfall.Yul.blsP` | 7 | [Midfall/Spec/Externals.lean:111](../Midfall/Spec/Externals.lean#L111) |
+| `Midfall.Yul.blsR` | 4 | [Midfall/Spec/Externals.lean:119](../Midfall/Spec/Externals.lean#L119) |
+| `Midfall.Yul.g1B` | 3 | [Midfall/Spec/Externals.lean:124](../Midfall/Spec/Externals.lean#L124) |
+| `Midfall.Yul.g2B` | 3 | [Midfall/Spec/Externals.lean:128](../Midfall/Spec/Externals.lean#L128) |
+| `Midfall.Yul.modexpAddress` | 4 | [Midfall/Spec/Externals.lean:132](../Midfall/Spec/Externals.lean#L132) |
+| `Midfall.Yul.g1AddAddress` | 4 | [Midfall/Spec/Externals.lean:137](../Midfall/Spec/Externals.lean#L137) |
+| `Midfall.Yul.g1MsmAddress` | 6 | [Midfall/Spec/Externals.lean:142](../Midfall/Spec/Externals.lean#L142) |
+| `Midfall.Yul.pairingAddress` | 4 | [Midfall/Spec/Externals.lean:149](../Midfall/Spec/Externals.lean#L149) |
+| `Midfall.Yul.modexpMaxLen` | 5 | [Midfall/Spec/Externals.lean:154](../Midfall/Spec/Externals.lean#L154) |
+| `Midfall.Yul.wordBytes` | 3 | [Midfall/Spec/Externals.lean:162](../Midfall/Spec/Externals.lean#L162) |
+| `Midfall.Yul.bytesReplicate` | 5 | [Midfall/Spec/Externals.lean:166](../Midfall/Spec/Externals.lean#L166) |
+| `Midfall.Yul.bytesZero` | 2 | [Midfall/Spec/Externals.lean:172](../Midfall/Spec/Externals.lean#L172) |
+| `Midfall.Yul.bytesNatBE` | 12 | [Midfall/Spec/Externals.lean:175](../Midfall/Spec/Externals.lean#L175) |
+| `Midfall.Yul.bytesAppend` | 2 | [Midfall/Spec/Externals.lean:188](../Midfall/Spec/Externals.lean#L188) |
+| `Midfall.Yul.bytesSlice` | 4 | [Midfall/Spec/Externals.lean:194](../Midfall/Spec/Externals.lean#L194) |
+| `Midfall.Yul.bytesSlicePad` | 5 | [Midfall/Spec/Externals.lean:199](../Midfall/Spec/Externals.lean#L199) |
+| `Midfall.Yul.bytesOfWords` | 4 | [Midfall/Spec/Externals.lean:205](../Midfall/Spec/Externals.lean#L205) |
+| `Midfall.Yul.fpBytes` | 3 | [Midfall/Spec/Externals.lean:212](../Midfall/Spec/Externals.lean#L212) |
+| `Midfall.Yul.fpPadBytes` | 3 | [Midfall/Spec/Externals.lean:216](../Midfall/Spec/Externals.lean#L216) |
+| `Midfall.Yul.g1Bytes` | 6 | [Midfall/Spec/Externals.lean:220](../Midfall/Spec/Externals.lean#L220) |
+| `Midfall.Yul.g2Bytes` | 4 | [Midfall/Spec/Externals.lean:227](../Midfall/Spec/Externals.lean#L227) |
+| `Midfall.Yul.frBytes` | 6 | [Midfall/Spec/Externals.lean:232](../Midfall/Spec/Externals.lean#L232) |
+| `Midfall.Yul.g1AddInputBytes` | 4 | [Midfall/Spec/Externals.lean:239](../Midfall/Spec/Externals.lean#L239) |
+| `Midfall.Yul.g1MsmPairBytes` | 10 | [Midfall/Spec/Externals.lean:244](../Midfall/Spec/Externals.lean#L244) |
+| `Midfall.Yul.pairingPairBytes` | 5 | [Midfall/Spec/Externals.lean:255](../Midfall/Spec/Externals.lean#L255) |
+| `Midfall.Yul.pairingTwoPairBytes` | 3 | [Midfall/Spec/Externals.lean:261](../Midfall/Spec/Externals.lean#L261) |
+| `Midfall.Yul.modexpHeaderBytes` | 4 | [Midfall/Spec/Externals.lean:265](../Midfall/Spec/Externals.lean#L265) |
+| `Midfall.Yul.modexpFrameBytes` | 3 | [Midfall/Spec/Externals.lean:282](../Midfall/Spec/Externals.lean#L282) |
+| `Midfall.Yul.modPow` | 11 | [Midfall/Spec/Externals.lean:297](../Midfall/Spec/Externals.lean#L297) |
+| `Midfall.Yul.fpInv` | 4 | [Midfall/Spec/Externals.lean:309](../Midfall/Spec/Externals.lean#L309) |
+| `Midfall.Yul.FieldOps` | 15 | [Midfall/Spec/Externals.lean:314](../Midfall/Spec/Externals.lean#L314) |
+| `Midfall.Yul.AffinePt` | 5 | [Midfall/Spec/Externals.lean:330](../Midfall/Spec/Externals.lean#L330) |
+| `Midfall.Yul.affineIsInfinity` | 3 | [Midfall/Spec/Externals.lean:336](../Midfall/Spec/Externals.lean#L336) |
+| `Midfall.Yul.affineOnCurve` | 5 | [Midfall/Spec/Externals.lean:340](../Midfall/Spec/Externals.lean#L340) |
+| `Midfall.Yul.affineDouble` | 16 | [Midfall/Spec/Externals.lean:350](../Midfall/Spec/Externals.lean#L350) |
+| `Midfall.Yul.affineAdd` | 14 | [Midfall/Spec/Externals.lean:367](../Midfall/Spec/Externals.lean#L367) |
+| `Midfall.Yul.affineSmul` | 7 | [Midfall/Spec/Externals.lean:382](../Midfall/Spec/Externals.lean#L382) |
+| `Midfall.Yul.fpOps` | 11 | [Midfall/Spec/Externals.lean:390](../Midfall/Spec/Externals.lean#L390) |
+| `Midfall.Yul.fp2Ops` | 25 | [Midfall/Spec/Externals.lean:402](../Midfall/Spec/Externals.lean#L402) |
+| `Midfall.Yul.g1InSubgroup` | 5 | [Midfall/Spec/Externals.lean:428](../Midfall/Spec/Externals.lean#L428) |
+| `Midfall.Yul.g2InSubgroup` | 3 | [Midfall/Spec/Externals.lean:434](../Midfall/Spec/Externals.lean#L434) |
+| `Midfall.Yul.fpCoordBytes` | 9 | [Midfall/Spec/Externals.lean:440](../Midfall/Spec/Externals.lean#L440) |
+| `Midfall.Yul.fpCoordOf?` | 13 | [Midfall/Spec/Externals.lean:450](../Midfall/Spec/Externals.lean#L450) |
+| `Midfall.Yul.g1Of?` | 8 | [Midfall/Spec/Externals.lean:464](../Midfall/Spec/Externals.lean#L464) |
+| `Midfall.Yul.g1PointBytes` | 3 | [Midfall/Spec/Externals.lean:473](../Midfall/Spec/Externals.lean#L473) |
+| `Midfall.Yul.g2Of?` | 10 | [Midfall/Spec/Externals.lean:477](../Midfall/Spec/Externals.lean#L477) |
+| `Midfall.Yul.g2PointBytes` | 4 | [Midfall/Spec/Externals.lean:488](../Midfall/Spec/Externals.lean#L488) |
+| `Midfall.Yul.g1PointAddValid` | 4 | [Midfall/Spec/Externals.lean:493](../Midfall/Spec/Externals.lean#L493) |
+| `Midfall.Yul.g1PointMsmValid` | 7 | [Midfall/Spec/Externals.lean:498](../Midfall/Spec/Externals.lean#L498) |
+| `Midfall.Yul.g2PointValid` | 4 | [Midfall/Spec/Externals.lean:506](../Midfall/Spec/Externals.lean#L506) |
+| `Midfall.Yul.g1AddFrame` | 5 | [Midfall/Spec/Externals.lean:513](../Midfall/Spec/Externals.lean#L513) |
+| `Midfall.Yul.g1MsmFrame` | 6 | [Midfall/Spec/Externals.lean:519](../Midfall/Spec/Externals.lean#L519) |
+| `Midfall.Yul.pairingFrame` | 12 | [Midfall/Spec/Externals.lean:526](../Midfall/Spec/Externals.lean#L526) |
+| `Midfall.Yul.modexpSizes` | 11 | [Midfall/Spec/Externals.lean:556](../Midfall/Spec/Externals.lean#L556) |
+| `Midfall.Yul.modexpWithinLimits` | 4 | [Midfall/Spec/Externals.lean:568](../Midfall/Spec/Externals.lean#L568) |
+| `Midfall.Yul.ModexpFrame` | 9 | [Midfall/Spec/Externals.lean:573](../Midfall/Spec/Externals.lean#L573) |
+| `Midfall.Yul.modexpParse?` | 13 | [Midfall/Spec/Externals.lean:583](../Midfall/Spec/Externals.lean#L583) |
+| `Midfall.Yul.modexpExpHigh` | 12 | [Midfall/Spec/Externals.lean:597](../Midfall/Spec/Externals.lean#L597) |
+| `Midfall.Yul.g1AddGasScheduled` | 4 | [Midfall/Spec/Externals.lean:612](../Midfall/Spec/Externals.lean#L612) |
+| `Midfall.Yul.g1MultiplicationCost` | 4 | [Midfall/Spec/Externals.lean:617](../Midfall/Spec/Externals.lean#L617) |
+| `Midfall.Yul.msmMultiplier` | 4 | [Midfall/Spec/Externals.lean:622](../Midfall/Spec/Externals.lean#L622) |
+| `Midfall.Yul.g1MsmDiscount` | 13 | [Midfall/Spec/Externals.lean:627](../Midfall/Spec/Externals.lean#L627) |
+| `Midfall.Yul.g1MsmMaxDiscount` | 4 | [Midfall/Spec/Externals.lean:641](../Midfall/Spec/Externals.lean#L641) |
+| `Midfall.Yul.g1MsmGasPairs` | 10 | [Midfall/Spec/Externals.lean:646](../Midfall/Spec/Externals.lean#L646) |
+| `Midfall.Yul.pairingGasPairs` | 4 | [Midfall/Spec/Externals.lean:657](../Midfall/Spec/Externals.lean#L657) |
+| `Midfall.Yul.modexpMultComplexity2565` | 5 | [Midfall/Spec/Externals.lean:662](../Midfall/Spec/Externals.lean#L662) |
+| `Midfall.Yul.modexpMultComplexity7883` | 6 | [Midfall/Spec/Externals.lean:668](../Midfall/Spec/Externals.lean#L668) |
+| `Midfall.Yul.modexpIterationCount` | 7 | [Midfall/Spec/Externals.lean:675](../Midfall/Spec/Externals.lean#L675) |
+| `Midfall.Yul.modexpGasEip2565` | 9 | [Midfall/Spec/Externals.lean:683](../Midfall/Spec/Externals.lean#L683) |
+| `Midfall.Yul.modexpGasEip7883` | 8 | [Midfall/Spec/Externals.lean:693](../Midfall/Spec/Externals.lean#L693) |
+| `Midfall.Yul.modexpGas` | 8 | [Midfall/Spec/Externals.lean:702](../Midfall/Spec/Externals.lean#L702) |
+| `Midfall.Yul.CallKind` | 8 | [Midfall/Spec/Externals.lean:735](../Midfall/Spec/Externals.lean#L735) |
+| `Midfall.Yul.CallRequest` | 17 | [Midfall/Spec/Externals.lean:744](../Midfall/Spec/Externals.lean#L744) |
+| `Midfall.Yul.CallOutcome` | 9 | [Midfall/Spec/Externals.lean:762](../Midfall/Spec/Externals.lean#L762) |
+| `Midfall.Yul.ExternalCallRelation` | 14 | [Midfall/Spec/Externals.lean:772](../Midfall/Spec/Externals.lean#L772) |
+| `Midfall.Yul.ExternalCallRelation.respond` | 11 | [Midfall/Spec/Externals.lean:791](../Midfall/Spec/Externals.lean#L791) |
+| `Midfall.Yul.g1AddValidInput` | 8 | [Midfall/Spec/Externals.lean:805](../Midfall/Spec/Externals.lean#L805) |
+| `Midfall.Yul.g1AddOutputLen` | 4 | [Midfall/Spec/Externals.lean:814](../Midfall/Spec/Externals.lean#L814) |
+| `Midfall.Yul.g1AddOutput` | 6 | [Midfall/Spec/Externals.lean:819](../Midfall/Spec/Externals.lean#L819) |
+| `Midfall.Yul.g1AddGas` | 2 | [Midfall/Spec/Externals.lean:826](../Midfall/Spec/Externals.lean#L826) |
+| `Midfall.Yul.g1AddRelation` | 7 | [Midfall/Spec/Externals.lean:829](../Midfall/Spec/Externals.lean#L829) |
+| `Midfall.Yul.g1MsmPairs?` | 16 | [Midfall/Spec/Externals.lean:839](../Midfall/Spec/Externals.lean#L839) |
+| `Midfall.Yul.g1MsmValidInput` | 9 | [Midfall/Spec/Externals.lean:856](../Midfall/Spec/Externals.lean#L856) |
+| `Midfall.Yul.g1MsmOutputLen` | 4 | [Midfall/Spec/Externals.lean:866](../Midfall/Spec/Externals.lean#L866) |
+| `Midfall.Yul.g1MsmOutput` | 13 | [Midfall/Spec/Externals.lean:871](../Midfall/Spec/Externals.lean#L871) |
+| `Midfall.Yul.g1MsmGas` | 2 | [Midfall/Spec/Externals.lean:885](../Midfall/Spec/Externals.lean#L885) |
+| `Midfall.Yul.g1MsmRelation` | 7 | [Midfall/Spec/Externals.lean:888](../Midfall/Spec/Externals.lean#L888) |
+| `Midfall.Yul.pairingPairs?` | 19 | [Midfall/Spec/Externals.lean:898](../Midfall/Spec/Externals.lean#L898) |
+| `Midfall.Yul.pairingValidInput` | 6 | [Midfall/Spec/Externals.lean:918](../Midfall/Spec/Externals.lean#L918) |
+| `Midfall.Yul.pairingOutputLen` | 4 | [Midfall/Spec/Externals.lean:925](../Midfall/Spec/Externals.lean#L925) |
+| `Midfall.Yul.PairingProduct` | 5 | [Midfall/Spec/Externals.lean:930](../Midfall/Spec/Externals.lean#L930) |
+| `Midfall.Yul.pairingOutputWord` | 6 | [Midfall/Spec/Externals.lean:936](../Midfall/Spec/Externals.lean#L936) |
+| `Midfall.Yul.pairingOutput` | 3 | [Midfall/Spec/Externals.lean:943](../Midfall/Spec/Externals.lean#L943) |
+| `Midfall.Yul.pairingGasOfInput` | 2 | [Midfall/Spec/Externals.lean:947](../Midfall/Spec/Externals.lean#L947) |
+| `Midfall.Yul.pairingRelation` | 7 | [Midfall/Spec/Externals.lean:950](../Midfall/Spec/Externals.lean#L950) |
+| `Midfall.Yul.modexpValidInput` | 4 | [Midfall/Spec/Externals.lean:960](../Midfall/Spec/Externals.lean#L960) |
+| `Midfall.Yul.modexpOutputLen` | 10 | [Midfall/Spec/Externals.lean:965](../Midfall/Spec/Externals.lean#L965) |
+| `Midfall.Yul.modexpOutput` | 11 | [Midfall/Spec/Externals.lean:976](../Midfall/Spec/Externals.lean#L976) |
+| `Midfall.Yul.modexpRelation` | 7 | [Midfall/Spec/Externals.lean:988](../Midfall/Spec/Externals.lean#L988) |
+| `Midfall.Yul.honestRelations` | 5 | [Midfall/Spec/Externals.lean:996](../Midfall/Spec/Externals.lean#L996) |
 
 ### `Midfall.Spec.Input`
 
@@ -863,11 +886,12 @@ or smaller than the documents say, but cannot make a wrong contract.
 
 ### `Midfall.Spec.Precompiles`
 
-[`Midfall/Spec/Precompiles.lean`](../Midfall/Spec/Precompiles.lean): 1 declarations, 16 lines, 5 of them code.
+[`Midfall/Spec/Precompiles.lean`](../Midfall/Spec/Precompiles.lean): 2 declarations, 47 lines, 12 of them code.
 
 | name | lines | where |
 |---|---:|---|
-| `Midfall.Spec.HonestPrecompiles` | 16 | [Midfall/Spec/Precompiles.lean:44](../Midfall/Spec/Precompiles.lean#L44) |
+| `Midfall.Spec.SentByContract` | 24 | [Midfall/Spec/Precompiles.lean:51](../Midfall/Spec/Precompiles.lean#L51) |
+| `Midfall.Spec.HonestPrecompiles` | 23 | [Midfall/Spec/Precompiles.lean:76](../Midfall/Spec/Precompiles.lean#L76) |
 
 ### `Midfall.Spec.Setting`
 
@@ -875,13 +899,13 @@ or smaller than the documents say, but cannot make a wrong contract.
 
 | name | lines | where |
 |---|---:|---|
-| `Midfall.Spec.Setting` | 34 | [Midfall/Spec/Setting.lean:51](../Midfall/Spec/Setting.lean#L51) |
-| `Midfall.Spec.Setting.Faithful` | 22 | [Midfall/Spec/Setting.lean:91](../Midfall/Spec/Setting.lean#L91) |
-| `Midfall.Spec.Setting.RustAccepts` | 5 | [Midfall/Spec/Setting.lean:116](../Midfall/Spec/Setting.lean#L116) |
-| `Midfall.Spec.Setting.LookupZeroDenominator` | 4 | [Midfall/Spec/Setting.lean:122](../Midfall/Spec/Setting.lean#L122) |
-| `Midfall.Spec.Setting.EvalChallengeInDomain` | 5 | [Midfall/Spec/Setting.lean:127](../Midfall/Spec/Setting.lean#L127) |
-| `Midfall.Spec.Setting.AccPairingCancels` | 5 | [Midfall/Spec/Setting.lean:133](../Midfall/Spec/Setting.lean#L133) |
-| `Midfall.Spec.Setting.Excluded` | 3 | [Midfall/Spec/Setting.lean:139](../Midfall/Spec/Setting.lean#L139) |
+| `Midfall.Spec.Setting` | 34 | [Midfall/Spec/Setting.lean:55](../Midfall/Spec/Setting.lean#L55) |
+| `Midfall.Spec.Setting.Faithful` | 22 | [Midfall/Spec/Setting.lean:95](../Midfall/Spec/Setting.lean#L95) |
+| `Midfall.Spec.Setting.RustAccepts` | 5 | [Midfall/Spec/Setting.lean:120](../Midfall/Spec/Setting.lean#L120) |
+| `Midfall.Spec.Setting.LookupZeroDenominator` | 4 | [Midfall/Spec/Setting.lean:126](../Midfall/Spec/Setting.lean#L126) |
+| `Midfall.Spec.Setting.EvalChallengeInDomain` | 5 | [Midfall/Spec/Setting.lean:131](../Midfall/Spec/Setting.lean#L131) |
+| `Midfall.Spec.Setting.AccPairingCancels` | 5 | [Midfall/Spec/Setting.lean:137](../Midfall/Spec/Setting.lean#L137) |
+| `Midfall.Spec.Setting.Excluded` | 3 | [Midfall/Spec/Setting.lean:143](../Midfall/Spec/Setting.lean#L143) |
 
 ### `Midfall.Spec.Shell`
 
@@ -916,46 +940,46 @@ or smaller than the documents say, but cannot make a wrong contract.
 
 | name | lines | where |
 |---|---:|---|
-| `Midfall.Spec.Text.Tok` | 11 | [Midfall/Spec/Text.lean:93](../Midfall/Spec/Text.lean#L93) |
-| `Midfall.Spec.Text.isWordChar` | 2 | [Midfall/Spec/Text.lean:107](../Midfall/Spec/Text.lean#L107) |
-| `Midfall.Spec.Text.readDigits` | 7 | [Midfall/Spec/Text.lean:110](../Midfall/Spec/Text.lean#L110) |
-| `Midfall.Spec.Text.readNum` | 7 | [Midfall/Spec/Text.lean:118](../Midfall/Spec/Text.lean#L118) |
-| `Midfall.Spec.Text.wordTok` | 9 | [Midfall/Spec/Text.lean:126](../Midfall/Spec/Text.lean#L126) |
-| `Midfall.Spec.Text.lex` | 13 | [Midfall/Spec/Text.lean:136](../Midfall/Spec/Text.lean#L136) |
-| `Midfall.Spec.Text.keywords` | 3 | [Midfall/Spec/Text.lean:152](../Midfall/Spec/Text.lean#L152) |
-| `Midfall.Spec.Text.isReserved` | 2 | [Midfall/Spec/Text.lean:156](../Midfall/Spec/Text.lean#L156) |
-| `Midfall.Spec.Text.nameTok` | 2 | [Midfall/Spec/Text.lean:159](../Midfall/Spec/Text.lean#L159) |
-| `Midfall.Spec.Text.commas` | 2 | [Midfall/Spec/Text.lean:162](../Midfall/Spec/Text.lean#L162) |
-| `Midfall.Spec.Text.names` | 2 | [Midfall/Spec/Text.lean:165](../Midfall/Spec/Text.lean#L165) |
-| `Midfall.Spec.Text.targets` | 2 | [Midfall/Spec/Text.lean:168](../Midfall/Spec/Text.lean#L168) |
-| `Midfall.Spec.Text.braces` | 2 | [Midfall/Spec/Text.lean:171](../Midfall/Spec/Text.lean#L171) |
-| `Midfall.Spec.Text.exprToks` | 7 | [Midfall/Spec/Text.lean:175](../Midfall/Spec/Text.lean#L175) |
-| `Midfall.Spec.Text.argToks` | 4 | [Midfall/Spec/Text.lean:182](../Midfall/Spec/Text.lean#L182) |
-| `Midfall.Spec.Text.stmtToks` | 16 | [Midfall/Spec/Text.lean:189](../Midfall/Spec/Text.lean#L189) |
-| `Midfall.Spec.Text.tokensOf` | 4 | [Midfall/Spec/Text.lean:205](../Midfall/Spec/Text.lean#L205) |
-| `Midfall.Spec.Text.caseToks` | 4 | [Midfall/Spec/Text.lean:209](../Midfall/Spec/Text.lean#L209) |
-| `Midfall.Spec.Text.defaultToks` | 4 | [Midfall/Spec/Text.lean:213](../Midfall/Spec/Text.lean#L213) |
-| `Midfall.Spec.Text.isLineEnd` | 4 | [Midfall/Spec/Text.lean:221](../Midfall/Spec/Text.lean#L221) |
-| `Midfall.Spec.Text.isInert` | 2 | [Midfall/Spec/Text.lean:226](../Midfall/Spec/Text.lean#L226) |
-| `Midfall.Spec.Text.dropComment` | 6 | [Midfall/Spec/Text.lean:229](../Midfall/Spec/Text.lean#L229) |
-| `Midfall.Spec.Text.codeLines` | 4 | [Midfall/Spec/Text.lean:236](../Midfall/Spec/Text.lean#L236) |
-| `Midfall.Spec.Text.depth` | 8 | [Midfall/Spec/Text.lean:241](../Midfall/Spec/Text.lean#L241) |
-| `Midfall.Spec.Text.readBody` | 11 | [Midfall/Spec/Text.lean:250](../Midfall/Spec/Text.lean#L250) |
-| `Midfall.Spec.Text.expect` | 5 | [Midfall/Spec/Text.lean:264](../Midfall/Spec/Text.lean#L264) |
-| `Midfall.Spec.Text.expectHeader` | 6 | [Midfall/Spec/Text.lean:270](../Midfall/Spec/Text.lean#L270) |
-| `Midfall.Spec.Text.readConsts` | 8 | [Midfall/Spec/Text.lean:277](../Midfall/Spec/Text.lean#L277) |
-| `Midfall.Spec.Text.probe` | 40 | [Midfall/Spec/Text.lean:286](../Midfall/Spec/Text.lean#L286) |
-| `Midfall.Spec.Text.assigned` | 5 | [Midfall/Spec/Text.lean:327](../Midfall/Spec/Text.lean#L327) |
-| `Midfall.Spec.Text.probeGuard` | 5 | [Midfall/Spec/Text.lean:333](../Midfall/Spec/Text.lean#L333) |
-| `Midfall.Spec.Text.isProbe` | 9 | [Midfall/Spec/Text.lean:339](../Midfall/Spec/Text.lean#L339) |
-| `Midfall.Spec.Text.asmTable` | 4 | [Midfall/Spec/Text.lean:349](../Midfall/Spec/Text.lean#L349) |
-| `Midfall.Spec.Text.namesInScope` | 5 | [Midfall/Spec/Text.lean:354](../Midfall/Spec/Text.lean#L354) |
-| `Midfall.Spec.Text.Frame` | 8 | [Midfall/Spec/Text.lean:360](../Midfall/Spec/Text.lean#L360) |
-| `Midfall.Spec.Text.readVerifier` | 42 | [Midfall/Spec/Text.lean:369](../Midfall/Spec/Text.lean#L369) |
-| `Midfall.Spec.Text.keyConstructor` | 12 | [Midfall/Spec/Text.lean:414](../Midfall/Spec/Text.lean#L414) |
-| `Midfall.Spec.Text.storedWords` | 5 | [Midfall/Spec/Text.lean:427](../Midfall/Spec/Text.lean#L427) |
-| `Midfall.Spec.Text.readKey` | 12 | [Midfall/Spec/Text.lean:433](../Midfall/Spec/Text.lean#L433) |
-| `Midfall.Spec.Text.Printed` | 8 | [Midfall/Spec/Text.lean:448](../Midfall/Spec/Text.lean#L448) |
+| `Midfall.Spec.Text.Tok` | 11 | [Midfall/Spec/Text.lean:103](../Midfall/Spec/Text.lean#L103) |
+| `Midfall.Spec.Text.isWordChar` | 2 | [Midfall/Spec/Text.lean:117](../Midfall/Spec/Text.lean#L117) |
+| `Midfall.Spec.Text.readDigits` | 7 | [Midfall/Spec/Text.lean:120](../Midfall/Spec/Text.lean#L120) |
+| `Midfall.Spec.Text.readNum` | 7 | [Midfall/Spec/Text.lean:128](../Midfall/Spec/Text.lean#L128) |
+| `Midfall.Spec.Text.wordTok` | 9 | [Midfall/Spec/Text.lean:136](../Midfall/Spec/Text.lean#L136) |
+| `Midfall.Spec.Text.lex` | 13 | [Midfall/Spec/Text.lean:146](../Midfall/Spec/Text.lean#L146) |
+| `Midfall.Spec.Text.keywords` | 3 | [Midfall/Spec/Text.lean:162](../Midfall/Spec/Text.lean#L162) |
+| `Midfall.Spec.Text.isReserved` | 2 | [Midfall/Spec/Text.lean:166](../Midfall/Spec/Text.lean#L166) |
+| `Midfall.Spec.Text.nameTok` | 2 | [Midfall/Spec/Text.lean:169](../Midfall/Spec/Text.lean#L169) |
+| `Midfall.Spec.Text.commas` | 2 | [Midfall/Spec/Text.lean:172](../Midfall/Spec/Text.lean#L172) |
+| `Midfall.Spec.Text.names` | 2 | [Midfall/Spec/Text.lean:175](../Midfall/Spec/Text.lean#L175) |
+| `Midfall.Spec.Text.targets` | 2 | [Midfall/Spec/Text.lean:178](../Midfall/Spec/Text.lean#L178) |
+| `Midfall.Spec.Text.braces` | 2 | [Midfall/Spec/Text.lean:181](../Midfall/Spec/Text.lean#L181) |
+| `Midfall.Spec.Text.exprToks` | 7 | [Midfall/Spec/Text.lean:185](../Midfall/Spec/Text.lean#L185) |
+| `Midfall.Spec.Text.argToks` | 4 | [Midfall/Spec/Text.lean:192](../Midfall/Spec/Text.lean#L192) |
+| `Midfall.Spec.Text.stmtToks` | 16 | [Midfall/Spec/Text.lean:199](../Midfall/Spec/Text.lean#L199) |
+| `Midfall.Spec.Text.tokensOf` | 4 | [Midfall/Spec/Text.lean:215](../Midfall/Spec/Text.lean#L215) |
+| `Midfall.Spec.Text.caseToks` | 4 | [Midfall/Spec/Text.lean:219](../Midfall/Spec/Text.lean#L219) |
+| `Midfall.Spec.Text.defaultToks` | 4 | [Midfall/Spec/Text.lean:223](../Midfall/Spec/Text.lean#L223) |
+| `Midfall.Spec.Text.isLineEnd` | 4 | [Midfall/Spec/Text.lean:231](../Midfall/Spec/Text.lean#L231) |
+| `Midfall.Spec.Text.isInert` | 2 | [Midfall/Spec/Text.lean:236](../Midfall/Spec/Text.lean#L236) |
+| `Midfall.Spec.Text.dropComment` | 6 | [Midfall/Spec/Text.lean:239](../Midfall/Spec/Text.lean#L239) |
+| `Midfall.Spec.Text.codeLines` | 4 | [Midfall/Spec/Text.lean:246](../Midfall/Spec/Text.lean#L246) |
+| `Midfall.Spec.Text.depth` | 8 | [Midfall/Spec/Text.lean:251](../Midfall/Spec/Text.lean#L251) |
+| `Midfall.Spec.Text.readBody` | 11 | [Midfall/Spec/Text.lean:260](../Midfall/Spec/Text.lean#L260) |
+| `Midfall.Spec.Text.expect` | 5 | [Midfall/Spec/Text.lean:274](../Midfall/Spec/Text.lean#L274) |
+| `Midfall.Spec.Text.expectHeader` | 6 | [Midfall/Spec/Text.lean:280](../Midfall/Spec/Text.lean#L280) |
+| `Midfall.Spec.Text.readConsts` | 8 | [Midfall/Spec/Text.lean:287](../Midfall/Spec/Text.lean#L287) |
+| `Midfall.Spec.Text.probe` | 40 | [Midfall/Spec/Text.lean:296](../Midfall/Spec/Text.lean#L296) |
+| `Midfall.Spec.Text.assigned` | 5 | [Midfall/Spec/Text.lean:337](../Midfall/Spec/Text.lean#L337) |
+| `Midfall.Spec.Text.probeGuard` | 5 | [Midfall/Spec/Text.lean:343](../Midfall/Spec/Text.lean#L343) |
+| `Midfall.Spec.Text.isProbe` | 9 | [Midfall/Spec/Text.lean:349](../Midfall/Spec/Text.lean#L349) |
+| `Midfall.Spec.Text.asmTable` | 4 | [Midfall/Spec/Text.lean:359](../Midfall/Spec/Text.lean#L359) |
+| `Midfall.Spec.Text.namesInScope` | 5 | [Midfall/Spec/Text.lean:364](../Midfall/Spec/Text.lean#L364) |
+| `Midfall.Spec.Text.Frame` | 8 | [Midfall/Spec/Text.lean:370](../Midfall/Spec/Text.lean#L370) |
+| `Midfall.Spec.Text.readVerifier` | 42 | [Midfall/Spec/Text.lean:379](../Midfall/Spec/Text.lean#L379) |
+| `Midfall.Spec.Text.keyConstructor` | 12 | [Midfall/Spec/Text.lean:424](../Midfall/Spec/Text.lean#L424) |
+| `Midfall.Spec.Text.storedWords` | 5 | [Midfall/Spec/Text.lean:437](../Midfall/Spec/Text.lean#L437) |
+| `Midfall.Spec.Text.readKey` | 12 | [Midfall/Spec/Text.lean:443](../Midfall/Spec/Text.lean#L443) |
+| `Midfall.Spec.Text.Printed` | 8 | [Midfall/Spec/Text.lean:458](../Midfall/Spec/Text.lean#L458) |
 
 ### `Midfall.Spec.Verdict`
 
@@ -971,26 +995,44 @@ or smaller than the documents say, but cannot make a wrong contract.
 | `Midfall.Spec.Meaning.run` | 22 | [Midfall/Spec/Verdict.lean:113](../Midfall/Spec/Verdict.lean#L113) |
 | `Midfall.Spec.Meaning.Accepts` | 11 | [Midfall/Spec/Verdict.lean:136](../Midfall/Spec/Verdict.lean#L136) |
 
-### `Midfall.Statements`
+### `Midfall.Spec.ZeroSafeEvents`
 
-[`Midfall/Statements.lean`](../Midfall/Statements.lean): 14 declarations, 346 lines, 84 of them code.
+[`Midfall/Spec/ZeroSafeEvents.lean`](../Midfall/Spec/ZeroSafeEvents.lean): 7 declarations, 65 lines, 45 of them code.
 
 | name | lines | where |
 |---|---:|---|
-| `Midfall.GenError` | 5 | [Midfall/Statements.lean:182](../Midfall/Statements.lean#L182) |
-| `Midfall.Generator` | 4 | [Midfall/Statements.lean:188](../Midfall/Statements.lean#L188) |
-| `Midfall.AgreeOutside` | 4 | [Midfall/Statements.lean:195](../Midfall/Statements.lean#L195) |
-| `Midfall.WindowUntouched` | 49 | [Midfall/Statements.lean:200](../Midfall/Statements.lean#L200) |
-| `Midfall.Statements.SoundDespiteFailures` | 34 | [Midfall/Statements.lean:254](../Midfall/Statements.lean#L254) |
-| `Midfall.Statements.Lowering` | 25 | [Midfall/Statements.lean:289](../Midfall/Statements.lean#L289) |
-| `Midfall.Statements.EveryRunAgrees` | 29 | [Midfall/Statements.lean:315](../Midfall/Statements.lean#L315) |
-| `Midfall.Statements.Algebra` | 37 | [Midfall/Statements.lean:345](../Midfall/Statements.lean#L345) |
-| `Midfall.Statements.CertifiedGenerator` | 30 | [Midfall/Statements.lean:383](../Midfall/Statements.lean#L383) |
-| `Midfall.Statements.CertifiedText` | 35 | [Midfall/Statements.lean:414](../Midfall/Statements.lean#L414) |
-| `Midfall.Statements.FailureMonotone` | 20 | [Midfall/Statements.lean:466](../Midfall/Statements.lean#L466) |
-| `Midfall.Statements.GuardFailsClosed` | 22 | [Midfall/Statements.lean:487](../Midfall/Statements.lean#L487) |
-| `Midfall.Statements.MemorySafe` | 35 | [Midfall/Statements.lean:510](../Midfall/Statements.lean#L510) |
-| `Midfall.Statements.PrintedText` | 17 | [Midfall/Statements.lean:546](../Midfall/Statements.lean#L546) |
+| `Midfall.Reference.CarriesVia` | 9 | [Midfall/Spec/ZeroSafeEvents.lean:59](../Midfall/Spec/ZeroSafeEvents.lean#L59) |
+| `Midfall.Reference.PairingCancelsOnVia` | 21 | [Midfall/Spec/ZeroSafeEvents.lean:69](../Midfall/Spec/ZeroSafeEvents.lean#L69) |
+| `Midfall.Reference.AccPairingCancelsVia` | 8 | [Midfall/Spec/ZeroSafeEvents.lean:91](../Midfall/Spec/ZeroSafeEvents.lean#L91) |
+| `Midfall.Reference.EvalChallengeInDomainVia` | 11 | [Midfall/Spec/ZeroSafeEvents.lean:100](../Midfall/Spec/ZeroSafeEvents.lean#L100) |
+| `Midfall.Spec.Setting.ZeroSafeAccepts` | 5 | [Midfall/Spec/ZeroSafeEvents.lean:121](../Midfall/Spec/ZeroSafeEvents.lean#L121) |
+| `Midfall.Spec.Setting.ZeroSafeAccPairingCancels` | 6 | [Midfall/Spec/ZeroSafeEvents.lean:127](../Midfall/Spec/ZeroSafeEvents.lean#L127) |
+| `Midfall.Spec.Setting.ZeroSafeEvalChallengeInDomain` | 5 | [Midfall/Spec/ZeroSafeEvents.lean:134](../Midfall/Spec/ZeroSafeEvents.lean#L134) |
+
+### `Midfall.Statements`
+
+[`Midfall/Statements.lean`](../Midfall/Statements.lean): 18 declarations, 493 lines, 118 of them code.
+
+| name | lines | where |
+|---|---:|---|
+| `Midfall.GenError` | 5 | [Midfall/Statements.lean:207](../Midfall/Statements.lean#L207) |
+| `Midfall.Generator` | 4 | [Midfall/Statements.lean:213](../Midfall/Statements.lean#L213) |
+| `Midfall.AgreeOutside` | 4 | [Midfall/Statements.lean:220](../Midfall/Statements.lean#L220) |
+| `Midfall.WindowUntouched` | 49 | [Midfall/Statements.lean:225](../Midfall/Statements.lean#L225) |
+| `Midfall.WindowUntouchedDespiteFailures` | 40 | [Midfall/Statements.lean:275](../Midfall/Statements.lean#L275) |
+| `Midfall.Statements.SoundDespiteFailures` | 34 | [Midfall/Statements.lean:320](../Midfall/Statements.lean#L320) |
+| `Midfall.Statements.SoundDespiteFailuresZeroSafe` | 48 | [Midfall/Statements.lean:355](../Midfall/Statements.lean#L355) |
+| `Midfall.Statements.Lowering` | 25 | [Midfall/Statements.lean:404](../Midfall/Statements.lean#L404) |
+| `Midfall.Statements.EveryRunAgrees` | 29 | [Midfall/Statements.lean:430](../Midfall/Statements.lean#L430) |
+| `Midfall.Statements.Algebra` | 37 | [Midfall/Statements.lean:460](../Midfall/Statements.lean#L460) |
+| `Midfall.Statements.CertifiedGenerator` | 30 | [Midfall/Statements.lean:498](../Midfall/Statements.lean#L498) |
+| `Midfall.Statements.CertifiedGeneratorZeroSafe` | 30 | [Midfall/Statements.lean:529](../Midfall/Statements.lean#L529) |
+| `Midfall.Statements.CertifiedText` | 35 | [Midfall/Statements.lean:560](../Midfall/Statements.lean#L560) |
+| `Midfall.Statements.FailureMonotone` | 20 | [Midfall/Statements.lean:612](../Midfall/Statements.lean#L612) |
+| `Midfall.Statements.GuardFailsClosed` | 22 | [Midfall/Statements.lean:633](../Midfall/Statements.lean#L633) |
+| `Midfall.Statements.MemorySafe` | 35 | [Midfall/Statements.lean:656](../Midfall/Statements.lean#L656) |
+| `Midfall.Statements.MemorySafeDespiteFailures` | 29 | [Midfall/Statements.lean:692](../Midfall/Statements.lean#L692) |
+| `Midfall.Statements.PrintedText` | 17 | [Midfall/Statements.lean:722](../Midfall/Statements.lean#L722) |
 
 ### `YulSemantics.Ast`
 
@@ -1109,17 +1151,17 @@ or smaller than the documents say, but cannot make a wrong contract.
 
 ### `YulSemantics.Dialect.EVMOp`
 
-[`vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean`](../vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean): 10 declarations, 200 lines, 142 of them code.
+[`vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean`](../vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean): 10 declarations, 201 lines, 142 of them code.
 
 | name | lines | where |
 |---|---:|---|
-| `YulSemantics.EVM.U256` | 2 | [vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean:36](../vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean#L36) |
-| `YulSemantics.EVM.Op` | 34 | [vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean:39](../vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean#L39) |
-| `YulSemantics.EVM.HaltKind` | 9 | [vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean:74](../vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean#L74) |
-| `YulSemantics.EVM.b2w` | 2 | [vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean:84](../vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean#L84) |
-| `YulSemantics.EVM.litValue` | 9 | [vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean:87](../vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean#L87) |
-| `YulSemantics.EVM.litWF` | 5 | [vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean:97](../vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean#L97) |
-| `YulSemantics.EVM.effects` | 60 | [vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean:103](../vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean#L103) |
-| `YulSemantics.EVM.opName` | 30 | [vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean:166](../vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean#L166) |
-| `YulSemantics.EVM.parse` | 42 | [vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean:197](../vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean#L197) |
-| `YulSemantics.EVM.mkCall` | 7 | [vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean:240](../vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean#L240) |
+| `YulSemantics.EVM.U256` | 2 | [vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean:37](../vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean#L37) |
+| `YulSemantics.EVM.Op` | 34 | [vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean:40](../vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean#L40) |
+| `YulSemantics.EVM.HaltKind` | 9 | [vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean:75](../vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean#L75) |
+| `YulSemantics.EVM.b2w` | 2 | [vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean:85](../vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean#L85) |
+| `YulSemantics.EVM.litValue` | 10 | [vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean:88](../vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean#L88) |
+| `YulSemantics.EVM.litWF` | 5 | [vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean:99](../vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean#L99) |
+| `YulSemantics.EVM.effects` | 60 | [vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean:105](../vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean#L105) |
+| `YulSemantics.EVM.opName` | 30 | [vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean:168](../vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean#L168) |
+| `YulSemantics.EVM.parse` | 42 | [vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean:199](../vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean#L199) |
+| `YulSemantics.EVM.mkCall` | 7 | [vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean:242](../vendor/yul-semantics/YulSemantics/Dialect/EVMOp.lean#L242) |

@@ -20,7 +20,8 @@ Two built-ins were added to `Op`/`opName`/`parse`/`effects` here, and to `stepOp
 `memoryguard` and `setimmutable`. Upstream deliberately excludes both (see the "Deliberately absent
 from `Op`" bullet in `YulSemantics.Dialect.EVMExec`). Midfall needs them because its artifact of
 record is solc's *textual via-IR*, imported verbatim as generated `yul%` quotations
-(`formal/docs/design.md` D-P15), and both names occur in that artifact — measured on the deployed
+(the project's first plan; see `formal/docs/adr/0005-powdr-yul-semantics.md` for the choice of this
+model), and both names occur in that artifact — measured on the deployed
 `proofs/solidity-verifier/deployments/sepolia/moonlight-wrap/Halo2Verifier.sol` with the pinned triple
 (solc 0.8.30, `viaIR: true`, optimizer enabled, runs 200): `memoryguard` twice (once in the creation
 object, once as the FIRST statement of the runtime object) and `setimmutable` once (creation object).
@@ -84,8 +85,9 @@ inductive HaltKind
 /-- Boolean to word: `1` for `true`, `0` for `false`. -/
 @[inline] def b2w (c : Bool) : U256 := if c then 1 else 0
 
-/-- Interpret a literal as an EVM word. Numbers wrap mod `2^256`, string literals are big-endian
-left-padded into 32 bytes; see `litWF` for well-formedness. -/
+/-- Interpret a literal as an EVM word. Numbers wrap mod `2^256`. A string literal is its bytes,
+big-endian, at the high end of the word, with zero bytes after them (left-aligned, right-padded to
+32 bytes), as in Yul; see `litWF` for well-formedness. -/
 def litValue : Literal → U256
   | .number n => BitVec.ofNat 256 n
   | .bool b   => b2w b

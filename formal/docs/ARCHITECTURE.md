@@ -29,11 +29,14 @@ accepts the proof the call carries.
 ## 2. What is claimed
 
 All statements are in `Midfall/Statements.lean`, each a `Prop` about a generator (SPEC §2). The
-first row is the one that security rests on.
+first two rows are the ones that security rests on: the first says what the contract accepts in terms of
+the Rust verifier, the second leaves no call out where the first is silent (A1), and implies the first.
 
 | Statement | In words | Assumes |
 | --- | --- | --- |
 | `SoundDespiteFailures` | Returning `true`, whatever the gas, implies that Rust accepts, unless A1 or A3 occurs (in A2 Rust accepts) | as `CertifiedGenerator`, without the bound on solc's memory |
+| `SoundDespiteFailuresZeroSafe` | Returning `true`, whatever the gas, implies that the *zero-safe verifier* accepts, unless A3 occurs on its run. That is the Rust verifier with one line changed: it multiplies where Rust divides by a lookup denominator and panics on zero (PLAN §3, decision 157) | as `SoundDespiteFailures`; nothing about zero denominators |
+| `CertifiedGeneratorZeroSafe` | Returns `true` iff no value and the zero-safe verifier accepts, unless A2 or A3 occurs on its run | as `CertifiedGenerator`; nothing about zero denominators |
 | `Lowering` | A call returns `true` exactly when it carries no value and the meaning of the generated code accepts | `gen` succeeded; `Linked` |
 | `Algebra` | The meaning accepts exactly when the Rust verifier accepts, unless the call is excluded | also: honest precompiles, the EIP-2537 model, the input encodes the key |
 | `CertifiedGenerator` | The two composed: returns `true` iff no value and Rust accepts, unless excluded | both lists |
@@ -44,6 +47,7 @@ first row is the one that security rests on.
 | `PrintedText` | A small trusted reader finds in the two printed texts the Yul and the key bytes that the other statements speak of | `gen` succeeded |
 | `CertifiedText` | `CertifiedGenerator` with the two printed strings as its subject: for the trees and the key that the trusted reader finds in them, a call returns `true` iff no value and Rust accepts, unless excluded (PLAN §3, decision 117) | as `CertifiedGenerator`; the key contract's code is `0xfe` and the bytes read from the key's text |
 | `MemorySafe` | In a linked deployment, the main block neither writes nor depends on memory between `0x80` and the layout's base | `Linked` (PLAN §3, decision 56) |
+| `MemorySafeDespiteFailures` | The same in runs in which any precompile call may fail; the possible ends do not depend on that memory | `Linked` (PLAN §3, decision 158) |
 
 - **The meaning** is a total function on 256-bit words with no Yul and no addresses in it. It
   is the interface between the two halves: `Lowering` is about code and holds for every
@@ -54,6 +58,7 @@ first row is the one that security rests on.
   in the domain on a proof Rust accepts, and an accumulator whose two pairing equations both
   fail while their random combination holds. For a generated contract Lean proves what the first
   one is in terms of the key: some lookup input has `f(x) + β = 0` (`linearize_panics_iff_gen`).
+  Against the zero-safe verifier the first is no exclusion.
   That a prover cannot use them is an argument: its counts are proved
   (`Midfall/Proofs/Rarity.lean`), the step from counts to odds is not (SPEC §2.5).
 
@@ -142,7 +147,7 @@ expression, and the key contract has only a table of constants. It starts with t
 interpreter's compiler starts with. Its own passes find long sums over neighbouring columns, place
 the words, and print; each has its proof. The permutation, the lookups and the trash arguments are
 printed by the same emitters for both. Both quotients are one record for the rest of the generator
-(`QuotientSection`: functions, a block, constants), and the eleven statements hold for both.
+(`QuotientSection`: functions, a block, constants), and the fourteen statements hold for both.
 
 ## 7. The algebra theorem
 
@@ -163,16 +168,16 @@ Field and group are abstract (ADR 0004): any prime-order groups with a pairing, 
 | --- | --- | --- |
 | Proved | The statements of §2, for the Lean generator | Lean, with the axioms `propext`, `Classical.choice`, `Quot.sound` only; no `sorry`, no `native_decide` |
 | Tested | The Lean generator's text equals the Rust generator's | CI on a corpus, per ADR 0002; never a theorem |
-| Tested | The Reference is the Rust verifier | conformance replays of Rust traces; the same verdict on 198 calls with an accumulator, Nightfall's four recorded proofs among them, and on 664 without one (`midfall-accumulator-proofs`); the same verdict on 6,095 calls of 193 generated keys, from random circuits and changed shapes (`corpus/generated`, PLAN §3 decision 127, run by hand); the same results as 19 parts of the real Rust code on random inputs, with 76 planted errors all noticed (`midfall-function-runs`); line-by-line audit (`port-audit.md`) |
-| Tested | The meaning of the generated contract is what the compiled contract does | the same verdict as the contract in `revm` on 718 of these calls, for both ways to compute the quotient (the generator refuses the keys of the other 144) |
-| Tested | In layout `pin`, solc's own memory use does not collide with the verifier's | per compiled contract (`tools/spillcheck`); layout `raised` does not need it |
+| Tested | The Reference is the Rust verifier | conformance replays of Rust traces, which test the transcript's values and not the order in which the port reads; the same verdict on 198 calls with an accumulator, Nightfall's four recorded proofs among them, and on 698 without one, 34 of them with untruncated challenges (`midfall-accumulator-proofs`); the "Rust" verdict on an accumulator uses a decoder of the test, since Rust has only an encoder; the same verdict on 6,095 calls of 193 generated keys, from random circuits and changed shapes (`corpus/generated`, PLAN §3 decision 127, run by hand); the same results as 19 parts of the real Rust code on random inputs, with 76 planted errors all noticed (`midfall-function-runs`); line-by-line audit (`port-audit.md`) |
+| Tested | The meaning of the generated contract is what the compiled contract does | the same verdict as the contract in `revm` on 752 of these calls, for both ways to compute the quotient (the generator refuses the keys of the other 144) |
+| Tested | In layout `pin`, solc's own memory use does not collide with the verifier's | per compiled contract and key (`tools/spillcheck`): tested on the executed paths; statements that were not executed either cannot touch solc's memory or cannot run with this key; the constructor is run too. Layout `raised` does not need it |
 | Tested | A given pair of contracts, printed by Rust, is the text of the Lean generator | per pair, before its deployment (`tools/release.py`, PLAN §3 decision 103) |
 | Assumed | Nobody knows the secret of the setup in the key contract | no theorem can notice it: the Rust verifier accepts the same forged proofs. `tools/release.py` accepts two ceremony setups and no other (register, D6) |
 | Proved | Both printed texts say what the verified trees and the key's bytes say, as a small reader reads them (`gen_printedText`) | Lean, as above |
-| Assumed | solc reads a text as that reader does, or refuses it | the reader is `Midfall/Spec/Text.lean`, about 240 lines of code; run on 38 recorded outputs and the deployed pair, with 69 changed texts and trees (`midfall-printed-text`); compared with solc's own syntax tree (`tools/solctokens.py`) |
+| Assumed | solc reads a text as that reader does, or refuses it | the reader is `Midfall/Spec/Text.lean`, about 240 lines of code; run on 38 recorded outputs and the deployed pair, with 69 changed texts and trees (`midfall-printed-text`); compared with solc's own syntax tree, the constructor's probe included (`tools/solctokens.py`) |
 | Assumed | The Yul semantics (vendored from powdr) and the model of the Solidity shell around the assembly blocks | read and reviewed (SPEC §4, §12) |
 | Assumed | solc and its optimiser compile the text as the Yul means; the EVM runs it | outside the proof (ADR 0003) |
-| Assumed | The precompiles implement BLS12-381 as EIP-2537 says | the hypotheses `HonestPrecompiles`, `Eip2537.Holds` |
+| Assumed | The precompiles implement BLS12-381 as EIP-2537 says | the hypotheses `HonestPrecompiles`, `Eip2537.Holds`. The first is about the inputs that the contract can send, by their shape (`SentByContract`), and no others: 192 bytes with the lengths 32, 32, 32 for MODEXP, 256 for G1ADD, a positive multiple of 160 for G1MSM, 768 for the pairing (PLAN §3, decision 155) |
 | Assumed | The deployment is linked: the verifier's immutable is the address of the generated key contract | the hypothesis `Linked` |
 | Assumed | The input's bytes encode the intended key | the hypothesis `Decodes` |
 | Assumed | For a concrete key: compiled Lean computed `gen H I = .ok A` correctly | Lean's compiler and runtime are trusted for that run; the kernel does not re-check it (SPEC §5.10) |
@@ -193,7 +198,7 @@ Field and group are abstract (ADR 0004): any prime-order groups with a pairing, 
 | Quotient compiler | ported; correct, well formed and total, proved (PLAN §3, decision 86) |
 | Direct quotient, an option | built and proved (PLAN §3, decision 107); the same bytes as the pinned Rust generator with the direct mode of an unmerged branch added by a patch, on the same 23 circuits and on Nightfall's two |
 | The planner, from the key to the plans, and the generator `gen` | ported; the same bytes as Rust on 23 recorded circuits and on the 348 generated keys inside the class (decision 127) |
-| The eleven statements for `gen` | proved; the trusted files are approved (`reviews.md`, R4 to R6; PLAN §3, decisions 95, 112 and 132) |
+| The fourteen statements for `gen` | proved; the trusted files are approved (`reviews.md`, R4 to R6; PLAN §3, decisions 95, 112, 132 and 153; for a part of the last changes the approval was given in advance, `reviews.md`, R7) |
 | The counts behind the rarity of the events | proved (`Midfall/Proofs/Rarity.lean`, PLAN §3, decision 113); the odds are an argument (SPEC §2.5) |
 | `gen` run on Nightfall's own key | done: both deployed files, byte for byte (PLAN §3, decision 97; `corpus/nightfall-key`) |
 

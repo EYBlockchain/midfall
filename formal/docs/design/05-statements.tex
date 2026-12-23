@@ -1,27 +1,32 @@
-\section{The eleven statements}\label{sec:nine}
+\section{The fourteen statements}\label{sec:nine}
 
-The claims are eleven Lean propositions in one file, \code{Midfall/Statements.lean}. Nothing else is claimed.
+The claims are fourteen Lean propositions in one file, \code{Midfall/Statements.lean}. Nothing else is claimed.
 
-\begin{table}[h]
+\paragraph{Which one to read first.} The two that protect funds are \code{SoundDespiteFailures} and \code{SoundDespiteFailuresZeroSafe}. The first says it in terms of the Rust verifier, and is the easier one to understand. The second is the stronger one, and the one to rely on. The first is silent on every call with a zero lookup denominator (A1), and any prover can make such a call. The second has no such gap, and it implies the first. Its price is that it compares the contract with the Rust verifier with one line changed, which a reader has to look at (Section~\ref{sec:zerosafe}).
+
+\begin{table}[!ht]
 \small
 \begin{tabularx}{\textwidth}{@{}llYl@{}}
 \toprule
  & Statement & In one sentence & Theorem \\
 \midrule
-1 & \code{SoundDespiteFailures} & If the contract accepts, even with failing calls, then the Rust verifier accepts, outside two events. This is the one that protects funds. & \code{gen\_soundDespiteFailures} \\
-2 & \code{CertifiedGenerator} & The contract accepts a call exactly when no ether is sent and the Rust verifier accepts the proof in it, outside three events. & \code{gen\_certified} \\
-3 & \code{Lowering} & The contract accepts exactly when no ether is sent and the meaning of the annotated code accepts. & \code{gen\_lowering} \\
-4 & \code{EveryRunAgrees} & If one run of a call returns \code{true}, every run of it does, whatever \code{gas()} reports. & \code{gen\_everyRunAgrees} \\
-5 & \code{Algebra} & The meaning accepts exactly when the Rust verifier does, outside the events. & \code{gen\_algebra} \\
-6 & \code{FailureMonotone} & A failed precompile call can turn an acceptance into a rejection, and never the reverse. & \code{gen\_failureMonotone} \\
-7 & \code{GuardFailsClosed} & If \code{solc} reserved too much memory, the contract accepts nothing (layout \code{raised}). & \code{gen\_guardFailsClosed} \\
-8 & \code{MemorySafe} & The main block leaves \code{solc}'s memory alone (layout \code{raised}). & \code{gen\_memorySafe} \\
-9 & \code{PrintedText} & The two printed texts say the code and the bytes that the other statements speak of. & \code{gen\_printedText} \\
-10 & \code{CertifiedText} & The headline again, for the code and the key that a trusted reader finds in the two printed strings. & \code{gen\_certifiedText} \\
-11 & \code{Coverage} & The generator succeeds on every supported key. & \code{gen\_coverage} \\
+1 & \code{SoundDespiteFailures} & If the contract accepts, even with failing calls, then the Rust verifier accepts, outside two events. & \code{gen\_soundDespiteFailures} \\
+2 & \code{SoundDespiteFailuresZeroSafe} & The same against the zero-safe verifier, which multiplies where Rust divides. One event is left (A3). This is the strongest statement about funds. & \code{gen\_soundDespiteFailuresZeroSafe} \\
+3 & \code{CertifiedGenerator} & The contract accepts a call exactly when no ether is sent and the Rust verifier accepts the proof in it, outside three events. & \code{gen\_certified} \\
+4 & \code{CertifiedGeneratorZeroSafe} & The headline against the zero-safe verifier, outside two events. & \code{gen\_certifiedZeroSafe} \\
+5 & \code{Lowering} & The contract accepts exactly when no ether is sent and the meaning of the annotated code accepts. & \code{gen\_lowering} \\
+6 & \code{EveryRunAgrees} & If one run of a call returns \code{true}, every run of it does, whatever \code{gas()} reports. & \code{gen\_everyRunAgrees} \\
+7 & \code{Algebra} & The meaning accepts exactly when the Rust verifier does, outside the events. & \code{gen\_algebra} \\
+8 & \code{FailureMonotone} & A failed precompile call can turn an acceptance into a rejection, and never the reverse. & \code{gen\_failureMonotone} \\
+9 & \code{GuardFailsClosed} & If \code{solc} reserved too much memory, the contract accepts nothing (layout \code{raised}). & \code{gen\_guardFailsClosed} \\
+10 & \code{MemorySafe} & The main block leaves \code{solc}'s memory alone (layout \code{raised}). & \code{gen\_memorySafe} \\
+11 & \code{MemorySafeDespiteFailures} & The same in runs in which precompile calls fail. & \code{gen\_memorySafeDespiteFailures} \\
+12 & \code{PrintedText} & The two printed texts say the code and the bytes that the other statements speak of. & \code{gen\_printedText} \\
+13 & \code{CertifiedText} & The headline again, for the code and the key that a trusted reader finds in the two printed strings. & \code{gen\_certifiedText} \\
+14 & \code{Coverage} & The generator succeeds on every supported key. & \code{gen\_coverage} \\
 \bottomrule
 \end{tabularx}
-\caption{The eleven statements, in the order of \code{Statements.lean}. Each is a definition with the parameter \code{gen : Generator}, and each theorem proves one for \code{Midfall.gen}.}\label{tab:nine}
+\caption{The fourteen statements, the security statements first. (\code{Statements.lean} has another order.) Each is a definition with the parameter \code{gen : Generator}, and each theorem proves one for \code{Midfall.gen}.}\label{tab:nine}
 \end{table}
 
 \begin{center}\small
@@ -34,17 +39,22 @@ The claims are eleven Lean propositions in one file, \code{Midfall/Statements.le
 \node[box] (f) at (10.6,0) {\code{FailureMonotone}};
 \node[top] (c) at (1.55,1.5) {\code{CertifiedGenerator}};
 \node[top] (s) at (6.6,1.5) {\code{SoundDespiteFailures}};
-\node[box] (m) at (13.9,1.5) {\code{MemorySafe}};
+\node[top] (cz) at (1.75,-1.6) {\code{CertifiedGeneratorZeroSafe}};
+\node[top] (sz) at (8.7,-1.6) {\code{SoundDespiteFailuresZeroSafe}};
+\node[box] (md) at (7.6,3.0) {\code{MemorySafeDespiteFailures}};
+\node[box] (m) at (3.6,3.0) {\code{MemorySafe}};
 \node[box] (p) at (-2.6,1.5) {\code{PrintedText}};
 \node[top] (t) at (-0.6,3.0) {\code{CertifiedText}};
-\node[box] (v) at (13.9,0) {\code{Coverage}};
+\node[box] (v) at (11.3,3.0) {\code{Coverage}};
 \node[box] (e) at (10.6,1.5) {\code{EveryRunAgrees}};
 \draw[->] (l)--(c); \draw[->] (a)--(c); \draw[->] (c)--(s); \draw[->] (g)--(s); \draw[->] (f)--(s);
 \draw[->] (c)--(t); \draw[->] (p)--(t);
+\draw[->] (l)--(cz); \draw[->] (cz)--(sz); \draw[->] (g)--(sz); \draw[->] (f)--(sz);
+\draw[->,dashed] (cz)--(c); \draw[->,dashed] (8.72,-1.24) |- (s.east);
 \end{tikzpicture}
 \end{center}
 
-Three of the eleven follow from others, as the arrows show. The three without arrows stand alone. Each statement gets the same treatment below: the Lean text, a translation clause by clause, then what the statement would
+A solid arrow means that the one statement is used in the proof of the other, and a dashed one that it implies the other, for every generator. \code{CertifiedGeneratorZeroSafe} needs one theorem besides \code{Lowering}, the zero-safe form of \code{Algebra} (\code{Algebra.gen\_zeroSafeAlgebra}), which is not a statement of its own. The four without arrows stand alone. Each statement gets the same treatment below: the Lean text, a translation clause by clause, then what the statement would
 cost us if it were false, whether it could be true for an empty reason, what it leaves out, and how it is proved.
 
 \need{11.4}
@@ -78,7 +88,7 @@ built by someone who read the contract.
 
 \paragraph{If it were false.} There would be a key and a calldata on which the two disagree: either a proof is rejected although Rust accepts it, and funds are stuck, or it is accepted although Rust rejects it, and funds are lost.
 
-\paragraph{Why it is not empty.} A statement ``if \dots\ then'' is worthless when the conditions never hold. The theorem \code{hypotheses\_hold} says that they can, for every supported key whose commitments are points of the right group and whose setup is a real one (Section~\ref{sec:witness}). The call that it gives has empty calldata, so it does not show that some call is accepted. And
+\paragraph{Why it is not empty.} A statement ``if \dots\ then'' is worthless when the conditions never hold. The theorem \code{hypotheses\_hold} says that they can, for every supported key whose points satisfy a condition (\code{RealPoints}, Section~\ref{sec:witness}). It shows that the conditions do not contradict each other, and no more. The call that it gives has empty calldata, so no accepted call is exhibited. Its precompile function is the byte model itself and its pairing is made up, so it does not show that a real chain satisfies the conditions. And
 the conclusion is an equivalence, so it says something for a rejected call too.
 
 \paragraph{What it does not say.} It does not say that the accepted proofs prove something true. It says nothing when an event happens. For the layout \code{pin} it says nothing about \code{solc}'s use of memory: the condition on \code{fmp} is then void, and
@@ -207,7 +217,9 @@ def SoundDespiteFailures (gen : Generator) : Prop :=
 \paragraph{In words.} An attacker chooses the calldata and also the gas. By giving little gas they can make a call to a precompile fail at a point of their choice. This statement says that they gain nothing by it. It is a
 one-way statement: failures may of course make the contract reject a good proof.
 
-\paragraph{Compared with the headline.} It covers more worlds, it has one exception less, and it has no condition on \code{fmp}. Its conclusion is one direction only. If you read one statement of the ten, read this one. It comes first in \code{Statements.lean}.
+\paragraph{Compared with the headline.} It covers more worlds, it has one exception less, and it has no condition on \code{fmp}. Its conclusion is one direction only. It comes first in \code{Statements.lean}.
+
+\paragraph{What it does not say.} Nothing about a call on which some lookup denominator is zero (A1). A prover can bring this about, since it chooses the evaluations in the proof. A contract that returned \code{true} on every such call would satisfy this statement, and the headline too. The next statement closes this gap.
 
 \paragraph{How it is proved.} From three others:
 
@@ -232,6 +244,85 @@ theorem soundDespiteFailures_of {gen : Generator} (hM : Statements.FailureMonoto
 
 The proof has four steps. (1) If the event A2 happens, Rust accepts by definition of the event, and we are done. (2) Otherwise no event happens (\code{hx}). (3) By \code{FailureMonotone} there is an accepting run without
 failures (\code{hrun}). (4) If \code{fmp} is in order, the headline turns this run into Rust's acceptance. If it is not, \code{GuardFailsClosed} says that such a run does not exist.
+
+\need{11.4}
+\subsection{\code{SoundDespiteFailuresZeroSafe}: without the first event}\label{sec:zerosafe}
+
+\src{Midfall/Statements.lean}
+\begin{lean}
+def SoundDespiteFailuresZeroSafe (gen : Generator) : Prop :=
+  ∀ (S : Setting) (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
+    (P : Precompiles) (call : Call),
+    gen H I = .ok A → Linked A W → S.Faithful I P →
+    ¬ S.ZeroSafeAccPairingCancels H I call.calldata →
+    Contract.AcceptsDespiteFailures A fmp W P H call → S.ZeroSafeAccepts H I call.calldata
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Statements.lean}
+\rd{gen H I = .ok A → Linked A W → S.Faithful I P →}{As before.}
+\rd{¬ S.ZeroSafeAccPairingCancels H I call.calldata →}{One event is excluded, A3: two failing pairing checks that cancel. It is the event on the run of the zero-safe verifier.}
+\rd{Contract.AcceptsDespiteFailures A fmp W P H call →}{If the contract returns \code{true} in a world where any precompile call may fail for any reason,}
+\rd{S.ZeroSafeAccepts H I call.calldata}{then the zero-safe verifier accepts.}
+\end{reading}
+
+\paragraph{The zero-safe verifier.} It is the Rust verifier with one line changed. The lookup argument needs, for each denominator of a chunk, the product of the others. Rust computes the product of all and divides by the one, and panics if that one is zero. The zero-safe verifier multiplies the others. These are the two lines (Section~\ref{sec:a1zerosafe} says more):
+
+\need{9.0}
+\src{Midfall/Reference/ZeroSafe.lean}
+\begin{lean}
+def rustPartials : ChunkPartials p := fun withBeta =>
+  let product := withBeta.foldl (init := 1) (fun a b => a * b)
+  mapExceptArray (fun f => match invert f with
+        | none => .error (Fault.panic "proofs/src/plonk/logup.rs:460")
+        | some fi => .ok (product * fi)) withBeta
+def zeroSafePartials : ChunkPartials p := fun fs =>
+  .ok (Array.ofFn fun j : Fin fs.size => ∏ k ∈ Finset.univ.erase j, fs[k])
+\end{lean}
+
+\paragraph{In words.} An attacker chooses the calldata, the gas, and also whether a lookup denominator is zero. Whatever they choose, if the contract returns \code{true}, then a verifier that is written out accepts the calldata, unless A3 happens.
+
+\paragraph{Compared with the statement before.} It has one hypothesis less, the one that a prover can break. Its hypothesis on A3 is another one, because where Rust panics it has no pairing input, and Rust's A3 would exclude nothing there. It implies the statement before, for every generator (\code{soundDespiteFailures\_of\_\allowbreak zeroSafe}): outside A1 the two verifiers accept the same calldata.
+
+\paragraph{If it were false.} A prover could pick an evaluation that makes a denominator zero, and the contract would return \code{true} on something that no written verifier accepts.
+
+\paragraph{What it does not say.}
+\begin{itemize}
+\item That the zero-safe verifier is sound as a proof system on a call in A1. That is a claim about the lookup argument, and no file makes it. Section~\ref{sec:a1zerosafe} says what speaks for it.
+\item That the zero-safe verifier is the Rust program. It differs in the line above, and in no other: with Rust's line in that place the definitions are the port's, by theorems (\code{Proofs/ZeroSafe/Ties.lean}).
+\item The converse, and that A3 is rare.
+\end{itemize}
+
+\paragraph{How it is proved.} As the statement before, from \code{FailureMonotone}, \code{GuardFailsClosed} and, in place of the headline, the next statement. The file is \file{Proofs/ZeroSafe/Statements.lean}.
+
+\need{13.1}
+\subsection{\code{CertifiedGeneratorZeroSafe}: what the contract does on every call}\label{sec:certzerosafe}
+
+\src{Midfall/Statements.lean}
+\begin{lean}
+def CertifiedGeneratorZeroSafe (gen : Generator) : Prop :=
+  ∀ (S : Setting) (H : Halo2.Hash) (I : GenInput) (A : Artifacts) (fmp : U256) (W : ExecEnv)
+    (P : Precompiles) (call : Call),
+    gen H I = .ok A → Linked A W → S.Faithful I P →
+    ¬ S.ZeroSafeEvalChallengeInDomain H I call.calldata →
+    ¬ S.ZeroSafeAccPairingCancels H I call.calldata →
+    (I.render.layout = .raised → fmp.toNat ≤ I.layoutBase) →
+    (Contract.Accepts A fmp W P H call ↔ call.value = 0 ∧ S.ZeroSafeAccepts H I call.calldata)
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Statements.lean}
+\rd{gen H I = .ok A → Linked A W → S.Faithful I P →}{As in the headline.}
+\rd{¬ S.ZeroSafeEvalChallengeInDomain H I call.calldata → ¬ S.ZeroSafeAccPairingCancels H I call.calldata →}{Neither A2 nor A3 happens on the run of the zero-safe verifier. A1 has no such form, because that run does not panic.}
+\rd{(I.render.layout = .raised → fmp.toNat ≤ I.layoutBase) →}{The condition on \code{solc}'s memory, as in the headline.}
+\rd{(Contract.Accepts A fmp W P H call ↔ call.value = 0 ∧ S.ZeroSafeAccepts H I call.calldata)}{Then the contract accepts exactly when no ether was sent and the zero-safe verifier accepts.}
+\end{reading}
+
+\paragraph{In words.} The headline says nothing about a call in A1. This statement says what the contract does there: exactly what the zero-safe verifier does. It implies the headline, for every generator (\code{certifiedGenerator\_of\_zeroSafe}).
+
+\paragraph{What it does not say.} What the statement before does not say; and nothing about runs in which a precompile call fails.
+
+\paragraph{How it is proved.} From \code{Lowering} and the zero-safe form of \code{Algebra}. In the proof of \code{Algebra} the event A1 enters in one place only, where Rust's panic is taken out; the comparison of the identities was generalised over the changed line and not copied (\code{Proofs/Algebra/ZeroSafe.lean}).
 
 \need{10.6}
 \subsection{\code{FailureMonotone}: failures only reject}\label{sec:failmono}
@@ -334,7 +425,48 @@ def AgreeOutside (lo hi : Nat) (st₁ st₂ : EvmState) : Prop :=
 
 \paragraph{How ``does not read'' is expressed.} A semantics does not record reads. The definition uses the idea of \emph{non-interference}: if the content of the window made a difference to the block, there would be two contents with different ends.
 
-\paragraph{What it does not say.} For the layout \code{pin} the base is \code{0x80}, the window is empty, and the statement is void. It says nothing about the memory below \code{0x80}, about the first block, or about runs in which a precompile call fails for lack of gas. It covers all of \code{solc}'s memory only if \code{solc} reserved nothing above the base; if it did, the guard rejects the call. And two harmless things satisfy the definition although \code{solc}'s rule forbids them: a read whose value is thrown away, and a write that puts back the byte that it found.
+\paragraph{What it does not say.} For the layout \code{pin} the base is \code{0x80}, the window is empty, and the statement is void. It says nothing about the memory below \code{0x80}, about the first block, or about runs in which a precompile call fails; for these there is the next statement. It covers all of \code{solc}'s memory only if \code{solc} reserved nothing above the base; if it did, the guard rejects the call. And two harmless things satisfy the definition although \code{solc}'s rule forbids them: a read whose value is thrown away, and a write that puts back the byte that it found.
+
+\need{13.1}
+\subsection{\code{MemorySafeDespiteFailures}: the promise when calls fail}\label{sec:memorysafefail}
+
+\src{Midfall/Statements.lean}
+\begin{lean}
+def MemorySafeDespiteFailures (gen : Generator) : Prop :=
+  ∀ (H : Halo2.Hash) (I : GenInput) (A : Artifacts),
+    gen H I = .ok A → WindowUntouchedDespiteFailures (Linked A) 0x80 I.layoutBase A.main
+def WindowUntouchedDespiteFailures (World : ExecEnv → Prop) (lo hi : Nat) (b : Block EVM.Op) :
+    Prop :=
+  (∀ (P : Precompiles) (st : EvmState) (V' : List (String × U256)) (st' : EvmState)
+      (o : Outcome),
+    st.halted = none → World st.env →
+    ExecStmt (evmWithExternal (Midfall.Ir.mayFail P) ExternalCreates.none
+      ExternalGas.any) [] (Shell.entryVars st.env) st (.block b) V' st' o →
+    ∀ a, lo ≤ a → a < hi → st'.memory a = st.memory a) ∧
+  (∀ (P : Precompiles) (st₁ st₂ : EvmState), st₁.halted = none → World st₁.env →
+    AgreeOutside lo hi st₁ st₂ →
+    ∀ (V' : List (String × U256)) (st₁' : EvmState) (o : Outcome),
+      ExecStmt (evmWithExternal (Midfall.Ir.mayFail P) ExternalCreates.none
+        ExternalGas.any) [] (Shell.entryVars st₁.env) st₁ (.block b) V' st₁' o →
+      ∃ (V'' : List (String × U256)) (st₂' : EvmState),
+        ExecStmt (evmWithExternal (Midfall.Ir.mayFail P) ExternalCreates.none
+          ExternalGas.any) [] (Shell.entryVars st₁.env) st₂ (.block b) V'' st₂' o ∧
+          st₂'.halted = st₁'.halted)
+\end{lean}
+
+\need{6.0}
+\begin{reading}{Midfall/Statements.lean}
+\rd{gen H I = .ok A → WindowUntouchedDespiteFailures (Linked A) 0x80 I.layoutBase A.main}{As in \code{MemorySafe}, with one word changed in the definition:}
+\rd{(evmWithExternal (Midfall.Ir.mayFail P) ExternalCreates.none ExternalGas.any)}{the runs are those of the world in which any precompile call may fail, where \code{MemorySafe} has \code{ordinaryCalls P}.}
+\rd{∀ a, lo ≤ a → a < hi → st'.memory a = st.memory a) ∧}{\emph{Not written}, whichever calls fail.}
+\rd{∃ (V'' : List (String × U256)) (st₂' : EvmState), ... st₂'.halted = st₁'.halted}{\emph{Not read}, in the sense that every end that is possible from the first state is possible from the second.}
+\end{reading}
+
+\paragraph{In words.} \code{SoundDespiteFailures} speaks of runs in which calls fail, for instance for lack of gas. \code{solc}'s promise has to be kept in those runs too, or the bytecode could do what the Yul does not. This statement says that it is. It is a definition of its own so that the approved one did not change.
+
+\paragraph{What it does not say.} The second half compares the \emph{possible} ends. It does not say that the same calls fail in the two runs. It is void in the layout \code{pin}, as \code{MemorySafe} is; there the check is \code{tools/spillcheck}, a test. The rest of what \code{MemorySafe} does not say holds here too.
+
+\paragraph{How it is proved.} The first half is the last clause of the soundness theorem of the check, which holds in this world as well. For the second, a run that returns is matched by the run in which no call fails, and a run that reverts by the run in which every call fails. This uses that the main code ends with a \code{return} (\code{endsRet\_of\_assemble}; \code{Proofs/Lowering/Window.lean}).
 
 \need{8.1}
 \subsection{\code{PrintedText}: the strings are these trees}\label{sec:printed}
@@ -476,8 +608,8 @@ Take a contract from the generator, in the layout \code{raised}. Suppose \code{s
 
 \begin{enumerate}
 \item The text that you compile contains the Yul code that the theorems speak about (\code{PrintedText}), and items 3 and 5 hold of the code that a reader finds in it (\code{CertifiedText}).
-\item \code{solc} may use its memory as it likes. Either the two uses do not meet (\code{MemorySafe}), or every call is rejected (\code{GuardFailsClosed}).
-\item Whatever the calldata and the gas, if the contract returns \code{true}, the Rust verifier accepts the proof, unless A1 or A3 has happened (\code{SoundDespiteFailures}). A3 needs Keccak to give one of two values. A1 a prover can reach, but only with a wrong evaluation, and then the contract accepts only if the multi-open check passes on it, which the binding of KZG commitments excludes (Section~\ref{sec:rare}; the counts are in Lean, the odds and the binding are not).
+\item \code{solc} may use its memory as it likes. Either the two uses do not meet (\code{MemorySafe}, and \code{MemorySafeDespiteFailures} when calls fail), or every call is rejected (\code{GuardFailsClosed}).
+\item Whatever the calldata and the gas, if the contract returns \code{true}, the zero-safe verifier accepts the proof, unless A3 has happened (\code{SoundDespiteFailuresZeroSafe}). A3 needs Keccak to give one of two values. If no lookup denominator is zero, the Rust verifier accepts it too (\code{SoundDespiteFailures}). A prover can make a denominator zero (A1), but only with a wrong evaluation. Rust panics then, and the contract, like the zero-safe verifier, accepts only if the multi-open check passes on that evaluation, which the binding of KZG commitments excludes (Section~\ref{sec:rare}; the counts are in Lean, the odds and the binding are not).
 \item If one run returns \code{true}, the run on chain does (\code{EveryRunAgrees}).
 \item If the Rust verifier accepts a proof, no ether is sent, the gas suffices and \code{solc} reserved no memory beyond \code{0x1000}, then the contract returns \code{true}, unless $x^n=1$ (\code{CertifiedGenerator}; the other two events do not happen when Rust accepts, by \code{not\_accepts\_of\_A1} and \code{not\_accepts\_of\_A3}).
 \item For another circuit you do not start again (\code{Coverage}).
@@ -490,6 +622,8 @@ In the layout \code{pin}, which is the deployed one, item 2 is a test of the com
 \begin{itemize}
 \item \textbf{Nothing about soundness of the proof system.} If the Rust verifier accepted a false proof, so would the contract, and the theorem would still hold.
 \item \textbf{Nothing about the Rust code itself.} \code{RustAccepts} is about the port. That the port is faithful was audited and tested, not proved, and every audit so far was made by a language model, not by a person outside the project.
+\item \textbf{Nothing about other Rust entry points.} \code{RustAccepts} is the proof check and the accumulator check. \code{verify\_final}, a committed instance other than the identity, and \code{batch\_verify} are outside (Section~\ref{sec:rustaccepts}).
+\item \textbf{Nothing about the zero-safe verifier as a proof system.} That it is sound where a denominator is zero is an argument in prose (Section~\ref{sec:a1zerosafe}).
 \item \textbf{Nothing about bytecode.} The last object the theorems reach is the Solidity text, through the reader.
 \item \textbf{Nothing about gas or deployment.} Too little gas can only reject. How much is enough, constructors, ownership and code-size limits are out of scope.
 \item \textbf{Nothing about the Rust generator.} That its text is ours is a test.

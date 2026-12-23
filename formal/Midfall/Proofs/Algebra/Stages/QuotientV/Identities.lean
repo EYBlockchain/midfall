@@ -10,8 +10,11 @@ import Midfall.Proofs.Algebra.Stages.QuotientV.Lookup
 ## Purpose
 The Reference verifier evaluates all identities of the circuit at `x` in one function
 (`partially_evaluate_identities`, `plonk/mod.rs:488-608`). The typed quotient stage has the same
-list as `identsT`. This file proves that the two lists are equal, or that the Reference stopped at
-the inversion of a lookup's denominator. Layer: algebra (SPEC §10), part 2, group V4 of
+list as `identsT`. This file proves that the two lists are equal, or that the Reference stopped in
+the partial products of a lookup, which for the Rust verifier is the inversion of a denominator 0.
+The Reference's function is the one with these products as a parameter, `cp`
+(`partiallyEvaluateIdentitiesVia`, `Midfall/Reference/ZeroSafe.lean`), so the proof is for the Rust
+verifier and for the zero-safe one at once. Layer: algebra (SPEC §10), part 2, group V4 of
 docs/STAGES.md.
 
 ## Main definitions
@@ -23,14 +26,15 @@ None.
 * `identities_parts`: the whole list from its four families.
 * `lookups_lowered`: the planner lowered every expression of the lookups, so each has a value.
 * `QComp.lagr_ok`: the Lagrange values are those of the Reference.
-* `partially_ok`: **the Reference's list of identities is `identsT`, or a denominator is 0.**
+* `partiallyVia_ok`: **the Reference's list of identities is `identsT`, or the partial products of
+  a lookup fail** (for Rust: a denominator is 0; for the zero-safe verifier: never).
 
 ## Proof strategy
 `identities_run` unfolds the function: for one proof the zip of the five lists of evaluations has
 one element. The rest is one lemma for each family: the gates (`gate_refs`), the permutation
-(`perm_ok`), the lookups (`lookup_run`), the trash arguments (`trash_ok`). Their hypotheses are that
-every expression has a value (`evaluate_ok`), which follows from the lowering that the planner did,
-and that the two sides read the same values: the Lagrange values by `QComp.lagr_ok`, all others
+(`perm_ok`), the lookups (`lookupVia_run`), the trash arguments (`trash_ok`). Their hypotheses are
+that every expression has a value (`evaluate_ok`), which follows from the lowering that the planner
+did, and that the two sides read the same values: the Lagrange values by `QComp.lagr_ok`, all others
 because both records are made from the same reads.
 
 The first three statements are for a general prime `q`: at `r` Lean finds the field structure in two
@@ -40,12 +44,13 @@ ways, and the Reference's code would not be equal to its copy by `rfl`.
 None beside the setting `QComp`.
 
 ## Not covered
-Which of the two outcomes occurs. That a denominator is 0 is exclusion A1 of the headline statement.
+Which of the two outcomes occurs. That a denominator is 0 is exclusion A1 of the statements about
+the Rust verifier.
 
 ## References
 Rust: `proofs/src/plonk/mod.rs:488-608`. Reference: `Midfall/Reference/Exec/Verifier.lean`
-(`partiallyEvaluateIdentities`). Typed stage: `Midfall/Proofs/Algebra/Stages/Quotient.lean`
-(`identsT`).
+(`partiallyEvaluateIdentities`), `Midfall/Reference/ZeroSafe.lean`. Typed stage:
+`Midfall/Proofs/Algebra/Stages/Quotient.lean` (`identsT`).
 -/
 
 set_option autoImplicit false
@@ -59,7 +64,7 @@ open Midfall.Proofs.Quotient
 /-! ### The Reference's function, for every prime -/
 
 section
-variable {q : ℕ} [Fact (Nat.Prime q)]
+variable {q : ℕ} [Fact (Nat.Prime q)] {cp : ChunkPartials q}
 
 omit [Fact (Nat.Prime q)] in
 /-- **A loop that collects identities without a selector**: the shape of the loops over the lookups
@@ -106,21 +111,21 @@ theorem terms_loop {α : Type} {f : α → Except Fault (Array (Fr q))} {g : α 
     are computations that may fail, and they fail in the same way. Used by `identities_parts`. -/
 theorem identities_run {G : Type} (a : IdIn (Fr q)) (vk : VerifyingKey (Fr q) G)
     (delta x xn : Fr q) (tri : LagrangeTriple (Fr q)) (ht : lagrangeTriple vk x xn = .ok tri) :
-    partiallyEvaluateIdentities delta vk a.fixed #[a.inst] #[a.advice] #[a.sets] #[a.lookups]
+    partiallyEvaluateIdentitiesVia cp delta vk a.fixed #[a.inst] #[a.advice] #[a.sets] #[a.lookups]
       #[a.trash] ⟨a.sigma⟩ x xn a.beta a.gamma a.theta a.tau a.chal = (do
         let gs ← refGates (Expression.verifierCallbacks a.advice a.fixed a.inst a.chal) vk.cs.gates
         let ps ← Permutation.expressions vk.cs vk.csDegree a.sets ⟨a.sigma⟩ a.advice a.fixed a.inst
           tri.l0 tri.lLast tri.lBlind a.beta a.gamma x delta
         let C ← mapExceptArray (fun l => l.chunkByDegree vk.csDegree) vk.cs.lookups
         let ls ← (a.lookups.toList.zip C.toList).foldlM (init := #[]) fun acc pair => do
-          let es ← Logup.expressions pair.1 tri.l0 tri.lLast tri.lBlind a.theta a.beta pair.2
+          let es ← lookupExpressionsVia cp pair.1 tri.l0 tri.lLast tri.lBlind a.theta a.beta pair.2
             a.advice a.fixed a.inst a.chal
           pure (acc ++ (es.map fun e => ((none : Option Nat), e)))
         let ts ← (a.trash.toList.zip vk.cs.trashcans.toList).foldlM (init := #[]) fun acc pair => do
           let es ← Trash.expressions pair.1 pair.2 a.tau a.advice a.fixed a.inst a.chal
           pure (acc ++ (es.map fun e => ((none : Option Nat), e)))
         pure (#[] ++ (gs ++ (ps.map fun e => (none, e)) ++ ls ++ ts))) := by
-  unfold partiallyEvaluateIdentities
+  unfold partiallyEvaluateIdentitiesVia
   rw [ht]
   simp only [List.zip_cons_cons, List.zip_nil_right, List.foldlM_cons, List.foldlM_nil, bind_assoc,
     pure_bind]
@@ -133,7 +138,7 @@ theorem identities_run {G : Type} (a : IdIn (Fr q)) (vk : VerifyingKey (Fr q) G)
     with `f`.
     `gs` are the gates' identities with the columns of their selectors, `ps` the permutation's, `C`
     the cut lookups; `gl` and `gt` give the values of a lookup and of a trash argument. Used by
-    `partially_ok`, which proves the five hypotheses for a planned key. -/
+    `partiallyVia_ok`, which proves the five hypotheses for a planned key. -/
 theorem identities_parts {G : Type} {a : IdIn (Fr q)} {vk : VerifyingKey (Fr q) G}
     {delta x xn : Fr q} {tri : LagrangeTriple (Fr q)} (ht : lagrangeTriple vk x xn = .ok tri)
     {gs : List (Option Nat × Fr q)} {ps : List (Fr q)}
@@ -147,16 +152,16 @@ theorem identities_parts {G : Type} {a : IdIn (Fr q)} {vk : VerifyingKey (Fr q) 
       tri.l0 tri.lLast tri.lBlind a.beta a.gamma x delta = .ok ps.toArray)
     (h3 : mapExceptArray (fun l => l.chunkByDegree vk.csDegree) vk.cs.lookups = .ok C)
     (h4 : ∀ l ∈ a.lookups.toList.zip C.toList,
-      match Logup.expressions l.1 tri.l0 tri.lLast tri.lBlind a.theta a.beta l.2 a.advice a.fixed
-        a.inst a.chal with
+      match lookupExpressionsVia cp l.1 tri.l0 tri.lLast tri.lBlind a.theta a.beta l.2 a.advice
+        a.fixed a.inst a.chal with
       | .ok es => es.toList = gl l ∧ ¬ Z l
       | .error e => e = f ∧ Z l)
     (h5 : ∀ t ∈ a.trash.toList.zip vk.cs.trashcans.toList,
       match Trash.expressions t.1 t.2 a.tau a.advice a.fixed a.inst a.chal with
       | .ok es => es.toList = gt t
       | .error _ => False) :
-    match partiallyEvaluateIdentities delta vk a.fixed #[a.inst] #[a.advice] #[a.sets] #[a.lookups]
-      #[a.trash] ⟨a.sigma⟩ x xn a.beta a.gamma a.theta a.tau a.chal with
+    match partiallyEvaluateIdentitiesVia cp delta vk a.fixed #[a.inst] #[a.advice] #[a.sets]
+      #[a.lookups] #[a.trash] ⟨a.sigma⟩ x xn a.beta a.gamma a.theta a.tau a.chal with
     | .ok es => es.toList = gs ++ ((ps ++ (a.lookups.toList.zip C.toList).flatMap gl ++
         (a.trash.toList.zip vk.cs.trashcans.toList).flatMap gt).map fun e => (none, e)) ∧
         ¬ ∃ l ∈ a.lookups.toList.zip C.toList, Z l
@@ -198,7 +203,7 @@ variable {G : Type} {p : Plan} {vk : VerifyingKey (Fr r) G} {pp : PermPlan}
     Reference's cutting into chunks. Then the generator translated each expression of `c`
     (`lower`), because its own plan of the lookup cuts it in the same way and would have failed
     otherwise (`lookupPlan`). With `evaluate_ok` each expression has a value: no virtual selector,
-    no query or challenge without a number. Used by `partially_ok`. -/
+    no query or challenge without a number. Used by `partiallyVia_ok`. -/
 theorem lookups_lowered (S : QCommon p vk pp ls ts) :
     ∀ l ∈ vk.cs.lookups.toList, ∀ c, l.chunkByDegree vk.csDegree = .ok c →
       ∀ e, e = c.selector ∨ e ∈ c.tableExpressions ∨
@@ -276,13 +281,17 @@ theorem QComp.lagr_ok (S : QComp E H F p vk inst rd lg tr alg t₁) :
 /-- The values that the identities read. -/
 local notation "vals" => idInOf p.protocol vk rd lg
 
-/-- **The Reference's list of identities is `identsT`, or a denominator is 0.**
+/-- **The Reference's list of identities is `identsT`, or the partial products of a lookup fail.**
 
     In words: let the planner accept the key, and let the first half of the Reference's run agree
-    with the reads and `x` not be in the domain (`QComp`). Call `partiallyEvaluateIdentities` as
-    `linearize` does. If no denominator of a lookup is 0 (`ZeroDen`), it succeeds, and its list is
-    the typed stage's, with the column of a simple selector in the place of the bucket's number. If
-    one is 0, it stops with the panic at the inversion, exclusion A1 of the headline statement.
+    with the reads and `x` not be in the domain (`QComp`). Call `partiallyEvaluateIdentitiesVia cp`
+    as `linearizeVia cp` does. If `cp` fails on no chunk of a lookup (`SomeChunk`), the function
+    succeeds, and its list is the typed stage's, with the column of a simple selector in the place
+    of the bucket's number. If `cp` fails on one, it stops with that fault.
+
+    At Rust's way to compute the partial products `cp` fails on a denominator 0, by the panic at the
+    inversion: exclusion A1 of the headline statement (`rustPartials_like`). At the zero-safe way it
+    never fails (`zeroSafePartials_like`).
 
     Hypotheses inside `QComp` that count here: the permutation's columns are queried (`queried`),
     without which `perm_ok` would be false; the generator `delta` of the cosets is the contract's
@@ -290,12 +299,13 @@ local notation "vals" => idInOf p.protocol vk rd lg
 
     Strategy: (1) the arguments of the call are the values `idInOf`; (2) the lookups can be cut;
     (3) the gates and the permutation succeed; (4) the typed list is the four parts in order; (5)
-    `identities_parts`, with `lookup_run` and `trash_ok`.
+    `identities_parts`, with `lookupVia_run` and `trash_ok`.
 
-    Used by `linearize_cases` (`QuotientV/Linearize.lean`). -/
-theorem partially_ok
-    (S : QComp E H F p vk inst rd lg tr alg t₁) :
-    match partiallyEvaluateIdentities (delta := E.delta) (vk := vk) (fixedEvals := alg.fixedEvals)
+    Used by `linearizeVia_cases` (`QuotientV/Linearize.lean`). -/
+theorem partiallyVia_ok {cp : ChunkPartials r} {Fails : List (Fr r) → Prop} {f : Fault}
+    (hcp : PartialsLike cp Fails f) (S : QComp E H F p vk inst rd lg tr alg t₁) :
+    match partiallyEvaluateIdentitiesVia cp (delta := E.delta) (vk := vk)
+        (fixedEvals := alg.fixedEvals)
       (instanceEvals := alg.instanceEvals) (adviceEvals := alg.adviceEvals)
       (permutationEvals := alg.permutationsEvaluated.map fun e => e.sets)
       (lookupEvals := alg.lookupsEvaluated.map fun row => row.map fun e => e.evaluated)
@@ -305,9 +315,10 @@ theorem partially_ok
       (trashChallenge := tr.trashChallenge) (challenges := tr.challenges) with
     | .ok es => (es.toList = (identsT vals vk.cs vk.csDegree frDelta).map fun i =>
         (i.1.key (selectorCols vk.cs), i.2)) ∧
-        ¬ ∃ l ∈ (vals).lookups.toList.zip (chunkedT vk.cs vk.csDegree), ZeroDen vals l.1 l.2
-    | .error e => e = .panic lookupInvertSite ∧
-        ∃ l ∈ (vals).lookups.toList.zip (chunkedT vk.cs vk.csDegree), ZeroDen vals l.1 l.2 := by
+        ¬ ∃ l ∈ (vals).lookups.toList.zip (chunkedT vk.cs vk.csDegree), SomeChunk Fails vals l.1 l.2
+    | .error e => e = f ∧
+        ∃ l ∈ (vals).lookups.toList.zip (chunkedT vk.cs vk.csDegree),
+          SomeChunk Fails vals l.1 l.2 := by
   obtain ⟨_, _, _, T⟩ := S.planned
   obtain ⟨hL, hI⟩ := S.lagr_ok
   have hs := sized T rd lg
@@ -372,17 +383,18 @@ theorem partially_ok
     rfl
   rw [hids, hT]
   -- (5) the families together
-  have hrun := identities_parts (a := vals) (f := .panic lookupInvertSite)
-    (gl := fun l => lookupVals vals l.1 l.2) (Z := fun l => ZeroDen vals l.1 l.2)
+  have hrun := identities_parts (a := vals) (cp := cp) (f := f)
+    (gl := fun l => lookupVals vals l.1 l.2) (Z := fun l => SomeChunk Fails vals l.1 l.2)
     (gt := fun t => (okD #[0] (Trash.expressions t.1 t.2 (vals).tau (vals).advice (vals).fixed
       (vals).inst (vals).chal)).toList) hL hg hp hC' (fun l hl => ?lk) fun t ht => ?tr
-  · cases hr : partiallyEvaluateIdentities frDelta vk (vals).fixed #[(vals).inst] #[(vals).advice]
-        #[(vals).sets] #[(vals).lookups] #[(vals).trash] ⟨(vals).sigma⟩ rd.x (rd.x ^ vk.n)
+  · cases hr : partiallyEvaluateIdentitiesVia cp frDelta vk (vals).fixed #[(vals).inst]
+        #[(vals).advice] #[(vals).sets] #[(vals).lookups] #[(vals).trash] ⟨(vals).sigma⟩ rd.x
+        (rd.x ^ vk.n)
         (vals).beta (vals).gamma (vals).theta (vals).tau (vals).chal with
     | error e => rw [hr] at hrun; exact hrun
     | ok es => rw [hr] at hrun; exact hrun
   · obtain ⟨l₀, h1, h2⟩ := forall₂_mem hC l.2 (List.of_mem_zip hl).2
-    refine lookup_run fun e he => ?_
+    refine lookupVia_run hcp fun e he => ?_
     obtain ⟨x, hx⟩ := lookups_lowered T l₀ h1 l.2 h2 e he
     exact (evaluate_ok hx hs).2.1
   · have h1 := trash_ok (a := vals) (ev := t.1) (t := t.2) fun e he => by
