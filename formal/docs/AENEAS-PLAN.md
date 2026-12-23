@@ -492,7 +492,7 @@ theorem gen_certified_extracted
     Contract.Accepts A fmp W P H call ↔ call.value = 0 ∧ ExtractedAccepts S H I call.calldata
 ```
 
-**Proof of the last one, in words.** `gen_certified` (`Midfall/Proofs/Main.lean:82`) gives the statement
+**Proof of the last one, in words.** `gen_certified` (`Midfall/Proofs/Main.lean:90`) gives the statement
 with `S.RustAccepts`. `verify_same` replaces the one conjunct that differs. `S.Faithful` contains the
 switch for dummy queries and `RustConstants`; `RustKey S.vk` should follow from `gen H I = .ok A`
 (**Unknown**, §3.1).
