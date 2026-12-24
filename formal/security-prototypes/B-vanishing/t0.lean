@@ -1,0 +1,16 @@
+import Mathlib.Algebra.Polynomial.Roots
+import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
+import Mathlib.Data.Set.Card
+import Midfall.Reference.Exec.Circuit
+import Midfall.Spec.Quotient
+open Polynomial
+#check @Midfall.Spec.firstSimple
+#check @Midfall.Halo2.Expression.readable
+#check @Array.mem_def
+#check @Set.encard_coe_eq_coe_finsetCard
+#check @Polynomial.card_roots'
+#check @X_pow_sub_C_eq_prod
+#check @Finset.prod_dvd_of_coprime
+#check @Set.encard_le_card
+#check @Set.encard_union_le
+#check @Set.encard_mono

@@ -1763,6 +1763,19 @@ F39), and so do 162 to 165. The register says for each entry what is fixed and w
     - **The alternative,** refusing every binary that is not an official build, would refuse a solc built from
       source or installed without the list, and would need the list to be trusted in turn.
 
+166. **The security of the Reference verifier is a separate track with its own documents and
+    decision list** (2026-12-24, my decision, for veto; new files only:
+    [SECURITY-SPEC.md](SECURITY-SPEC.md), [SECURITY-PLAN.md](SECURITY-PLAN.md),
+    `formal/security/`).
+    - **Why:** you asked for a specification and plan to verify the Reference verifier as a proof
+      system (refinement, verifier-side completeness, knowledge soundness, accumulator). Nothing
+      in this plan covers that: every theorem here relates the contract to the Reference verifier.
+    - **What:** the track's own decisions are numbered `S1` onward in SECURITY-PLAN.md §3, so that
+      this list keeps its numbering. Your answers of 2026-12-24 are in SECURITY-SPEC.md §2.1.
+    - **Consequence:** nothing under `Midfall/`, `test/`, `tools/` or `proofs/` changes. The
+      register entry A1's "Not proved" line and the exclusions A1 to A3 are addressed by that
+      track (its T3, T5, T7).
+
 ## 4. Who does what
 
 | Work | Model |

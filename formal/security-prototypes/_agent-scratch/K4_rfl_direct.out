@@ -1,0 +1,24 @@
+security-prototypes/toy-accept/attempts/K4_rfl_direct.lean:9:21: error: (deterministic) timeout at `whnf`, maximum number of heartbeats (200000) has been reached
+
+Note: Use `set_option maxHeartbeats <num>` to set the limit.
+
+Hint: Additional diagnostic information may be available using the `set_option diagnostics true` command.
+        7.19 real         4.52 user         2.40 sys
+          3790143488  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              363015  page reclaims
+                 370  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   1  signals received
+                 110  voluntary context switches
+               11266  involuntary context switches
+            12255722  instructions retired
+             8196609  cycles elapsed
+             1081584  peak memory footprint
+exit 1

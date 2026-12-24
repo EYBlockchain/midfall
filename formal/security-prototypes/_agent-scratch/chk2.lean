@@ -1,0 +1,11 @@
+import Mathlib.Data.Set.Card
+#check @Set.encard_le_encard_of_injOn
+#check @Set.InjOn.encard_image
+#check @Nat.add_div_right
+#check @Nat.div_add_mod
+#check @Nat.div_le_div_right
+#check @BitVec.toNat_injective
+#check @BitVec.isLt
+#check @ZMod.val_natCast
+#check @ZMod.natCast_zmod_val
+#check @ZMod.val_injective

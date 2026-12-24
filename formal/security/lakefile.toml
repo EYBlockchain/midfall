@@ -1,0 +1,30 @@
+# The security track of `formal/` (docs/security/): statements and, later, proofs about the
+# Reference verifier (`../Midfall/Reference`): refinement to an abstract verifier, verifier-side
+# completeness, knowledge soundness, accumulator soundness.
+#
+# A package of its own, on the pattern of `../extraction/lean`, for one reason: the skeleton holds
+# statements whose proofs are still `sorry`, and `../tools/gates.py` forbids `sorry` under
+# `../Midfall`. Every other package is the main package's own checkout: `packagesDir` points there
+# and `lake-manifest.json` lists the same revisions, so Lake fetches nothing. Do not run
+# `lake update` or `lake exe cache get` here: they would move or refill those checkouts.
+name = "midfall-security"
+version = "0.1.0"
+packagesDir = "../.lake/packages"
+defaultTargets = ["MidfallSecurity"]
+
+# The main package's options, so that a statement reads the same here and there.
+[leanOptions]
+pp.unicode.fun = true
+autoImplicit = false
+
+# The main package, for the Reference verifier. Lake uses its built files in `formal/.lake/build`;
+# build the main package first (`lake build` in `formal/`). It brings ArkLib, VCVio, CompPoly and
+# mathlib at the revisions of `../lake-manifest.json`.
+[[require]]
+name = "midfall-formal"
+path = ".."
+
+# The root module is `MidfallSecurity`, a name the main package's library `Midfall` cannot collide
+# with; the declarations live in the namespace `Midfall.Security`.
+[[lean_lib]]
+name = "MidfallSecurity"

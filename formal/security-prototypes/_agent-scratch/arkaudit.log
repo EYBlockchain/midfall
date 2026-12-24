@@ -1,0 +1,28 @@
+✔ [5717/5726] Built ArkLib.Data.Polynomial.PermutationFingerprintDegree (3.3s)
+✔ [5719/5726] Built ArkLib.Data.Finset.CyclicProduct (2.2s)
+✔ [5721/5726] Built ArkLib.Data.Polynomial.AffineFactorBadChallenge (3.6s)
+✔ [5723/5726] Built ArkLib.Data.Polynomial.PermutationFingerprint (3.5s)
+⚠ [5725/5726] Built MidfallSecurity.Piop.Permutation.ArkLibAudit (3.0s)
+warning: MidfallSecurity/Piop/Permutation/ArkLibAudit.lean: imports `ArkLib.Data.Polynomial.PermutationFingerprint` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Piop/Permutation/ArkLibAudit.lean: imports `ArkLib.Data.Polynomial.AffineFactorBadChallenge` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Piop/Permutation/ArkLibAudit.lean: imports `ArkLib.Data.Finset.CyclicProduct` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+info: MidfallSecurity/Piop/Permutation/ArkLibAudit.lean:42:0: 'PermutationFingerprint.eval_polynomial' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: MidfallSecurity/Piop/Permutation/ArkLibAudit.lean:43:0: 'PermutationFingerprint.products_eq_of_invariant' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: MidfallSecurity/Piop/Permutation/ArkLibAudit.lean:44:0: 'PermutationFingerprint.totalDegree_polynomial_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: MidfallSecurity/Piop/Permutation/ArkLibAudit.lean:45:0: 'PermutationFingerprint.invariant_of_polynomial_eq_zero' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: MidfallSecurity/Piop/Permutation/ArkLibAudit.lean:46:0: 'PermutationFingerprint.polynomial_ne_zero' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: MidfallSecurity/Piop/Permutation/ArkLibAudit.lean:47:0: 'PermutationFingerprint.invariant_iff_fingerprint_eq_zero' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: MidfallSecurity/Piop/Permutation/ArkLibAudit.lean:48:0: 'PermutationFingerprint.prob_fingerprint_eq_zero_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: MidfallSecurity/Piop/Permutation/ArkLibAudit.lean:50:0: 'AffineFactorBadChallenge.factor_eq_zero_iff' depends on axioms: [propext, Quot.sound]
+info: MidfallSecurity/Piop/Permutation/ArkLibAudit.lean:51:0: 'AffineFactorBadChallenge.existsUnique_bad_gamma' depends on axioms: [propext, Quot.sound]
+info: MidfallSecurity/Piop/Permutation/ArkLibAudit.lean:52:0: 'AffineFactorBadChallenge.prob_badChallenge_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: MidfallSecurity/Piop/Permutation/ArkLibAudit.lean:54:0: 'CyclicProduct.prefix_invariant' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: MidfallSecurity/Piop/Permutation/ArkLibAudit.lean:55:0: 'CyclicProduct.products_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: MidfallSecurity/Piop/Permutation/ArkLibAudit.lean:56:0: 'CyclicProduct.ratioPrefix_recurrence' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: MidfallSecurity/Piop/Permutation/ArkLibAudit.lean:57:0: 'CyclicProduct.ratioPrefix_end' depends on axioms: [propext, Classical.choice, Quot.sound]
+⚠ [5726/5726] Ran MidfallSecurity.Piop.Permutation.ArkLibAudit:irArts
+warning: MidfallSecurity/Piop/Permutation/ArkLibAudit.lean: imports `ArkLib.Data.Polynomial.PermutationFingerprint` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Piop/Permutation/ArkLibAudit.lean: imports `ArkLib.Data.Polynomial.AffineFactorBadChallenge` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Piop/Permutation/ArkLibAudit.lean: imports `ArkLib.Data.Finset.CyclicProduct` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+Build completed successfully (5726 jobs).
+lake build MidfallSecurity.Piop.Permutation.ArkLibAudit  10.43s user 9.28s system 136% cpu 14.411 total

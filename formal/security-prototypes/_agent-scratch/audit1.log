@@ -1,0 +1,1149 @@
+ℹ [2481/2754] Replayed ArkLib.Data.Fin.Fold
+info: ArkLib/Data/Fin/Fold.lean:193:0: 3
+info: ArkLib/Data/Fin/Fold.lean:194:0: 3
+ℹ [6590/6758] Replayed ArkLib.OracleReduction.Security.Basic
+info: ArkLib/OracleReduction/Security/Basic.lean:127:2: Try these:
+  [apply] [grind
+    .] for pattern: [@completeness #18 #17 #16 #15 #14 #13 #12 #11 #10 #9 #8 #7 #6 #5 #4 #2, @LE.le `[ℝ≥0] `[NNReal.instPartialOrder.toLE] #3 #2]
+  [apply] [grind
+    →] for pattern: [@LE.le `[ℝ≥0] `[NNReal.instPartialOrder.toLE] #3 #2, @completeness #18 #17 #16 #15 #14 #13 #12 #11 #10 #9 #8 #7 #6 #5 #4 #3]
+  [apply] [grind
+    <=] for pattern: [@completeness #18 #17 #16 #15 #14 #13 #12 #11 #10 #9 #8 #7 #6 #5 #4 #2, @completeness _ _ _ _ _ _ #12 #11 _ _ #8 #7 #6 #5 #4 #3]
+info: ArkLib/OracleReduction/Security/Basic.lean:140:8: Try these:
+  [apply] [grind
+    .] for pattern: [@completeness #18 #17 #16 #15 #14 #13 #12 #11 #10 #9 #8 #7 #2 #5 #4 #3, @LE.le (Set (Prod _ _)) _ #2 #6]
+  [apply] [grind
+    →] for pattern: [@LE.le (Set (Prod #16 #15)) _ #2 #6, @completeness #18 #17 _ _ #14 #13 #12 #11 #10 #9 #8 #7 #6 #5 #4 #3]
+  [apply] [grind
+    <=] for pattern: [@completeness #18 #17 #16 #15 #14 #13 #12 #11 #10 #9 #8 #7 #2 #5 #4 #3, @completeness _ _ _ _ _ _ #12 #11 _ _ #8 #7 #6 #5 #4 #3]
+ℹ [7043/7052] Built MidfallSecurity.Audit.Tool (6.0s)
+info: MidfallSecurity/Audit/Tool.lean:106:0: UNUSABLE Midfall.Security.Audit.SelfTest.withSorry | (this file):102 | theorem | axioms [sorryAx]
+1 = 1
+info: MidfallSecurity/Audit/Tool.lean:106:0: USABLE Midfall.Security.Audit.SelfTest.proved | (this file):104 | theorem | axioms []
+1 = 1
+info: MidfallSecurity/Audit/Tool.lean:107:0: SORRYSCAN prefixes [MidfallSecurity]: 0 declarations read, 0 mention sorryAx directly
+⚠ [7045/7052] Built MidfallSecurity.Audit.StateRestoration (14s)
+warning: MidfallSecurity/Audit/StateRestoration.lean: imports `ArkLib.Interaction.Oracle.Security.StateRestorationResources` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/StateRestoration.lean: imports `ArkLib.Interaction.Oracle.Security.StateRestorationCoins` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+info: MidfallSecurity/Audit/StateRestoration.lean:14:0: USABLE Interaction.Oracle.Security.StateRestoration.stateRestoration_knowledge_soundness | ArkLib.Interaction.Oracle.Security.StateRestorationGame:99 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {Input Salt W : Type} {rounds : List Interaction.Oracle.Security.StateRestoration.Round} [inst : DecidableEq Input]
+  [inst_1 : DecidableEq Salt] (state : Input → Interaction.Oracle.Security.KnowledgeState)
+  (extractor :
+    (z : Input) →
+      Interaction.Oracle.Security.RoundExtractor (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree
+        (state z))
+  (Z : Set Input) (error : ENNReal),
+  (∀ z ∈ Z, (extractor z).IsProverPreserving (Interaction.Oracle.Security.StateRestoration.protocol rounds).roles) →
+    (∀ z ∈ Z,
+        (extractor z).IsLocallyBounded (Interaction.Oracle.Security.StateRestoration.protocol rounds).roles
+          (Interaction.Oracle.Security.StateRestoration.uniformSchedule error rounds)) →
+      ∀ (initial : PFunctor.{0, 0}) (impl : Input → QueryImpl (OracleSpec.ofPFunctor initial) Id)
+        (Out : Input → (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath → Type)
+        (terminal :
+          (z : Input) →
+            (p : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath) →
+              OracleComp
+                (OracleSpec.ofPFunctor
+                  ((Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.accessAfter
+                    (Interaction.Oracle.Security.StateRestoration.protocol rounds).oracles initial p))
+                (Out z p))
+        (Rin : (z : Input) → (state z).Witness → Prop)
+        (Rout :
+          (z : Input) →
+            (p : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath) → Out z p → W → Prop)
+        (terminalWitness :
+          (z : Input) →
+            (path : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.ExecutionPath) →
+              W ≃ ((extractor z).terminalState path).Witness),
+        (∀ (z : Input) (witness : (state z).Witness), (state z).holds witness ↔ Rin z witness) →
+          (∀ (z : Input) (path : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.ExecutionPath)
+              (witness : W),
+              ((extractor z).terminalState path).holds ((terminalWitness z path) witness) ↔
+                Rout z path.toBranchPath
+                  (Interaction.Oracle.Security.StateRestoration.terminalObservation initial impl Out terminal z path)
+                  witness) →
+            ∀
+              (adversary :
+                OracleComp (Interaction.Oracle.Security.StateRestoration.oracleSpec Input Salt rounds)
+                  (Input × Interaction.Oracle.Security.StateRestoration.Messages Salt rounds × W))
+              (Q : ℕ),
+              adversary.IsTotalQueryBound Q →
+                Pr{let result ←
+                        (simulateQ OracleSpec.randomOracle
+                                (Interaction.Oracle.Security.StateRestoration.verificationGame initial impl Out terminal
+                                  adversary)).run'
+                            ∅}[result.fst ∈ Z ∧
+                      Rout result.fst result.snd.fst.toBranchPath result.snd.snd.1 result.snd.snd.2 ∧
+                        ¬Rin result.fst
+                            (Interaction.Oracle.Security.StateRestoration.extractInputWitness state extractor
+                              terminalWitness result.fst result.snd.fst result.snd.snd.2)] ≤
+                  (↑Q + ↑rounds.length) * error
+info: MidfallSecurity/Audit/StateRestoration.lean:14:0: USABLE Interaction.Oracle.Security.StateRestoration.stateRestoration_oracle_knowledge_soundness | ArkLib.Interaction.Oracle.Security.StateRestorationOracle:103 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {Input Salt W : Type} {rounds : List Interaction.Oracle.Security.StateRestoration.Round} [inst : DecidableEq Input]
+  [inst_1 : DecidableEq Salt] (state : Input → Interaction.Oracle.Security.KnowledgeState)
+  (extractor :
+    (z : Input) →
+      Interaction.Oracle.Security.RoundExtractor (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree
+        (state z))
+  (Z : Set Input) (error : ENNReal),
+  (∀ z ∈ Z, (extractor z).IsProverPreserving (Interaction.Oracle.Security.StateRestoration.protocol rounds).roles) →
+    (∀ z ∈ Z,
+        (extractor z).IsLocallyBounded (Interaction.Oracle.Security.StateRestoration.protocol rounds).roles
+          (Interaction.Oracle.Security.StateRestoration.uniformSchedule error rounds)) →
+      ∀ (initial : PFunctor.{0, 0}) (impl : Input → QueryImpl (OracleSpec.ofPFunctor initial) Id)
+        (Stmt : Input → (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath → Type)
+        {Idx : Input → (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath → Type}
+        {Realization :
+          (z : Input) →
+            (p : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath) → Idx z p → Type}
+        (family :
+          (z : Input) →
+            (p : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath) →
+              Interaction.Oracle.OracleFamily (Idx z p) (Realization z p))
+        (terminal :
+          (z : Input) →
+            (p : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath) →
+              OracleComp
+                (OracleSpec.ofPFunctor
+                  ((Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.accessAfter
+                    (Interaction.Oracle.Security.StateRestoration.protocol rounds).oracles initial p))
+                (Interaction.Oracle.Security.StateRestoration.OracleOutput initial Stmt family z p))
+        (Rin : (z : Input) → (state z).Witness → Prop)
+        (Rout :
+          (z : Input) →
+            (p : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath) →
+              Interaction.Oracle.ClosedClaim (Stmt z p) (family z p) → W → Prop)
+        (terminalWitness :
+          (z : Input) →
+            (path : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.ExecutionPath) →
+              W ≃ ((extractor z).terminalState path).Witness),
+        (∀ (z : Input) (witness : (state z).Witness), (state z).holds witness ↔ Rin z witness) →
+          (∀ (z : Input) (path : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.ExecutionPath)
+              (witness : W),
+              ((extractor z).terminalState path).holds ((terminalWitness z path) witness) ↔
+                ∃ claim,
+                  Interaction.Oracle.Security.StateRestoration.closedTerminalObservation initial impl Stmt family
+                        terminal z path =
+                      some claim ∧
+                    Rout z path.toBranchPath claim witness) →
+            ∀
+              (adversary :
+                OracleComp (Interaction.Oracle.Security.StateRestoration.oracleSpec Input Salt rounds)
+                  (Input × Interaction.Oracle.Security.StateRestoration.Messages Salt rounds × W))
+              (Q : ℕ),
+              adversary.IsTotalQueryBound Q →
+                Pr{let result ←
+                        (simulateQ OracleSpec.randomOracle
+                                (Interaction.Oracle.Security.StateRestoration.closedVerificationGame initial impl Stmt
+                                  family terminal adversary)).run'
+                            ∅}[result.fst ∈ Z ∧
+                      (∃ claim,
+                          result.snd.snd.1 = some claim ∧
+                            Rout result.fst result.snd.fst.toBranchPath claim result.snd.snd.2) ∧
+                        ¬Rin result.fst
+                            (Interaction.Oracle.Security.StateRestoration.extractInputWitness state extractor
+                              terminalWitness result.fst result.snd.fst result.snd.snd.2)] ≤
+                  (↑Q + ↑rounds.length) * error
+info: MidfallSecurity/Audit/StateRestoration.lean:15:0: USABLE Interaction.Oracle.Security.StateRestoration.stateRestoration_knowledge_soundness_privateCoins | ArkLib.Interaction.Oracle.Security.StateRestorationCoins:33 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {Input Salt W : Type} {rounds : List Interaction.Oracle.Security.StateRestoration.Round} [inst : DecidableEq Input]
+  [inst_1 : DecidableEq Salt] (state : Input → Interaction.Oracle.Security.KnowledgeState)
+  (extractor :
+    (z : Input) →
+      Interaction.Oracle.Security.RoundExtractor (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree
+        (state z))
+  (Z : Set Input) (error : ENNReal),
+  (∀ z ∈ Z, (extractor z).IsProverPreserving (Interaction.Oracle.Security.StateRestoration.protocol rounds).roles) →
+    (∀ z ∈ Z,
+        (extractor z).IsLocallyBounded (Interaction.Oracle.Security.StateRestoration.protocol rounds).roles
+          (Interaction.Oracle.Security.StateRestoration.uniformSchedule error rounds)) →
+      ∀ (initial : PFunctor.{0, 0}) (impl : Input → QueryImpl (OracleSpec.ofPFunctor initial) Id)
+        (Out : Input → (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath → Type)
+        (terminal :
+          (z : Input) →
+            (p : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath) →
+              OracleComp
+                (OracleSpec.ofPFunctor
+                  ((Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.accessAfter
+                    (Interaction.Oracle.Security.StateRestoration.protocol rounds).oracles initial p))
+                (Out z p))
+        (Rin : (z : Input) → (state z).Witness → Prop)
+        (Rout :
+          (z : Input) →
+            (p : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath) → Out z p → W → Prop)
+        (terminalWitness :
+          (z : Input) →
+            (path : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.ExecutionPath) →
+              W ≃ ((extractor z).terminalState path).Witness),
+        (∀ (z : Input) (witness : (state z).Witness), (state z).holds witness ↔ Rin z witness) →
+          (∀ (z : Input) (path : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.ExecutionPath)
+              (witness : W),
+              ((extractor z).terminalState path).holds ((terminalWitness z path) witness) ↔
+                Rout z path.toBranchPath
+                  (Interaction.Oracle.Security.StateRestoration.terminalObservation initial impl Out terminal z path)
+                  witness) →
+            ∀ {Coins : Type} (coins : OptionT ProbComp Coins)
+              (adversary :
+                Coins →
+                  OracleComp (Interaction.Oracle.Security.StateRestoration.oracleSpec Input Salt rounds)
+                    (Input × Interaction.Oracle.Security.StateRestoration.Messages Salt rounds × W))
+              (Q : ℕ),
+              (∀ (c : Coins), (adversary c).IsTotalQueryBound Q) →
+                Pr{let result ←
+                        do
+                          let c ← coins
+                          OptionT.lift
+                              ((simulateQ OracleSpec.randomOracle
+                                    (Interaction.Oracle.Security.StateRestoration.verificationGame initial impl Out
+                                      terminal (adversary c))).run'
+                                ∅)}[result.fst ∈ Z ∧
+                      Rout result.fst result.snd.fst.toBranchPath result.snd.snd.1 result.snd.snd.2 ∧
+                        ¬Rin result.fst
+                            (Interaction.Oracle.Security.StateRestoration.extractInputWitness state extractor
+                              terminalWitness result.fst result.snd.fst result.snd.snd.2)] ≤
+                  (↑Q + ↑rounds.length) * error
+info: MidfallSecurity/Audit/StateRestoration.lean:16:0: USABLE Interaction.Oracle.Security.StateRestoration.stateRestoration_oracle_knowledge_soundness_privateCoins | ArkLib.Interaction.Oracle.Security.StateRestorationCoins:74 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {Input Salt W : Type} {rounds : List Interaction.Oracle.Security.StateRestoration.Round} [inst : DecidableEq Input]
+  [inst_1 : DecidableEq Salt] (state : Input → Interaction.Oracle.Security.KnowledgeState)
+  (extractor :
+    (z : Input) →
+      Interaction.Oracle.Security.RoundExtractor (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree
+        (state z))
+  (Z : Set Input) (error : ENNReal),
+  (∀ z ∈ Z, (extractor z).IsProverPreserving (Interaction.Oracle.Security.StateRestoration.protocol rounds).roles) →
+    (∀ z ∈ Z,
+        (extractor z).IsLocallyBounded (Interaction.Oracle.Security.StateRestoration.protocol rounds).roles
+          (Interaction.Oracle.Security.StateRestoration.uniformSchedule error rounds)) →
+      ∀ (initial : PFunctor.{0, 0}) (impl : Input → QueryImpl (OracleSpec.ofPFunctor initial) Id)
+        (Stmt : Input → (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath → Type)
+        {Idx : Input → (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath → Type}
+        {Realization :
+          (z : Input) →
+            (p : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath) → Idx z p → Type}
+        (family :
+          (z : Input) →
+            (p : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath) →
+              Interaction.Oracle.OracleFamily (Idx z p) (Realization z p))
+        (terminal :
+          (z : Input) →
+            (p : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath) →
+              OracleComp
+                (OracleSpec.ofPFunctor
+                  ((Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.accessAfter
+                    (Interaction.Oracle.Security.StateRestoration.protocol rounds).oracles initial p))
+                (Interaction.Oracle.Security.StateRestoration.OracleOutput initial Stmt family z p))
+        (Rin : (z : Input) → (state z).Witness → Prop)
+        (Rout :
+          (z : Input) →
+            (p : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath) →
+              Interaction.Oracle.ClosedClaim (Stmt z p) (family z p) → W → Prop)
+        (terminalWitness :
+          (z : Input) →
+            (path : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.ExecutionPath) →
+              W ≃ ((extractor z).terminalState path).Witness),
+        (∀ (z : Input) (witness : (state z).Witness), (state z).holds witness ↔ Rin z witness) →
+          (∀ (z : Input) (path : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.ExecutionPath)
+              (witness : W),
+              ((extractor z).terminalState path).holds ((terminalWitness z path) witness) ↔
+                ∃ claim,
+                  Interaction.Oracle.Security.StateRestoration.closedTerminalObservation initial impl Stmt family
+                        terminal z path =
+                      some claim ∧
+                    Rout z path.toBranchPath claim witness) →
+            ∀ {Coins : Type} (coins : OptionT ProbComp Coins)
+              (adversary :
+                Coins →
+                  OracleComp (Interaction.Oracle.Security.StateRestoration.oracleSpec Input Salt rounds)
+                    (Input × Interaction.Oracle.Security.StateRestoration.Messages Salt rounds × W))
+              (Q : ℕ),
+              (∀ (c : Coins), (adversary c).IsTotalQueryBound Q) →
+                Pr{let result ←
+                        do
+                          let c ← coins
+                          OptionT.lift
+                              ((simulateQ OracleSpec.randomOracle
+                                    (Interaction.Oracle.Security.StateRestoration.closedVerificationGame initial impl
+                                      Stmt family terminal (adversary c))).run'
+                                ∅)}[result.fst ∈ Z ∧
+                      (∃ claim,
+                          result.snd.snd.1 = some claim ∧
+                            Rout result.fst result.snd.fst.toBranchPath claim result.snd.snd.2) ∧
+                        ¬Rin result.fst
+                            (Interaction.Oracle.Security.StateRestoration.extractInputWitness state extractor
+                              terminalWitness result.fst result.snd.fst result.snd.snd.2)] ≤
+                  (↑Q + ↑rounds.length) * error
+info: MidfallSecurity/Audit/StateRestoration.lean:17:0: USABLE Interaction.Oracle.Security.MeasuredKnowledgeCertificate.stateRestoration_oracle_knowledge_soundness_nonuniform | ArkLib.Interaction.Oracle.Security.StateRestorationResources:120 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {Kind Input Salt : Type} [inst : Finite Kind] {rounds : List Interaction.Oracle.Security.StateRestoration.Round}
+  {W : Type} [inst_1 : DecidableEq Input] [inst_2 : DecidableEq Salt]
+  (state : Input → Interaction.Oracle.Security.KnowledgeState)
+  (certificate :
+    (z : Input) →
+      Interaction.Oracle.Security.MeasuredKnowledgeCertificate Kind
+        (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree
+        (Interaction.Oracle.Security.StateRestoration.protocol rounds).roles (state z))
+  (Z : Set Input) (errors : Interaction.Oracle.Security.StateRestoration.RoundErrors rounds),
+  (∀ z ∈ Z,
+      (certificate z).challenges = Interaction.Oracle.Security.StateRestoration.roundErrorSchedule rounds errors) →
+    ∀ (messageBound challengeBound : Input → Kind → ℕ),
+      (∀ z ∈ Z,
+          Interaction.Oracle.Security.RoundExtractor.MeasuredStages.ProtocolBudgetAtMost (messageBound z)
+            (challengeBound z) (certificate z).stages) →
+        ∀ (initial : PFunctor.{0, 0}) (impl : Input → QueryImpl (OracleSpec.ofPFunctor initial) Id)
+          (Stmt : Input → (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath → Type)
+          {Idx : Input → (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath → Type}
+          {Realization :
+            (z : Input) →
+              (p : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath) → Idx z p → Type}
+          (family :
+            (z : Input) →
+              (p : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath) →
+                Interaction.Oracle.OracleFamily (Idx z p) (Realization z p))
+          (terminal :
+            (z : Input) →
+              (p : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath) →
+                OracleComp
+                  (OracleSpec.ofPFunctor
+                    ((Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.accessAfter
+                      (Interaction.Oracle.Security.StateRestoration.protocol rounds).oracles initial p))
+                  (Interaction.Oracle.Security.StateRestoration.OracleOutput initial Stmt family z p))
+          (Rin : (z : Input) → (state z).Witness → Prop)
+          (Rout :
+            (z : Input) →
+              (p : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath) →
+                Interaction.Oracle.ClosedClaim (Stmt z p) (family z p) → W → Prop)
+          (terminalWitness :
+            (z : Input) →
+              (path : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.ExecutionPath) →
+                W ≃ ((certificate z).extractor.terminalState path).Witness),
+          (∀ (z : Input) (witness : (state z).Witness), (state z).holds witness ↔ Rin z witness) →
+            (∀ (z : Input) (path : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.ExecutionPath)
+                (witness : W),
+                ((certificate z).extractor.terminalState path).holds ((terminalWitness z path) witness) ↔
+                  ∃ claim,
+                    Interaction.Oracle.Security.StateRestoration.closedTerminalObservation initial impl Stmt family
+                          terminal z path =
+                        some claim ∧
+                      Rout z path.toBranchPath claim witness) →
+              ∀
+                (adversary :
+                  OracleComp (Interaction.Oracle.Security.StateRestoration.oracleSpec Input Salt rounds)
+                    (Input × Interaction.Oracle.Security.StateRestoration.Messages Salt rounds × W))
+                (Q : ℕ),
+                adversary.IsTotalQueryBound Q →
+                  Pr{let result ←
+                            (simulateQ OracleSpec.randomOracle
+                                    (Interaction.Oracle.Security.StateRestoration.closedVerificationGame initial impl
+                                      Stmt family terminal adversary)).run'
+                                ∅}[result.fst ∈ Z ∧
+                          (∃ claim,
+                              result.snd.snd.1 = some claim ∧
+                                Rout result.fst result.snd.fst.toBranchPath claim result.snd.snd.2) ∧
+                            ¬Rin result.fst
+                                (Interaction.Oracle.Security.StateRestoration.extractInputWitness state
+                                  (fun z ↦ (certificate z).extractor) terminalWitness result.fst result.snd.fst
+                                  result.snd.snd.2)] ≤
+                      ↑Q * Finset.univ.sup errors + ∑ j, errors j ∧
+                    ∀ z ∈ Z,
+                      ∀ (path : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.ExecutionPath),
+                        (∀ (witness : W),
+                            ((certificate z).stages.programAlong path).program.run ((terminalWitness z path) witness) =
+                              Interaction.Oracle.Security.StateRestoration.extractInputWitness state
+                                (fun z ↦ (certificate z).extractor) terminalWitness z path witness) ∧
+                          ((certificate z).stages.programAlong path).program.CostAtMost
+                            (rounds.length • (messageBound z + challengeBound z))
+info: MidfallSecurity/Audit/StateRestoration.lean:17:0: USABLE Interaction.Oracle.Security.StateRestoration.stateRestoration_oracle_knowledge_soundness_nonuniform | ArkLib.Interaction.Oracle.Security.StateRestorationBudget:206 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {Input Salt : Type} {rounds : List Interaction.Oracle.Security.StateRestoration.Round} {W : Type}
+  [inst : DecidableEq Input] [inst_1 : DecidableEq Salt] (state : Input → Interaction.Oracle.Security.KnowledgeState)
+  (extractor :
+    (z : Input) →
+      Interaction.Oracle.Security.RoundExtractor (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree
+        (state z))
+  (Z : Set Input) (errors : Interaction.Oracle.Security.StateRestoration.RoundErrors rounds),
+  (∀ z ∈ Z, (extractor z).IsProverPreserving (Interaction.Oracle.Security.StateRestoration.protocol rounds).roles) →
+    (∀ z ∈ Z,
+        (extractor z).IsLocallyBounded (Interaction.Oracle.Security.StateRestoration.protocol rounds).roles
+          (Interaction.Oracle.Security.StateRestoration.roundErrorSchedule rounds errors)) →
+      ∀ (initial : PFunctor.{0, 0}) (impl : Input → QueryImpl (OracleSpec.ofPFunctor initial) Id)
+        (Stmt : Input → (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath → Type)
+        {Idx : Input → (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath → Type}
+        {Realization :
+          (z : Input) →
+            (p : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath) → Idx z p → Type}
+        (family :
+          (z : Input) →
+            (p : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath) →
+              Interaction.Oracle.OracleFamily (Idx z p) (Realization z p))
+        (terminal :
+          (z : Input) →
+            (p : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath) →
+              OracleComp
+                (OracleSpec.ofPFunctor
+                  ((Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.accessAfter
+                    (Interaction.Oracle.Security.StateRestoration.protocol rounds).oracles initial p))
+                (Interaction.Oracle.Security.StateRestoration.OracleOutput initial Stmt family z p))
+        (Rin : (z : Input) → (state z).Witness → Prop)
+        (Rout :
+          (z : Input) →
+            (p : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.BranchPath) →
+              Interaction.Oracle.ClosedClaim (Stmt z p) (family z p) → W → Prop)
+        (terminalWitness :
+          (z : Input) →
+            (path : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.ExecutionPath) →
+              W ≃ ((extractor z).terminalState path).Witness),
+        (∀ (z : Input) (witness : (state z).Witness), (state z).holds witness ↔ Rin z witness) →
+          (∀ (z : Input) (path : (Interaction.Oracle.Security.StateRestoration.protocol rounds).tree.ExecutionPath)
+              (witness : W),
+              ((extractor z).terminalState path).holds ((terminalWitness z path) witness) ↔
+                ∃ claim,
+                  Interaction.Oracle.Security.StateRestoration.closedTerminalObservation initial impl Stmt family
+                        terminal z path =
+                      some claim ∧
+                    Rout z path.toBranchPath claim witness) →
+            ∀
+              (adversary :
+                OracleComp (Interaction.Oracle.Security.StateRestoration.oracleSpec Input Salt rounds)
+                  (Input × Interaction.Oracle.Security.StateRestoration.Messages Salt rounds × W))
+              (Q : ℕ),
+              adversary.IsTotalQueryBound Q →
+                Pr{let result ←
+                        (simulateQ OracleSpec.randomOracle
+                                (Interaction.Oracle.Security.StateRestoration.closedVerificationGame initial impl Stmt
+                                  family terminal adversary)).run'
+                            ∅}[result.fst ∈ Z ∧
+                      (∃ claim,
+                          result.snd.snd.1 = some claim ∧
+                            Rout result.fst result.snd.fst.toBranchPath claim result.snd.snd.2) ∧
+                        ¬Rin result.fst
+                            (Interaction.Oracle.Security.StateRestoration.extractInputWitness state extractor
+                              terminalWitness result.fst result.snd.fst result.snd.snd.2)] ≤
+                  ↑Q * Finset.univ.sup errors + ∑ j, errors j
+info: MidfallSecurity/Audit/StateRestoration.lean:18:0: SORRYSCAN prefixes [ArkLib.Interaction]: 1487 declarations read, 0 mention sorryAx directly
+⚠ [7046/7052] Ran MidfallSecurity.Audit.StateRestoration:irArts
+warning: MidfallSecurity/Audit/StateRestoration.lean: imports `ArkLib.Interaction.Oracle.Security.StateRestorationResources` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/StateRestoration.lean: imports `ArkLib.Interaction.Oracle.Security.StateRestorationCoins` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [7047/7052] Built MidfallSecurity.Audit.Reduction (17s)
+warning: MidfallSecurity/Audit/Reduction.lean: imports `ArkLib.OracleReduction.FiatShamir.Completeness` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/Reduction.lean: imports `ArkLib.OracleReduction.Composition.Sequential.Append.Security` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/Reduction.lean: imports `ArkLib.OracleReduction.Composition.Sequential.Append.Completeness` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/Reduction.lean: imports `ArkLib.OracleReduction.Composition.Sequential.Append.RoundByRound` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/Reduction.lean: imports `ArkLib.OracleReduction.Composition.Sequential.Append.GuardedRoundByRound` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/Reduction.lean: imports `ArkLib.OracleReduction.Composition.Sequential.GuardedRoundByRound` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/Reduction.lean: imports `ArkLib.OracleReduction.Composition.Sequential.Completeness` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/Reduction.lean: imports `ArkLib.OracleReduction.Security.UnboundedExtraction` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+info: MidfallSecurity/Audit/Reduction.lean:23:0: USABLE fiatShamir_perfectCompleteness | ArkLib.OracleReduction.FiatShamir.Completeness:666 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {n : ℕ} {pSpec : ProtocolSpec n} {ι : Type} {oSpec : OracleSpec ι} {StmtIn WitIn StmtOut WitOut : Type}
+  [samples : (i : pSpec.ChallengeIdx) → SampleableType (pSpec.Challenge i)] {σ : Type} (init : ProbComp σ)
+  (impl : QueryImpl oSpec (StateT σ ProbComp)) (relIn : Set (StmtIn × WitIn)) (relOut : Set (StmtOut × WitOut))
+  (R : Reduction oSpec StmtIn WitIn StmtOut WitOut pSpec),
+  Reduction.perfectCompleteness init impl relIn relOut R →
+    ∀ (f : QueryImpl (ProtocolSpec.srChallengeOracle StmtIn pSpec) Id),
+      Reduction.perfectCompleteness
+        (do
+          let __do_lift ← init
+          pure (__do_lift, f))
+        (impl.addLift ProtocolSpec.fsChallengeQueryImpl') relIn relOut R.fiatShamir
+info: MidfallSecurity/Audit/Reduction.lean:23:0: USABLE fiatShamir_completeness_randomOracle | ArkLib.OracleReduction.FiatShamir.Completeness:714 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {n : ℕ} {pSpec : ProtocolSpec n} {ι : Type} {oSpec : OracleSpec ι} {StmtIn WitIn StmtOut WitOut : Type}
+  [samples : (i : pSpec.ChallengeIdx) → SampleableType (pSpec.Challenge i)] {σ : Type} (init : ProbComp σ)
+  (impl : QueryImpl oSpec (StateT σ ProbComp)) [inst : DecidableEq (ProtocolSpec.srChallengeOracle StmtIn pSpec).Domain]
+  (relIn : Set (StmtIn × WitIn)) (relOut : Set (StmtOut × WitOut))
+  (R : Reduction oSpec StmtIn WitIn StmtOut WitOut pSpec) (ε : NNReal),
+  Reduction.completeness init impl relIn relOut R ε →
+    Reduction.completeness
+      (do
+        let __do_lift ← init
+        pure (__do_lift, ∅))
+      (FiatShamir.fsRandomOracleImpl impl) relIn relOut R.fiatShamir ε
+info: MidfallSecurity/Audit/Reduction.lean:24:0: USABLE OracleVerifier.append_soundness | ArkLib.OracleReduction.Composition.Sequential.Append.Security:245 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {ι : Type} {oSpec : OracleSpec ι} {m n : ℕ} {Stmt₁ ιₛ₁ : Type} {OStmt₁ : ιₛ₁ → Type}
+  [Oₛ₁ : (i : ιₛ₁) → OracleInterface (OStmt₁ i)] {Stmt₂ ιₛ₂ : Type} {OStmt₂ : ιₛ₂ → Type}
+  [Oₛ₂ : (i : ιₛ₂) → OracleInterface (OStmt₂ i)] {Stmt₃ ιₛ₃ : Type} {OStmt₃ : ιₛ₃ → Type}
+  [Oₛ₃ : (i : ιₛ₃) → OracleInterface (OStmt₃ i)] {pSpec₁ : ProtocolSpec m} {pSpec₂ : ProtocolSpec n}
+  [Oₘ₁ : (i : pSpec₁.MessageIdx) → OracleInterface (pSpec₁.Message i)]
+  [Oₘ₂ : (i : pSpec₂.MessageIdx) → OracleInterface (pSpec₂.Message i)]
+  [inst : (i : pSpec₁.ChallengeIdx) → SampleableType (pSpec₁.Challenge i)]
+  [inst_1 : (i : pSpec₂.ChallengeIdx) → SampleableType (pSpec₂.Challenge i)] {σ : Type} {init : ProbComp σ}
+  {impl : QueryImpl oSpec (StateT σ ProbComp)} {lang₁ : Set (Stmt₁ × ((i : ιₛ₁) → OStmt₁ i))}
+  {lang₂ : Set (Stmt₂ × ((i : ιₛ₂) → OStmt₂ i))} {lang₃ : Set (Stmt₃ × ((i : ιₛ₃) → OStmt₃ i))}
+  (V₁ : OracleVerifier oSpec Stmt₁ OStmt₁ Stmt₂ OStmt₂ pSpec₁)
+  (V₂ : OracleVerifier oSpec Stmt₂ OStmt₂ Stmt₃ OStmt₃ pSpec₂) [V₁.toVerifier.IsGuarded]
+  {soundnessError₁ soundnessError₂ : NNReal},
+  OracleVerifier.soundness init impl lang₁ lang₂ V₁ soundnessError₁ →
+    (∀ (s : σ), OracleVerifier.soundness (pure s) impl lang₂ lang₃ V₂ soundnessError₂) →
+      OracleVerifier.soundness init impl lang₁ lang₃ (V₁.append V₂) (soundnessError₁ + soundnessError₂)
+info: MidfallSecurity/Audit/Reduction.lean:24:0: USABLE Verifier.append_soundness | ArkLib.OracleReduction.Composition.Sequential.Append.Security:57 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {ι : Type} {oSpec : OracleSpec ι} {m n : ℕ} {Stmt₁ Stmt₂ Stmt₃ : Type} {pSpec₁ : ProtocolSpec m}
+  {pSpec₂ : ProtocolSpec n} [inst : (i : pSpec₁.ChallengeIdx) → SampleableType (pSpec₁.Challenge i)]
+  [inst_1 : (i : pSpec₂.ChallengeIdx) → SampleableType (pSpec₂.Challenge i)] {σ : Type} {init : ProbComp σ}
+  {impl : QueryImpl oSpec (StateT σ ProbComp)} {lang₁ : Set Stmt₁} {lang₂ : Set Stmt₂} {lang₃ : Set Stmt₃}
+  (V₁ : Verifier oSpec Stmt₁ Stmt₂ pSpec₁) (V₂ : Verifier oSpec Stmt₂ Stmt₃ pSpec₂) [V₁.IsGuarded]
+  {soundnessError₁ soundnessError₂ : NNReal},
+  Verifier.soundness init impl lang₁ lang₂ V₁ soundnessError₁ →
+    (∀ (s : σ), Verifier.soundness (pure s) impl lang₂ lang₃ V₂ soundnessError₂) →
+      Verifier.soundness init impl lang₁ lang₃ (V₁.append V₂) (soundnessError₁ + soundnessError₂)
+info: MidfallSecurity/Audit/Reduction.lean:24:0: USABLE OracleVerifier.append_knowledgeSoundnessWith | ArkLib.OracleReduction.Composition.Sequential.Append.Security:264 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {ι : Type} {oSpec : OracleSpec ι} {m n : ℕ} {Stmt₁ ιₛ₁ : Type} {OStmt₁ : ιₛ₁ → Type}
+  [Oₛ₁ : (i : ιₛ₁) → OracleInterface (OStmt₁ i)] {Wit₁ Stmt₂ ιₛ₂ : Type} {OStmt₂ : ιₛ₂ → Type}
+  [Oₛ₂ : (i : ιₛ₂) → OracleInterface (OStmt₂ i)] {Wit₂ Stmt₃ ιₛ₃ : Type} {OStmt₃ : ιₛ₃ → Type}
+  [Oₛ₃ : (i : ιₛ₃) → OracleInterface (OStmt₃ i)] {Wit₃ : Type} {pSpec₁ : ProtocolSpec m} {pSpec₂ : ProtocolSpec n}
+  [Oₘ₁ : (i : pSpec₁.MessageIdx) → OracleInterface (pSpec₁.Message i)]
+  [Oₘ₂ : (i : pSpec₂.MessageIdx) → OracleInterface (pSpec₂.Message i)]
+  [inst : (i : pSpec₁.ChallengeIdx) → SampleableType (pSpec₁.Challenge i)]
+  [inst_1 : (i : pSpec₂.ChallengeIdx) → SampleableType (pSpec₂.Challenge i)] {σ : Type} {init : ProbComp σ}
+  {impl : QueryImpl oSpec (StateT σ ProbComp)} {rel₁ : Set ((Stmt₁ × ((i : ιₛ₁) → OStmt₁ i)) × Wit₁)}
+  {rel₂ : Set ((Stmt₂ × ((i : ιₛ₂) → OStmt₂ i)) × Wit₂)} {rel₃ : Set ((Stmt₃ × ((i : ιₛ₃) → OStmt₃ i)) × Wit₃)}
+  {V₁ : OracleVerifier oSpec Stmt₁ OStmt₁ Stmt₂ OStmt₂ pSpec₁}
+  {V₂ : OracleVerifier oSpec Stmt₂ OStmt₂ Stmt₃ OStmt₃ pSpec₂} (G₁ : V₁.toVerifier.GuardedForm)
+  (e₁ : Stmt₁ × ((i : ιₛ₁) → OStmt₁ i) → Wit₂ → pSpec₁.FullTranscript → Option Wit₁)
+  (e₂ : Stmt₂ × ((i : ιₛ₂) → OStmt₂ i) → Wit₃ → pSpec₂.FullTranscript → Option Wit₂) {ε₁ ε₂ : NNReal},
+  OracleVerifier.knowledgeSoundnessWith init impl rel₁ rel₂ V₁ (Extractor.Straightline.ofTranscriptAndOutput e₁) ε₁ →
+    (∀ (s : σ),
+        OracleVerifier.knowledgeSoundnessWith (pure s) impl rel₂ rel₃ V₂
+          (Extractor.Straightline.ofTranscriptAndOutput e₂) ε₂) →
+      OracleVerifier.knowledgeSoundnessWith init impl rel₁ rel₃ (V₁.append V₂)
+        (Extractor.Straightline.ofTranscriptAndOutput (G₁.appendExtract e₁ e₂)) (ε₁ + ε₂)
+info: MidfallSecurity/Audit/Reduction.lean:24:0: USABLE Verifier.append_knowledgeSoundnessWith | ArkLib.OracleReduction.Composition.Sequential.Append.Security:96 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {ι : Type} {oSpec : OracleSpec ι} {m n : ℕ} {Stmt₁ Wit₁ Stmt₂ Wit₂ Stmt₃ Wit₃ : Type} {pSpec₁ : ProtocolSpec m}
+  {pSpec₂ : ProtocolSpec n} [inst : (i : pSpec₁.ChallengeIdx) → SampleableType (pSpec₁.Challenge i)]
+  [inst_1 : (i : pSpec₂.ChallengeIdx) → SampleableType (pSpec₂.Challenge i)] {σ : Type} {init : ProbComp σ}
+  {impl : QueryImpl oSpec (StateT σ ProbComp)} {rel₁ : Set (Stmt₁ × Wit₁)} {rel₂ : Set (Stmt₂ × Wit₂)}
+  {rel₃ : Set (Stmt₃ × Wit₃)} {V₁ : Verifier oSpec Stmt₁ Stmt₂ pSpec₁} {V₂ : Verifier oSpec Stmt₂ Stmt₃ pSpec₂}
+  (G₁ : V₁.GuardedForm) (e₁ : Stmt₁ → Wit₂ → pSpec₁.FullTranscript → Option Wit₁)
+  (e₂ : Stmt₂ → Wit₃ → pSpec₂.FullTranscript → Option Wit₂) {ε₁ ε₂ : NNReal},
+  Verifier.knowledgeSoundnessWith init impl rel₁ rel₂ V₁ (Extractor.Straightline.ofTranscriptAndOutput e₁) ε₁ →
+    (∀ (s : σ),
+        Verifier.knowledgeSoundnessWith (pure s) impl rel₂ rel₃ V₂ (Extractor.Straightline.ofTranscriptAndOutput e₂)
+          ε₂) →
+      Verifier.knowledgeSoundnessWith init impl rel₁ rel₃ (V₁.append V₂)
+        (Extractor.Straightline.ofTranscriptAndOutput (G₁.appendExtract e₁ e₂)) (ε₁ + ε₂)
+info: MidfallSecurity/Audit/Reduction.lean:25:0: USABLE Verifier.append_rbrSoundness_of_pure_first | ArkLib.OracleReduction.Composition.Sequential.Append.RoundByRound:34 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {ι : Type} {oSpec : OracleSpec ι} {Stmt₁ Stmt₂ Stmt₃ : Type} {m n : ℕ} {pSpec₁ : ProtocolSpec m}
+  {pSpec₂ : ProtocolSpec n} [inst : (i : pSpec₁.ChallengeIdx) → SampleableType (pSpec₁.Challenge i)]
+  [inst_1 : (i : pSpec₂.ChallengeIdx) → SampleableType (pSpec₂.Challenge i)] {σ : Type} {init : ProbComp σ}
+  {impl : QueryImpl oSpec (StateT σ ProbComp)} {lang₁ : Set Stmt₁} {lang₂ : Set Stmt₂} {lang₃ : Set Stmt₃}
+  (V₁ : Verifier oSpec Stmt₁ Stmt₂ pSpec₁) (V₂ : Verifier oSpec Stmt₂ Stmt₃ pSpec₂) (V : V₁.PureForm)
+  {ε₁ : pSpec₁.ChallengeIdx → NNReal} {ε₂ : pSpec₂.ChallengeIdx → NNReal},
+  Verifier.rbrSoundness init impl lang₁ lang₂ V₁ ε₁ →
+    Verifier.rbrSoundness init impl lang₂ lang₃ V₂ ε₂ →
+      Verifier.rbrSoundness init impl lang₁ lang₃ (V₁.append V₂)
+        (Sum.elim ε₁ ε₂ ∘ ⇑ProtocolSpec.ChallengeIdx.sumEquiv.symm)
+info: MidfallSecurity/Audit/Reduction.lean:25:0: USABLE Verifier.append_rbrKnowledgeSoundnessWith_of_guarded_first | ArkLib.OracleReduction.Composition.Sequential.Append.GuardedRoundByRound:567 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {ι : Type} {oSpec : OracleSpec ι} {Stmt₁ Wit₁ Stmt₂ Wit₂ Stmt₃ Wit₃ : Type} {m n : ℕ} {pSpec₁ : ProtocolSpec m}
+  {pSpec₂ : ProtocolSpec n} [inst : (i : pSpec₁.ChallengeIdx) → SampleableType (pSpec₁.Challenge i)]
+  [inst_1 : (i : pSpec₂.ChallengeIdx) → SampleableType (pSpec₂.Challenge i)] {σ : Type} {init : ProbComp σ}
+  {impl : QueryImpl oSpec (StateT σ ProbComp)} {rel₁ : Set (Stmt₁ × Wit₁)} {rel₂ : Set (Stmt₂ × Wit₂)}
+  {rel₃ : Set (Stmt₃ × Wit₃)} (V₁ : Verifier oSpec Stmt₁ Stmt₂ pSpec₁) (V₂ : Verifier oSpec Stmt₂ Stmt₃ pSpec₂)
+  (G₁ : V₁.GuardedForm) {WitMid₁ : Fin (m + 1) → Type} {WitMid₂ : Fin (n + 1) → Type}
+  {E₁ : Extractor.RoundByRound oSpec Stmt₁ Wit₁ Wit₂ pSpec₁ WitMid₁}
+  {E₂ : Extractor.RoundByRound oSpec Stmt₂ Wit₂ Wit₃ pSpec₂ WitMid₂}
+  {K₁ : Verifier.KnowledgeStateFunction init impl rel₁ rel₂ V₁ E₁}
+  {K₂ : Verifier.KnowledgeStateFunction init impl rel₂ rel₃ V₂ E₂} {ε₁ : pSpec₁.ChallengeIdx → NNReal}
+  {ε₂ : pSpec₂.ChallengeIdx → NNReal},
+  Verifier.rbrKnowledgeSoundnessWith init impl rel₁ rel₂ V₁ WitMid₁ E₁ K₁ ε₁ →
+    Verifier.rbrKnowledgeSoundnessWith init impl rel₂ rel₃ V₂ WitMid₂ E₂ K₂ ε₂ →
+      Verifier.rbrKnowledgeSoundnessWith init impl rel₁ rel₃ (V₁.append V₂)
+        (Fin.append WitMid₁ (Fin.tail WitMid₂) ∘ Fin.cast ⋯) (E₁.append E₂ G₁.out)
+        (Verifier.KnowledgeStateFunction.appendGuarded G₁ K₁ K₂)
+        (Sum.elim ε₁ ε₂ ∘ ⇑ProtocolSpec.ChallengeIdx.sumEquiv.symm)
+info: MidfallSecurity/Audit/Reduction.lean:26:0: USABLE OracleVerifier.seqCompose_rbrKnowledgeSoundnessWith_of_guarded | ArkLib.OracleReduction.Composition.Sequential.GuardedRoundByRound:95 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {ι : Type} {oSpec : OracleSpec ι} {σ : Type} {init : ProbComp σ} {impl : QueryImpl oSpec (StateT σ ProbComp)} {m : ℕ}
+  (Stmt : Fin (m + 1) → Type) {ιₛ : Fin (m + 1) → Type} (OStmt : (i : Fin (m + 1)) → ιₛ i → Type)
+  [inst : (i : Fin (m + 1)) → (j : ιₛ i) → OracleInterface (OStmt i j)] (Wit : Fin (m + 1) → Type) {n : Fin m → ℕ}
+  {pSpec : (i : Fin m) → ProtocolSpec (n i)}
+  [inst_1 : (i : Fin m) → (j : (pSpec i).MessageIdx) → OracleInterface ((pSpec i).Message j)]
+  [inst_2 : (i : Fin m) → (j : (pSpec i).ChallengeIdx) → SampleableType ((pSpec i).Challenge j)]
+  (rel : (i : Fin (m + 1)) → Set ((Stmt i × ((j : ιₛ i) → OStmt i j)) × Wit i))
+  (V : (i : Fin m) → OracleVerifier oSpec (Stmt i.castSucc) (OStmt i.castSucc) (Stmt i.succ) (OStmt i.succ) (pSpec i))
+  (G : (i : Fin m) → (V i).toVerifier.GuardedForm) {WitMid : (i : Fin m) → Fin (n i + 1) → Type}
+  (E :
+    (i : Fin m) →
+      Extractor.RoundByRound oSpec (Stmt i.castSucc × ((j : ιₛ i.castSucc) → OStmt i.castSucc j)) (Wit i.castSucc)
+        (Wit i.succ) (pSpec i) (WitMid i))
+  (K : (i : Fin m) → Verifier.KnowledgeStateFunction init impl (rel i.castSucc) (rel i.succ) (V i).toVerifier (E i))
+  (ε : (i : Fin m) → (pSpec i).ChallengeIdx → NNReal),
+  (∀ (i : Fin m),
+      Verifier.rbrKnowledgeSoundnessWith init impl (rel i.castSucc) (rel i.succ) (V i).toVerifier (WitMid i) (E i) (K i)
+        (ε i)) →
+    Verifier.rbrKnowledgeSoundnessWith init impl (rel 0) (rel (Fin.last m))
+      (OracleVerifier.seqCompose Stmt OStmt V).toVerifier (Extractor.RoundByRound.seqComposeWitMid Wit WitMid)
+      (Extractor.RoundByRound.seqCompose (fun i ↦ Stmt i × ((j : ιₛ i) → OStmt i j)) Wit (fun i ↦ (V i).toVerifier) G E)
+      (OracleVerifier.seqComposeKnowledgeStateFunction Stmt OStmt Wit rel V G E K) fun combinedIdx ↦
+      ε (ProtocolSpec.seqComposeChallengeIdxToSigma combinedIdx).fst
+        (ProtocolSpec.seqComposeChallengeIdxToSigma combinedIdx).snd
+info: MidfallSecurity/Audit/Reduction.lean:26:0: USABLE Verifier.seqCompose_rbrKnowledgeSoundnessWith_of_guarded | ArkLib.OracleReduction.Composition.Sequential.GuardedRoundByRound:34 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {ι : Type} {oSpec : OracleSpec ι} {σ : Type} {init : ProbComp σ} {impl : QueryImpl oSpec (StateT σ ProbComp)} {m : ℕ}
+  (Stmt Wit : Fin (m + 1) → Type) {n : Fin m → ℕ} {pSpec : (i : Fin m) → ProtocolSpec (n i)}
+  [inst : (i : Fin m) → (j : (pSpec i).ChallengeIdx) → SampleableType ((pSpec i).Challenge j)]
+  (rel : (i : Fin (m + 1)) → Set (Stmt i × Wit i))
+  (V : (i : Fin m) → Verifier oSpec (Stmt i.castSucc) (Stmt i.succ) (pSpec i)) (G : (i : Fin m) → (V i).GuardedForm)
+  {WitMid : (i : Fin m) → Fin (n i + 1) → Type}
+  (E : (i : Fin m) → Extractor.RoundByRound oSpec (Stmt i.castSucc) (Wit i.castSucc) (Wit i.succ) (pSpec i) (WitMid i))
+  (K : (i : Fin m) → Verifier.KnowledgeStateFunction init impl (rel i.castSucc) (rel i.succ) (V i) (E i))
+  (ε : (i : Fin m) → (pSpec i).ChallengeIdx → NNReal),
+  (∀ (i : Fin m),
+      Verifier.rbrKnowledgeSoundnessWith init impl (rel i.castSucc) (rel i.succ) (V i) (WitMid i) (E i) (K i) (ε i)) →
+    Verifier.rbrKnowledgeSoundnessWith init impl (rel 0) (rel (Fin.last m)) (Verifier.seqCompose Stmt V)
+      (Extractor.RoundByRound.seqComposeWitMid Wit WitMid) (Extractor.RoundByRound.seqCompose Stmt Wit V G E)
+      (Verifier.KnowledgeStateFunction.seqComposeGuarded Stmt Wit rel V G E K) fun combinedIdx ↦
+      ε (ProtocolSpec.seqComposeChallengeIdxToSigma combinedIdx).fst
+        (ProtocolSpec.seqComposeChallengeIdxToSigma combinedIdx).snd
+info: MidfallSecurity/Audit/Reduction.lean:27:0: USABLE OracleReduction.append_completeness_of_pure_verifiers | ArkLib.OracleReduction.Composition.Sequential.Append.Completeness:233 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {ι : Type} {oSpec : OracleSpec ι} {Stmt₁ Stmt₂ Stmt₃ Wit₁ Wit₂ Wit₃ ι₁ ι₂ ι₃ : Type} {OStmt₁ : ι₁ → Type}
+  {OStmt₂ : ι₂ → Type} {OStmt₃ : ι₃ → Type} [inst : (i : ι₁) → OracleInterface (OStmt₁ i)]
+  [inst_1 : (i : ι₂) → OracleInterface (OStmt₂ i)] [inst_2 : (i : ι₃) → OracleInterface (OStmt₃ i)] {m n : ℕ}
+  {pSpec₁ : ProtocolSpec m} {pSpec₂ : ProtocolSpec n}
+  [inst_3 : (i : pSpec₁.MessageIdx) → OracleInterface (pSpec₁.Message i)]
+  [inst_4 : (i : pSpec₂.MessageIdx) → OracleInterface (pSpec₂.Message i)]
+  [inst_5 : (i : pSpec₁.ChallengeIdx) → SampleableType (pSpec₁.Challenge i)]
+  [inst_6 : (i : pSpec₂.ChallengeIdx) → SampleableType (pSpec₂.Challenge i)] {σ : Type} {init : ProbComp σ}
+  {impl : QueryImpl oSpec (StateT σ ProbComp)} {rel₁ : Set ((Stmt₁ × ((i : ι₁) → OStmt₁ i)) × Wit₁)}
+  {rel₂ : Set ((Stmt₂ × ((i : ι₂) → OStmt₂ i)) × Wit₂)} {rel₃ : Set ((Stmt₃ × ((i : ι₃) → OStmt₃ i)) × Wit₃)}
+  (R₁ : OracleReduction oSpec Stmt₁ OStmt₁ Wit₁ Stmt₂ OStmt₂ Wit₂ pSpec₁)
+  (R₂ : OracleReduction oSpec Stmt₂ OStmt₂ Wit₂ Stmt₃ OStmt₃ Wit₃ pSpec₂) (V₁ : R₁.toReduction.verifier.PureForm)
+  (V₂ : R₂.toReduction.verifier.PureForm),
+  (∀ (hn : 0 < n), Prover.OutputIsPure R₁.prover ∨ pSpec₂.dir ⟨0, hn⟩ = Direction.P_to_V) →
+    ∀ {ε₁ ε₂ : NNReal},
+      OracleReduction.completeness init impl rel₁ rel₂ R₁ ε₁ →
+        (∀ (s : σ), OracleReduction.completeness (pure s) impl rel₂ rel₃ R₂ ε₂) →
+          OracleReduction.completeness init impl rel₁ rel₃ (R₁.append R₂) (ε₁ + ε₂)
+info: MidfallSecurity/Audit/Reduction.lean:27:0: USABLE Reduction.append_completeness_of_pure_verifiers | ArkLib.OracleReduction.Composition.Sequential.Append.Completeness:136 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {ι : Type} {oSpec : OracleSpec ι} {Stmt₁ Wit₁ Stmt₂ Wit₂ Stmt₃ Wit₃ : Type} {m n : ℕ} {pSpec₁ : ProtocolSpec m}
+  {pSpec₂ : ProtocolSpec n} {σ : Type} {init : ProbComp σ} {impl : QueryImpl oSpec (StateT σ ProbComp)}
+  [inst : (i : pSpec₁.ChallengeIdx) → SampleableType (pSpec₁.Challenge i)]
+  [inst_1 : (i : pSpec₂.ChallengeIdx) → SampleableType (pSpec₂.Challenge i)]
+  (R₁ : Reduction oSpec Stmt₁ Wit₁ Stmt₂ Wit₂ pSpec₁) (R₂ : Reduction oSpec Stmt₂ Wit₂ Stmt₃ Wit₃ pSpec₂)
+  (V₁ : R₁.verifier.PureForm) (V₂ : R₂.verifier.PureForm),
+  (∀ (hn : 0 < n), R₁.prover.OutputIsPure ∨ pSpec₂.dir ⟨0, hn⟩ = Direction.P_to_V) →
+    ∀ {rel₁ : Set (Stmt₁ × Wit₁)} {rel₂ : Set (Stmt₂ × Wit₂)} {rel₃ : Set (Stmt₃ × Wit₃)} {ε₁ ε₂ : NNReal},
+      Reduction.completeness init impl rel₁ rel₂ R₁ ε₁ →
+        (∀ (s : σ), Reduction.completeness (pure s) impl rel₂ rel₃ R₂ ε₂) →
+          Reduction.completeness init impl rel₁ rel₃ (R₁.append R₂) (ε₁ + ε₂)
+info: MidfallSecurity/Audit/Reduction.lean:27:0: USABLE Reduction.append_completeness_of_prover_factorization | ArkLib.OracleReduction.Composition.Sequential.Append.Completeness:96 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {ι : Type} {oSpec : OracleSpec ι} {Stmt₁ Wit₁ Stmt₂ Wit₂ Stmt₃ Wit₃ : Type} {m n : ℕ} {pSpec₁ : ProtocolSpec m}
+  {pSpec₂ : ProtocolSpec n} {σ : Type} {init : ProbComp σ} {impl : QueryImpl oSpec (StateT σ ProbComp)}
+  [inst : (i : pSpec₁.ChallengeIdx) → SampleableType (pSpec₁.Challenge i)]
+  [inst_1 : (i : pSpec₂.ChallengeIdx) → SampleableType (pSpec₂.Challenge i)]
+  (R₁ : Reduction oSpec Stmt₁ Wit₁ Stmt₂ Wit₂ pSpec₁) (R₂ : Reduction oSpec Stmt₂ Wit₂ Stmt₃ Wit₃ pSpec₂)
+  (V₁ : R₁.verifier.PureForm) (V₂ : R₂.verifier.PureForm),
+  R₁.prover.SimulatedAppendFactorization R₂.prover impl →
+    ∀ {rel₁ : Set (Stmt₁ × Wit₁)} {rel₂ : Set (Stmt₂ × Wit₂)} {rel₃ : Set (Stmt₃ × Wit₃)} {ε₁ ε₂ : NNReal},
+      Reduction.completeness init impl rel₁ rel₂ R₁ ε₁ →
+        (∀ (s : σ), Reduction.completeness (pure s) impl rel₂ rel₃ R₂ ε₂) →
+          Reduction.completeness init impl rel₁ rel₃ (R₁.append R₂) (ε₁ + ε₂)
+info: MidfallSecurity/Audit/Reduction.lean:28:0: USABLE Reduction.seqCompose_completeness_of_pure | ArkLib.OracleReduction.Composition.Sequential.Completeness:27 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {ι : Type} {oSpec : OracleSpec ι} {σ : Type} {m : ℕ} (Stmt Wit : Fin (m + 1) → Type) {n : Fin m → ℕ}
+  {pSpec : (i : Fin m) → ProtocolSpec (n i)}
+  [inst : (i : Fin m) → (j : (pSpec i).ChallengeIdx) → SampleableType ((pSpec i).Challenge j)] (init : ProbComp σ)
+  (impl : QueryImpl oSpec (StateT σ ProbComp)) (rel : (i : Fin (m + 1)) → Set (Stmt i × Wit i))
+  (R : (i : Fin m) → Reduction oSpec (Stmt i.castSucc) (Wit i.castSucc) (Stmt i.succ) (Wit i.succ) (pSpec i))
+  (ε : Fin m → NNReal),
+  (∀ (i : Fin m), (R i).prover.OutputIsPure) →
+    (∀ (i : Fin m), (R i).verifier.IsPure) →
+      (∀ (i : Fin m) (s : σ), Reduction.completeness (pure s) impl (rel i.castSucc) (rel i.succ) (R i) (ε i)) →
+        Reduction.completeness init impl (rel 0) (rel (Fin.last m)) (Reduction.seqCompose Stmt Wit R) (∑ i, ε i)
+info: MidfallSecurity/Audit/Reduction.lean:29:0: USABLE Verifier.knowledgeSoundness_iff_relationSoundness | ArkLib.OracleReduction.Security.UnboundedExtraction:192 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {ι : Type} {oSpec : OracleSpec ι} {StmtIn WitIn StmtOut WitOut : Type} {n : ℕ} {pSpec : ProtocolSpec n}
+  [inst : (i : pSpec.ChallengeIdx) → SampleableType (pSpec.Challenge i)] {σ : Type} (init : ProbComp σ)
+  (impl : QueryImpl oSpec (StateT σ ProbComp)) {relIn : Set (StmtIn × WitIn)} {relOut : Set (StmtOut × WitOut)}
+  {verifier : Verifier oSpec StmtIn StmtOut pSpec} {soundnessError : NNReal},
+  Verifier.knowledgeSoundness init impl relIn relOut verifier soundnessError ↔
+    Verifier.relationSoundness init impl relIn relOut verifier soundnessError
+info: MidfallSecurity/Audit/Reduction.lean:30:0: SORRYSCAN prefixes [ArkLib.OracleReduction]: 3161 declarations read, 0 mention sorryAx directly
+⚠ [7048/7052] Ran MidfallSecurity.Audit.Reduction:irArts
+warning: MidfallSecurity/Audit/Reduction.lean: imports `ArkLib.OracleReduction.FiatShamir.Completeness` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/Reduction.lean: imports `ArkLib.OracleReduction.Composition.Sequential.Append.Security` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/Reduction.lean: imports `ArkLib.OracleReduction.Composition.Sequential.Append.Completeness` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/Reduction.lean: imports `ArkLib.OracleReduction.Composition.Sequential.Append.RoundByRound` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/Reduction.lean: imports `ArkLib.OracleReduction.Composition.Sequential.Append.GuardedRoundByRound` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/Reduction.lean: imports `ArkLib.OracleReduction.Composition.Sequential.GuardedRoundByRound` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/Reduction.lean: imports `ArkLib.OracleReduction.Composition.Sequential.Completeness` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/Reduction.lean: imports `ArkLib.OracleReduction.Security.UnboundedExtraction` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [7049/7052] Built MidfallSecurity.Audit.Kzg (18s)
+warning: MidfallSecurity/Audit/Kzg.lean: imports `ArkLib.Commitments.Functional.KZG.Correctness` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/Kzg.lean: imports `ArkLib.Commitments.Functional.KZG.Binding` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/Kzg.lean: imports `ArkLib.Commitments.Functional.KZG.FunctionBinding.Basic` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/Kzg.lean: imports `ArkLib.AGM.Basic` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+info: MidfallSecurity/Audit/Kzg.lean:18:0: USABLE KZG.correctness | ArkLib.Commitments.Functional.KZG.Correctness:52 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {p : outParam ℕ} [hp : Fact (Nat.Prime p)] {G₁ : Type} [inst : Group G₁] [inst_1 : PrimeOrderWith G₁ p] {g₁ : G₁}
+  {G₂ : Type} [inst_2 : Group G₂] [inst_3 : PrimeOrderWith G₂ p] {g₂ : G₂} {Gₜ : Type} [inst_4 : Group Gₜ]
+  [inst_5 : PrimeOrderWith Gₜ p] [inst_6 : DecidableEq Gₜ] [inst_7 : Module (ZMod p) (Additive G₁)]
+  [inst_8 : Module (ZMod p) (Additive G₂)] [inst_9 : Module (ZMod p) (Additive Gₜ)]
+  (pairing : Additive G₁ →ₗ[ZMod p] Additive G₂ →ₗ[ZMod p] Additive Gₜ) (n : ℕ) (a : ZMod p)
+  (coeffs : Fin (n + 1) → ZMod p) (z : ZMod p),
+  have poly := ⟨(CompPoly.CPolynomial.Raw.mk (Array.ofFn coeffs)).trim, ⋯⟩;
+  have v := CompPoly.CPolynomial.eval z poly;
+  have srs := Groups.PowerSrs.generate n a;
+  have C := KZG.commit srs.1 coeffs;
+  have opening := KZG.generateOpening srs.1 coeffs z;
+  KZG.verifyOpening pairing srs.2 C opening z v = true
+info: MidfallSecurity/Audit/Kzg.lean:18:0: USABLE KZG.CommitmentScheme.correctness | ArkLib.Commitments.Functional.KZG.Correctness:162 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {p : outParam ℕ} [hp : Fact (Nat.Prime p)] {G₁ : Type} [inst : Group G₁] [inst_1 : PrimeOrderWith G₁ p] {G₂ : Type}
+  [inst_2 : Group G₂] [inst_3 : PrimeOrderWith G₂ p] {Gₜ : Type} [inst_4 : Group Gₜ] [inst_5 : PrimeOrderWith Gₜ p]
+  [inst_6 : DecidableEq Gₜ] [inst_7 : Module (ZMod p) (Additive G₁)] [inst_8 : Module (ZMod p) (Additive G₂)]
+  [inst_9 : Module (ZMod p) (Additive Gₜ)] (pairing : Additive G₁ →ₗ[ZMod p] Additive G₂ →ₗ[ZMod p] Additive Gₜ) {n : ℕ}
+  {g₁ : G₁} {g₂ : G₂}, Commitment.perfectCorrectness (pure ∅) OracleSpec.randomOracle (KZG.CommitmentScheme.kzg pairing)
+info: MidfallSecurity/Audit/Kzg.lean:18:0: USABLE Commitment.perfectCorrectness_of_opening_perfectCompleteness | ArkLib.Commitments.Functional.Basic:118 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {ι : Type} {oSpec : OracleSpec ι} {Data : Type} [O : OracleInterface Data]
+  {Commitment Decommitment ComKey VerifKey : Type} {n : ℕ} {pSpec : ProtocolSpec n}
+  [inst : (i : pSpec.ChallengeIdx) → SampleableType (pSpec.Challenge i)] {σ : Type} (init : ProbComp σ)
+  (impl : QueryImpl oSpec (StateT σ ProbComp))
+  (scheme : _root_.Commitment.Scheme oSpec Data Commitment Decommitment ComKey VerifKey pSpec)
+  (rel :
+    ComKey →
+      VerifKey →
+        Set ((Commitment × (q : OracleInterface.Query Data) × OracleInterface.Response q) × Data × Decommitment)),
+  (∀ (data : Data) (query : OracleInterface.Query Data) (ck : ComKey) (vk : VerifKey) (cm : Commitment)
+      (dc : Decommitment),
+      (ck, vk) ∈ support scheme.keygen →
+        (cm, dc) ∈ support (scheme.commit ck data) →
+          ((cm, ⟨query, OracleInterface.answer data query⟩), data, dc) ∈ rel ck vk) →
+    (∀ (ck : ComKey) (vk : VerifKey),
+        (ck, vk) ∈ support scheme.keygen →
+          ∀ (s : σ), Proof.perfectCompleteness (pure s) impl (rel ck vk) (scheme.opening (ck, vk))) →
+      _root_.Commitment.perfectCorrectness init impl scheme
+info: MidfallSecurity/Audit/Kzg.lean:19:0: USABLE KZG.commit_eq | ArkLib.Commitments.Functional.KZG.Basic:78 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {p : outParam ℕ} [hp : Fact (Nat.Prime p)] {G₁ : Type} [inst : Group G₁] [inst_1 : PrimeOrderWith G₁ p] {g₁ : G₁}
+  {n : ℕ} {a : ZMod p} (poly : ↥(Polynomial.degreeLT (ZMod p) (n + 1))),
+  KZG.commit (Groups.PowerSrs.tower g₁ a n) ((Polynomial.degreeLTEquiv (ZMod p) (n + 1)) poly) =
+    g₁ ^ (Polynomial.eval a ↑poly).val
+info: MidfallSecurity/Audit/Kzg.lean:19:0: USABLE KZG.verify_opening_equation | ArkLib.Commitments.Functional.KZG.Basic:173 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {p : outParam ℕ} [hp : Fact (Nat.Prime p)] {G₁ : Type} [inst : Group G₁] [inst_1 : PrimeOrderWith G₁ p] {g₁ : G₁}
+  {G₂ : Type} [inst_2 : Group G₂] [inst_3 : PrimeOrderWith G₂ p] {g₂ : G₂} {Gₜ : Type} [inst_4 : Group Gₜ]
+  [inst_5 : PrimeOrderWith Gₜ p] [inst_6 : DecidableEq Gₜ] [inst_7 : Module (ZMod p) (Additive G₁)]
+  [inst_8 : Module (ZMod p) (Additive G₂)] [inst_9 : Module (ZMod p) (Additive Gₜ)]
+  (pairing : Additive G₁ →ₗ[ZMod p] Additive G₂ →ₗ[ZMod p] Additive Gₜ) {n : ℕ} (α₁ β₁ τ cm prf₁ : ZMod p) (c pf₁ : G₁)
+  (srs : Vector G₁ (n + 1) × Vector G₂ 2),
+  srs = Groups.PowerSrs.generate n τ →
+    (pairing g₁) g₂ ≠ 0 →
+      c = g₁ ^ cm.val →
+        pf₁ = g₁ ^ prf₁.val → KZG.verifyOpening pairing srs.2 c pf₁ α₁ β₁ = true → cm - β₁ = prf₁ * (τ - α₁)
+info: MidfallSecurity/Audit/Kzg.lean:20:0: USABLE KZG.CommitmentScheme.binding_reduces_to_tSdh | ArkLib.Commitments.Functional.KZG.Binding:743 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {p : outParam ℕ} [hp : Fact (Nat.Prime p)] {G₁ : Type} [inst : Group G₁] [inst_1 : PrimeOrderWith G₁ p] {G₂ : Type}
+  [inst_2 : Group G₂] [inst_3 : PrimeOrderWith G₂ p] {Gₜ : Type} [inst_4 : Group Gₜ] [inst_5 : PrimeOrderWith Gₜ p]
+  [inst_6 : DecidableEq Gₜ] [inst_7 : Module (ZMod p) (Additive G₁)] [inst_8 : Module (ZMod p) (Additive G₂)]
+  [inst_9 : Module (ZMod p) (Additive Gₜ)] (pairing : Additive G₁ →ₗ[ZMod p] Additive G₂ →ₗ[ZMod p] Additive Gₜ) {n : ℕ}
+  {g₁ : G₁} {g₂ : G₂},
+  (pairing g₁) g₂ ≠ 0 →
+    ∀ (AuxState : Type) (adversary : KZG.CommitmentScheme.KzgBindingAdversary p G₁ G₂ n unifSpec AuxState),
+      Commitment.bindingExperiment (pure ∅) (unifFwdImpl unifSpec) (KZG.CommitmentScheme.kzg pairing) AuxState
+          adversary ≤
+        Groups.tSdhExperiment n (KZG.CommitmentScheme.bindingReduction pairing AuxState adversary)
+info: MidfallSecurity/Audit/Kzg.lean:20:0: USABLE Commitment.binding | ArkLib.Commitments.Functional.Basic:207 | def | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+{ι : Type} →
+  {oSpec : OracleSpec ι} →
+    {Data : Type} →
+      [O : OracleInterface Data] →
+        {Commitment Decommitment ComKey VerifKey : Type} →
+          {n : ℕ} →
+            {pSpec : ProtocolSpec n} →
+              [(i : pSpec.ChallengeIdx) → SampleableType (pSpec.Challenge i)] →
+                {σ : Type} →
+                  ProbComp σ →
+                    QueryImpl oSpec (StateT σ ProbComp) →
+                      _root_.Commitment.Scheme oSpec Data Commitment Decommitment ComKey VerifKey pSpec → NNReal → Prop
+info: MidfallSecurity/Audit/Kzg.lean:20:0: USABLE KZG.CommitmentScheme.binding | ArkLib.Commitments.Functional.KZG.Binding:780 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {p : outParam ℕ} [hp : Fact (Nat.Prime p)] {G₁ : Type} [inst : Group G₁] [inst_1 : PrimeOrderWith G₁ p] {G₂ : Type}
+  [inst_2 : Group G₂] [inst_3 : PrimeOrderWith G₂ p] {Gₜ : Type} [inst_4 : Group Gₜ] [inst_5 : PrimeOrderWith Gₜ p]
+  [inst_6 : DecidableEq Gₜ] [inst_7 : Module (ZMod p) (Additive G₁)] [inst_8 : Module (ZMod p) (Additive G₂)]
+  [inst_9 : Module (ZMod p) (Additive Gₜ)] (pairing : Additive G₁ →ₗ[ZMod p] Additive G₂ →ₗ[ZMod p] Additive Gₜ) {n : ℕ}
+  {g₁ : G₁} {g₂ : G₂},
+  (pairing g₁) g₂ ≠ 0 →
+    ∀ {Adv : Set (Groups.tSdhAdversary n)} (tSdhError : NNReal),
+      Groups.tSdhAssumption n Adv tSdhError →
+        ∀ (AuxState : Type) (adversary : KZG.CommitmentScheme.KzgBindingAdversary p G₁ G₂ n unifSpec AuxState),
+          KZG.CommitmentScheme.bindingReduction pairing AuxState adversary ∈ Adv →
+            Commitment.bindingExperiment (pure ∅) (unifFwdImpl unifSpec) (KZG.CommitmentScheme.kzg pairing) AuxState
+                adversary ≤
+              ↑tSdhError
+info: MidfallSecurity/Audit/Kzg.lean:20:0: USABLE KZG.CommitmentScheme.function_binding_reduces_to_arsdh | ArkLib.Commitments.Functional.KZG.FunctionBinding.Basic:619 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {p : outParam ℕ} [hp : Fact (Nat.Prime p)] {G₁ : Type} [inst : Group G₁] [inst_1 : PrimeOrderWith G₁ p]
+  [inst_2 : DecidableEq G₁] {G₂ : Type} [inst_3 : Group G₂] [inst_4 : PrimeOrderWith G₂ p] {Gₜ : Type}
+  [inst_5 : Group Gₜ] [inst_6 : PrimeOrderWith Gₜ p] [inst_7 : DecidableEq Gₜ] [inst_8 : Module (ZMod p) (Additive G₁)]
+  [inst_9 : Module (ZMod p) (Additive G₂)] [inst_10 : Module (ZMod p) (Additive Gₜ)]
+  (pairing : Additive G₁ →ₗ[ZMod p] Additive G₂ →ₗ[ZMod p] Additive Gₜ) {n : ℕ} {g₁ : G₁} {g₂ : G₂} (L : ℕ)
+  (hn : 1 ≤ n),
+  p ≥ n + 2 →
+    (pairing g₁) g₂ ≠ 0 →
+      ∀ (AuxState : Type) (adversary : KZG.CommitmentScheme.KzgFunctionBindingAdversary p G₁ G₂ n unifSpec L AuxState),
+        Commitment.functionBindingExperiment (pure ∅) (unifFwdImpl unifSpec) ⋯ AuxState
+            (KZG.CommitmentScheme.kzg pairing) adversary ≤
+          Groups.arsdhExperiment n (KZG.CommitmentScheme.reduction pairing L hn AuxState adversary)
+info: MidfallSecurity/Audit/Kzg.lean:20:0: USABLE KZG.CommitmentScheme.function_binding | ArkLib.Commitments.Functional.KZG.FunctionBinding.Basic:645 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {p : outParam ℕ} [hp : Fact (Nat.Prime p)] {G₁ : Type} [inst : Group G₁] [inst_1 : PrimeOrderWith G₁ p]
+  [inst_2 : DecidableEq G₁] {G₂ : Type} [inst_3 : Group G₂] [inst_4 : PrimeOrderWith G₂ p] {Gₜ : Type}
+  [inst_5 : Group Gₜ] [inst_6 : PrimeOrderWith Gₜ p] [inst_7 : DecidableEq Gₜ] [inst_8 : Module (ZMod p) (Additive G₁)]
+  [inst_9 : Module (ZMod p) (Additive G₂)] [inst_10 : Module (ZMod p) (Additive Gₜ)]
+  (pairing : Additive G₁ →ₗ[ZMod p] Additive G₂ →ₗ[ZMod p] Additive Gₜ) {n : ℕ} {g₁ : G₁} {g₂ : G₂} (L : ℕ)
+  (hn : 1 ≤ n),
+  p ≥ n + 2 →
+    (pairing g₁) g₂ ≠ 0 →
+      ∀ {Adv : Set (Groups.arsdhAdversary n)} (arsdhError : NNReal),
+        Groups.arsdhAssumption n Adv arsdhError →
+          ∀ (AuxState : Type)
+            (adversary : KZG.CommitmentScheme.KzgFunctionBindingAdversary p G₁ G₂ n unifSpec L AuxState),
+            KZG.CommitmentScheme.reduction pairing L hn AuxState adversary ∈ Adv →
+              Commitment.functionBindingExperiment (pure ∅) (unifFwdImpl unifSpec) ⋯ AuxState
+                  (KZG.CommitmentScheme.kzg pairing) adversary ≤
+                ↑arsdhError
+info: MidfallSecurity/Audit/Kzg.lean:21:0: USABLE Groups.not_tSdhAssumption_univ | ArkLib.Commitments.Functional.KZG.HardnessAssumptions:114 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {p : outParam ℕ} [inst : Fact (Nat.Prime p)] {G₁ : Type} [inst_1 : Group G₁] {g₁ : G₁} {G₂ : Type} [inst_2 : Group G₂]
+  [inst_3 : PrimeOrderWith G₂ p] {g₂ : G₂} (D : ℕ), g₂ ≠ 1 → ∀ error < 1, ¬Groups.tSdhAssumption D Set.univ error
+info: MidfallSecurity/Audit/Kzg.lean:21:0: USABLE Groups.not_arsdhAssumption_univ | ArkLib.Commitments.Functional.KZG.HardnessAssumptions:182 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {p : outParam ℕ} [inst : Fact (Nat.Prime p)] {G₁ : Type} [inst_1 : Group G₁] [inst_2 : PrimeOrderWith G₁ p] {g₁ : G₁}
+  {G₂ : Type} [inst_3 : Group G₂] [inst_4 : PrimeOrderWith G₂ p] {g₂ : G₂} (D : ℕ),
+  g₁ ≠ 1 → g₂ ≠ 1 → p ≥ D + 2 → ∀ error < 1, ¬Groups.arsdhAssumption D Set.univ error
+info: MidfallSecurity/Audit/Kzg.lean:21:0: USABLE Groups.tSdhAssumption | ArkLib.Commitments.Functional.KZG.HardnessAssumptions:102 | def | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+{p : outParam ℕ} →
+  [Fact (Nat.Prime p)] →
+    {G₁ : Type} →
+      [Group G₁] →
+        {G₂ : Type} → [Group G₂] → {g₁ : G₁} → {g₂ : G₂} → (D : ℕ) → Set (Groups.tSdhAdversary D) → NNReal → Prop
+info: MidfallSecurity/Audit/Kzg.lean:21:0: USABLE Groups.arsdhAssumption | ArkLib.Commitments.Functional.KZG.HardnessAssumptions:170 | def | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+{p : outParam ℕ} →
+  [inst : Fact (Nat.Prime p)] →
+    {G₁ : Type} →
+      [inst_1 : Group G₁] →
+        [PrimeOrderWith G₁ p] →
+          {G₂ : Type} → [Group G₂] → {g₁ : G₁} → {g₂ : G₂} → (D : ℕ) → Set (Groups.arsdhAdversary D) → NNReal → Prop
+info: MidfallSecurity/Audit/Kzg.lean:22:0: USABLE AGM.GroupRepresentation | ArkLib.AGM.Basic:30 | inductive | axioms [propext, Classical.choice, Quot.sound]
+{G : Type u_1} →
+  [inst : Group G] →
+    {p : ℕ} →
+      [inst_1 : Fact (Nat.Prime p)] → [PrimeOrderWith G p] → {ι : Type u_2} → [Fintype ι] → (ι → G) → G → Type u_2
+info: MidfallSecurity/Audit/Kzg.lean:22:0: USABLE AGM.GroupRepresentation.pow_val_add | ArkLib.AGM.Basic:43 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {G : Type u_1} [inst : Group G] {p : ℕ} [inst_1 : Fact (Nat.Prime p)] [PrimeOrderWith G p] (g : G) (a b : ZMod p),
+  g ^ (a + b).val = g ^ a.val * g ^ b.val
+info: MidfallSecurity/Audit/Kzg.lean:23:0: USABLE KZG.CommitmentScheme.kzg | ArkLib.Commitments.Functional.KZG.Basic:233 | def | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+{p : outParam ℕ} →
+  [hp : Fact (Nat.Prime p)] →
+    {G₁ : Type} →
+      [inst : Group G₁] →
+        [inst_1 : PrimeOrderWith G₁ p] →
+          {g₁ : G₁} →
+            {G₂ : Type} →
+              [inst_2 : Group G₂] →
+                [inst_3 : PrimeOrderWith G₂ p] →
+                  {g₂ : G₂} →
+                    {Gₜ : Type} →
+                      [inst_4 : Group Gₜ] →
+                        [inst_5 : PrimeOrderWith Gₜ p] →
+                          [DecidableEq Gₜ] →
+                            [inst_7 : Module (ZMod p) (Additive G₁)] →
+                              [inst_8 : Module (ZMod p) (Additive G₂)] →
+                                [inst_9 : Module (ZMod p) (Additive Gₜ)] →
+                                  (Additive G₁ →ₗ[ZMod p] Additive G₂ →ₗ[ZMod p] Additive Gₜ) →
+                                    {n : ℕ} →
+                                      Commitment.Scheme unifSpec (Fin (n + 1) → ZMod p) G₁ Unit
+                                        (Vector G₁ (n + 1) × Vector G₂ 2) (Vector G₁ (n + 1) × Vector G₂ 2)
+                                        { dir := !v[Direction.P_to_V], «Type» := !v[G₁] }
+info: MidfallSecurity/Audit/Kzg.lean:23:0: USABLE KZG.verifyOpening | ArkLib.Commitments.Functional.KZG.Basic:69 | def | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+{p : outParam ℕ} →
+  [hp : Fact (Nat.Prime p)] →
+    {G₁ : Type} →
+      [inst : Group G₁] →
+        [inst_1 : PrimeOrderWith G₁ p] →
+          {g₁ : G₁} →
+            {G₂ : Type} →
+              [inst_2 : Group G₂] →
+                [inst_3 : PrimeOrderWith G₂ p] →
+                  {g₂ : G₂} →
+                    {Gₜ : Type} →
+                      [inst_4 : Group Gₜ] →
+                        [inst_5 : PrimeOrderWith Gₜ p] →
+                          [DecidableEq Gₜ] →
+                            [inst_7 : Module (ZMod p) (Additive G₁)] →
+                              [inst_8 : Module (ZMod p) (Additive G₂)] →
+                                [inst_9 : Module (ZMod p) (Additive Gₜ)] →
+                                  (Additive G₁ →ₗ[ZMod p] Additive G₂ →ₗ[ZMod p] Additive Gₜ) →
+                                    Vector G₂ 2 → G₁ → G₁ → ZMod p → ZMod p → Bool
+info: MidfallSecurity/Audit/Kzg.lean:24:0: SORRYSCAN prefixes [ArkLib.Commitments, ArkLib.AGM]: 577 declarations read, 0 mention sorryAx directly
+⚠ [7050/7052] Ran MidfallSecurity.Audit.Kzg:irArts
+warning: MidfallSecurity/Audit/Kzg.lean: imports `ArkLib.Commitments.Functional.KZG.Correctness` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/Kzg.lean: imports `ArkLib.Commitments.Functional.KZG.Binding` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/Kzg.lean: imports `ArkLib.Commitments.Functional.KZG.FunctionBinding.Basic` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/Kzg.lean: imports `ArkLib.AGM.Basic` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [7051/7052] Built MidfallSecurity.Audit.Vcvio (19s)
+warning: MidfallSecurity/Audit/Vcvio.lean: imports `ArkLib.Data.MvPolynomial.Interpolation` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/Vcvio.lean: imports `Mathlib.Algebra.MvPolynomial.SchwartzZippel` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+info: MidfallSecurity/Audit/Vcvio.lean:24:0: USABLE OracleComp.prEvent_randomOracle_le_of_bad_queries | VCVio.OracleComp.QueryTracking.RandomOracle.FreshQuery:510 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {D α : Type} {R : D → Type} [inst : DecidableEq D] [inst_1 : (d : D) → SampleableType (R d)]
+  (oa : OracleComp (OracleSpec.ofFn R) α) (n : ℕ),
+  oa.IsTotalQueryBound n →
+    ∀ (event : α → Prop) (bad : D → ((d : D) → R d) → Prop) (error : ENNReal),
+      (∀ (t : D) (g : (a : D) → R a), Pr{let u ← $ᵗ R t}[bad t (Function.update g t u)] ≤ error) →
+        (∀ (g : (t : (OracleSpec.ofFn R).Domain) → (OracleSpec.ofFn R).Range t),
+            event (evalWithAnswerFn (QueryImpl.ofFn g) oa) → ∃ q ∈ oa.tableQueryLog g, bad q.fst g) →
+          Pr{let x ← (simulateQ OracleSpec.randomOracle oa).run' ∅}[event x] ≤ ↑n * error
+info: MidfallSecurity/Audit/Vcvio.lean:24:0: USABLE OracleComp.prEvent_randomOracle_le_of_bad_queries_weighted | VCVio.OracleComp.QueryTracking.RandomOracle.FreshQuery:552 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {D α : Type} {R : D → Type} [inst : DecidableEq D] [inst_1 : (d : D) → SampleableType (R d)]
+  (oa : OracleComp (OracleSpec.ofFn R) α) (error : D → ENNReal) (B : ENNReal),
+  WorstCaseCostBound oa { queryCost := error } B →
+    ∀ (event : α → Prop) (bad : D → ((d : D) → R d) → Prop),
+      (∀ (t : D) (g : (a : D) → R a), Pr{let u ← $ᵗ R t}[bad t (Function.update g t u)] ≤ error t) →
+        (∀ (g : (t : (OracleSpec.ofFn R).Domain) → (OracleSpec.ofFn R).Range t),
+            event (evalWithAnswerFn (QueryImpl.ofFn g) oa) → ∃ q ∈ oa.tableQueryLog g, bad q.fst g) →
+          Pr{let x ← (simulateQ OracleSpec.randomOracle oa).run' ∅}[event x] ≤ B
+info: MidfallSecurity/Audit/Vcvio.lean:25:0: USABLE OracleComp.evalDist_simulateQ_randomOracle_run'_empty_eq_uniformTable | VCVio.OracleComp.QueryTracking.RandomOracle.EagerTable:138 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {D R : Type} [inst : DecidableEq D] [inst_1 : SampleableType R] [inst_2 : SampleableType (D → R)] [Finite D]
+  {α : Type} [inst_4 : MeasurableSpace α] (oa : OracleComp (OracleSpec.ofFn fun x ↦ R) α),
+  𝒟[(simulateQ OracleSpec.randomOracle oa).run' ∅] =
+    𝒟[do
+      let g ← $ᵗ (D → R)
+      pure (evalWithAnswerFn (QueryImpl.ofFn g) oa)]
+info: MidfallSecurity/Audit/Vcvio.lean:26:0: USABLE OracleComp.evalDist_simulateQ_randomOracle_run'_eq_completeTable | VCVio.OracleComp.QueryTracking.RandomOracle.DependentTable:162 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {D : Type} {R : D → Type} [inst : DecidableEq D] [Finite D] [inst_2 : (d : D) → SampleableType (R d)]
+  [inst_3 : SampleableType ((d : D) → R d)] {α : Type} [inst_4 : MeasurableSpace α]
+  (oa : OracleComp (OracleSpec.ofFn R) α) (c : (OracleSpec.ofFn R).QueryCache),
+  𝒟[(simulateQ OracleSpec.randomOracle oa).run' c] =
+    𝒟[do
+      let g ← $ᵗ ((d : D) → R d)
+      pure (evalWithAnswerFn (QueryImpl.ofFn (OracleComp.completeTable c g)) oa)]
+info: MidfallSecurity/Audit/Vcvio.lean:27:0: USABLE OracleComp.evalDist_simulateQ_romImpl_run'_eq_completeTable | VCVio.OracleComp.QueryTracking.RandomOracle.DependentTable:195 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {ι : Type} [inst : DecidableEq ι] [Finite ι] {spec : OracleSpec ι} [inst_2 : (t : ι) → SampleableType (spec.Range t)]
+  [inst_3 : SampleableType ((t : ι) → spec.Range t)] {α : Type} [inst_4 : MeasurableSpace α]
+  (oa : OracleComp (unifSpec + spec) α) (c : spec.QueryCache),
+  𝒟[(simulateQ spec.romImpl oa).run' c] =
+    𝒟[do
+      let g ← $ᵗ ((t : ι) → spec.Range t)
+      simulateQ (OracleComp.unifFwdAnswerImpl (QueryImpl.ofFn (OracleComp.completeTable c g))) oa]
+info: MidfallSecurity/Audit/Vcvio.lean:28:0: USABLE OracleComp.le_prEvent_isSome_seededFork | VCVio.CryptoFoundations.SeededFork:479 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {ι : Type} [inst : DecidableEq ι] {spec : OracleSpec ι} {α : Type} (main : OracleComp spec α) (qb : ι → ℕ)
+  (js : List ι) (i : ι) (cf : α → Option (Fin (qb i + 1))) [inst_1 : (i : ι) → SampleableType (spec.Range i)]
+  [inst_2 : unifSpec ⊂ₒ spec] [unifSpec.LawfulSubSpec spec] [inst_4 : spec.UniformAnswerMeasure]
+  [inst_5 : (i : ι) → DecidableEq (spec.Range i)] [inst_6 : Fintype (spec.Range i)],
+  (have acc := ∑ s, Pr{let x ← main}[cf x = some s];
+    have h := ↑(Fintype.card (spec.Range i));
+    have q := qb i + 1;
+    acc * (acc / ↑q - h⁻¹)) ≤
+    Pr{let r ← main.seededFork qb js i cf}[r.isSome = true]
+info: MidfallSecurity/Audit/Vcvio.lean:28:0: USABLE OracleComp.le_prEvent_isSome_seededFork_sq | VCVio.CryptoFoundations.SeededFork:501 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {ι : Type} [inst : DecidableEq ι] {spec : OracleSpec ι} {α : Type} (main : OracleComp spec α) (qb : ι → ℕ)
+  (js : List ι) (i : ι) (cf : α → Option (Fin (qb i + 1))) [inst_1 : (i : ι) → SampleableType (spec.Range i)]
+  [inst_2 : unifSpec ⊂ₒ spec] [unifSpec.LawfulSubSpec spec] [inst_4 : spec.UniformAnswerMeasure]
+  [inst_5 : (i : ι) → DecidableEq (spec.Range i)] [inst_6 : Fintype (spec.Range i)],
+  (∑ s, Pr{let x ← main}[cf x = some s]) ^ 2 / ↑(qb i + 1) -
+      (∑ s, Pr{let x ← main}[cf x = some s]) / ↑(Fintype.card (spec.Range i)) ≤
+    Pr{let r ← main.seededFork qb js i cf}[r.isSome = true]
+info: MidfallSecurity/Audit/Vcvio.lean:28:0: USABLE OracleComp.le_prEvent_isSome_contextFork | VCVio.CryptoFoundations.ReplayFork:815 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {ι : Type} {spec : OracleSpec ι} {α : Type} [inst : DecidableEq ι] [inst_1 : (t : ι) → DecidableEq (spec.Range t)]
+  [inst_2 : spec.AnswerMeasure] (main : OracleComp spec α) (qb : ι → ℕ) (i : ι)
+  [OracleSpec.AnswerMeasure.IsUniformAt spec i] [inst_4 : Fintype (spec.Range i)] (cf : α → Option (Fin (qb i + 1))),
+  main.PathCfReachable qb i cf →
+    (have acc := ∑ s, Pr{let x ← main}[cf x = some s];
+      have h := ↑(Fintype.card (spec.Range i));
+      have q := qb i + 1;
+      acc * (acc / ↑q - h⁻¹)) ≤
+      Pr{let r ← main.contextFork qb i cf}[r.isSome = true]
+info: MidfallSecurity/Audit/Vcvio.lean:29:0: USABLE PairingDLog.experiment_ofGeneric_le_of_total | VCVio.CryptoFoundations.GroupModel.GenericPairing:200 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {F G₁ G₂ Gₜ : Type} [inst : Field F] [inst_1 : Fintype F] [inst_2 : SampleableType F] [inst_3 : DecidableEq F]
+  [inst_4 : AddCommGroup G₁] [inst_5 : Module F G₁] [inst_6 : AddCommGroup G₂] [inst_7 : Module F G₂]
+  [inst_8 : AddCommGroup Gₜ] [inst_9 : Module F Gₜ] [inst_10 : DecidableEq G₁] [inst_11 : DecidableEq G₂]
+  [inst_12 : DecidableEq Gₜ] (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂),
+  (e g₁) g₂ ≠ 0 →
+    ∀ (q₁ q₂ : ℕ) (A : OracleComp (GroupModel.genSpec F GroupModel.pairingSig) F) (q : ℕ),
+      A.IsQueryBoundP (fun i ↦ GroupModel.isGroupOp i = true) q →
+        Pr{let b ← PairingDLog.experiment g₁ g₂ (PairingDLog.Adversary.ofGeneric e A)}[b = true] ≤
+          ↑((q₁ + q + 2).choose 2 * q₁ + (q₂ + q + 2).choose 2 * q₂ + (q + 1).choose 2 * (q₁ + q₂) + 1) /
+            ↑(Fintype.card F)
+info: MidfallSecurity/Audit/Vcvio.lean:29:0: USABLE TSDH.experiment_ofGeneric_le_of_total | VCVio.CryptoFoundations.GroupModel.GenericSDH:251 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {F G₁ G₂ Gₜ : Type} [inst : Field F] [inst_1 : Fintype F] [inst_2 : DecidableEq F] [inst_3 : AddCommGroup G₁]
+  [inst_4 : Module F G₁] [inst_5 : AddCommGroup G₂] [inst_6 : Module F G₂] [inst_7 : AddCommGroup Gₜ]
+  [inst_8 : Module F Gₜ] [inst_9 : DecidableEq G₁] [inst_10 : DecidableEq G₂] [inst_11 : DecidableEq Gₜ]
+  (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂),
+  (e g₁) g₂ ≠ 0 →
+    ∀ (D : ℕ) (A : OracleComp (GroupModel.genSpec F GroupModel.pairingSig) (F × GroupModel.Handle)) (q : ℕ),
+      A.IsQueryBoundP (fun i ↦ GroupModel.isGroupOp i = true) q →
+        Pr{let b ← TSDH.experiment g₁ g₂ (TSDH.Adversary.ofGeneric e A)}[b = true] ≤
+          ↑((D + q + 2).choose 2 * D + (q + 3).choose 2 + (q + 1).choose 2 * (D + 1) + (D + 1)) / ↑(Fintype.card F - 1)
+info: MidfallSecurity/Audit/Vcvio.lean:30:0: USABLE GroupModel.prEvent_runGen_symbolic_le_add_of_polynomial | VCVio.CryptoFoundations.GroupModel.MasterBound:644 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {F S ι : Type} [inst : CommRing F] [inst_1 : DecidableEq F] [inst_2 : DecidableEq ι] [inst_3 : Fintype S]
+  [inst_4 : DecidableEq S] {α : Type} {σ : GroupModel.Sig S} (xs : ProbComp (ι → F)) {D : S → ℕ} {ε : S → ENNReal}
+  {ε' : ENNReal} {n : S → ℕ},
+  σ.DegreeClosed D →
+    (∀ (s : S) (f : MvPolynomial ι F),
+        f ≠ 0 → f.totalDegree ≤ D s → Pr{let x ← xs}[(MvPolynomial.eval x) f = 0] ≤ ε s) →
+      ∀ (oa : OracleComp (GroupModel.genSpec F σ) α),
+        (∀ (s : S), oa.IsQueryBoundP (GroupModel.appendsTo s) (n s)) →
+          ∀ (tbl : GroupModel.Tbl fun x ↦ MvPolynomial ι F),
+            GroupModel.DegreeLE D tbl →
+              ∀ (W : (α × GroupModel.Tbl fun x ↦ MvPolynomial ι F) → MvPolynomial ι F) (k : ℕ),
+                (∀ z ∈ support (GroupModel.runGen (GroupModel.symbolic F σ ι) (fun x ↦ id) oa tbl),
+                    (W z).totalDegree ≤ k) →
+                  ∀ (E : (ι → F) → (α × GroupModel.Tbl fun x ↦ MvPolynomial ι F) → Prop),
+                    (∀ (x : ι → F),
+                        ∀ z ∈ support (GroupModel.runGen (GroupModel.symbolic F σ ι) (fun x ↦ id) oa tbl),
+                          E x z → W z ≠ 0 ∧ (MvPolynomial.eval x) (W z) = 0) →
+                      (∀ (f : MvPolynomial ι F),
+                          f ≠ 0 → f.totalDegree ≤ k → Pr{let x ← xs}[(MvPolynomial.eval x) f = 0] ≤ ε') →
+                        Pr{let x ← xs;
+                              let y ←
+                                GroupModel.runGen (GroupModel.symbolic F σ ι) (fun x_1 p ↦ (MvPolynomial.eval x) p) oa
+                                    tbl}[E x y] ≤
+                          ∑ s, ↑(((tbl s).length + n s + 1).choose 2) * ε s + ε'
+info: MidfallSecurity/Audit/Vcvio.lean:31:0: USABLE MvPolynomial.schwartz_zippel_sum_degreeOf | Mathlib.Algebra.MvPolynomial.SchwartzZippel:174 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {R : Type u_1} [inst : CommRing R] [IsDomain R] [inst_2 : DecidableEq R] {n : ℕ} {p : MvPolynomial (Fin n) R},
+  p ≠ 0 →
+    ∀ (S : Fin n → Finset R),
+      ↑{x ∈ Fintype.piFinset fun i ↦ S i | (MvPolynomial.eval x) p = 0}.card / ∏ i, ↑(S i).card ≤
+        ∑ i, ↑(MvPolynomial.degreeOf i p) / ↑(S i).card
+info: MidfallSecurity/Audit/Vcvio.lean:31:0: USABLE MvPolynomial.schwartz_zippel_totalDegree | Mathlib.Algebra.MvPolynomial.SchwartzZippel:187 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {R : Type u_1} [inst : CommRing R] [IsDomain R] [inst_2 : DecidableEq R] {n : ℕ} {p : MvPolynomial (Fin n) R},
+  p ≠ 0 →
+    ∀ (S : Finset R),
+      ↑{f ∈ Fintype.piFinset fun x ↦ S | (MvPolynomial.eval f) p = 0}.card / ↑S.card ^ n ≤ ↑p.totalDegree / ↑S.card
+info: MidfallSecurity/Audit/Vcvio.lean:31:0: USABLE MvPolynomial.schwartz_zippel_sup_sum | Mathlib.Algebra.MvPolynomial.SchwartzZippel:67 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {R : Type u_1} [inst : CommRing R] [IsDomain R] [inst_2 : DecidableEq R] {n : ℕ} {p : MvPolynomial (Fin n) R},
+  p ≠ 0 →
+    ∀ (S : Fin n → Finset R),
+      ↑{x ∈ Fintype.piFinset fun i ↦ S i | (MvPolynomial.eval x) p = 0}.card / ∏ i, ↑(S i).card ≤
+        p.support.sup fun s ↦ ∑ i, ↑(s i) / ↑(S i).card
+info: MidfallSecurity/Audit/Vcvio.lean:32:0: USABLE schwartz_zippel_counting | ToMathlib.Algebra.MvPolynomial.SchwartzZippel:24 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {F : Type u_1} [inst : CommRing F] [IsDomain F] [inst_2 : DecidableEq F] {ι : Type u_2} [inst_3 : Fintype ι]
+  [inst_4 : DecidableEq ι] (f : MvPolynomial ι F),
+  f ≠ 0 →
+    ∀ (S : ι → Finset F) (d m : ℕ),
+      f.totalDegree ≤ d →
+        (∀ (i : ι), m ≤ (S i).card) →
+          {x ∈ Fintype.piFinset S | (MvPolynomial.eval x) f = 0}.card * m ≤ d * ∏ i, (S i).card
+info: MidfallSecurity/Audit/Vcvio.lean:32:0: USABLE MvPolynomial.card_zeros_le_of_totalDegree_le | ToMathlib.Algebra.MvPolynomial.SchwartzZippel:119 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {F : Type u_1} [inst : CommRing F] [IsDomain F] [inst_2 : Fintype F] [inst_3 : DecidableEq F] {ι : Type u_2}
+  [inst_4 : Fintype ι] [inst_5 : DecidableEq ι] (f : MvPolynomial ι F),
+  f ≠ 0 →
+    ∀ {D : ℕ}, f.totalDegree ≤ D → {x | (MvPolynomial.eval x) f = 0}.card ≤ D * Fintype.card F ^ (Fintype.card ι - 1)
+info: MidfallSecurity/Audit/Vcvio.lean:33:0: USABLE MvPolynomial.schwartz_zippel_of_fintype | ArkLib.Data.MvPolynomial.Interpolation:41 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {σ : Type u_1} [inst : DecidableEq σ] {R : Type u_2} [inst_1 : CommRing R] [IsDomain R] [inst_3 : DecidableEq R]
+  [inst_4 : Fintype σ] {p : MvPolynomial σ R},
+  p ≠ 0 →
+    ∀ (S : σ → Finset R),
+      ↑{x ∈ Fintype.piFinset fun i ↦ S i | (MvPolynomial.eval x) p = 0}.card / ∏ i, ↑(S i).card ≤
+        ∑ i, ↑(MvPolynomial.degreeOf i p) / ↑(S i).card
+info: MidfallSecurity/Audit/Vcvio.lean:33:0: USABLE MvPolynomial.schwartz_zippel' | ArkLib.Data.MvPolynomial.Interpolation:76 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {σ : Type u_1} [inst : DecidableEq σ] {R : Type u_2} [inst_1 : CommRing R] [IsDomain R] [inst_3 : DecidableEq R]
+  {p : MvPolynomial σ R},
+  p ≠ 0 →
+    ∀ (S : σ → Finset R),
+      ↑{x ∈ p.vars.pi S | (MvPolynomial.eval (MvPolynomial.Function.extendDomain x)) p = 0}.card /
+          ∏ i ∈ p.vars, ↑(S i).card ≤
+        ∑ i ∈ p.vars, ↑(MvPolynomial.degreeOf i p) / ↑(S i).card
+info: MidfallSecurity/Audit/Vcvio.lean:34:0: SORRYSCAN prefixes [VCVio,
+ ToMathlib,
+ PolyFun,
+ ToCslib,
+ Cslib,
+ CompPoly]: 8586 declarations read, 0 mention sorryAx directly
+⚠ [7052/7052] Ran MidfallSecurity.Audit.Vcvio:irArts
+warning: MidfallSecurity/Audit/Vcvio.lean: imports `ArkLib.Data.MvPolynomial.Interpolation` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: MidfallSecurity/Audit/Vcvio.lean: imports `Mathlib.Algebra.MvPolynomial.SchwartzZippel` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+Build completed successfully (7052 jobs).
+lake build MidfallSecurity.Audit.Kzg MidfallSecurity.Audit.Reduction    25.29s user 17.05s system 152% cpu 27.682 total

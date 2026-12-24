@@ -1,0 +1,11 @@
+import Mathlib.Data.Set.Card
+import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+open Set
+#check @Set.encard_coe_eq_coe_finsetCard
+#check @Set.encard_le_encard
+#check @Set.encard_mono
+#check @Set.encard_union_le
+#check @Set.encard_univ
+#check @Set.biUnion_insert
+#check @ENat.card_eq_coe_fintype_card
+#check @Set.encard_le_card

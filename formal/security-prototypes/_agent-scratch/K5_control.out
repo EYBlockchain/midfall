@@ -1,0 +1,20 @@
+'Midfall.Security.ToyAccept.toy_rejects_bad_eval' depends on axioms: [propext, Classical.choice, Quot.sound]
+        9.38 real         6.68 user         2.40 sys
+          3799859200  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              363746  page reclaims
+                 366  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   1  signals received
+                 110  voluntary context switches
+               14543  involuntary context switches
+            12083508  instructions retired
+             8742733  cycles elapsed
+             1081584  peak memory footprint
+exit 0

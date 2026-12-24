@@ -1,0 +1,106 @@
+⚠ [3055/3145] Replayed Midfall.Reference.Common.Curve
+warning: Midfall/Reference/Common/Curve.lean: imports `Mathlib.Algebra.Module.LinearMap.Basic` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: Midfall/Reference/Common/Curve.lean: imports `Mathlib.Algebra.Group.Equiv.TypeTags` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: Midfall/Reference/Common/Curve.lean: imports `ArkLib.Data.GroupTheory.PrimeOrder` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3056/3145] Ran Midfall.Reference.Common.Curve:irArts
+warning: Midfall/Reference/Common/Curve.lean: imports `Mathlib.Algebra.Module.LinearMap.Basic` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: Midfall/Reference/Common/Curve.lean: imports `Mathlib.Algebra.Group.Equiv.TypeTags` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: Midfall/Reference/Common/Curve.lean: imports `ArkLib.Data.GroupTheory.PrimeOrder` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3063/3145] Replayed Midfall.Reference.Common.Bytes
+warning: Midfall/Reference/Common/Bytes.lean: imports `Mathlib.Data.BitVec` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+info: Midfall/Reference/Common/Bytes.lean:684:0: 'byteArrayReflBEq' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: Midfall/Reference/Common/Bytes.lean:685:0: 'ByteArray.beq_self' depends on axioms: [propext, Classical.choice, Quot.sound]
+⚠ [3064/3145] Ran Midfall.Reference.Common.Bytes:irArts
+warning: Midfall/Reference/Common/Bytes.lean: imports `Mathlib.Data.BitVec` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3082/3145] Replayed Midfall.Reference.Exec.Arith
+warning: Midfall/Reference/Exec/Arith.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3083/3145] Ran Midfall.Reference.Exec.Arith:irArts
+warning: Midfall/Reference/Exec/Arith.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3084/3145] Replayed Midfall.Reference.Exec.Circuit
+warning: Midfall/Reference/Exec/Circuit.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3085/3145] Ran Midfall.Reference.Exec.Circuit:irArts
+warning: Midfall/Reference/Exec/Circuit.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3094/3145] Replayed Midfall.Reference.Exec.Kzg.Utils
+warning: Midfall/Reference/Exec/Kzg/Utils.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3095/3145] Ran Midfall.Reference.Exec.Kzg.Utils:irArts
+warning: Midfall/Reference/Exec/Kzg/Utils.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3468/3514] Replayed Midfall.Reference.Exec.Accumulator
+warning: Midfall/Reference/Exec/Accumulator.lean:1416:49: exponent 384 exceeds the threshold 256, exponentiation operation was not evaluated, use `set_option exponentiation.threshold <num>` to set a new threshold
+⚠ [3470/3514] Replayed Midfall.Reference.Common.Word
+warning: Midfall/Reference/Common/Word.lean: imports `Mathlib.Data.BitVec` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3471/3514] Ran Midfall.Reference.Common.Word:irArts
+warning: Midfall/Reference/Common/Word.lean: imports `Mathlib.Data.BitVec` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+✔ [3476/3514] Built Midfall.Reference.Exec.Transcript (4.9s)
+✔ [3478/3514] Built Midfall.Reference.Exec.Permutation (4.3s)
+⚠ [3480/3514] Built Midfall.Reference.Exec.Kzg.MultiOpen (6.3s)
+warning: Midfall/Reference/Exec/Kzg/MultiOpen.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: Midfall/Reference/Exec/Kzg/MultiOpen.lean:115:5: Variable name `g1` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _g1
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+warning: Midfall/Reference/Exec/Kzg/MultiOpen.lean:149:37: Variable name `P` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _P
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+⚠ [3481/3514] Ran Midfall.Reference.Exec.Kzg.MultiOpen:irArts
+warning: Midfall/Reference/Exec/Kzg/MultiOpen.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3482/3514] Built Midfall.Reference.Exec.VerifyingKey (3.7s)
+warning: Midfall/Reference/Exec/VerifyingKey.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3483/3514] Ran Midfall.Reference.Exec.VerifyingKey:irArts
+warning: Midfall/Reference/Exec/VerifyingKey.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+✔ [3484/3514] Built Midfall.Reference.Exec.Logup (4.0s)
+✔ [3486/3514] Built Midfall.Reference.Exec.Trash (3.0s)
+⚠ [3488/3514] Built Midfall.Reference.Exec.Pcs (3.7s)
+warning: Midfall/Reference/Exec/Pcs.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3489/3514] Ran Midfall.Reference.Exec.Pcs:irArts
+warning: Midfall/Reference/Exec/Pcs.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3490/3514] Built Midfall.Reference.Exec.Linearization (3.5s)
+warning: Midfall/Reference/Exec/Linearization.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3491/3514] Ran Midfall.Reference.Exec.Linearization:irArts
+warning: Midfall/Reference/Exec/Linearization.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3492/3514] Built Midfall.Reference.Exec.Verifier (4.5s)
+warning: Midfall/Reference/Exec/Verifier.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3493/3514] Ran Midfall.Reference.Exec.Verifier:irArts
+warning: Midfall/Reference/Exec/Verifier.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+✔ [3494/3514] Built Midfall.Reference.Exec.Native (3.2s)
+⚠ [3496/3514] Built Midfall.Reference.AccumulatorVerdict (5.9s)
+warning: Midfall/Reference/AccumulatorVerdict.lean:1462:8: `String.lt_iff` has been deprecated: Use `String.toList_lt_toList_iff` instead
+
+Note: The updated constant has a different type:
+  ∀ {s t : String}, s.toList < t.toList ↔ s < t
+instead of
+  ∀ {s t : String}, s < t ↔ s.toList < t.toList
+✔ [3498/3514] Built Midfall.Reference.Exec.TranscriptLog (6.6s)
+✔ [3500/3514] Built Midfall.Reference.Exec.NativeIffMsgs (3.6s)
+✔ [3502/3514] Built Midfall.Reference.Exec.TranscriptLogSized (4.3s)
+⚠ [3504/3514] Built Midfall.Reference.Calldata.Codec (6.9s)
+warning: Midfall/Reference/Calldata/Codec.lean:1351:6: exponent 384 exceeds the threshold 256, exponentiation operation was not evaluated, use `set_option exponentiation.threshold <num>` to set a new threshold
+✔ [3506/3514] Built Midfall.Reference.Verdict (2.0s)
+✔ [3508/3514] Built Midfall.Reference.Accepts (4.2s)
+ℹ [3510/3514] Built MidfallSecurity.Imports (3.7s)
+info: MidfallSecurity/Imports.lean:36:0: @verify : {p : ℕ} →
+  [inst : Fact (Nat.Prime p)] →
+    {G₁ G₂ Gₜ : Type} →
+      [inst_1 : Group G₁] →
+        [inst_2 : Group G₂] →
+          [inst_3 : Group Gₜ] →
+            [inst_4 : PrimeOrderWith G₁ p] →
+              [inst_5 : PrimeOrderWith G₂ p] →
+                [inst_6 : PrimeOrderWith Gₜ p] →
+                  [inst_7 : Module (ZMod p) (Additive G₁)] →
+                    [inst_8 : Module (ZMod p) (Additive G₂)] →
+                      [inst_9 : Module (ZMod p) (Additive Gₜ)] →
+                        [P : AdmissiblePairing G₁ G₂ Gₜ] →
+                          VerifierEnv p G₁ G₂ Gₜ →
+                            Hash →
+                              Features →
+                                ParamsVerifierKZG G₁ G₂ →
+                                  VerifyingKey (Fr p) G₁ → Array (Fr p) → Bytes → Except Fault Unit
+info: MidfallSecurity/Imports.lean:54:0: 'Midfall.Security.verify_accepts_of_accepts' depends on axioms: [propext, Classical.choice, Quot.sound]
+✔ [3512/3514] Built MidfallSecurity (2.4s)
+Build completed successfully (3514 jobs).
+lake build MidfallSecurity  52.16s user 22.98s system 127% cpu 58.832 total

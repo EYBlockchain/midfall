@@ -1,0 +1,370 @@
+⚠ [3055/3219] Replayed Midfall.Reference.Common.Curve
+warning: Midfall/Reference/Common/Curve.lean: imports `Mathlib.Algebra.Module.LinearMap.Basic` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: Midfall/Reference/Common/Curve.lean: imports `Mathlib.Algebra.Group.Equiv.TypeTags` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: Midfall/Reference/Common/Curve.lean: imports `ArkLib.Data.GroupTheory.PrimeOrder` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3056/3219] Ran Midfall.Reference.Common.Curve:irArts
+warning: Midfall/Reference/Common/Curve.lean: imports `Mathlib.Algebra.Module.LinearMap.Basic` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: Midfall/Reference/Common/Curve.lean: imports `Mathlib.Algebra.Group.Equiv.TypeTags` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: Midfall/Reference/Common/Curve.lean: imports `ArkLib.Data.GroupTheory.PrimeOrder` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3063/3219] Replayed Midfall.Reference.Common.Bytes
+warning: Midfall/Reference/Common/Bytes.lean: imports `Mathlib.Data.BitVec` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+info: Midfall/Reference/Common/Bytes.lean:684:0: 'byteArrayReflBEq' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: Midfall/Reference/Common/Bytes.lean:685:0: 'ByteArray.beq_self' depends on axioms: [propext, Classical.choice, Quot.sound]
+⚠ [3064/3219] Ran Midfall.Reference.Common.Bytes:irArts
+warning: Midfall/Reference/Common/Bytes.lean: imports `Mathlib.Data.BitVec` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3082/3219] Replayed Midfall.Reference.Exec.Arith
+warning: Midfall/Reference/Exec/Arith.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3083/3219] Ran Midfall.Reference.Exec.Arith:irArts
+warning: Midfall/Reference/Exec/Arith.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3084/3219] Replayed Midfall.Reference.Exec.Circuit
+warning: Midfall/Reference/Exec/Circuit.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3085/3219] Ran Midfall.Reference.Exec.Circuit:irArts
+warning: Midfall/Reference/Exec/Circuit.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3094/3219] Replayed Midfall.Reference.Exec.VerifyingKey
+warning: Midfall/Reference/Exec/VerifyingKey.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3095/3219] Ran Midfall.Reference.Exec.VerifyingKey:irArts
+warning: Midfall/Reference/Exec/VerifyingKey.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3100/3219] Replayed Midfall.Reference.Exec.Kzg.Utils
+warning: Midfall/Reference/Exec/Kzg/Utils.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3101/3219] Ran Midfall.Reference.Exec.Kzg.Utils:irArts
+warning: Midfall/Reference/Exec/Kzg/Utils.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3102/3219] Replayed Midfall.Reference.Exec.Kzg.MultiOpen
+warning: Midfall/Reference/Exec/Kzg/MultiOpen.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: Midfall/Reference/Exec/Kzg/MultiOpen.lean:115:5: Variable name `g1` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _g1
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+warning: Midfall/Reference/Exec/Kzg/MultiOpen.lean:149:37: Variable name `P` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _P
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+⚠ [3103/3219] Ran Midfall.Reference.Exec.Kzg.MultiOpen:irArts
+warning: Midfall/Reference/Exec/Kzg/MultiOpen.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3104/3219] Replayed Midfall.Reference.Exec.Pcs
+warning: Midfall/Reference/Exec/Pcs.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3105/3219] Ran Midfall.Reference.Exec.Pcs:irArts
+warning: Midfall/Reference/Exec/Pcs.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3110/3219] Replayed Midfall.Reference.Exec.Linearization
+warning: Midfall/Reference/Exec/Linearization.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3111/3219] Ran Midfall.Reference.Exec.Linearization:irArts
+warning: Midfall/Reference/Exec/Linearization.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3112/3219] Replayed Midfall.Reference.Exec.Verifier
+warning: Midfall/Reference/Exec/Verifier.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3113/3219] Ran Midfall.Reference.Exec.Verifier:irArts
+warning: Midfall/Reference/Exec/Verifier.lean: imports `Mathlib.Algebra.Field.ZMod` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3491/3599] Replayed Midfall.Reference.Exec.Accumulator
+warning: Midfall/Reference/Exec/Accumulator.lean:1416:49: exponent 384 exceeds the threshold 256, exponentiation operation was not evaluated, use `set_option exponentiation.threshold <num>` to set a new threshold
+⚠ [3493/3599] Replayed Midfall.Reference.Common.Word
+warning: Midfall/Reference/Common/Word.lean: imports `Mathlib.Data.BitVec` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3494/3599] Ran Midfall.Reference.Common.Word:irArts
+warning: Midfall/Reference/Common/Word.lean: imports `Mathlib.Data.BitVec` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [3499/3599] Replayed Midfall.Reference.Calldata.Codec
+warning: Midfall/Reference/Calldata/Codec.lean:1351:6: exponent 384 exceeds the threshold 256, exponentiation operation was not evaluated, use `set_option exponentiation.threshold <num>` to set a new threshold
+⚠ [3505/3599] Replayed Midfall.Reference.AccumulatorVerdict
+warning: Midfall/Reference/AccumulatorVerdict.lean:1462:8: `String.lt_iff` has been deprecated: Use `String.toList_lt_toList_iff` instead
+
+Note: The updated constant has a different type:
+  ∀ {s t : String}, s.toList < t.toList ↔ s < t
+instead of
+  ∀ {s t : String}, s < t ↔ s.toList < t.toList
+⚠ [4166/4450] Replayed Midfall.Spec.Assumptions.TwoAdicity
+warning: Midfall/Spec/Assumptions/TwoAdicity.lean: imports `Mathlib.FieldTheory.Finite.Basic` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [4167/4450] Ran Midfall.Spec.Assumptions.TwoAdicity:irArts
+warning: Midfall/Spec/Assumptions/TwoAdicity.lean: imports `Mathlib.FieldTheory.Finite.Basic` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+✔ [4183/4585] Built YulSemantics.Dialect.EVMOp (1.0s)
+✔ [4185/4585] Built YulSemantics.Dialect.EVMExec (920ms)
+✔ [4187/4585] Built Midfall.Proofs.Lists (2.5s)
+✔ [4189/4585] Built Midfall.Spec.Exclusions (3.8s)
+✔ [4191/4585] Built Midfall.Proofs.Grouping.Firsts (2.9s)
+✔ [4193/4585] Built Midfall.Spec.Schedule (5.9s)
+⚠ [4195/4585] Built Midfall.Proofs.Quotient.Affine (3.4s)
+warning: Midfall/Proofs/Quotient/Affine.lean: imports `Mathlib.Tactic.Ring` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [4196/4585] Ran Midfall.Proofs.Quotient.Affine:irArts
+warning: Midfall/Proofs/Quotient/Affine.lean: imports `Mathlib.Tactic.Ring` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+✔ [4197/4585] Built Midfall.Reference.ZeroSafe (2.5s)
+✔ [4199/4585] Built Midfall.Proofs.Grouping.Pass1 (1.0s)
+✔ [4201/4585] Built Midfall.Proofs.Quotient.Shapes (1.8s)
+✔ [4203/4585] Built Midfall.Gen.Plan.Schedule (1.0s)
+✔ [4205/4585] Built Midfall.Proofs.Grouping.Passes (1.9s)
+✔ [4207/4585] Built Midfall.Proofs.Quotient.Modarith (1.9s)
+✔ [4209/4585] Built Midfall.Proofs.Algebra.Schedule.Reads (1.9s)
+✔ [4211/4585] Built Midfall.Proofs.Grouping.Result (1.8s)
+⚠ [4213/4585] Built YulSemantics.Dialect.EVM (9.9s)
+warning: YulSemantics/Dialect/EVM.lean:250:65: `if_neg` has been deprecated: Use `ite_eq_right` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
+warning: YulSemantics/Dialect/EVM.lean:296:65: `if_neg` has been deprecated: Use `ite_eq_right` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
+warning: YulSemantics/Dialect/EVM.lean:337:51: `if_neg` has been deprecated: Use `ite_eq_right` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
+✔ [4215/4585] Built Midfall.Proofs.Algebra.Schedule.Walk (2.6s)
+✔ [4217/4585] Built Midfall.Ir.LoopHead (380ms)
+✔ [4219/4585] Built Midfall.Proofs.Grouping.Rename (1.9s)
+✔ [4221/4585] Built YulSemantics.Syntax (1.1s)
+⚠ [4223/4585] Built YulSemantics.ObjectRun (614ms)
+warning: YulSemantics/ObjectRun.lean:82:6: `if_pos` has been deprecated: Use `ite_eq_left` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵p̵o̵s̵i̲t̲e̲_̲e̲q̲_̲l̲e̲f̲t̲
+⚠ [4225/4585] Built YulSemantics.FibExample (1.1s)
+warning: YulSemantics/FibExample.lean:188:6: `if_pos` has been deprecated: Use `ite_eq_left` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵p̵o̵s̵i̲t̲e̲_̲e̲q̲_̲l̲e̲f̲t̲
+✔ [4227/4585] Built YulSemantics.Examples (1.3s)
+⚠ [4229/4585] Built YulSemantics.Adequacy (2.3s)
+warning: YulSemantics/Adequacy.lean:261:34: `if_neg` has been deprecated: Use `ite_eq_right` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
+warning: YulSemantics/Adequacy.lean:396:46: `if_neg` has been deprecated: Use `ite_eq_right` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
+warning: YulSemantics/Adequacy.lean:419:46: `if_neg` has been deprecated: Use `ite_eq_right` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
+✔ [4231/4585] Built YulSemantics.PrettyPrint (1.6s)
+✔ [4233/4585] Built YulSemantics.Determinism (4.1s)
+✔ [4235/4585] Built YulSemantics.Observation (243ms)
+✔ [4237/4585] Built YulSemantics (234ms)
+✔ [4239/4585] Built Midfall.Ir.Cst (435ms)
+✔ [4241/4585] Built Midfall.Proofs.Yul.Word (436ms)
+✔ [4243/4585] Built Midfall.Gen.Print (421ms)
+✔ [4245/4585] Built Midfall.Gen.SolText (393ms)
+✔ [4247/4585] Built Midfall.Proofs.Algebra.Schedule.Queries (5.0s)
+✔ [4249/4585] Built Midfall.Ir.Layout (1.6s)
+✔ [4251/4585] Built Midfall.Gen.Names (318ms)
+✔ [4253/4585] Built Midfall.Ir.Entry (451ms)
+✔ [4255/4585] Built Midfall.Ir.Blocks.Regions (671ms)
+✔ [4257/4585] Built Midfall.Proofs.Yul.Bytes (962ms)
+✔ [4259/4585] Built Midfall.Ir.Expr (1.2s)
+✔ [4261/4585] Built Midfall.Ir.Blocks.Transcript.Plan (448ms)
+✔ [4263/4585] Built Midfall.Ir.Code (447ms)
+✔ [4265/4585] Built Midfall.Gen.Plan.Quotient.Consts (1.9s)
+✔ [4267/4585] Built Midfall.Ir.Sem (374ms)
+✔ [4269/4585] Built Midfall.Ir.World (325ms)
+✔ [4271/4585] Built Midfall.Proofs.Algebra.Rules (753ms)
+✔ [4273/4585] Built Midfall.Ir.Qvm.Instr (2.9s)
+✔ [4275/4585] Built Midfall.Ir.Check (1.0s)
+✔ [4277/4585] Built Midfall.Proofs.Algebra.Stages.Runs (308ms)
+✔ [4279/4585] Built Midfall.Ir.PCode (450ms)
+✔ [4281/4585] Built Midfall.Ir.Blocks.Comments.Final (583ms)
+✔ [4282/4585] Built Midfall.Ir.Blocks.Comments.Shell (622ms)
+✔ [4285/4585] Built Midfall.Ir.Blocks.Comments.Pairing (623ms)
+✔ [4287/4585] Built Midfall.Ir.Blocks.Comments.BatchInvert (606ms)
+✔ [4289/4585] Built Midfall.Gen.ToCst (764ms)
+✔ [4291/4585] Built Midfall.Ir.Blocks.Comments.Accumulator (793ms)
+✔ [4293/4585] Built Midfall.Ir.Blocks.Comments.Helpers (341ms)
+✔ [4295/4585] Built Midfall.Ir.Blocks.Quotient.Layout (956ms)
+✔ [4297/4585] Built Midfall.Ir.Blocks.Opening.Plan (927ms)
+✔ [4299/4585] Built Midfall.Ir.Blocks.Shell (394ms)
+✔ [4301/4585] Built Midfall.Ir.Blocks.Comments.Linearization (499ms)
+✔ [4303/4585] Built Midfall.Ir.Helpers (573ms)
+✔ [4305/4585] Built Midfall.Ir.Blocks.Comments.VkLoad (537ms)
+✔ [4307/4585] Built Midfall.Ir.Blocks.Comments.Lagrange (520ms)
+✔ [4309/4585] Built Midfall.Ir.Blocks.Comments.Opening (523ms)
+✔ [4311/4585] Built Midfall.Ir.Blocks.Comments.Transcript (611ms)
+✔ [4313/4585] Built Midfall.Ir.Blocks.Comments.Quotient (732ms)
+✔ [4315/4585] Built Midfall.Ir.Blocks.Final (561ms)
+✔ [4317/4585] Built Midfall.Ir.Blocks.Transcript.Absorb (586ms)
+✔ [4319/4585] Built Midfall.Ir.Blocks.Linearization (613ms)
+✔ [4321/4585] Built Midfall.Proofs.Algebra.Word.ModR (604ms)
+✔ [4323/4585] Built Midfall.Ir.Blocks.VkLoad (685ms)
+✔ [4325/4585] Built Midfall.Ir.Blocks.Opening (728ms)
+✔ [4327/4585] Built Midfall.Spec.Externals (23s)
+✔ [4329/4585] Built Midfall.Ir.Blocks.BatchInvert (852ms)
+✔ [4330/4585] Built Midfall.Ir.Blocks.Transcript.Reads (901ms)
+✔ [4332/4585] Built Midfall.Gen.Plan.Quotient.Instr (3.3s)
+✔ [4334/4585] Built Midfall.Ir.Blocks.Quotient.Arms (734ms)
+✔ [4337/4585] Built Midfall.Ir.Blocks.Pairing (677ms)
+✔ [4338/4585] Built Midfall.Ir.Blocks.AbiShape (676ms)
+✔ [4340/4585] Built Midfall.Ir.Blocks.Opening.FinalMsm (917ms)
+✔ [4341/4585] Built Midfall.Ir.Blocks.Opening.FEval (929ms)
+✔ [4343/4585] Built Midfall.Ir.Blocks.Lagrange (1.1s)
+✔ [4347/4585] Built Midfall.Ir.Blocks.Transcript.Segment (990ms)
+✔ [4349/4585] Built Midfall.Proofs.Algebra.Meaning.Opening (1.9s)
+✔ [4351/4585] Built Midfall.Ir.Blocks.Quotient.Modarith7 (1.1s)
+✔ [4352/4585] Built Midfall.Ir.Blocks.Opening.PairingInputs (563ms)
+✔ [4354/4585] Built Midfall.Ir.Blocks.Transcript (460ms)
+✔ [4357/4585] Built Midfall.Ir.Blocks.Opening.Rotations (738ms)
+✔ [4359/4585] Built Midfall.Ir.Blocks.Opening.EvalSets (924ms)
+✔ [4361/4585] Built Midfall.Ir.Blocks.Quotient.Records (686ms)
+✔ [4363/4585] Built Midfall.Spec.Precompiles (3.0s)
+✔ [4365/4585] Built Midfall.Ir.Blocks.Accumulator (1.8s)
+✔ [4367/4585] Built Midfall.Ir.Blocks.Opening.Segment (705ms)
+✔ [4369/4585] Built Midfall.Ir.Blocks.Quotient.Dispatch (672ms)
+✔ [4371/4585] Built Midfall.Gen.Plan.Quotient.Compact (3.7s)
+✔ [4373/4585] Built Midfall.Ir.Blocks.Quotient.Block (608ms)
+✔ [4375/4585] Built Midfall.Gen.Plan.Quotient.Fold (3.9s)
+✔ [4377/4585] Built Midfall.Gen.Plan.Quotient.Fuse (4.2s)
+✔ [4379/4585] Built Midfall.Proofs.Quotient (576ms)
+✔ [4381/4585] Built Midfall.Ir.Blocks.Quotient.Steps (4.9s)
+✔ [4383/4585] Built Midfall.Ir.Blocks.Quotient.Emit (664ms)
+✔ [4385/4585] Built Midfall.Ir.Blocks.Quotient.Prologue (445ms)
+✔ [4387/4585] Built Midfall.Ir.Blocks.Quotient.Lookup (557ms)
+✔ [4389/4585] Built Midfall.Proofs.Algebra.Meaning.Quotient.Ma7Sem (2.2s)
+✔ [4391/4585] Built Midfall.Ir.Blocks.Quotient.Permutation (699ms)
+✔ [4393/4585] Built Midfall.Gen.Quotient (397ms)
+✔ [4395/4585] Built Midfall.Ir.Blocks.Quotient.Tail (461ms)
+✔ [4397/4585] Built Midfall.Proofs.Algebra.Meaning.Quotient.RecordsSem (659ms)
+✔ [4399/4585] Built Midfall.Gen.Plan.Quotient.Gate (2.2s)
+⚠ [4401/4585] Built Midfall.Spec.Assumptions.Eip2537 (10s)
+warning: Midfall/Spec/Assumptions/Eip2537.lean: imports `Mathlib.Data.ZMod.Basic` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: Midfall/Spec/Assumptions/Eip2537.lean: imports `Mathlib.FieldTheory.Finite.Basic` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+info: Midfall/Spec/Assumptions/Eip2537.lean:294:6: Try this:
+  [apply] ring_nf
+  
+  The `ring` tactic failed to close the goal. Use `ring_nf` to obtain a normal form.
+    
+  Note that `ring` works primarily in *commutative* rings. If you have a noncommutative ring, abelian group or module, consider using `noncomm_ring`, `abel` or `module` instead.
+⚠ [4402/4585] Ran Midfall.Spec.Assumptions.Eip2537:irArts
+warning: Midfall/Spec/Assumptions/Eip2537.lean: imports `Mathlib.Data.ZMod.Basic` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: Midfall/Spec/Assumptions/Eip2537.lean: imports `Mathlib.FieldTheory.Finite.Basic` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+✔ [4403/4585] Built Midfall.Gen.Plan.Quotient.Plans (3.2s)
+✔ [4405/4585] Built Midfall.Gen.Plan.Quotient.Program (3.6s)
+✔ [4407/4585] Built Midfall.Proofs.Quotient.Names (3.6s)
+✔ [4409/4585] Built Midfall.Proofs.Quotient.Lower (3.0s)
+✔ [4411/4585] Built Midfall.Proofs.Algebra.Meaning.Quotient.Run (5.4s)
+✔ [4413/4585] Built Midfall.Spec.Input (3.6s)
+✔ [4415/4585] Built Midfall.Gen.Plan.Quotient.Compilable (3.8s)
+✔ [4416/4585] Built Midfall.Gen.Plan.Quotient.Choice (3.0s)
+✔ [4419/4585] Built Midfall.Proofs.Quotient.Machine (4.1s)
+✔ [4421/4585] Built Midfall.Proofs.Quotient.Fusion (3.9s)
+✔ [4423/4585] Built Midfall.Gen.Plan.Direct.Program (4.6s)
+✔ [4424/4585] Built Midfall.Spec.Quotient (3.8s)
+✔ [4425/4585] Built Midfall.Spec.Accumulator (4.0s)
+✔ [4428/4585] Built Midfall.Spec.Setting (4.0s)
+✔ [4431/4585] Built Midfall.Proofs.Algebra.Word.Modexp (7.9s)
+✔ [4433/4585] Built Midfall.Spec.Shell (4.8s)
+✔ [4435/4585] Built Midfall.Gen.MemoryMap (4.7s)
+✔ [4437/4585] Built Midfall.Proofs.Quotient.Fold (5.1s)
+✔ [4439/4585] Built Midfall.Proofs.Quotient.Fuse (5.3s)
+✔ [4440/4585] Built Midfall.Proofs.Quotient.Run (5.8s)
+✔ [4442/4585] Built Midfall.Proofs.Quotient.Compact (5.2s)
+✔ [4445/4585] Built Midfall.Spec.ZeroSafeEvents (5.1s)
+✔ [4447/4585] Built Midfall.Proofs.Algebra.Field.Word (5.1s)
+✔ [4449/4585] Built Midfall.Gen.Plan.Direct.Recognize (5.5s)
+✔ [4450/4585] Built Midfall.Spec.Verdict (4.8s)
+✔ [4453/4585] Built Midfall.Proofs.Quotient.Takes (5.7s)
+✔ [4455/4585] Built Midfall.Gen.Constants (3.7s)
+✔ [4457/4585] Built Midfall.Spec.Text (5.4s)
+✔ [4459/4585] Built Midfall.Proofs.Quotient.Values (4.3s)
+✔ [4461/4585] Built Midfall.Gen.KeyContract (4.0s)
+✔ [4463/4585] Built Midfall.Proofs.ZeroSafe.Ties (4.0s)
+✔ [4465/4585] Built Midfall.Proofs.Algebra.Stages.Refine (3.8s)
+✔ [4467/4585] Built Midfall.Proofs.Quotient.Grow (4.2s)
+✔ [4469/4585] Built Midfall.Proofs.Quotient.Program (4.7s)
+✔ [4471/4585] Built Midfall.Gen.Plan.Protocol (6.2s)
+✔ [4473/4585] Built Midfall.Gen.Shell (3.3s)
+✔ [4475/4585] Built Midfall.Proofs.Quotient.Lines (2.0s)
+✔ [4477/4585] Built Midfall.Proofs.Algebra.Stages.Scope (2.8s)
+✔ [4479/4585] Built Midfall.Proofs.Algebra.Stages.QuotientAdds (3.1s)
+✔ [4481/4585] Built Midfall.Gen.Plan.ProofLayout (2.0s)
+✔ [4483/4585] Built Midfall.Proofs.Domain (3.2s)
+✔ [4485/4585] Built Midfall.Gen.Printable (2.9s)
+✔ [4487/4585] Built Midfall.Gen.Plan.Opening (3.2s)
+✔ [4489/4585] Built Midfall.Gen.Main (3.9s)
+✔ [4491/4585] Built Midfall.Proofs.Algebra.Stages.QuotientSum (2.3s)
+✔ [4493/4585] Built Midfall.Gen.Plan.Blocks (1.9s)
+✔ [4495/4585] Built Midfall.Gen.Plan.Key (1.9s)
+✔ [4497/4585] Built Midfall.Gen.Plan.Quotient.Parts (2.0s)
+✔ [4499/4585] Built Midfall.Gen.Plan.Direct.Block (3.6s)
+✔ [4501/4585] Built Midfall.Proofs.Code (3.5s)
+✔ [4503/4585] Built Midfall.Gen.Plan.Direct.Place (3.7s)
+✔ [4505/4585] Built Midfall.Gen.Plan.Quotient.Condition (3.7s)
+✔ [4507/4585] Built Midfall.Gen.Plan.Quotient.Certificate (3.8s)
+✔ [4509/4585] Built Midfall.Proofs.Quotient.Gates (3.8s)
+✔ [4511/4585] Built Midfall.Gen.Plan.Direct.Comment (1.0s)
+✔ [4513/4585] Built Midfall.Proofs.Quotient.Wf (2.1s)
+✔ [4515/4585] Built Midfall.Gen.Plan.Direct.Constants (2.2s)
+✔ [4517/4585] Built Midfall.Gen.Plan.Direct.Tree (2.2s)
+✔ [4519/4585] Built Midfall.Proofs.Quotient.Total (3.1s)
+✔ [4521/4585] Built Midfall.Gen.Plan.Direct.Functions (2.3s)
+✔ [4523/4585] Built Midfall.Gen.Plan.Direct.Section (2.0s)
+✔ [4525/4585] Built Midfall.Gen.Plan.Direct.Parts (1.0s)
+✔ [4527/4585] Built Midfall.Gen.Plan.Direct.Condition (2.0s)
+✔ [4529/4585] Built Midfall.Gen.Plan.Compiler (1.9s)
+✔ [4531/4585] Built Midfall.Spec.Supported (1.0s)
+✔ [4533/4585] Built Midfall.Statements (1.8s)
+✔ [4535/4585] Built Midfall.Gen.Assemble (1.8s)
+✔ [4537/4585] Built Midfall.Gen.Plan.Build (1.9s)
+✔ [4539/4585] Built Midfall.Proofs.Addresses (2.6s)
+✔ [4541/4585] Built Midfall.Proofs.Planned (2.8s)
+✔ [4543/4585] Built Midfall.Proofs.Grouping.Model (1.8s)
+✔ [4545/4585] Built Midfall.Proofs.Algebra.Schedule.PointSets (1.9s)
+✔ [4547/4585] Built Midfall.Proofs.Algebra.Schedule.Opening (1.9s)
+✔ [4549/4585] Built Midfall.Proofs.Algebra.Schedule.Facts (1.0s)
+✔ [4551/4585] Built Midfall.Proofs.Algebra.Stages.Parts (1.9s)
+✔ [4553/4585] Built Midfall.Proofs.Algebra.Stages.Compare (1.9s)
+✔ [4555/4585] Built Midfall.Proofs.Algebra.Stages.Chain (2.0s)
+✔ [4557/4585] Built Midfall.Proofs.Algebra.Stages.Transcript (2.1s)
+✔ [4559/4585] Built Midfall.Proofs.Algebra.Stages.Early (2.2s)
+✔ [4561/4585] Built Midfall.Proofs.Algebra.Stages.Quotient (2.3s)
+✔ [4563/4585] Built Midfall.Proofs.Algebra.Stages.EarlyRel (2.9s)
+✔ [4565/4585] Built Midfall.Proofs.Algebra.Stages.TranscriptRel (2.2s)
+✔ [4567/4585] Built Midfall.Proofs.Algebra.Stages.QuotientRel (2.3s)
+✔ [4569/4585] Built Midfall.Proofs.Algebra.Stages.QuotientCommon (1.9s)
+✔ [4571/4585] Built Midfall.Proofs.Algebra.Stages.QuotientPlan (2.2s)
+✔ [4573/4585] Built Midfall.Proofs.Algebra.Stages.QuotientFamilies (2.1s)
+✔ [4575/4585] Built Midfall.Proofs.Algebra.Stages.QuotientEval (2.2s)
+✔ [4577/4585] Built Midfall.Proofs.Algebra.Stages.QuotientV.Lookup (2.1s)
+✔ [4579/4585] Built Midfall.Proofs.ZeroSafe.Bridges (2.1s)
+ℹ [4581/4585] Built MidfallSecurity.Imports (1.0s)
+info: MidfallSecurity/Imports.lean:44:0: @verify : {p : ℕ} →
+  [inst : Fact (Nat.Prime p)] →
+    {G₁ G₂ Gₜ : Type} →
+      [inst_1 : Group G₁] →
+        [inst_2 : Group G₂] →
+          [inst_3 : Group Gₜ] →
+            [inst_4 : PrimeOrderWith G₁ p] →
+              [inst_5 : PrimeOrderWith G₂ p] →
+                [inst_6 : PrimeOrderWith Gₜ p] →
+                  [inst_7 : Module (ZMod p) (Additive G₁)] →
+                    [inst_8 : Module (ZMod p) (Additive G₂)] →
+                      [inst_9 : Module (ZMod p) (Additive Gₜ)] →
+                        [P : AdmissiblePairing G₁ G₂ Gₜ] →
+                          VerifierEnv p G₁ G₂ Gₜ →
+                            Hash →
+                              Features →
+                                ParamsVerifierKZG G₁ G₂ →
+                                  VerifyingKey (Fr p) G₁ → Array (Fr p) → Bytes → Except Fault Unit
+info: MidfallSecurity/Imports.lean:45:0: @ZeroSafe.Accepts : {p : ℕ} →
+  [inst : Fact (Nat.Prime p)] →
+    {G₁ G₂ Gₜ : Type} →
+      [inst_1 : Group G₁] →
+        [inst_2 : Group G₂] →
+          [inst_3 : Group Gₜ] →
+            [inst_4 : PrimeOrderWith G₁ p] →
+              [inst_5 : PrimeOrderWith G₂ p] →
+                [inst_6 : PrimeOrderWith Gₜ p] →
+                  [inst_7 : Module (ZMod p) (Additive G₁)] →
+                    [inst_8 : Module (ZMod p) (Additive G₂)] →
+                      [inst_9 : Module (ZMod p) (Additive Gₜ)] →
+                        [P : AdmissiblePairing G₁ G₂ Gₜ] →
+                          VerifierEnv p G₁ G₂ Gₜ →
+                            Hash →
+                              Features →
+                                ParamsVerifierKZG G₁ G₂ →
+                                  VerifyingKey (Fr p) G₁ → ℕ → Option AccumulatorEncoding → Bytes → Prop
+info: MidfallSecurity/Imports.lean:46:0: @Proofs.ZeroSafe.zeroSafe_accepts_of_accepts : ∀ {p : ℕ} [inst : Fact (Nat.Prime p)] {G₁ G₂ Gₜ : Type}
+  [inst_1 : Group G₁] [inst_2 : Group G₂] [inst_3 : Group Gₜ] [inst_4 : PrimeOrderWith G₁ p]
+  [inst_5 : PrimeOrderWith G₂ p] [inst_6 : PrimeOrderWith Gₜ p] [inst_7 : Module (ZMod p) (Additive G₁)]
+  [inst_8 : Module (ZMod p) (Additive G₂)] [inst_9 : Module (ZMod p) (Additive Gₜ)] [P : AdmissiblePairing G₁ G₂ Gₜ]
+  (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features) (params : ParamsVerifierKZG G₁ G₂)
+  (vk : VerifyingKey (Fr p) G₁) (ni : ℕ) (acc : Option AccumulatorEncoding) (cd : Bytes),
+  Accepts E H F params vk ni acc cd → ZeroSafe.Accepts E H F params vk ni acc cd
+info: MidfallSecurity/Imports.lean:64:0: 'Midfall.Security.verify_accepts_of_accepts' depends on axioms: [propext, Classical.choice, Quot.sound]
+✔ [4583/4585] Built MidfallSecurity (1.7s)
+Build completed successfully (4585 jobs).
+lake build MidfallSecurity  297.77s user 156.83s system 343% cpu 2:12.33 total

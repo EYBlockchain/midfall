@@ -1,0 +1,28 @@
+security-prototypes/toy-accept/attempts/K2_decide.lean:9:2: error: Tactic `decide` failed to reduce
+  @decide (isOk (verifyMsgs env toyHash Features.solidity params vkLit inst msgsLit) = true)
+    (instDecidableEqBool (isOk (verifyMsgs env toyHash Features.solidity params vkLit inst msgsLit)) true)
+to `true` or `false`.
+
+After unfolding the instances `instDecidableEqBool`, `instDecidableEqNat`, `instDecidableNot`, `Bool.decEq`, `Nat.decEq`, `Nat.decLe`, and `Nat.decLt`, reduction got stuck at
+  match verifyMsgs env toyHash Features.solidity params vkLit inst msgsLit with
+  | Except.ok a => true
+  | Except.error a => false
+        3.72 real         1.41 user         2.14 sys
+          2043297792  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              256378  page reclaims
+                 402  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   1  signals received
+                 113  voluntary context switches
+                7652  involuntary context switches
+            11274867  instructions retired
+             7596048  cycles elapsed
+             1081584  peak memory footprint
+exit 1

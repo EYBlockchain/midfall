@@ -1,0 +1,166 @@
+ℹ [1/405] Replayed MidfallSecurity.Audit.Tool
+info: MidfallSecurity/Audit/Tool.lean:106:0: UNUSABLE Midfall.Security.Audit.SelfTest.withSorry | (this file):102 | theorem | axioms [sorryAx]
+1 = 1
+info: MidfallSecurity/Audit/Tool.lean:106:0: USABLE Midfall.Security.Audit.SelfTest.proved | (this file):104 | theorem | axioms []
+1 = 1
+info: MidfallSecurity/Audit/Tool.lean:107:0: SORRYSCAN prefixes [MidfallSecurity]: 0 declarations read, 0 mention sorryAx directly
+ℹ [2487/2830] Replayed ArkLib.Data.Fin.Fold
+info: ArkLib/Data/Fin/Fold.lean:193:0: 3
+info: ArkLib/Data/Fin/Fold.lean:194:0: 3
+ℹ [6588/6682] Replayed ArkLib.OracleReduction.Security.Basic
+info: ArkLib/OracleReduction/Security/Basic.lean:127:2: Try these:
+  [apply] [grind
+    .] for pattern: [@completeness #18 #17 #16 #15 #14 #13 #12 #11 #10 #9 #8 #7 #6 #5 #4 #2, @LE.le `[ℝ≥0] `[NNReal.instPartialOrder.toLE] #3 #2]
+  [apply] [grind
+    →] for pattern: [@LE.le `[ℝ≥0] `[NNReal.instPartialOrder.toLE] #3 #2, @completeness #18 #17 #16 #15 #14 #13 #12 #11 #10 #9 #8 #7 #6 #5 #4 #3]
+  [apply] [grind
+    <=] for pattern: [@completeness #18 #17 #16 #15 #14 #13 #12 #11 #10 #9 #8 #7 #6 #5 #4 #2, @completeness _ _ _ _ _ _ #12 #11 _ _ #8 #7 #6 #5 #4 #3]
+info: ArkLib/OracleReduction/Security/Basic.lean:140:8: Try these:
+  [apply] [grind
+    .] for pattern: [@completeness #18 #17 #16 #15 #14 #13 #12 #11 #10 #9 #8 #7 #2 #5 #4 #3, @LE.le (Set (Prod _ _)) _ #2 #6]
+  [apply] [grind
+    →] for pattern: [@LE.le (Set (Prod #16 #15)) _ #2 #6, @completeness #18 #17 _ _ #14 #13 #12 #11 #10 #9 #8 #7 #6 #5 #4 #3]
+  [apply] [grind
+    <=] for pattern: [@completeness #18 #17 #16 #15 #14 #13 #12 #11 #10 #9 #8 #7 #2 #5 #4 #3, @completeness _ _ _ _ _ _ #12 #11 _ _ #8 #7 #6 #5 #4 #3]
+✔ [6700/6778] Built ArkLib.Data.Fin.BigOperators (4.2s)
+✔ [6731/6782] Built ArkLib.ToMathlib.MvPolynomial.CurriedDegree (5.6s)
+✔ [6736/6782] Built VCVio.CryptoFoundations.FiatShamir.QueryBounds (5.7s)
+✔ [6738/6786] Built VCVio.OracleComp.HasQuery.Morphism (5.9s)
+✔ [6742/6788] Built VCVio.CryptoFoundations.HardnessAssumptions.HardRelation (6.3s)
+✔ [6744/6790] Built ArkLib.OracleReduction.Security.GuardedBridges (7.1s)
+✔ [6746/6796] Built VCVio.CryptoFoundations.IdenSchemeWithAbort (7.2s)
+✔ [6748/6798] Built ArkLib.OracleReduction.Composition.Sequential.GuardedCompleteness (7.8s)
+✔ [6749/6802] Built ArkLib.OracleReduction.LiftContext.Lens (8.8s)
+✔ [6752/6802] Built VCVio.CryptoFoundations.SignatureAlg (9.1s)
+✔ [6754/6802] Built PolyFun.Control.Monad.Algebra.Relational (5.5s)
+✔ [6755/6802] Built ArkLib.Data.MvPolynomial.RestrictDegreeVar (5.1s)
+✔ [6758/6802] Built ToCslib.MeasureTheory.Function.AEMeasurable (4.8s)
+✔ [6760/6802] Built PolyFun.Control.Monad.Support.WP (3.1s)
+✔ [6762/6814] Built ToCslib.MeasureTheory.Measure.Coupling.Bind (4.7s)
+✔ [6764/6816] Built PolyFun.Control.Monad.Measure.Relational (5.5s)
+✔ [6766/6816] Built ToMathlib.MeasureTheory.Measure.Monotone (4.4s)
+✔ [6767/6864] Built VCVio.CryptoFoundations.SigmaProtocol (5.2s)
+✔ [6770/6864] Built VCVio.ProgramLogic.Tactics.Common.Suggestions (914ms)
+✔ [6793/6900] Built ToMathlib.Control.Monad.RelWP (2.0s)
+✔ [6813/6900] Built ToMathlib.Control.Monad.RelationalAlgebra (2.3s)
+✔ [6815/6900] Built ArkLib.OracleReduction.Composition.Sequential.GuardedNary (4.6s)
+✔ [6817/6900] Built VCVio.ProgramLogic.Unary.HoarePropTriple (3.0s)
+✔ [6819/6900] Built ArkLib.Data.MvPolynomial.RestrictDegree (3.9s)
+✔ [6821/6900] Built VCVio.OracleComp.Constructions.ReplicateMeasure (3.5s)
+✔ [6823/6900] Built PolyFun.Control.Monad.Measure.Relational.Bind (3.7s)
+ℹ [6825/6900] Built ArkLib.OracleReduction.LiftContext.Reduction (6.7s)
+info: ArkLib/OracleReduction/LiftContext/Reduction.lean:435:2: Try this:
+  [apply] simp only
+✔ [6827/6900] Built VCVio.ProgramLogic.Unary.SimulateQ (3.9s)
+✔ [6829/6900] Built VCVio.ProgramLogic.Unary.WP.Necessary (2.6s)
+✔ [6831/6900] Built ArkLib.Data.MvPolynomial.EvalExcept (2.9s)
+✔ [6833/6900] Built PolyFun.Control.Monad.Measure.Relational.Algebra (2.0s)
+✔ [6835/6900] Built VCVio.ProgramLogic.Relational.SimulateQ.StateDependent (5.4s)
+✔ [6837/6900] Built VCVio.ProgramLogic.Unary.WP.NecessarySpecs (3.2s)
+✔ [6839/6900] Built ArkLib.OracleReduction.LiftContext.OracleReduction (4.1s)
+✔ [6841/6900] Built VCVio.ProgramLogic.Relational.SimulateQ.Resource (3.1s)
+✔ [6843/6900] Built VCVio.ProgramLogic.Relational.Basic (3.4s)
+✔ [6845/6900] Built VCVio.ProgramLogic.Unary.WP.LowerSpecs (2.8s)
+✔ [6847/6900] Built ArkLib.OracleReduction.LiftContext.Purity (2.7s)
+✔ [6849/6900] Built VCVio.ProgramLogic.Relational.QuantitativeDefs (2.5s)
+✔ [6851/6900] Built VCVio.ProgramLogic.Relational.SimulateQ.Coupling (2.7s)
+✔ [6853/6900] Built VCVio.ProgramLogic.Relational.SimulateQ (2.7s)
+✔ [6855/6900] Built VCVio.ProgramLogic.NotationCore (3.1s)
+✔ [6857/6900] Built VCVio.ProgramLogic.Relational.Quantitative (3.3s)
+✔ [6859/6900] Built VCVio.ProgramLogic.Relational.WP.Quantitative (3.3s)
+✔ [6861/6900] Built ArkLib.ProofSystem.Sumcheck.Spec.SingleRound (7.8s)
+✔ [6863/6900] Built VCVio.ProgramLogic.Tactics.Common.Core (3.8s)
+✔ [6865/6900] Built VCVio.ProgramLogic.Tactics.Common.SpecIR (4.1s)
+✔ [6867/6900] Built VCVio.ProgramLogic.Tactics.Common.WpStepDispatch (4.1s)
+✔ [6869/6900] Built VCVio.ProgramLogic.Tactics.Common.Naming (4.1s)
+✔ [6871/6900] Built ArkLib.ProofSystem.Sumcheck.Spec.General (4.8s)
+✔ [6873/6900] Built VCVio.ProgramLogic.Tactics.Common.Registry (2.0s)
+✔ [6875/6900] Built VCVio.ProgramLogic.Tactics.Common.Backward (3.0s)
+✔ [6877/6900] Built VCVio.ProgramLogic.Tactics.Common (2.5s)
+✔ [6879/6900] Built VCVio.ProgramLogic.Tactics.Relational.Internals.Steps (4.9s)
+✔ [6881/6900] Built VCVio.ProgramLogic.Tactics.Relational.Internals.Driver (3.4s)
+✔ [6883/6900] Built VCVio.ProgramLogic.Tactics.Relational.Internals (2.1s)
+✔ [6885/6900] Built VCVio.ProgramLogic.Tactics.Unary.Internals.Rules (2.6s)
+✔ [6887/6900] Built VCVio.ProgramLogic.Tactics.Unary.Internals.Steps (4.5s)
+✔ [6889/6900] Built VCVio.ProgramLogic.Tactics.Unary.Internals.Driver (2.9s)
+✔ [6891/6900] Built VCVio.ProgramLogic.Tactics.Unary.Internals (1.0s)
+✔ [6893/6900] Built VCVio.ProgramLogic.Tactics.Unary (2.9s)
+✔ [6895/6900] Built VCVio.CryptoFoundations.FiatShamir.Sigma (2.8s)
+✔ [6897/6900] Built VCVio.CryptoFoundations.FiatShamir.Sigma.Fork (4.1s)
+⚠ [6899/6900] Built MidfallSecurity.Audit.Heavy (8.0s)
+warning: MidfallSecurity/Audit/Heavy.lean: imports `ArkLib.ProofSystem.Sumcheck.Spec.General` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+info: MidfallSecurity/Audit/Heavy.lean:14:0: USABLE Sumcheck.Spec.oracleVerifier_rbrKnowledgeSoundness | ArkLib.ProofSystem.Sumcheck.Spec.General:512 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ (R : Type) [inst : CommSemiring R] (deg : ℕ) {m : ℕ} (D : Fin m ↪ R) (n : ℕ) {ι : Type} (oSpec : OracleSpec ι)
+  [inst_1 : DecidableEq R] [inst_2 : SampleableType R] {σ : Type} {init : ProbComp σ}
+  {impl : QueryImpl oSpec (StateT σ ProbComp)} [inst_3 : Fintype R] [IsDomain R],
+  Verifier.rbrKnowledgeSoundness init impl (Sumcheck.Spec.relationRound R n deg D 0)
+    (Sumcheck.Spec.relationRound R n deg D (Fin.last n)) (Sumcheck.Spec.oracleVerifier R deg D n oSpec).toVerifier
+    fun x ↦ ↑deg / ↑(Fintype.card R)
+info: MidfallSecurity/Audit/Heavy.lean:14:0: USABLE Sumcheck.Spec.SingleRound.oracleVerifier_rbrKnowledgeSoundness | ArkLib.ProofSystem.Sumcheck.Spec.SingleRound:1179 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {R : Type} [inst : CommSemiring R] [inst_1 : DecidableEq R] [inst_2 : SampleableType R] {n deg m : ℕ} {D : Fin m ↪ R}
+  {ι : Type} {oSpec : OracleSpec ι} (i : Fin n) {σ : Type} {init : ProbComp σ}
+  {impl : QueryImpl oSpec (StateT σ ProbComp)} [inst_3 : Fintype R] [IsDomain R],
+  Verifier.rbrKnowledgeSoundness init impl (Sumcheck.Spec.relationRound R n deg D i.castSucc)
+    (Sumcheck.Spec.relationRound R n deg D i.succ)
+    (Sumcheck.Spec.SingleRound.oracleVerifier R n deg D oSpec i).toVerifier fun x ↦ ↑deg / ↑(Fintype.card R)
+info: MidfallSecurity/Audit/Heavy.lean:14:0: USABLE Sumcheck.Spec.SingleRound.Simple.oracleVerifier_rbrKnowledgeSoundness | ArkLib.ProofSystem.Sumcheck.Spec.SingleRound:582 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ (R : Type) [inst : CommSemiring R] (deg : ℕ) {m : ℕ} (D : Fin m ↪ R) {ι : Type} (oSpec : OracleSpec ι)
+  [inst_1 : DecidableEq R] [inst_2 : SampleableType R] {σ : Type} {init : ProbComp σ}
+  {impl : QueryImpl oSpec (StateT σ ProbComp)} [inst_3 : Fintype R] [IsDomain R],
+  Verifier.rbrKnowledgeSoundness init impl (Sumcheck.Spec.SingleRound.Simple.inputRelation R deg D)
+    (Sumcheck.Spec.SingleRound.Simple.outputRelation R deg)
+    (Sumcheck.Spec.SingleRound.Simple.oracleVerifier R deg D oSpec).toVerifier fun x ↦ ↑deg / ↑(Fintype.card R)
+info: MidfallSecurity/Audit/Heavy.lean:14:0: USABLE Sumcheck.Spec.oracleVerifier_knowledgeSoundness | ArkLib.ProofSystem.Sumcheck.Spec.General:527 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ (R : Type) [inst : CommSemiring R] (deg : ℕ) {m : ℕ} (D : Fin m ↪ R) (n : ℕ) {ι : Type} (oSpec : OracleSpec ι)
+  [inst_1 : DecidableEq R] [inst_2 : SampleableType R] {σ : Type} {init : ProbComp σ}
+  {impl : QueryImpl oSpec (StateT σ ProbComp)} [inst_3 : Fintype R] [IsDomain R],
+  OracleVerifier.knowledgeSoundness init impl (Sumcheck.Spec.relationRound R n deg D 0)
+    (Sumcheck.Spec.relationRound R n deg D (Fin.last n)) (Sumcheck.Spec.oracleVerifier R deg D n oSpec)
+    (∑ x, ↑deg / ↑(Fintype.card R))
+info: MidfallSecurity/Audit/Heavy.lean:15:0: USABLE FiatShamir.Fork.replayForkingBound | VCVio.CryptoFoundations.FiatShamir.Sigma.Fork:1309 | theorem | axioms [propext,
+ Classical.choice,
+ Quot.sound]
+∀ {Stmt Wit Commit PrvState Chal Resp : Type} {rel : Stmt → Wit → Bool}
+  (σ : SigmaProtocol Stmt Wit Commit PrvState Chal Resp rel) (hr : GenerableRelation Stmt Wit rel) (M : Type)
+  [inst : DecidableEq M] [inst_1 : DecidableEq Commit] [inst_2 : DecidableEq Chal] [inst_3 : SampleableType Chal]
+  [inst_4 : Fintype Chal] [inst_5 : (FiatShamir.Fork.wrappedSpec Chal).UniformAnswerMeasure]
+  (nmaAdv : (FiatShamir.inROM σ hr M).ManagedRoNmaAdversary) (qH : ℕ) (pk : Stmt)
+  (P_out : FiatShamir.Fork.Trace Commit Chal Resp M → (unifSpec + OracleSpec.ofFn fun x ↦ Chal).QueryLog → Prop),
+  (∀ {x : FiatShamir.Fork.Trace Commit Chal Resp M} {log : (FiatShamir.Fork.wrappedSpec Chal).QueryLog},
+      (x, log) ∈ support (FiatShamir.Fork.runTrace σ hr M nmaAdv pk).replayFirstRun → P_out x log) →
+    (FiatShamir.Fork.runTrace σ hr M nmaAdv pk).CfReachable
+        (fun j ↦
+          match j with
+          | Sum.inl val => 0
+          | Sum.inr PUnit.unit => qH)
+        (Sum.inr ()) (FiatShamir.Fork.forkPoint Commit Chal Resp M qH) →
+      have wrappedMain := FiatShamir.Fork.runTrace σ hr M nmaAdv pk;
+      have cf := FiatShamir.Fork.forkPoint Commit Chal Resp M qH;
+      let qb := fun j ↦
+        match j with
+        | Sum.inl val => 0
+        | Sum.inr PUnit.unit => qH;
+      have acc := Pr{let x ← wrappedMain}[(cf x).isSome = true];
+      acc * (acc / (↑qH + 1) - FiatShamir.challengeSpaceInv Chal) ≤
+        Pr{let r ←
+              wrappedMain.contextFork qb (Sum.inr ())
+                  cf}[∃ x₁ x₂ s log₁ log₂,
+            r = some (x₁, x₂) ∧
+              cf x₁ = some s ∧
+                cf x₂ = some s ∧
+                  log₁.getQueryValue? (Sum.inr ()) ↑s ≠ log₂.getQueryValue? (Sum.inr ()) ↑s ∧
+                    P_out x₁ log₁ ∧ P_out x₂ log₂]
+info: MidfallSecurity/Audit/Heavy.lean:16:0: SORRYSCAN prefixes [ArkLib.ProofSystem, VCVio.CryptoFoundations]: 859 declarations read, 0 mention sorryAx directly
+⚠ [6900/6900] Ran MidfallSecurity.Audit.Heavy:irArts
+warning: MidfallSecurity/Audit/Heavy.lean: imports `ArkLib.ProofSystem.Sumcheck.Spec.General` from package `ArkLib`, which is designed for use with the module system; consider adding `module` to the start of this file
+Build completed successfully (6900 jobs).
+lake build MidfallSecurity.Audit.Heavy  152.92s user 70.99s system 255% cpu 1:27.58 total
+exit=0
