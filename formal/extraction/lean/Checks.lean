@@ -8,7 +8,7 @@ reports: every theorem of the proved slices may name Lean's three axioms (`prope
 `Classical.choice`, `Quot.sound`) and nothing else, except those whose statement reaches the query
 lookup (`expressions_same` and the theorems of `Equivalence/Queries.lean`), which may also name the five
 `Debug::fmt` that Aeneas could not translate and that the lookup names without calling (decisions 147
-and 133 of `docs/PLAN.md`). A theorem added to a slice is added here.
+and 149 of `docs/PLAN.md`). A theorem added to a slice is added here.
 -/
 
 open Midfall.Extraction
