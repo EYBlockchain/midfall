@@ -454,7 +454,7 @@ was tried.
   the three re-proved loops shows only `propext`, `Classical.choice`, `Quot.sound`. Add the kit's four theorems
   to `Checks.lean`.
 - The measure of §6.4 is written in `EXTRACTION-PLAN.md` §5: lines before and after for the three loops.
-- Decision 153 is logged in `PLAN.md` §3: the one-stage rule in place of the two stages, and what G1 measured.
+- Decision 166 is logged in `PLAN.md` §3: the one-stage rule in place of the two stages, and what G1 measured.
 - Budget: the kit is counted apart from the ratio (§3.2). If the three loops do not come out at 60% or less of
   their lines, stop and ask before starting M1.
 
@@ -2501,7 +2501,7 @@ theorem verify_same … (hash : HashAs th RH RI RO H) (hrepr : field and point e
 and instantiated: the same with the model dictionaries of S1 (`RF := Eq`, `RC := Eq`), where `FieldAs`,
 `FieldMore`, `GroupAs`, `HashAs` and the encodings are proved, and only `PairingAs` and the curve's MSM (if not
 a definition) remain. Then `gen_certified_extracted` (the statement is in `docs/AENEAS-PLAN.md` §4.3, lines
-479–492) follows from `gen_certified` (`Midfall/Proofs/Main.lean:90`) by rewriting `S.RustAccepts` with
+479–492) follows from `gen_certified` (`Midfall/Proofs/Main.lean:105`) by rewriting `S.RustAccepts` with
 `verify_same`.
 
 Names of `AENEAS-PLAN.md` §4.3 that do not exist in the tree yet: `RustKey`, `Extracted.features`,
@@ -2731,7 +2731,7 @@ Notes:
   `PairingAs` (and `MsmAs`, unless `msm_specific` has become a definition). This is `verify_same` of
   `docs/AENEAS-PLAN.md` §4.3.
 - **Join to the generator.** `gen_certified_extracted` joins to `gen_certified`
-  (`Midfall/Proofs/Main.lean:90`) inside the extraction package. The first version said "no trusted file
+  (`Midfall/Proofs/Main.lean:105`) inside the extraction package. The first version said "no trusted file
   changes"; S1's models are hand-written text in `Extracted/FunsExternal.lean` that the theorem depends on
   (§2.12.5).
 
@@ -2811,7 +2811,7 @@ The checks:
   - **Measured for this guide, in the scratch kit:** `read_product_commitments_loop_same` 31 proof lines to
     17; `trash_loop_same` 24 to 13 (§2.0.4). That is 45% fewer, a little short of half. `gates_loop_same`
     was not re-proved. The statements do not shrink. Read G1 as: at 60% or less on three loops, go on; else
-    take the fallback. This reading is a proposal (log it with decision 153).
+    take the fallback. This reading is a proposal (log it with decision 166).
 - **G2** (after M1): `ReadAs` proved for `CircuitTranscript`; every `…As` proved for the model dictionaries.
 - **G3** (after M1): the wrap audit written: every site (`readFixedEvals`, `wrapI32`, `asI32`, `negI32`,
   `i32Abs`, `cs_degree − 2`) excluded by `Small`. §3.4 is its first text.
@@ -2997,7 +2997,7 @@ that a reader could dispute.
 `'thm' depends on axioms: [...]`. A theorem may name Lean's three axioms; a theorem listed in `MAY_NAME` may
 also name those of `UNTRANSLATED`. The gate fails on any other name and when there is no report at all.
 
-Tree: `tools/gates.py:493-497`
+Tree: `tools/gates.py:586-590`
 ```python
 UNTRANSLATED = {"Str.Insts.CoreFmtDebug.fmt",
                 "plonk.circuit.Advice.Insts.CoreFmtDebug.fmt", "plonk.circuit.Any.Insts.CoreFmtDebug.fmt",
@@ -3021,7 +3021,7 @@ For every theorem that a slice adds and that is a result (not a helper lemma):
 6. For the final theorem, the allow-list is its own entry: Lean's three and, by name, what §4 leaves.
 
 After a change of a patch: `python3 tools/gates.py --regenerate` must find `Extracted/Types.lean`,
-`Extracted/Funs.lean` and the two templates byte for byte (`tools/gates.py:529-533`).
+`Extracted/Funs.lean` and the two templates byte for byte (`tools/gates.py:622-626`).
 `Extracted/FunsExternal.lean` is the template plus the hand-written models and is not compared; when a patch
 adds an external function, copy its declaration from `templates/FunsExternal_Template.lean` by hand.
 
@@ -3277,6 +3277,16 @@ above already has the corrected form. Line numbers of `Funs.lean` are at commit 
 
 43. `extraction/lean/Checks.lean`, header: "decisions 147 and 133"; decision 149 was meant. Fixed.
 44. `docs/AENEAS-PLAN.md:495` cited `Midfall/Proofs/Main.lean:82` for `gen_certified`; it is at line 90. Fixed.
+
+**Changed by the merge with the changes after the fourth review** (commit 3eb2a914, merged 2026-12-24). That
+commit added theorems to `Midfall/Proofs/Main.lean`, checks to `tools/gates.py` and decisions 153 to 165 to
+`PLAN.md`. This guide was written before it.
+
+45. `gen_certified` moved from line 90 to line 105 of `Midfall/Proofs/Main.lean`. Corrected in §2.12.3 and
+    §3.5 of this guide and in `docs/AENEAS-PLAN.md:495`.
+46. The lines of `tools/gates.py` cited in §6.6 moved: 493-497 to 586-590, and 529-533 to 622-626. Corrected.
+47. This guide asked for a decision 153, the one-stage rule and what G1 measured (§2.0.7, §5). That number went
+    to the fourth review. The decision is to be logged under the next free number, 166. Corrected.
 
 ## 9. The scratch files, and what was checked
 
