@@ -1,44 +1,60 @@
-# State of the skeleton when its agents stopped (2026-12-24, about 03:31)
+# State of the skeleton (2026-12-24, 04:10): crude, compiles
 
-All twelve agents that were writing the skeleton and the prototypes stopped at the same moment:
-the monthly spend limit for Fable was reached (it resets on 2026-12-27 at 14:00, Paris time). Their
-conversations are kept, so each can be resumed from where it stopped once the limit resets; the
-main session holds the list of which agent was doing what. Each layer can also be restarted from
-scratch: its exact task is in [research/00-layer-briefs.md](research/00-layer-briefs.md), after the
-shared [research/00-skeleton-brief.md](research/00-skeleton-brief.md).
+`cd formal/security && lake build` builds the whole package: 55 modules, about 7,500 lines, one
+root (`MidfallSecurity.lean`) that imports every module. Lean reports 122 declarations that use
+`sorry`. There is no `axiom` and no `native_decide`. The skeleton is crude on purpose (the
+user asked for a crude skeleton first): statements that type-check against the real Reference,
+one-line docstrings in places, proofs mostly `sorry` with the strategy written above each one.
 
-**Everything below is on disk inside this worktree. Nothing is committed.**
+## Per layer
 
-## What exists, and whether it compiles
+The `sorry` column counts occurrences of the word, comments included, so it is an upper
+bound on the open proofs.
 
-Checked at 03:33 with `lake build` in `formal/security` (skeleton) and `lake env lean` in `formal`
-(prototypes).
+| Layer | Directory | Files | Lines | `sorry` | Chapter | Proved outright |
+|---|---|---|---|---|---|---|
+| Core | `Core/` | 7 | 1,159 | 8 | [core-status.md](core-status.md) | `Count.lean` (21 lemmas), `denote_chal_irrel`, `atMost_frOfDigest_preimage` |
+| Headlines | `Statements.lean` | 1 | 285 | 0 | SPEC §7 | nothing to prove: T1 to T8 as `def … : Prop` over Core's definitions and the record `Layers` |
+| A. Refinement | `Abstract/` | 4 | 519 | 6 | [A-refinement.md](A-refinement.md) | `verify_iff_scheduled`: `verify` accepts bytes exactly when they are the wire form of scheduled messages that `verifyMsgs` accepts |
+| B. Gates, trash, quotient | `Piop/Vanishing/` | 4 | 680 | 26 | [B-gates-trash-quotient.md](B-gates-trash-quotient.md) | `identities_vanish_of_check`, small examples |
+| C. Permutation | `Piop/Permutation/` | 7 | 632 | 19 | [C-permutation.md](C-permutation.md) | `copySatisfied_of_invariant`, `perm_sound_polys` (on `sorry` lemmas), the ArkLib audit |
+| D. LogUp | `Piop/Logup/` | 4 | 1,030 | 18 | [D-logup.md](D-logup.md) | the core lemma and its count; `lookup_sound`, `lookups_sound`; the Reference bridge (`lookup_block_complete`, `lookup_block_error_iff`, `lookup_block_zeroSafe`) |
+| E. Opening | `Opening/` | 4 | 510 | 19 | [E-opening.md](E-opening.md) | `commit_add`, `commit_C_mul` |
+| G. Games | `Game/` | 3 | 540 | 3 | [G-games.md](G-games.md) | `ks_bound` from three `sorry` counting lemmas; chain lemmas |
+| H. Accumulator | `Accumulator/` | 4 | 708 | 22 | [H-accumulator.md](H-accumulator.md) | `defect_eq_zero_of_check`, `accumulatorOk_defect` |
+| I. Non-vacuity | `Witness/` | 6 | 996 | 12 | [I-nonvacuity.md](I-nonvacuity.md) | **an accepted run checked by the kernel**: `gate_accepts`, `gate_verify_accepts` (byte level) and the rejected control, toy circuit at `p = 7681` |
+| Audit | `Audit/` | 8 | 390 | 8 | P1 report | `KzgBridge.lean` compiles again, standard axioms only |
 
-| Work | Files | State |
-|---|---|---|
-| Core | `security/MidfallSecurity/Core/Count.lean` (458 lines) | compiles, no `sorry`: the counting interface `AtMost` and 21 lemmas ([core-status.md](core-status.md)). `Sampler`, `Batch`, `Circuit`, `Relation`, `Key`, `Challenges`, `Examples` not started. |
-| A. Refinement | none | not started on disk |
-| B. Gates, trash, quotient | `security-prototypes/B-vanishing/t0.lean` (scratch) | not started on disk |
-| C. Permutation | `Piop/Permutation/Local.lean` (100), `Piop/Permutation/ArkLibAudit.lean` (57) | both compile, no `sorry`. The audit shows the ArkLib lemmas `PermutationFingerprint.*`, `AffineFactorBadChallenge.*`, `CyclicProduct.*` depend only on the standard axioms. |
-| D. LogUp | `Piop/Logup/Local.lean` (134), `Piop/Logup/Core.lean` (373) | both compile, no `sorry`: `logNum`, `eval_neg_logNum`, `crossPoly`, `netWeight_eq_of_crossPoly_eq_zero` (the core lemma), `atMost_eval_crossPoly_eq_zero`, `eval_crossPoly_eq_zero_iff`. |
-| E. Opening | `security-prototypes/E-opening/Probe.lean` (scratch) | not started on disk |
-| G. Games | none | not started on disk |
-| H. Accumulator | none | not started on disk |
-| P1. Package, kernel audit | the package `security/`; `security/MidfallSecurity/Audit/*.lean`; report [research/P1-package-and-arklib-audit.md](research/P1-package-and-arklib-audit.md) §1-2 | the package builds. `Audit/KzgBridge.lean` was mid-edit and does **not** compile (four type errors, one unknown constant). Report §3-5 not written; the raw audit output is in `security-prototypes/_agent-scratch/arkaudit.log` and `audit1.log`. |
-| P2. Accepted toy run | `security-prototypes/toy-accept/` (Base, Gate, GateLit, Full, eight attempt files); report [research/P2-toy-accepted-run.md](research/P2-toy-accepted-run.md) §0-4 | `Base.lean` compiles. `Gate.lean` and `Full.lean` import `ToyAccept.Base` and need it compiled to an `.olean` first (report §1); not re-run here. §4 of the report records `verifyMsgs … = .ok ()` proved by `decide +kernel` for the gate-only circuit, and the control. §5-8 (full circuit, conclusions) not written. |
-| P3a. LogUp core | `security-prototypes/logup-core/LogUpCore.lean` (879); report [research/P3a-logup-core-lemma.md](research/P3a-logup-core-lemma.md) | one error at line 610 (a `decide` that does not reduce, in an example being written); everything before it compiles. An earlier copy is `security-prototypes/_agent-scratch/LogUpCore.backup1.lean`. |
-| P3b. Counting core | `security-prototypes/counting-core/` (RootCount, Permutation, Telescope, BadCount); report [research/P3b-counting-core-lemmas.md](research/P3b-counting-core-lemmas.md) | all four files compile with no `sorry`. The report's results section was not written. |
+## What the crude form does not give yet
 
-## Other files kept
+- **The record `Layers`.** The headlines use Core's real definitions, but the notions above
+  Core (the derived challenges, the abstract verifier, the bad sets, `errPoly`, the games) are
+  fields of `Layers` in `Statements.lean`. Nothing fills them yet. Until `Layers.ofLayers` does,
+  those parts of T1 to T4 and T7 constrain nothing.
+- **Local stand-ins.** Layers A, B, C, D, E and H wrote local stand-ins before Core existed. Each
+  is marked in its `Local.lean` and has to be swapped for Core's definition.
+- **T1.** It is stated only from left to right, and three rows of `Abs.Accepts` still call the
+  Reference's own functions (rule V4).
+- **T4 and T6.** T4 is in counting form over finite oracle tables, not in VCVio. T6 is only a
+  shape.
+- **T8.** Joint non-vacuity (V1) is not proved. `KeyOf`, `EnvOk` and `SrsOf` are not yet proved
+  on the toy instance. The accepted runs with a copy constraint, a lookup and a trash argument,
+  and the forgery, are stated with `sorry`; they were checked only by `#eval`. Five of the six
+  falsifiers of V3 are not stated.
 
-- `security-prototypes/_agent-scratch/`: the agents' working files from the session's temporary
-  directory, copied here because that directory is not durable. Build and audit logs, the kernel
-  timings of P2 (`K*.out`), check files, two small scripts. The third-party repositories that the
-  research agents had downloaded there (about 500 MB) were not copied.
-- `docs/security/research/`: the thirteen research reports, complete.
+## Findings of the layers, to carry into SPEC §10
 
-## What is still owed
+- `KeyOf.char` is not needed over `Fr p`: the count holds anyway when `u·K ≥ p` (D).
+- The lookup tuples must have a uniform width, a clause of the key's shape (D).
+- `DeltaOf E C` (`E.delta = C.δ`) is a new hypothesis; `KeyOf` takes the features (Core).
+- The formula for `batchErr` in SPEC §5.3 does not elaborate as written; `Fin n` indexing (H).
+- The `x2` count is `|T|·(m − 1)` by a union over points, not `m − 1` (E).
+- An explanation must come with each hash query, not only with the output (G).
+- The kernel check of the test prover for the gate and copy circuit did not finish in 400 s;
+  the remaining accepted runs need the messages written out as numbers first (I).
 
-From the original request: the compiled statements of Core, A, B, E, G, H and I; the chapters A to
-I; the headline statements assembled in `Statements.lean`; the specification updated with the
-compiled text; the review for vacuity and coverage (SPEC §12).
+## How to go on
+
+Each layer's chapter ends with a work-breakdown table. The per-layer tasks are in
+[research/00-layer-briefs.md](research/00-layer-briefs.md), after the shared
+[research/00-skeleton-brief.md](research/00-skeleton-brief.md).

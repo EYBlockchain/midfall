@@ -441,6 +441,22 @@ These are in `security/MidfallSecurity/Statements.lean` as definitions of propos
 house form: every binder explicit, no proof in the file. Until the skeleton's assembly layer
 compiles they are marked **[sketch]**; the compiled text replaces them.
 
+**Compiled, crude form (2026-12-24).** `Statements.lean` compiles against the real Reference.
+It states T1 (`Statements.Refinement`), T2 (`VerifierComplete`), T3 on the zero-safe verifier and
+on `Reference.verify` (`SoundCore`, `SoundCoreReference`), T4 and T4′ (`KnowledgeSound`,
+`KnowledgeSoundPlain`), T5 (`DeferredCheckSound`), T6 (`IvcDepthBounded`), T7
+(`ContractSoundCore`, from `ZeroSafe.Accepts`) and T8 (`JointWitness`, `KnownSecretForgery`).
+Core's definitions are used directly: `Circuit`, `Assignment`, `Circuit.n`,
+`Circuit.Satisfied`, `Circuit.ChallengeFree`, `KeyOf C F τ N vk`, `EnvOk`, `DeltaOf`, `SrsOf`,
+`Reps`, `extract`, `Challenges`. The notions of the layers above Core (the derived challenges,
+the abstract verifier, the bad sets, `errPoly`, the honest polynomials of T2, the games) are the
+fields of one record, `Layers`, so these parts say nothing about the real definitions until
+`Layers.ofLayers` fills every field: that is the first task of the assembly. Two changes from
+§5 came with Core: `KeyOf` takes the features, and the hypothesis `DeltaOf E C`
+(`E.delta = C.δ`) is new, since nothing else tied the verifier's `δ` to the circuit's. T5 already uses no field: it is stated on `KzgAcc.accumulate` and
+`KzgAcc.check` of the Reference. T6 is still only a shape: its level relation and hypotheses
+are parameters.
+
 ### 7.1 T1: refinement
 
 ```lean

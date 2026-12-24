@@ -28,7 +28,19 @@ three theorems about it. Every proof is ArkLib's theorem applied to the fields o
 Nothing about the Reference verifier. ArkLib's scheme opens one polynomial at one point and
 checks `e(C / g₁^v, srs₀) = e(π, srs₁ / g₂^z)` on a verifier key `Vector G₂ 2`; the Reference
 checks `e(left, sG2) · e(right, -g2) = 1` on a `ParamsVerifierKZG` after a multi-opening
-(`Midfall.Halo2.DualMSM.check`). The relation between the two is not written here.
+(`Midfall.Halo2.DualMSM.check`). The relation between the two is not written here: the
+exponent form of the Reference's check is `Midfall.Security.Opening.check_iff`
+(`MidfallSecurity/Opening/Pairing.lean`), proved directly from `AdmissiblePairing` without
+ArkLib, because the security layer needs no ArkLib theorem about KZG (SECURITY-SPEC §4.1, S6).
+
+## How to read it
+
+ArkLib declares three *local* instances of `OracleInterface (Fin (n + 1) → ZMod p)` (one per
+file: `KZG.instOracleInterfaceForallFinHAddNatOfNatZMod` in `Basic.lean`,
+`KZG.bindingOracleInterface`, `KZG.functionBindingOracleInterface`), all "evaluate the coefficient
+vector at the query". Outside those files the global `OracleInterface.instFunction` is found
+instead, which is a different scheme type. So `arkKzg` leaves its type to Lean, and each
+statement names, with `(O := …)`, the instance of the ArkLib file whose theorem it restates.
 
 ## Trust
 
@@ -37,6 +49,7 @@ Classic file on purpose (see `Tool.lean`).
 -/
 
 set_option autoImplicit false
+set_option linter.style.haveILetI false
 
 namespace Midfall.Security.Bridge
 
@@ -53,10 +66,11 @@ variable {p : ℕ} [Fact (Nat.Prime p)] {G₁ G₂ Gₜ : Type}
     The pairing is `P.e`, the generators are `P.g₁` and `P.g₂`, and the decidable equality on
     `Gₜ` that ArkLib asks as a class is the field `P.decEqGₜ`. Nothing else is needed: the
     remaining classes of ArkLib's KZG are the classes the Reference is stated over. -/
-def arkKzg (P : AdmissiblePairing G₁ G₂ Gₜ) (n : ℕ) :
-    Commitment.Scheme unifSpec (Fin (n + 1) → ZMod p) G₁ Unit
-      (Vector G₁ (n + 1) × Vector G₂ 2) (Vector G₁ (n + 1) × Vector G₂ 2)
-      ⟨!v[.P_to_V], !v[G₁]⟩ :=
+abbrev arkKzg (P : AdmissiblePairing G₁ G₂ Gₜ) (n : ℕ) :=
+  -- The type is left to Lean on purpose: `KZG.CommitmentScheme.kzg` is stated with ArkLib's local
+  -- `OracleInterface (Fin (n + 1) → ZMod p)` instance (evaluation of the coefficient vector), and
+  -- writing the type out here would elaborate it with the global `OracleInterface.instFunction`
+  -- instead, which is a different scheme type (the error of the earlier draft of this file).
   letI : DecidableEq Gₜ := P.decEqGₜ
   KZG.CommitmentScheme.kzg (g₁ := P.g₁) (g₂ := P.g₂) (n := n) P.e
 
@@ -67,7 +81,8 @@ def arkKzg (P : AdmissiblePairing G₁ G₂ Gₜ) (n : ℕ) :
     * No hypothesis.
     * Proof: ArkLib's `KZG.CommitmentScheme.correctness`. -/
 theorem arkKzg_perfectCorrectness (P : AdmissiblePairing G₁ G₂ Gₜ) (n : ℕ) :
-    Commitment.perfectCorrectness (pure ∅) OracleSpec.randomOracle (arkKzg P n) := by
+    Commitment.perfectCorrectness (O := KZG.instOracleInterfaceForallFinHAddNatOfNatZMod)
+      (pure ∅) OracleSpec.randomOracle (arkKzg P n) := by
   letI : DecidableEq Gₜ := P.decEqGₜ
   exact KZG.CommitmentScheme.correctness (g₁ := P.g₁) (g₂ := P.g₂) (n := n) P.e
 
@@ -83,7 +98,8 @@ theorem arkKzg_perfectCorrectness (P : AdmissiblePairing G₁ G₂ Gₜ) (n : �
     * Proof: ArkLib's `KZG.CommitmentScheme.binding_reduces_to_tSdh`. -/
 theorem arkKzg_binding_le_tSdh (P : AdmissiblePairing G₁ G₂ Gₜ) (n : ℕ) (AuxState : Type)
     (adversary : KZG.CommitmentScheme.KzgBindingAdversary p G₁ G₂ n unifSpec AuxState) :
-    Commitment.bindingExperiment (pure ∅) (unifFwdImpl unifSpec) (arkKzg P n) AuxState adversary ≤
+    Commitment.bindingExperiment (O := KZG.bindingOracleInterface)
+        (pure ∅) (unifFwdImpl unifSpec) (arkKzg P n) AuxState adversary ≤
       Groups.tSdhExperiment (g₁ := P.g₁) (g₂ := P.g₂) n
         (letI : DecidableEq Gₜ := P.decEqGₜ
          KZG.CommitmentScheme.bindingReduction (g₁ := P.g₁) (g₂ := P.g₂) P.e AuxState adversary) := by
@@ -106,7 +122,8 @@ theorem arkKzg_functionBinding_le_arsdh (P : AdmissiblePairing G₁ G₂ Gₜ) (
       KZG.CommitmentScheme.KzgFunctionBindingAdversary p G₁ G₂ n unifSpec L AuxState) :
     letI : DecidableEq G₁ := P.decEqG₁
     letI : DecidableEq Gₜ := P.decEqGₜ
-    Commitment.functionBindingExperiment (pure ∅) (unifFwdImpl unifSpec) rfl AuxState
+    Commitment.functionBindingExperiment (O := KZG.functionBindingOracleInterface)
+        (pure ∅) (unifFwdImpl unifSpec) rfl AuxState
         (arkKzg P n) adversary ≤
       Groups.arsdhExperiment (g₁ := P.g₁) (g₂ := P.g₂) n
         (KZG.CommitmentScheme.reduction (g₁ := P.g₁) (g₂ := P.g₂) P.e L hn AuxState adversary) := by
