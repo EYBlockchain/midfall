@@ -6,6 +6,7 @@ import MidfallSecurity.Witness.FullAccept
 import MidfallSecurity.Witness.ForgeAccept
 import MidfallSecurity.Witness.SrsForge
 import MidfallSecurity.Witness.CoreToy
+import MidfallSecurity.Witness.FullCore
 
 /-!
 # Witness.Stated: the remaining witnesses of layer I, stated (crude skeleton)
@@ -24,6 +25,8 @@ which is `sorry`, checked by `#guard` only, because the kernel cannot run the fi
 `proveFull` in budget. So these theorems depend on `sorryAx` through the link. Two are fully
 kernel-checked: `not_square_17` and `srs_falsifier` (an existential, witnessed by the literal
 itself).
+T8 itself (`Statements.JointWitness`) is proved in `FullCore.lean` (`jointWitness`), with no
+`sorry`: it uses the kernel-checked verdict on the literal `fullLit`, not the link.
 What it does not do: the falsifiers for `SelectorsLinear`, the boolean lookup selector, the
 characteristic bound, `inst.size ≤ n` and coset disjointness need Core's `Satisfied` and `KeyOf`;
 they are listed in chapter I, not stated here.

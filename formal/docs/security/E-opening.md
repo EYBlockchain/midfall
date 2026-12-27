@@ -1,13 +1,16 @@
 # E. The multi-point opening and the pairing step
 
-Status: wave 1b (2026-12-27). Lean: `formal/security/MidfallSecurity/Opening/`
-(`Local`, `Pairing`, `Rounds`, `Guard`), all built with `lake build MidfallSecurity.Opening.<File>`.
-`Local`, `Pairing` and `Rounds` have **no `sorry`**. In `Guard`, `phases_spec` is the one `sorry`
-left. Proposals C1 (`x2` counted on one chosen witness: `m − 1`) and C3 (`opening_sound` and
-`opening_sound_of_guard` no longer vacuous: `Γ` is a parameter with the hypothesis
-`DescribesRun`, `u` is read from the run, the root disjunct names the run's residual) are
-applied, and both theorems are proved with no `sorry` (§7.2). Proposal C10 (§7.3) adds the
-hypothesis a strengthened `phases_spec` needs. Source: [research/05-kzg-multiopen.md](research/05-kzg-multiopen.md) (R/05).
+Status: wave 2 (2026-12-27). Lean: `formal/security/MidfallSecurity/Opening/`
+(`Local`, `Pairing`, `Rounds`, `Guard`, and the code lemmas in `Code/`: `Base`, `Grouping`,
+`BuildQ`, `Interp`, `FEval`, `Final`, `Run`, `Labels`), all built with
+`lake build MidfallSecurity.Opening.<File>`. `Local`, `Pairing`, `Rounds` and `Guard` have **no
+`sorry`**. C1, C3 (§7.2) and C10 (§7.3) are applied. `phases_spec` is restated by C10 (it takes
+`hlab` and concludes `DescribesRun … (Grouped.ofRun …)`) and proved in `Guard` from the five code
+lemmas (§5). Of those, code lemma 1 (`grouping_sound`) is proved; code lemmas 2-5
+(`buildQ_sound`, `lagrangeInterpolate_sound`, `fEval_sound`, `finalCom_sound`, `vCalc_sound`)
+are stated with `sorry` bodies and are being proved separately: they are the only `sorry`s
+`phases_spec` and the new headline `opening_sound_run` depend on. `hlab` is discharged for the
+verifier's queries by `labelsCover_linearizeVia` (§7.3). Source: [research/05-kzg-multiopen.md](research/05-kzg-multiopen.md) (R/05).
 
 ## 1. What the verifier computes
 
@@ -77,7 +80,9 @@ and `x1` only. Helpers: `pts_subset`, `witness2_spec`, `witness2_isSome`, `eval_
 `eval_q`, `eval_r_of_mem`, `eval_G_eq_zero`.
 
 `Opening/Guard.lean`: `comValue`, `ExplainedQueries τ N queries polys`, `Covers Γ queries polys`;
-`phases_spec` **[sorry]** (the three phases compute the `Grouped` formulas, statement unchanged);
+`phases_spec` **[proved from code lemmas 2-5, which are stated in `Code/` and proved by helpers]**
+(the three phases compute the `Grouped` formulas of `Grouped.ofRun`; C10 form, takes `hlab`);
+`opening_sound_run` **[proved, same dependency]** (`opening_sound` at `Γ := Grouped.ofRun …`);
 `runU b m` (the `u_i` the run read, `b.qEvalsOnX3.getD i 0`); `DescribesRun … Γ` (the conclusion
 of `phases_spec` for a given `Γ` and `u = runU b Γ.m`); `opening_sound`,
 `opening_sound_of_guard` **[proved]** through `opening_sound_core` (and `natDegree_right_le`),
@@ -109,6 +114,19 @@ from `hΓ : DescribesRun …`, not from `phases_spec` (§7.2).
 * No ArkLib KZG theorem is used; no hardness assumption.
 
 ## 5. `phases_spec`: how to cut it into five code lemmas
+
+**Wave 2 (2026-12-27).** The statements below were the plan; the compiled statements are in
+`Opening/Code/` and differ in small ways (for example `finalCom_sound` takes and gives `Wf`, the
+sizes of an MSM; `buildQ_sound` takes `LabelsCover` for the entries and states the batched values
+through `refVal`, `members` and `setOrder` of `Code/Base`; `fEval_sound` states its sum with
+`interpAt`). The assembly is done and differs from the sketch at the end of this section in one
+choice: `Grouped.ofArrays` indexes the sets in the order of `buildQ`'s output
+(`setOrder ps`, ascending by size then number) and reads points from `ps`, not `ps'`
+(`buildQ_sound` says `ps'[i] = ps[setOrder ps i]`). `Grouped.ofRun` is `ofArrays` of the result of
+`constructIntermediateSets`, a function of the queries and `polys` only. `Code/Run` reads the
+three phases backwards (`phaseA_inv`, `phaseB_inv`, `phaseC_inv`). `opening_sound_run` is
+`opening_sound` at `Γ := Grouped.ofRun …` with `hΓ := phases_spec …`; the frozen
+`opening_sound` is unchanged.
 
 `phases_spec` says: on a run of `phaseA/B/C` without fault, there are `Γ`, `u` that cover the
 queries, with degrees `< N`, `b.x3 = x3Of F fc b.x3raw`, `b.x3 ∉ Γ.allPts`, left side `commit wp`,
@@ -286,6 +304,25 @@ def LabelsCover : CommitmentReference (Fr p) G₁ → Prop
 to be discharged by layer A/F for the queries the verifier builds. Found by: writing the
 statement of code lemma 2 (`buildQ_sound`, §5) against the code of `buildQ`.
 
+**Accepted (SECURITY-PLAN S20) and applied in wave 2**: `phases_spec` and `opening_sound_run`
+take `hlab`. **How the assembly discharges it** (`Opening/Code/Labels.lean`, no `sorry`):
+`labelsCover_linearizeVia` proves `∀ k, LabelsCover qs[k].commitment` for every `qs` with
+`linearizeVia chunkPartials delta vk tr.adviceCommitments committed y beta gamma theta trash chal
+alg = .ok qs`, under the hypotheses of the main package's `linearizeVia_queries`: `TraceShape vk
+tr`, `AlgebraShape vk (committedColumns F) alg` and `committed.size = 1`. The proof: the queries
+are slot queries (one-piece, `collectQueries_shape`) followed by the linearization query, which
+`VerifierQuery.newLinear` builds and which checks `points.size == baseLabels.size`
+(`query.rs:222`). These `qs` are exactly the queries of the opening:
+`ZeroSafe.prepareFromAlgebraVia` passes the result of `linearizeVia` to
+`pcs.multiPrepare`, and `multiPrepare` is `phaseA` (with the `Pcs.kzg … false` flag, no dummy
+queries), `phaseB`, `phaseC`. Where the hypotheses come from, as in the main package's
+`reads_secondHalfVia` (`Schedule/Opening.lean`): `TraceShape` and `AlgebraShape` are the
+postcondition of `reads_firstHalf` (`Schedule/Walk.lean`, from the parse, for any key, `KeyOf`
+not needed), and `committed.size = 1` is `split <;> rfl` on the Solidity shape
+(`solCommitted`, `solInstances inst`). What is left to the assembly: naming the run's `qs` and
+the three phase runs inside `prepareFromAlgebraVia` (unfold the `StateT` binds, as `Code/Run`
+does for the phases).
+
 ### 7.4 Cross-check with the paper
 
 Boneh, Drake, Fisch, Gabizon, ePrint 2020/081, §4 (the variant with two group elements, which
@@ -315,9 +352,12 @@ witness); `x3`: fibre as the defined `fibreMax`.
 | `step1`-`step4`, `opening_core` | 250 | medium | Lagrange | medium | **done** |
 | `opening_complete` | 150 | medium | Lagrange, division | medium | **done** |
 | `opening_sound`, `_of_guard` | 80 | easy | all above | low | **done** (C3 form, from `DescribesRun`, §7.2) |
-| `phases_spec`: code lemma 1 `grouping_sound` | 250 | hard | `Kzg/Utils` | high | open |
-| `phases_spec`: code lemma 2 `buildQ_sound` | 200 | hard | lemma 1, `msmSpecific_eq_prod` | high (needs `LabelsCover`, §7.3) | open |
-| `phases_spec`: code lemma 3 `lagrangeInterpolate_sound` | 150 | medium | `interp_eval` at `Fr r` | medium | open |
-| `phases_spec`: code lemma 4 `fEval_sound` | 120 | medium | lemma 3 | medium | open |
-| `phases_spec`: code lemma 5 `finalCom_sound`, `vCalc_sound` | 100 | medium | `collapse` keeps `eval` | low | open |
-| `phases_spec`: assembly | 150 | medium | lemmas 1-5 | medium | open; target `DescribesRun … (Grouped.ofRun …)` with C10 (§7.3) |
+| `phases_spec`: code lemma 1 `grouping_sound` | 110 | hard | `Kzg/Utils`, main `Grouping` | high | **done** (wave 2, `Code/Grouping`, through `grouping_ok`) |
+| `phases_spec`: code lemma 2 `buildQ_sound` | 200 | hard | lemma 1, `msmSpecific_eq_prod` | high (needs `LabelsCover`, §7.3) | stated (`Code/BuildQ`), proof given to a helper |
+| `phases_spec`: code lemma 3 `lagrangeInterpolate_sound` | 150 | medium | `interp_eval` at `Fr r` | medium | stated (`Code/Interp`), proof given to a helper |
+| `phases_spec`: code lemma 4 `fEval_sound` | 120 | medium | lemma 3 | medium | stated (`Code/FEval`), proof given to a helper |
+| `phases_spec`: code lemma 5 `finalCom_sound`, `vCalc_sound` | 100 | medium | `collapse` keeps `eval` | low | stated (`Code/Final`), proof given to a helper |
+| `phases_spec`: phase inversions, MSM lemmas | 340 | medium | — | low | **done** (`Code/Run`, `Code/Base`) |
+| `phases_spec`: assembly, `Grouped.ofRun` | 330 | medium | lemmas 1-5 | medium | **done** (`Guard`; C10 form) |
+| `opening_sound_run` | 30 | easy | `phases_spec` | low | **done** (`Guard`) |
+| `hlab` for the verifier's queries | 70 | easy | main `Schedule/Queries` | low | **done** (`Code/Labels`, `labelsCover_linearizeVia`, §7.3) |

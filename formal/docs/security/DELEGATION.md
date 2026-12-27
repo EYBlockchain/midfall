@@ -199,14 +199,14 @@ orchestrator checks that each change in `freeze.py check` is such a rename, writ
 `statement-changes.md` as one batch entry, and asks the owner before recording the new baseline.
 Two stand-ins may differ from Core in meaning, not just in name: say so and stop the task.
 
-| Id | Files | From | Watch |
-|---|---|---|---|
-| W1.A | `Abstract/Local.lean` and its users | Core `Key`, `Challenges` | `KeyOf` takes the features `F` |
-| W1.B | `Piop/Vanishing/Local.lean` and users | Core `Circuit`, `denote`, `Relation` | the instance-column convention: column 0 committed and read as 0, column 1 the public inputs. Compare with Core's `instCol`; a difference stops the task |
-| W1.C | `Piop/Permutation/*` | Core `AtMost` | — |
-| W1.D | `Piop/Logup/*` | Core `AtMost` | — |
-| W1.E | `Opening/Local.lean` and users | Core `Key`, `Batch`, `Sampler` | `x3Of`, `fibreMax` |
-| W1.H | `Accumulator/Local.lean` and users | Core `Batch` | Core's `batchErr` must use the `Fin n` indexing H found |
+| Id | Files | From | Watch | Status (2026-12-27) |
+|---|---|---|---|---|
+| W1.A | `Abstract/Local.lean` and its users | Core `Key`, `Challenges` | `KeyOf` takes the features `F` | done |
+| W1.B | `Piop/Vanishing/Local.lean` and users | Core `Circuit`, `denote`, `Relation` | the instance-column convention: column 0 committed and read as 0, column 1 the public inputs. Compare with Core's `instCol`; a difference stops the task | done |
+| W1.C | `Piop/Permutation/*` | Core `AtMost` | — | done |
+| W1.D | `Piop/Logup/*` | Core `AtMost` | — | done |
+| W1.E | `Opening/Local.lean` and users | Core `Key`, `Batch`, `Sampler` | `x3Of`, `fibreMax` | done |
+| W1.H | `Accumulator/Local.lean` and users | Core `Batch` | Core's `batchErr` must use the `Fin n` indexing H found | done |
 
 End of phase: the whole package builds, no `Local.lean` defines anything Core defines.
 
@@ -215,40 +215,43 @@ End of phase: the whole package builds, no `Local.lean` defines anything Core de
 One task per line, at most two files each. Order within the phase is free; run up to three at
 once on different layers.
 
-| Id | Layer | Declarations | Reuse |
-|---|---|---|---|
-| W2.Core1 | Core | `satisfied_iff_of_challengeFree` | `denote_chal_irrel` |
-| W2.Core2 | Core | `batchErr_powers`, `batchErr_two` | prototype `counting-core/RootCount.lean` |
-| W2.Core3 | Core | the two fibre bounds of `Sampler` | `atMost_frOfDigest_preimage` |
-| W2.A1 | A | `chainDigests_congr`, `pairing_iff` | `dualMSM_check_iff` (main package) |
-| W2.B1 | B | `natDegree_denotePoly_le` | — |
-| W2.B2 | B | the `y` lemmas: count, converse, `revFold_eq_sum` | Core `Count` |
-| W2.B3 | B | the `x` lemmas: divisibility, count, residual degree, converse | `counting-core/RootCount.lean` |
-| W2.B4 | B | the trash lemmas: Horner, value iff, counts | Core `Count` |
-| W2.C1 | C | `cellLabel_injective`, `of_coprime`, `apply_eq_of_sameCycle`, `invariant_of_copySatisfied`, `rowIdentities_of_zero_first_row` | Mathlib |
-| W2.C2 | C | `atMost_badBeta`, `atMost_badGamma`, then `perm_sound_rows` | `counting-core/Permutation.lean` |
-| W2.D1 | D | the `compress*` lemmas, `atMost_compress_collision`, `atMost_badTheta` | Core `atMost_roots` |
-| W2.D2 | D | the pole lemmas, the characteristic and selector counterexamples, the weighted count | `logup-core/LogUpCore.lean` |
-| W2.D3 | D | `atMost_badBetaVals`, `_zmod`, `sum_fractions_eq_of_rows` | `logup-core/LogUpCore.lean` §3, §6 |
-| W2.E1 | E | `batchWeights_getD`, `commit_eq_iff`, `check_iff`, `residual_dichotomy` | `commit_add`, `commit_C_mul` |
-| W2.E2 | E | the four counts and `batchErr_le_of_untruncated` | Core `Count`, `Batch` |
-| W2.H1 | H | `check_iff_defect`, `defect_collapse`, `check_trivial` | `kzgAcc_check_iff` (main package) |
-| W2.H2 | H | `atMost_foldBad`, `_two`, the `a3` lemmas, `unroll_reaches_genesis` | `a3_atMostOne` (main package) |
-| W2.I1 | I | `not_square_17` by `decide +kernel` | — |
-| W2.I2 | I | the copy-constraint accepted run and its control, with the messages written out as literals (as `Witness/GateLit.lean` does for the gate-only run), proved by `decide +kernel` | `Witness/GateLit.lean`, `GateAccept.lean`. One build at a time; stop at 400 s and report |
-| W2.I3 | I | same for the lookup run | as W2.I2 |
-| W2.I4 | I | same for the trash run, then all three together | as W2.I2 |
-| W2.I5 | I | `forgery_accepts`, `srs_falsifier` | as W2.I2 |
+| Id | Layer | Declarations | Reuse | Status (2026-12-27) |
+|---|---|---|---|---|
+| W2.Core1 | Core | `satisfied_iff_of_challengeFree` | `denote_chal_irrel` | done |
+| W2.Core2 | Core | `batchErr_powers`, `batchErr_two` | prototype `counting-core/RootCount.lean` | done |
+| W2.Core3 | Core | the two fibre bounds of `Sampler` | `atMost_frOfDigest_preimage` | done |
+| W2.A1 | A | `chainDigests_congr`, `pairing_iff` | `dualMSM_check_iff` (main package) | done |
+| W2.B1 | B | `natDegree_denotePoly_le` | — | done |
+| W2.B2 | B | the `y` lemmas: count, converse, `revFold_eq_sum` | Core `Count` | done |
+| W2.B3 | B | the `x` lemmas: divisibility, count, residual degree, converse | `counting-core/RootCount.lean` | done |
+| W2.B4 | B | the trash lemmas: Horner, value iff, counts | Core `Count` | done |
+| W2.C1 | C | `cellLabel_injective`, `of_coprime`, `apply_eq_of_sameCycle`, `invariant_of_copySatisfied`, `rowIdentities_of_zero_first_row` | Mathlib | done |
+| W2.C2 | C | `atMost_badBeta`, `atMost_badGamma`, then `perm_sound_rows` | `counting-core/Permutation.lean` | done |
+| W2.D1 | D | the `compress*` lemmas, `atMost_compress_collision`, `atMost_badTheta` | Core `atMost_roots` | done |
+| W2.D2 | D | the pole lemmas, the characteristic and selector counterexamples, the weighted count | `logup-core/LogUpCore.lean` | done |
+| W2.D3 | D | `atMost_badBetaVals`, `_zmod`, `sum_fractions_eq_of_rows` | `logup-core/LogUpCore.lean` §3, §6 | done |
+| W2.E1 | E | `batchWeights_getD`, `commit_eq_iff`, `check_iff`, `residual_dichotomy` | `commit_add`, `commit_C_mul` | done |
+| W2.E2 | E | the four counts and `batchErr_le_of_untruncated` | Core `Count`, `Batch` | done |
+| W2.H1 | H | `check_iff_defect`, `defect_collapse`, `check_trivial` | `kzgAcc_check_iff` (main package) | done |
+| W2.H2 | H | `atMost_foldBad`, `_two`, the `a3` lemmas, `unroll_reaches_genesis` | `a3_atMostOne` (main package) | done |
+| W2.I1 | I | `not_square_17` by `decide +kernel` | — | done |
+| W2.I2 | I | the copy-constraint accepted run and its control, with the messages written out as literals (as `Witness/GateLit.lean` does for the gate-only run), proved by `decide +kernel` | `Witness/GateLit.lean`, `GateAccept.lean`. One build at a time; stop at 400 s and report | done |
+| W2.I3 | I | same for the lookup run | as W2.I2 | done |
+| W2.I4 | I | same for the trash run, then all three together | as W2.I2 | done |
+| W2.I5 | I | `forgery_accepts`, `srs_falsifier` | as W2.I2 | done |
+
+W2.I2 to W2.I5 are done on messages written as literals. The nine links "the fixture's output is
+the literal" (`Witness/FullLit.lean`) are checked by `#guard` only; W7.I1 removes them.
 
 ### Phase 3: interfaces (orchestrator designs; owner approves statement changes; workers fill)
 
-| Id | What | Why it matters |
-|---|---|---|
-| O3.1 | `Layers.ofLayers` in `Statements.lean`: fill every field of `Layers` from the layers' files (A's `Abs.challenges` and `Abs.Accepts`; `BadChallenge` as an inductive with one constructor per row of SPEC §6.3, each naming the bad set its layer defines; E's error polynomial; G's game). Where types do not match, write an adapter or propose a statement change | until this is done, T1 to T4 and T7 constrain nothing |
-| O3.2 | T1's own formulas for rows M2 to M6 of `Abs.Accepts` (today they call the Reference, against rule V4). Evaluate them with `#eval` on the toy run of `Witness/` before proposing them | high risk: a wrong formula makes T1 false |
-| W3.3 | `KeyOf`, `EnvOk`, `SrsOf`, `Satisfied` proved on the toy instance (layer I) | joint non-vacuity V1 |
-| O3.4 + W | the five falsifiers of SPEC §8 V3: the orchestrator writes each statement, a worker proves it | V3 |
-| O3.5 | T8 assembled: `Statements.JointWitness` proved from W3.3 and the accepted run | V1 |
+| Id | What | Why it matters | Status (2026-12-27) |
+|---|---|---|---|
+| O3.1 | `Layers.ofLayers` in `Statements.lean`: fill every field of `Layers` from the layers' files (A's `Abs.challenges` and `Abs.Accepts`; `BadChallenge` as an inductive with one constructor per row of SPEC §6.3, each naming the bad set its layer defines; E's error polynomial; G's game). Where types do not match, write an adapter or propose a statement change | until this is done, T1 to T4 and T7 constrain nothing | partly: four fields and the links between headlines (chapter F); the rest is W7.S1, W7.G2, W7.G3 |
+| O3.2 | T1's own formulas for rows M2 to M6 of `Abs.Accepts` (today they call the Reference, against rule V4). Evaluate them with `#eval` on the toy run of `Witness/` before proposing them | high risk: a wrong formula makes T1 false | done for M2 to M6 in `A-wave2.patch`, not merged; M8 and M9 are W7.A1 |
+| W3.3 | `KeyOf`, `EnvOk`, `SrsOf`, `Satisfied` proved on the toy instance (layer I) | joint non-vacuity V1 | done |
+| O3.4 + W | the five falsifiers of SPEC §8 V3: the orchestrator writes each statement, a worker proves it | V3 | done in worktree (`Falsifiers/`); merge in O7.0b |
+| O3.5 | T8 assembled: `Statements.JointWitness` proved from W3.3 and the accepted run | V1 | done (`Witness/FullCore.lean:jointWitness`) |
 
 ### Phase 4: medium and hard proofs (orchestrator cuts; workers fill)
 
@@ -272,15 +275,113 @@ chain of SPEC §6.1, bottom up:
 - G: `card_coll_le`, `card_badHit_le`, the chain-bookkeeping inclusion behind `ks_count`
   (600-900 lines), the Reference instance of the protocol record, then the VCVio restatement.
 
+**Status, 2026-12-27.** B: done. C: done. D: done, except the row reading of the lookup
+polynomials (W7.S4). E: done through `opening_complete`; `phases_spec` is cut into its code
+lemmas, all but `grouping_sound` proved in worktrees (W7.E1, W7.A7). A: `blocks_injective` done;
+the rest is W7.A1 to W7.A9. H: done; `eval_fromDualMsm` is proved in worktree (O7.0b). G:
+`card_coll_le` and `card_badHit_le` are proved in worktree, `ks_count` is open (W7.G1), the
+Reference instance is W7.G2, the VCVio restatement is not scheduled (PLAN §7a.5, G12).
+
 ### Phase 6: the four code properties (SPEC §7.8)
 
-| Id | What | Notes |
-|---|---|---|
-| W6.1 | T9: write `keyCheck : Circuit (Fr p) → Bool` and prove `Statements.KeyCheckSound keyCheck` | the lookup-selector part needs a syntactic condition (the selector reads fixed columns only) and then a check of its values on the `n` rows; the permutation part checks that `σ` permutes the usable cells and that the labels are distinct |
-| O6.2 | T9, second half: export the deployed circuit's fixed columns and permutation from key generation (Rust side, a new export, no change to the generator's output) and run `keyCheck` on them | needs the owner: which circuits are deployed, and where their key-generation data lives |
-| W6.3 | T10: list every `Fault.panic` site reachable from `verify` (grep the Reference for `Fault.panic` and `throw (Fault.panic`) with the condition that excludes each; then prove `NoPanic` site by site | a site that adversarial bytes can reach is a finding: record it in SPEC §10 with "Found by", do not weaken the statement |
-| W6.4 | T11: `msgsWire` injective on a fixed slot pattern from the codec laws; the length from `verify_iff_scheduled`; then `CanonicalProof` | after the `Layers` record is filled (O3.1) |
-| W6.5 | T12: from layer A's `blocks_injective` and the chain's closed form; then try the unequal-size case with a small search for two inputs of different sizes whose absorbed bytes align | the search result is a finding either way |
+| Id | What | Notes | Status (2026-12-27) |
+|---|---|---|---|
+| W6.1 | T9: write `keyCheck : Circuit (Fr p) → Bool` and prove `Statements.KeyCheckSound keyCheck` | the lookup-selector part needs a syntactic condition (the selector reads fixed columns only) and then a check of its values on the `n` rows; the permutation part checks that `σ` permutes the usable cells and that the labels are distinct | done in worktree; merge in O7.0b |
+| O6.2 | T9, second half: export the deployed circuit's fixed columns and permutation from key generation (Rust side, a new export, no change to the generator's output) and run `keyCheck` on them | needs the owner: which circuits are deployed, and where their key-generation data lives | open: needs the owner |
+| W6.3 | T10: list every `Fault.panic` site reachable from `verify` (grep the Reference for `Fault.panic` and `throw (Fault.panic`) with the condition that excludes each; then prove `NoPanic` site by site | a site that adversarial bytes can reach is a finding: record it in SPEC §10 with "Found by", do not weaken the statement | statement refuted (`Code/Refute.lean:not_noPanic`); continues as W7.C2 |
+| W6.4 | T11: `msgsWire` injective on a fixed slot pattern from the codec laws; the length from `verify_iff_scheduled`; then `CanonicalProof` | after the `Layers` record is filled (O3.1) | done in worktree; closes as W7.C3 |
+| W6.5 | T12: from layer A's `blocks_injective` and the chain's closed form; then try the unequal-size case with a small search for two inputs of different sizes whose absorbed bytes align | the search result is a finding either way | done in worktree; frozen statement vacuous, closes as W7.C4 |
+
+### Phase 7: the road to completion (2026-12-27)
+
+What is left, as tasks ready to give out. The graph, the waves, the dates and the reasons are in
+[SECURITY-PLAN.md §7a](../SECURITY-PLAN.md); `P1` to `P12` are the statement changes of its
+§7a.6, `G1` to `G14` the gaps of its §7a.5; S0 to S9, G1 to G8 in the "Done when" column are the
+links of chapter F §3. A task is done when its declarations have no `sorry` in their closure
+(`#print axioms`), the package builds, and `tools/freeze.py check` shows no change outside the
+logged ones.
+
+Four rules for this phase:
+
+1. A row of the abstract verifier is proved as an equality between the Reference's result and
+   the formula (or an iff), not as an implication, wherever both are functions of the same data.
+   T1's converse and T2 then cost a rewrite per row (G10).
+2. No new proof on the old forms of rows M8, M9a, M9c: W7.A1 comes first (G1).
+3. Soundness is proved on the abstract verifier at arbitrary challenges (`abs_sound`), once; T3
+   and the game's `Laws.core` both use it (G4). The opening code is walked once, in T1 (G3).
+4. A worktree is merged when its task closes, not at the end of a wave (G14).
+
+**Decisions and merges (orchestrator).**
+
+| Id | Files | Done when | Depends on |
+|---|---|---|---|
+| O7.0a | `statement-changes.md`, PLAN §3, `tools/freeze-baseline.json` | each proposal still open (P1's text, P2, P3, the second half of P5, P7 to P12) is logged with a C-number and accepted, or vetoed; the baseline is recorded once after they are applied | — |
+| O7.0b | merges into the main worktree, in this order | `Falsifiers/` (four files) with `V3-falsifiers.md`; `Accumulator/Fold.lean` (`eval_fromDualMsm`); `Code/KeyCheck.lean`, `KeyCheckExamples.lean`; `Code/Canonical.lean`, `Code/InputsBound.lean`; `Game/Bytes.lean`, `Game/TableCount.lean`, then `Game/Experiment.lean`; `Opening/Code/*` (one copy of each file out of the two worktrees: `E-buildq-wave2.patch`, `E-ife-wave2.patch`); `Code/Refute.lean`, `Safe.lean`, `Trace.lean`, `FirstHalf.lean` with `J-code.md`; layer A's wave 2 (`A-wave2.patch`). The root module imports each; the count of `sorry` goes into the log | — |
+
+**Refinement (T1).** Layer A and its helpers; W7.E1 is layer E's.
+
+| Id | Files | Done when | Depends on |
+|---|---|---|---|
+| W7.A1 | `Abstract/Formulas.lean`, `Abstract/Accepts.lean` | `claimsOf`, `setsOf`, `interp` defined and documented; rows M8, M9a, M9c of `Abs.AcceptsZS` in the form P1; `#guard`s on the 8 toy runs: the formulas return what `constructIntermediateSets` and `buildQ` compute, and `msgsBadEval` fails the abstract verifier; `verify_refines_abs` still compiles over the restated row lemmas | O7.0a (P1) |
+| W7.A2 | `Abstract/Chain.lean`, `Abstract/RunChain.lean` | `challenge_eq`, `verify_congr_of_queries`, `run_reads`, `challenge_eq_open` proved | — |
+| W7.A3 | `Abstract/Run.lean` | `runOk_of_verifyMsgs`, `ids_of_linearize` stated for `verifyVia partials` and proved; the two instances (`verify`, zero-safe) as corollaries | O7.0a (P2) |
+| W7.A4 | `Abstract/RowLagrange.lean`, `Abstract/RowNamed.lean` | `lagrangeTriple_eq`, `algebraOf_named` proved | — |
+| W7.A5 | `Abstract/RowIdentities.lean` | `identities_eq` in both directions (the Reference's call returns `ids` exactly when the formula does and no denominator is zero), and its zero-safe twin | W7.A4 |
+| W7.A6 | `Abstract/RowLinearize.lean` | `queries_row` in the form P1 (the run's claims are `claimsOf`); `linearize_labelsCover`: every query's commitment has one label per point (C10's hypothesis, discharged) | W7.A1 |
+| W7.E1 | `Opening/Code/Grouping.lean` | `grouping_sound`: the run's point sets, in `buildQ`'s order, are `Formulas.setsOf` of the claims; no `sorry` in `Opening/Code/` | W7.A1 |
+| W7.A7 | `Abstract/RowOpening.lean`, `Abstract/RowPairing.lean` | `opening_rows` in the form P1, from E's code lemmas; `pairing_row` | W7.A1, W7.E1 |
+| W7.A9 | `Abstract/Refinement.lean` | `verify_refines_abs` and `verifyZS_refines_absZS` (chapter F: S1) with no `sorry` in their closure | W7.A2 to W7.A7 |
+| W7.A8 | `Abstract/Converse.lean`, `Assembly/Layers.lean` | `abs_refines_verify`: scheduled messages that `Abs.Accepts` accepts under the chain's challenges are accepted by `verify`; then `Statements.Refinement` at `Layers.ofLayers` | W7.A9, O7.0a (P3) |
+
+**The join (T3, T7).**
+
+| Id | Files | Done when | Depends on |
+|---|---|---|---|
+| W7.S1 | `Assembly/Bad.lean` | one bad set per round, built from the layers' sets (chapter F §2.2), reading the coefficients through their polynomials only; `BadChallenge` and `errPoly` defined from them; `badSets_small`: each set `AtMost` its degree, from the layers' counts, `x3` through `card_truncate_fibre_le`; an `example` that a set is not the whole field at toy sizes | O7.0a (P5) |
+| W7.S2 | `Opening/Abs.lean` | `Grouped.ofAbs` from `V.sets`; `opening_abs`: from the opening rows of `Abs.AcceptsZS` and `ExplainedQueries`, every claim is true, or one of `x1` to `x4` is in its bad set, or the residual is non-zero and vanishes at `τ` | W7.A1 |
+| W7.S3 | `Assembly/Explained.lean` | `explained_of_reps`: a polynomial of degree `< N` for every commitment of `claimsOf`, from `Reps`, `KeyOf.fixed`, `KeyOf.sigma`, the identity for the committed instance and the linear combination for `linCom` | W7.A1 |
+| W7.S4 | `Piop/Permutation/Adapter.lean`, `Piop/Logup/Rows.lean` | Core's `PermutationOk C` gives layer C's `LabelsOk` and the `Equiv.Perm` of `σ` (S5a); `frDelta_labelsOk`; `exists_polys_of_rows`; the values of `lookupPolys` on the domain are the rows of Core's `denote` (S6a) | — |
+| W7.S5 | `Assembly/Identities.lean` | `identities_abs`: when the claims are true and `Formulas.identitiesOf` returns the values the linearisation rows use, the hypotheses `hlin`, `hcheck` of `vanishing_layer_sound` hold for `extractEnv` (after C15), and those of `perm_sound_polys` and `lookups_sound` | W7.A5, W7.S4 |
+| W7.S6 | `Assembly/AbsSound.lean`, `Assembly/T3.lean` | `abs_sound`: `KeyOf`, `Abs.AcceptsZS` at any challenges and `Reps` give `Outcome` (S7 to S9); `soundCore`, `soundCoreReference`, `contractSoundCore` at `Layers.ofLayers` | W7.S1 to W7.S5, W7.A9 |
+| W7.F2 | `Assembly/Contract.lean` | `contract_sound`: the sketch of SPEC §7.6, from the main package's `SoundDespiteFailuresZeroSafe` and `contractSoundCore`; a paragraph in chapter F on what the contract's accumulator check adds (T5) | W7.S6 |
+
+**The game (T4, T4′).**
+
+| Id | Files | Done when | Depends on |
+|---|---|---|---|
+| W7.G1 | `Game/Experiment.lean` | `ks_count` proved; `ks_bound` has no `sorry` in its closure | — |
+| W7.G2a | `Assembly/Game.lean` | `refProtocol` (chapter F §2.5); the laws `block_inj`, `init_size`, `init_prefix`, from `blocks_go_inj` and `chainQueries_inj`; the digest fibre bound (G7). If `block_inj` is false off the schedule, propose a shape predicate in `ChainProtocol` and stop | W7.A2; `Code/InputsBound.lean` merged |
+| W7.G2b | `Assembly/Game.lean` | the laws `core` (it is `abs_sound`), `pairing`, `errDeg`, `diff_root` (from `commit_eq_iff`), `bad_count` (it is `badSets_small`); `refLaws` | W7.S1, W7.S6 |
+| W7.G3 | `Assembly/Layers.lean`, `Assembly/T4.lean`, `Assembly/Bound.lean` | the six game fields filled as chapter F §2.5; `knowledgeSound`, `knowledgeSoundPlain` at `Layers.ofLayers`; the value of the bound at the deployed sizes, as an `example` (rule V11) | W7.G1, W7.G2a, W7.G2b |
+
+**Completeness (T2).**
+
+| Id | Files | Done when | Depends on |
+|---|---|---|---|
+| W7.T2 | `Completeness/Stages.lean`, `Assembly/T2.lean`, `Witness/Honest.lean` | `verifierComplete` at `Layers.ofLayers`, by the four stages or by `honestAccepted` and W7.A8, whichever closes first; one `Honest` instance on the toy circuit with `IdentitiesHold` and `NoFailurePoint` proved (rule V1) | — for the stages; W7.A8 for the other route |
+
+**The other headlines.**
+
+| Id | Files | Done when | Depends on |
+|---|---|---|---|
+| W7.H1 | `Statements.lean` (T6 only), `Assembly/Ivc.lean` | T6 restated as P9; `ivcDepthBounded` proved at it | O7.0a (P9), O7.0b |
+| W7.I1 | `Witness/FullCore.lean`, `Witness/FullLit.lean` | `knownSecretForgery` at `Layers.ofLayers` (`ChallengeFree fullCircuit`; the false instance has no witness, by `not_square_17`); `KeyOf` of the toy key for every `τ`; `full_satisfied` checked again after C15; the nine links removed (P12). Build one Witness module at a time | O7.0a (P12) |
+| W7.C1 | `Code/KeyCheckExamples.lean`, `docs/security/K-keycheck.md` | `keyCheck` returns `true` on the gate circuit and on the joint toy circuit; the chapter says what O6.2 needs from the owner | O7.0b |
+| W7.C2 | `Core/Key.lean` (P7), `Code/FirstHalf.lean`, `Code/NoPanic.lean` | `KeyShape` with the planner's conditions; `gate_keyOf`, `full_keyOf` proved again; `noPanic : Statements.NoPanic`; `not_noPanic` turned into the falsifier of the new conditions (rule V3) | O7.0a (P7) |
+| W7.C3 | `Code/Canonical.lean` | one definition of the schedule with layer F (`scheduleOf`); `canonicalProof` at `Layers.ofLayers` | O7.0b |
+| W7.C4 | `Statements.lean` (T12 only), `Code/InputsBound.lean`, `docs/security/L-encoding.md` | T12 restated as P8 and proved by `inputsBound_queries` | O7.0a (P8), O7.0b |
+
+**Closing.**
+
+| Id | Files | Done when | Depends on |
+|---|---|---|---|
+| O7.Z1 | `Assembly/Headline.lean`, `Checks.lean`, the gate script, the chapters, SPEC §9, §10, §12 | every headline proved at `Layers.ofLayers` with its own binders (P10); `#print axioms` of each lists `propext`, `Classical.choice`, `Quot.sound` only; the package has no `sorry`; the freeze check passes; chapters F, J, K, L and V3 are in `docs/security/`; PLAN §9 says what stays trusted (among it: `IvcCircuitSpec` carries the accumulator's well-sizedness, T9's second half) | everything above |
+| O7.Z2 | SPEC §12 | the review of Phase 5 is held. Its first items: the definitions that `Layers.ofLayers` gives to `ksExperiment`, `Prover`, `rootAdvantage`, the bad sets and `Honest`, each read against SPEC §5 and §7 | O7.Z1 |
+
+Who can take what, from the agents at work on 2026-12-27 (each keeps its context): layer F,
+W7.S1 then W7.S6; the agents of layers C and D, W7.S4; layer B's agent, W7.S5; layer E, W7.E1
+then W7.S2; the T9 agent, W7.S3; the T11/T12 agent, W7.G2a; layer G, W7.G1 then W7.G2b and W7.G3;
+layer H's agent, W7.F2 when W7.S6 lands.
 
 ### Phase 5: review (not a worker)
 

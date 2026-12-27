@@ -74,3 +74,20 @@ gives `EvalsTrue (env.eraseSimple cs)`, a gate's tag is its `firstSimple`); the 
 a layer-B lemma for `lagrangeTriple`, which C's `Bridge.lean` expects. Already holding:
 `selectorsLinear_of_core`, `DomainOk.primitive`, `VanishesOnDomain = ZeroOnRows`, D's `P` as
 `denotePoly env`.
+
+## 2026-12-27 afternoon: wave 2 merges, plan review, stop
+
+Merged into the main worktree: layer B wave 2 (B1–B4, glue to C, D, E); layer F wave 2
+(`Layers.ofLayers` 4 of 16 fields, 11 links); T2 agent (`Completeness/`, the corrected T2 up to
+four stages; C16); layer I (T8 proved, `Witness/FullCore.lean`); T11/T12 agent (`Code/Canonical`,
+`Code/InputsBound`; C17); layer G (`ks_count`, `card_badHit_le`, `card_coll_le`) with its helper
+(`Game/TableCount`, `Game/Bytes`); falsifiers (`Falsifiers/`, chapter V3); layer E (`phases_spec`
+in the C10 form from the code lemmas, `Grouping`, `Labels`, `Run`) with its two helpers
+(`Interp`, `FEval`, `Final`, `BuildQ`). The plan review (Fable) wrote SECURITY-PLAN §7a and
+DELEGATION Phase 7; its proposals are C12's text and C18–C23 (S26).
+
+Stopped by the owner's request before they reported: layers A, E (after its hand-off), F (wave
+2b), Core (C15), B (W7.S5), H, T9, T10, T11/T12 (W7.G2a), I (W7.I1), the four refinement helpers
+and W7.S4. Each worktree's changes are saved in `security-prototypes/_handoff/stopped/` (ignored
+by git): `<name>.own.patch` is the agent's own work over the base it applied, `<name>.full.patch`
+everything over its commit. Not merged; the worktrees are kept.

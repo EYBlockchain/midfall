@@ -165,7 +165,7 @@ Rename-only changes, checked by the main session in the freeze report and applie
 - **Proposed:** add `(hb : b + 1 ≤ n)`. Core's `KeyShape` already requires `b + 1 < n`, so the
   deployed keys satisfy it.
 - **Affects:** the permutation layer's bridge only. A correction.
-- **Status:** approved by the owner 2026-12-27; being applied by the layer's agent.
+- **Status:** approved by the owner 2026-12-27; applied by layer C the same day, and `expressions_eq_eval` proved (no further hypothesis needed). Merged.
 
 ## C9. T8's joint witness should use every argument (proposed 2026-12-27, approved the same day)
 
@@ -214,3 +214,174 @@ Rename-only changes, checked by the main session in the freeze report and applie
   from `KeyOf` and the run. If that fails, the hypothesis is excluding real runs, and the main
   session reverts this change and reports it.
 - **Status:** accepted 2026-12-27 by the main session (S20); being applied by layer E.
+
+## C11. `MismatchAt` must be in a real round (2026-12-27; accepted by the main session under S21, owner may veto)
+
+- **File:** `security/MidfallSecurity/Game/Experiment.lean`, `MismatchAt` (used by `Mismatch`,
+  `RootEvent`, `candidate`, `ks_count`).
+- **Defect** (layer G): `vQuery o j` defaults to the empty byte string for `j ≥ k`, so
+  `MismatchAt` holds at `j = k` whenever the adversary hashed the empty string with a value that
+  differs from `es[k]`; `QValid` says nothing for empty bytes, so that value need not be valid and
+  the difference need not be a root. `candidate` picks a witness with `Classical.choose` over all
+  of them, so when a genuine mismatch (round `< k`) and this spurious one coexist, `rootWins`
+  depends on the choice. Concrete instance: `F = ZMod 2`, `k = 1`, `X = Fin 3`, valid `e < 2`,
+  `bad = univ` iff `es.take 1 = [0]`, `errPoly = 0` if `es[0] = 0` else `X² − X`,
+  `diff = X² − X` on valid distinct pairs else `0`; the adversary hashes block 0 with value 1,
+  then the empty string with value 2, and outputs `es = [0, 0]`: it wins on every `ω`, never hits
+  a bad set, rarely collides, and `rootWins` holds only if the choice picks round 0. So
+  `ks_count` is unprovable as stated.
+- **Change:** add the conjunct `t.1 < P.k` to `MismatchAt`. Under `¬ Coll` every witness below
+  `k` is then genuine.
+- **Affects:** T4's proof (layer G); the headline `Statements.KnowledgeSound` is untouched. A
+  correction.
+- **Status:** accepted 2026-12-27 by the main session (S21); being applied by layer G.
+
+## C12. T1's abstract verifier leaves the opening claims free (2026-12-27; accepted by the main session under S22, owner may veto)
+
+- **File:** `security/MidfallSecurity/Abstract/Accepts.lean`, rows M8, M9a, M9c of `Abs.Accepts`
+  (and with them `queries_row`, `opening_rows` of the refinement cut).
+- **Defect** (layer A, chapter A §9): the rows fix only the points of the opening claims. The
+  claims' commitments and values (M8), what each point set batches (M9a) and the polynomials of
+  `fEval` (M9c, no interpolation condition) are free. Counterexample: any scheduled `ms` whose
+  rows M2–M7 have values and whose `x3` is no opening point; `V.sets := [(all claim points,
+  [(C, [])])]`, `rs := [0]`, `C := τ·pi − x3·pi + V.v·g₁ − w·f_com` (`w` the second weight of
+  `x4`): every field of `Abs.Accepts` holds whatever `pi` is. On `Witness/GateLit`'s
+  `msgsBadEval` the verifier rejects while `Abs.Accepts` holds, so the T1 converse is false, and
+  the forward direction says little about the opening.
+- **Change:** (1) `V.queries = Formulas.claimsOf vk F ch pr linCom linEval` (the commitment by
+  slot, the value by name); (2) `V.sets = Formulas.setsOf (queryShape vk F) ch.x V.queries`
+  (grouping by slot and rotation, as `constructIntermediateSets` does); (3) `r_i` interpolates
+  the `x1`-batched values of set `i`, with degree `< |S_i|`.
+- **Affects:** T1 (both directions), and through `L.AbsAccepts` every headline stated on it. A
+  strengthening of the abstract side: T1 then says what the opening checks.
+- **When:** applied by layer A after the current refinement helpers land; the helpers of
+  `queries_row` and `opening_rows` prove the strengthened conclusions as new lemmas meanwhile.
+- **Status:** accepted 2026-12-27 by the main session (S22).
+
+## C13, C14, C15. Three changes the assembly needs (2026-12-27; accepted by the main session under S23, owner may veto)
+
+Found by layer F while filling `Layers.ofLayers` (chapter F §4).
+
+- **C13 (F-1).** `Layers.rootAdvantage` gets the arguments `vkOf E F` that `ksExperiment` has,
+  and T4, T4′ pass them. Without them the reduction's advantage is not tied to the key and the
+  environment of the experiment, and T4 can be made meaningless.
+- **C14 (F-2, second form).** `Layers.BadChallenge`, `Layers.errPoly` and `Outcome` take the
+  environment `E`, so the bad sets can use the cut `E.field.numBits` that the layers' counts are
+  proved for. The first form (pin `E.field.numBits = Nat.size p` in `EnvOk`) was not taken: it
+  restricts `EnvOk` and could break the toy witnesses' `EnvOk` proofs.
+- **C15 (F-3, second form).** Core's `extract` reads advice column `c` from the message at
+  column `c`'s position in the schedule, not from message `c`. With message `c`, T3 is false for
+  keys whose advice columns are not in phase order. The first form (add
+  `advicePhaseColumnOrder` to `KeyShape`) was not taken: it could exclude the deployed key.
+- **Status:** accepted 2026-12-27 by the main session (S23); C13 and C14 applied by layer F in
+  `Statements.lean`, C15 by the Core agent.
+
+## C16. T2 is false as stated: its hypotheses do not see the profile (2026-12-27; accepted by the main session under S24, owner may veto)
+
+- **File:** `security/MidfallSecurity/Statements.lean`, the fields `IdentitiesHold`,
+  `NoFailurePoint` of `Layers` and `Statements.VerifierComplete` (T2).
+- **Defect** (T2 agent, chapter T2-completeness §1): `honestMsgs`, `IdentitiesHold` and
+  `NoFailurePoint` never see `vk`, `F` or `E`, but the verifier's schedule depends on
+  `F.outerSingleHCommitment` (one quotient limb when set, `csDegree − 1 ≥ 2` when not), which
+  neither `EnvOk` nor `KeyOf` pins; so one honest message list fits one profile at most, and the
+  other rejects for every hash. Since `H` is universally quantified, a hash can reproduce the same
+  challenges under the other profile, so the hypotheses still hold there: T2 can only be vacuous.
+  The honest `x1`, `x4` weights meet the same problem through `F.truncatedChallenges` and
+  `E.field`.
+- **Change:** `IdentitiesHold` and `NoFailurePoint` take `E F vk`; `NoFailurePoint` also takes
+  `inst`; T2 gains `inst.size < 2 ^ 31`.
+- **Status:** accepted 2026-12-27 by the main session (S24); applied by layer F in
+  `Statements.lean` with C13 and C14. The T2 agent proved the corrected form
+  (`Completeness/Stages.lean`, `verifierComplete'`) up to four stages.
+
+## C17. T12 is vacuous as stated (2026-12-27; accepted by the main session under S25, owner may veto)
+
+- **File:** `security/MidfallSecurity/Statements.lean`, `Statements.InputsBound` (T12) and
+  `Statements.Code`.
+- **Defect** (T11/T12 agent, chapter L-encoding §2.3; *found by* trying to prove it and noticing
+  the right disjunct needs no run): the escape `∃ a b : Bytes, a ≠ b ∧ H a = H b` holds for every
+  `H : Bytes → BitVec 256` by pigeonhole, so `inputsBound_any` proves the statement for every
+  `digests`, a constant one included. Also, its conclusion `ms = ms'` is too strong (`pi` is read
+  after the last squeeze, so it enters no hash input), and its size hypothesis is not needed: the
+  chain absorbs the length (`verifier.rs:98`).
+- **Change:** the collision is taken among the two runs' own hash inputs, the message lists follow
+  the key's schedule, the conclusion is `ms.dropLast = ms'.dropLast`, the size hypothesis goes;
+  and a second conjunct states the inputs-only form (any messages, both input arrays below `p`
+  entries, equal digests give equal inputs or a collision among the runs' hash inputs).
+  `Statements.InputsBound` and `Statements.Code` take `queries`:
+  ```lean
+  ∀ E H F vk, EnvOk E F → KeyShape vk F →
+    ∀ inst inst' ms ms', ms.map Msg.slot = schedule vk F → ms'.map Msg.slot = schedule vk F →
+      digests H E F vk inst ms = digests H E F vk inst' ms' →
+        (inst = inst' ∧ ms.dropLast = ms'.dropLast) ∨
+          ∃ a ∈ queries H E F vk inst ms, ∃ b ∈ queries H E F vk inst' ms', a ≠ b ∧ H a = H b
+  ```
+- **Proved:** both forms (`Code/InputsBound.lean`: `inputsBound_queries`, `inputsBound_inst`);
+  `dropLast` is sharp (`queriesOf_eq_of_dropLast`); the schedule hypothesis is needed (`[g1 1,
+  fr 0]` and `[fr 0, g1 1]` hash alike); unequal sizes align only for unscheduled lists with at
+  least `p/4` messages before the first squeeze (a toy-field example, chapter L §3–§4).
+- **Status:** accepted 2026-12-27 by the main session (S25); applied by layer F in
+  `Statements.lean`, with C13, C14, C16.
+
+## C12, text (2026-12-27, from the plan review, SECURITY-PLAN §7a.6 P1)
+
+In `Abstract/Accepts.lean`, structure `Abs.AcceptsZS`, the fields `queries`, `linLast`, `grouped`
+and `fEval` are replaced by:
+
+```lean
+  queries : Formulas.claimsOf vk F ch.x pr V.linCom V.linEval = some V.queries
+  grouped : Formulas.setsOf ((queryShape vk F).map (·.1)) V.queries = some V.sets
+  fEval : V.fEval = ((List.range V.sets.length).map fun i =>
+      let S := V.sets.getD i ([], [])
+      ch.x2 ^ i * (pr.qEvals.getD i 0 -
+          (Formulas.interp (weights E F ch.x1 S.2.length) S).eval ch.x3) /
+        ((S.1.map fun s => ch.x3 - s).prod)).sum
+```
+
+with `claimsOf`, `setsOf`, `interp` in `Abstract/Formulas.lean` as §7a.6 P1 describes them (no
+Reference function on proof data, rule V4), guarded by `#guard` on the toy runs, and
+`msgsBadEval` checked to fail the new rows. Applied by layer A (task W7.A1).
+
+## C18. T1, T3, T3′, T7 assume fewer than 2^31 public inputs (P3; S26)
+
+`Statements.Refinement`, `Statements.SoundCore`, `Statements.SoundCoreReference` gain the
+hypothesis `inst.size < 2 ^ 31`; `Statements.ContractSoundCore` gains `ni < 2 ^ 31` unless
+`ZeroSafe.Accepts` already bounds it. Layer F's `absAccepts` drops its conjunct and
+`WideInputsRejected` goes. *Found by* the plan review (§7a.5 G7): the fact that would discharge
+it inside the assembly holds only for keys that query the public-input column (research 15
+§2.2). It excludes 64 GiB of calldata.
+
+## C19. The bad sets are per round and their sizes are a headline (P5, second half; S26)
+
+`Layers` gains `badSet` (by round: the messages and challenges before it, the coefficients'
+polynomials, no `τ`) and `roundDegree`; `Layers.BadChallenge` becomes `∃ j, ch[j] ∈ badSet j
+(prefix j)`; new headline `Statements.BadSetsSmall`: `AtMost (L.badSet … j …) (L.roundDegree …
+j)` for every round and prefix, with the numbers of SPEC §6.3. *Found by* the plan review
+(§7a.5 G5): with `BadChallenge := True` T3 holds trivially, and SPEC §7.3's `BadSetsSmall` was
+never compiled.
+
+## C20. T6 stated concretely (P9; S26)
+
+`Statements.IvcDepthBounded` becomes the statement of `ivcDepthBounded_of_ivc` (layer F,
+`Assembly/Ivc.lean`) with its event `IvcFails`, `foldBound` and `levelSound` unfolded, and the
+hypotheses `IvcCircuitSpec`, `IvcEncodingOk`, `2 ^ 224 ≤ p`, `p < 2 ^ 256`, `1 ≤ d` and the
+chain condition named. Replaces the placeholder whose event and predicates were parameters.
+
+## C21. `Statements.All` goes; a headline file lists each theorem with its own binders (P10; S26)
+
+At the toy group `Statements.All` is provable and says nothing about BLS12-381; at any other
+group it is not provable, since T8 is an existence at the toy prime. `Assembly/Headline.lean`
+states the universal headlines for every prime and admissible pairing, T8 at the toy group.
+
+## C22. The run-level opening statements go once the abstract ones are proved (P11; S26)
+
+`Opening/Guard.lean`: `phases_spec`, `DescribesRun` and the run-level `opening_sound` are
+removed (or kept as corollaries) once `opening_rows` in the C12 form and `opening_abs` are
+proved: the opening code is walked once, in T1. C10's `LabelsCover` is then discharged inside
+`opening_rows` (`linearize_labelsCover`).
+
+## C23. The nine link lemmas of `Witness/FullLit.lean` go (P12; S26)
+
+They are in no headline's closure (T8 is proved without them, `Witness/FullCore.lean`), and
+their kernel checks do not finish in the budget (layer I). Removed in one edit at the end, since
+any edit to `FullLit.lean` rebuilds the six heavy witness modules.

@@ -26,7 +26,8 @@ together, on the gate-only instance of `Gate.lean` whose proof the Reference ver
   `gateCircuit` for the Solidity profile under the secret `tau`, with 16 powers.
 * `gate_satisfied`: the witness satisfies the circuit for the public inputs `[4, 9, 25]`.
 * `gate_jointWitness`: T8 without its argument conditions (`JointWitnessAnyCircuit`) holds at
-  `p = 7681` on the toy group; T8 itself (since C9) needs the joint key.
+  `p = 7681` on the toy group; T8 itself (since C9) needs the joint key and is proved in
+  `FullCore.lean` (`jointWitness`).
 
 ## Proof strategy
 Everything about the key is a computation on literals, decided by the kernel
@@ -407,7 +408,7 @@ theorem gate_keyOf_lit : KeyOf (G₂ := G) (Gₜ := G) gateCircuit Features.soli
     lookup and trash conditions (vacuous: the circuit has none).
     **Hypotheses.** None. The challenge values `#[]` are irrelevant (the gate reads none).
     **Does not say** anything about the circuits with a permutation, a lookup or a trash
-    argument (`Full.lean`); those are not yet Core circuits.
+    argument (`Full.lean`); for the joint circuit see `FullCore.full_satisfied`.
     **Used by** nothing yet (T3's first disjunct, T4). -/
 theorem gate_satisfied : gateCircuit.Satisfied #[] inst gateAssignment where
   gates := by decide +kernel
@@ -451,8 +452,8 @@ def JointWitnessAnyCircuit (p : ℕ) [Fact (Nat.Prime p)] (G₁ G₂ Gₜ : Type
     **Does not say** that the hypotheses are satisfiable together with a permutation, a lookup
     or a trash argument (V2): the circuit has a single gate. Since proposal C9 that is what
     `Statements.JointWitness` (T8) asks for, so this theorem no longer proves T8; it proves
-    `JointWitnessAnyCircuit`. T8 is to be proved on the joint key (`Witness/Full.lean`), once
-    `KeyOf` is shown for it (W3.3 for the `csWith` circuits).
+    `JointWitnessAnyCircuit`. T8 is proved on the joint key in `FullCore.lean`
+    (`jointWitness`).
     **Used by** nothing yet. -/
 theorem gate_jointWitness : JointWitnessAnyCircuit 7681 G G G :=
   ⟨env, toyHash, Features.solidity, params, vkLit, tau, 16, gateCircuit, inst, msgsLit,

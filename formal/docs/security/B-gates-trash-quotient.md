@@ -1,8 +1,10 @@
 # B. Gates, trash, `y`, quotient at `x`, linearisation
 
-Status: **proved** (2026-12-27). Every theorem of the layer is proved. `exists_trash_poly` was false
-for `n = 0` and now carries `(hn : 0 < n)` (statement change C6, approved 2026-12-27; §7).
-Build: `cd formal/security && lake build MidfallSecurity.Piop.Vanishing.Quotient`.
+Status: **proved** (2026-12-27). Every theorem of the layer is proved, the assembly glue of §8
+(wave 2: B1 to B4) included. `exists_trash_poly` was false for `n = 0` and now carries
+`(hn : 0 < n)` (statement change C6, approved 2026-12-27; §7).
+Build: `cd formal/security && lake build MidfallSecurity.Piop.Vanishing.Quotient` (it builds `Local`,
+`Gates`, `Trash` too).
 Source: [research/04](research/04-gates-trash-quotient.md) (paper proofs, hazards, library names).
 
 Files (`formal/security/MidfallSecurity/Piop/Vanishing/`):
@@ -57,6 +59,8 @@ Names in `Midfall.Security.Vanishing`. Read the files for the exact text; the ma
   `natDegree_residual_le`, `quotientCheck_of_eq`.
 - `linearization_iff` (Lemma L), `computeLinearizationCommitment_ok`.
 - `identities_vanish_of_check`, `vanishing_layer_sound` (the layer's core).
+- The assembly glue (environment of a circuit, degrees, Lagrange triple, the verifier's list at
+  `x`): §8.
 
 All of these are **[proved]** (2026-12-27); `exists_trash_poly` with `0 < n` (C6, §7).
 
@@ -126,33 +130,111 @@ hypotheses of `vanishing_layer_sound` (layer I's toy circuit).
 | `linearization_iff` | **done** |
 | `computeLinearizationCommitment_ok` (grouped fold) | **done** |
 | `vanishing_layer_sound` | **done** |
+| Assembly glue §8 (B1 to B4) | **done** (wave 2) |
 | Joint non-vacuity instance | open (layer I) |
 
-### What the assembly will need from this layer (not stated yet, 2026-12-27)
+## 8. Assembly glue (wave 2, 2026-12-27)
 
-Observations only; no statement exists for these yet, and none was started.
+New declarations only; no frozen statement changes. Status of each item: see the table at the end
+of this section.
 
-1. **A `PolyEnv` from the extractor, with `Interpolates`.** `vanishing_layer_sound` takes
-   `hI : Interpolates env (Cir.tables chal inst w) Cir.n`. The assembly must build `env` from
-   `KeyOf` (`Circuit.fixedPoly`), the extracted reps (`extract`, advice) and the instance
-   columns (column 1 interpolates `inst`, column 0 is `0`), and prove `hI` with
-   `Lagrange.eval_interpolate_at_node`. Advice columns at or past `numAdviceColumns` must get the
-   polynomial `0`, because `extract` reads them as `0`.
-2. **The verifier's flat list at `x` is this layer's list at `x`.** `linearization_iff` takes
-   the values `e j`. Someone has to prove that entry `j` of `Verifier.lean:386` is
-   `(gateIdentities ++ perm ++ lookup ++ trashIdentities).get j` evaluated at `x`, with the tags
-   being the gates' first simple selectors. The pieces exist (`evaluate_verifierCallbacks_eq`,
-   `trash_expressions_eq`, C's `expressions_eq_eval`, D's bridge). Gates still need two things:
-   that `readFixedEvals` (simple selectors read as `1`) gives `EvalsTrue (env.eraseSimple cs)`,
-   and that a gate's tag is `firstSimple`.
-3. **The degree bound `hΔ` of `atMost_badX`.** This needs `natDegree` bounds for `combine`
-   (missing: a `natDegree_combine_le`), `gateIdentity`, `trashIdentity`, and C's and D's
-   identities, all in terms of the setup length `N` (`Rep.deg`), through
-   `natDegree_denotePoly_le` and `natDegree_residual_le`.
-4. **Glue that already holds:**
-   - `selectorsLinear_of_core` turns `KeyOf.selectors` into `hlin`.
-   - `DomainOk.primitive` gives `hω`.
-   - C's `VanishesOnDomain` is `ZeroOnRows` by definition (`Iff.rfl`).
-   - D's parameter `P` (the polynomial of an expression) can be `denotePoly env`.
-5. **C's Lagrange closed form.** C's `Bridge.lean` expects "a separate lemma of layer B" for
-   `lagrangeTriple` (`L_0(x)`, `L_u(x)`, `Σ L_r(x)`). No such lemma is in this layer yet.
+**B1. The polynomial environment of a circuit** (`Gates.lean`, section "The environment of a
+circuit"). `Circuit.polyEnv C chal inst adv` has `ω = C.ω`, fixed column `c` the key's
+`C.fixedPoly c`, advice column `c` the polynomial `adv c` for `c < numAdviceColumns` and `0` past
+it (`extract` reads those as `0`), instance column `c` the interpolation `instPoly C inst c` of
+`instCol inst c` on the rows (column 0 is then `0`, column 1 interpolates the public inputs),
+challenge `i` the value `chal.getD i 0`. `interpolates_polyEnv` proves
+`Interpolates (C.polyEnv chal inst adv) (C.tables chal inst w) C.n` when `adv` interpolates the
+advice of `w` and `w` reads `0` past the advice columns; `extractEnv` (advice from Core's
+`Reps.poly`) and `interpolates_extractEnv`, `interpolates_extractEnv_of_keyOf` are the case
+`w = extract …`. For layer C: `PolyEnv.colPoly env col` (the polynomial of a column by its
+kind) and `eval_colPoly_pow` (on row `r`, it is Core's `C.cell inst w (j, r)` for the `j`-th
+permutation column); the sigma polynomials are Core's `C.sigmaPoly`. For layer D: the parameter
+`P` is `denotePoly env`, whose row values are `eval_denotePoly_pow`.
+
+**B2. Degrees** (`Quotient.lean`, section "Degrees"). `natDegree_combine_le` (a combination of
+polynomials of degree `≤ Δ` has degree `≤ Δ`), `natDegree_gateIdentity_le`
+(`≤ D + P.degree · D`), `natDegree_trashIdentity_le`, `natDegree_polyEnv_le` (the columns of
+`C.polyEnv` have degree `≤ D` when `n ≤ D + 1` and `adv` does), and
+`natDegree_residual_combine_le`, which gives the `hΔ` of `atMost_badX` for `N = combine I y`.
+
+**B3. The Lagrange triple** (`Quotient.lean`, section "The Lagrange values"). `eval_basis_of_pow_ne_one`:
+for a primitive `n`-th root `ω` and `x ^ n ≠ 1`, the Lagrange basis polynomial of row `i` takes at
+`x` the value `(x^n - 1) · n⁻¹ · ω^i / (x - ω^i)`. `lagrangeTriple_eq_basis`: under `DomainOk`,
+with `b` blinding factors and `b + 1 < 2^k`, `lagrangeTriple vk x (x^(2^k))` is `.ok` of
+`(L_{n-(b+1)}(x), Σ_{r ∈ [n-b, n)} L_r(x), L_0(x))`, the three hypotheses `hlLast`, `hlBlind`,
+`hl0` of C's `expressions_eq_eval` (C's `lag ω n r` is `Lagrange.basis (range n) (ω^·) r` by
+definition).
+
+**B4. The verifier's flat list at `x` is this layer's list at `x`** (`Quotient.lean`, section
+"The verifier's list at `x`"). The cut, each lemma at most about 150 lines:
+
+1. `foldEntry qs (tag, e)`: `qs s · e` for tag `some s`, `e` for `none` (the folded entry of
+   `linearization_iff`). `EntriesTrue qs x es I`: `List.Forall₂` of "`foldEntry qs` of the entry is
+   the polynomial at `x`".
+2. `sum_foldEntry_eq_eval_combine`: under `EntriesTrue`, `Σ_j y^(m-1-j) · foldEntry qs es_j` is
+   `(combine I y)(x)`.
+3. `quotientCheck_of_linearization`: the linearisation equation of `linearization_iff` for the
+   entries `es`, with `EntriesTrue` and limb values `(h i)(x)`, is `QuotientCheck n (combine I y) h x`.
+4. Gates. `gateEntries env cs x`: per gate, per polynomial, the tag `(firstSimple g).map index` and
+   the value of the polynomial with simple selectors read as `1`. `firstSimple_index_eq_head`: the
+   verifier's tag (head of the filtered simple selectors) is `firstSimple`.
+   `evalsTrue_eraseSimple`: arrays that hold `1` at the simple-selector fixed queries (what
+   `readFixedEvals` produces) and true values elsewhere are `EvalsTrue (env.eraseSimple cs)`.
+   `refGates_eq_gateEntries`: with such arrays and readable gates, the Reference's gate walk
+   (`refGates`, word for word the `gateTerms` of `Verifier.lean:356-365`) returns `gateEntries`.
+   `gateEntries_true`: `EntriesTrue (fun s => (env.fixed s)(x)) x (gateEntries env cs x)
+   (gateIdentities env cs)`.
+5. Trash. `trashIdentity_eraseSimple`: a trash argument that queries no simple selector (Core's
+   `SelectorsLinear`, third conjunct) has the same identity with the simple selectors erased.
+   `trash_expressions_eq_identity`: with the erased arrays and `ev.trashEval = t(x)`, the
+   Reference's `Trash.expressions` is `.ok #[(trashIdentity env τ r t)(x)]`. `trash_flatMap_eq`:
+   the values of all trash arguments, in order, are `(trashIdentities env cs r t).map (eval x)`.
+6. The whole list. `identityEntries`: the gate entries, then the permutation, lookup and trash
+   identities at `x`, untagged; `identityEntries_true`: they are true for
+   `gateIdentities env cs ++ perm ++ lookup ++ trashIdentities env cs r t`.
+   `partiallyEvaluateIdentities_run`: for one proof, the Reference's function step after step (a
+   copy of the main package's `identities_run`, see the notes below).
+   `partiallyEvaluateIdentities_eq`: with the Lagrange triple, the gates and trash as above, and
+   **the permutation and lookup values as hypotheses** (`Permutation.expressions … = .ok
+   (perm.map (eval x))`, each `Logup.expressions … = .ok`, their concatenation
+   `lookup.map (eval x)`: layers C and D prove these), the Reference's
+   `partiallyEvaluateIdentities` returns `.ok` of `identityEntries`.
+
+Not in B4: that `readFixedEvals` returns arrays of the form of `evalsTrue_eraseSimple` (the
+transcript and the insertion, layer A: `fixedEvalsOf` of `Abstract/Formulas.lean`), the values
+`qs s` of the selector commitments and of the limbs (layer E), and the permutation and lookup
+values (C's `expressions_eq_eval`, D's bridge).
+
+### Status of §8 (2026-12-27)
+
+| Item | Declarations | Status |
+|---|---|---|
+| B1 | `instPoly`, `Circuit.polyEnv`, `interpolates_polyEnv`, `PolyEnv.colPoly`, `eval_colPoly_pow`, `extractEnv`, `interpolates_extractEnv`, `interpolates_extractEnv_of_keyOf` (`Gates.lean`) | **proved** |
+| B2 | `natDegree_combine_le`, `natDegree_residual_combine_le`, `natDegree_gateIdentity_le`, `natDegree_gateIdentities_le`, `natDegree_trashIdentity_le`, `natDegree_trashIdentities_le`, `natDegree_interpolate_le`, `natDegree_polyEnv_le` | **proved** |
+| B3 | `eval_basis_of_pow_ne_one`, `rowRootT_eq`, `lagrangeTriple_eq_values`, `lagrangeTriple_eq_basis` | **proved** |
+| B4.1-3 | `foldEntry`, `EntriesTrue`, `sum_foldEntry_eq_eval_combine`, `quotientCheck_of_linearization` | **proved** |
+| B4.4 gates | `gateEntries`, `firstSimple_index_eq_head`, `evalsTrue_eraseSimple`, `refGates_eq_gateEntries`, `gateEntries_true` | **proved** |
+| B4.5 trash | `trashIdentity_eraseSimple`, `trash_expressions_eq_erase`, `trash_expressions_eq_identity`, `trash_flatMap_eq` | **proved** |
+| B4.6 whole list | `identityEntries`, `identityEntries_true`, `partiallyEvaluateIdentities_run`, `partiallyEvaluateIdentities_eq` | **proved** |
+
+Notes.
+- `lagrangeTriple_eq_values` copies the proof of the main package's `Entry.lagrangeTriple_eq`,
+  which is stated at the deployed curve's scalar field `Fr r` only; ours is for every prime `p`.
+- `partiallyEvaluateIdentities_run` copies `identities_run`
+  (`Proofs/Algebra/Stages/QuotientV/Identities.lean`) instead of importing it: on 2026-12-27 the
+  built file of that module (and of `Proofs/Quotient/Correct`, `Stages/Quotient/PermSizes`,
+  `Stages/QuotientQueries`) is older than its source (`lake build --no-build` reports it
+  out of date, with logged failures), and its built `identities_parts` is the statement before
+  `partiallyEvaluateIdentitiesVia`. Rebuilding it was out of scope.
+- `lagrangeTriple_eq_basis` needs `x ^ n ≠ 1`; on a row the Reference's Lagrange values are all
+  `0` (`lIRange`), the basis polynomials `0` or `1`. `badX` contains the rows.
+- The trash identities in `vanishing_layer_sound` are those of `env`; the verifier reads the
+  simple-selector columns as `1` (the erased environment). They agree because Core's
+  `SelectorsLinear` forbids simple selectors in trash arguments (`trashIdentity_eraseSimple`).
+
+What is left for the assembly (other layers): that `readFixedEvals` returns arrays of the form of
+`evalsTrue_eraseSimple` (layer A, `fixedEvalsOf`); the opening of the linear commitment, the
+values `qs s` and the limbs, the trash openings `hte` (layer E); `hperm` (C's
+`expressions_eq_eval`, still `sorry` in C); `hchunk`, `hlk`, `hlookup` (D's bridge).
+

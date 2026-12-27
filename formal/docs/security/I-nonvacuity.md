@@ -1,6 +1,7 @@
 # I. Non-vacuity (T8)
 
-Status: crude skeleton (2026-12-24), then proof wave W2.I1 to W2.I5 and W3.3 (2026-12-27).
+Status: crude skeleton (2026-12-24), then proof wave W2.I1 to W2.I5 and W3.3 (2026-12-27), then
+wave 2 (2026-12-27 afternoon): W3.3 for the joint key and **T8 proved** (`FullCore.lean`).
 Files: `formal/security/MidfallSecurity/Witness/`. Build: `cd formal/security && lake build
 MidfallSecurity.Witness.Stated` (imports every module below; build the kernel-check modules
 one at a time, they need 6 to 15 GB each, see §3). Scratch checks:
@@ -21,6 +22,7 @@ one at a time, they need 6 to 15 GB each, see §3). Scratch checks:
 | `ForgeAccept.lean` | `forged_accepts_lit`: the trapdoor forgery of `instFalse` is accepted | **[proved]** |
 | `SrsForge.lean` | `srs_forged_accepts`: with parameters on `σ = 5`, a forgery of `instFalse` is accepted; control (rejected under `params`) by `#guard` | **[proved]** |
 | `CoreToy.lean` | `gateCircuit`, `gateAssignment`; `toyCodec_laws`, `gate_envOk`, `gate_srsOf`, `gate_deltaOf`, `gate_keyOf`, `gate_keyOf_lit`, `gate_satisfied`, `gate_jointWitness` | **[proved]**, no `sorry` |
+| `FullCore.lean` | `swapCells`, `circuitOf`, `fullCircuit`, `fullAssignment`; `full_permutationOk`, `full_selectorsLinear`, `full_lookupSelectorsBoolean`, `full_fixedPoly`, `full_sigmaPoly`, `full_keyOf`, `full_deltaOf`, `full_verify_accepts`, `full_satisfied`, **`jointWitness` (T8)** | **[proved]**, no `sorry` |
 | `Stated.lean` | the statements of the crude skeleton, now proved from the kernel checks and the links | `not_square_17`, `srs_falsifier` **[proved]**; the other nine **[proved modulo the links]** |
 
 ## 2. Proved by the kernel
@@ -54,6 +56,23 @@ theorem srs_falsifier : ∃ ms, verifyMsgs … (ofParams (.ofAdd 1) (.ofAdd 5)) 
 theorem gate_jointWitness : Statements.JointWitness (p := 7681) (G₁ := G) (G₂ := G) (Gₜ := G)
 ```
 
+Added in wave 2 (`FullCore.lean`), same three axioms:
+
+```lean
+theorem full_keyOf : KeyOf (G₂ := G) (Gₜ := G) fullCircuit Features.solidity tau 16 vkFull
+theorem full_verify_accepts :
+    Reference.verify (Gₜ := G) env toyHash Features.solidity params vkFull inst
+      (Reference.msgsWire env fullLit) = .ok ()
+theorem full_satisfied : fullCircuit.Satisfied #[] inst fullAssignment
+theorem jointWitness : Statements.JointWitness (p := 7681) (G₁ := G) (G₂ := G) (Gₜ := G)
+```
+
+`vkFull = (setupOf true true true).vk`. `full_verify_accepts` does not run the verifier a second
+time: it goes from the message-level verdict `full_accepts_lit` to the bytes through the main
+package's `prepareMsgs_of_verifyMsgs_ok`, `schedWire_schedule` and `verify_iff_msgs`; the kernel
+only checks that the kinds of `fullLit` are `schedule vkFull Features.solidity`. So T8 depends on
+the literal `fullLit`, not on the link `msgsOf_full`.
+
 `perm_accepts`, `lookup_accepts`, `trash_accepts`, `full_accepts`, the four
 `*_rejects_bad_witness` and `forgery_accepts` (`Stated.lean`) follow from the kernel checks on
 the literals and the links of `FullLit.lean`, which are `sorry`: their `#print axioms` includes
@@ -84,9 +103,11 @@ the CPU time is the better measure):
 | `ForgeAccept` (one check, joint key) | 1257 s wall (load above 100) | 85 + 276 s | **12.4 GB** |
 | `SrsForge` (one check, joint key) | 268 s | 62 + 56 s | **14.5 GB** |
 | `CoreToy` (all of W3.3; small `decide +kernel`s) | 42 s | 5 + 9 s | 2.0 GB |
+| `FullCore` (W3.3 on the joint key, T8; small `decide +kernel`s, no verifier run) | 2.9 s (8.9 s beside `CoreToy`) | 3.6 + 4.5 s for the `lake build` | 2.8 GB |
 | `FullLit` (ten `#guard`s, compiled evaluation of `proveFull`) | 13 s | — | — |
 | the same perm check with the key written as a literal (`vkLit`-style) | killed at 400 s wall | over 145 s | — |
 | the links `msgsOf_* = *Lit` by the kernel | not attempted: `kfull.lean` above (prover and verifier, perm) was killed at 400 s | | |
+| the smallest link, `msgsBeq (msgsOf false false true) trashLit = true` by `decide +kernel` (wave 2, prover only, no verifier) | killed by a watchdog at 844 s wall (967 s for the process; load 9 to 220) | 63 + 152 s, unfinished | 5.3 GB |
 
 So the brief's 4 GB per check holds only for the gate-only key: the copy-constraint, lookup
 and trash keys need 6 to 10 GB, the joint key 12 to 15 GB, most of it page faults (the high
@@ -100,7 +121,7 @@ not investigated), so the theorems keep `(setupOf …).vk`, the statement's own 
 |---|---|
 | the nine links `msgsOf_* = *Lit`, `msgsForged_eq` (`FullLit.lean`) | `sorry`; `#guard` (compiled evaluation) passes for each |
 | control of `srs_forged_accepts` (same messages rejected under `params`) | `#guard` in `SrsForge.lean` |
-| `KeyOf`, `Satisfied` for the circuits with a permutation, a lookup or a trash argument | not stated (W3.3 was done for the gate-only circuit first, §6) |
+| `KeyOf`, `Satisfied` for the three one-argument circuits (`csWith true false false`, …) | not stated: T8 needs the joint circuit only (`full_keyOf`, `full_satisfied` are proved) |
 
 The forgery shows that the root disjunct of T3 is needed and that a known setup secret supports
 no claim (SPEC V7). `srs_falsifier` shows that `SrsOf` cannot be dropped: with the parameters
@@ -118,34 +139,52 @@ the accumulator. Only tested on BLS12-381 (by the corpus, never by the kernel): 
 real group and the real Keccak.
 
 What the spec may claim today (2026-12-27):
-* V1 on the gate-only key, fully kernel-checked: `gate_jointWitness` proves
-  `Statements.JointWitness`: `EnvOk`, `DeltaOf`, `SrsOf`, `KeyOf` (every field, none vacuous
-  except those about arguments the circuit lacks), `inst.size ≤ n`, and the byte-level verifier
-  accepts. `gate_satisfied` adds `Circuit.Satisfied` for the same instance.
+* **T8 (V1 and V2) on the joint key, fully kernel-checked**: `jointWitness` proves
+  `Statements.JointWitness` as restated by C9: `EnvOk`, `DeltaOf`, `SrsOf`, `KeyOf` (every field,
+  none vacuous: two permutation columns, one lookup, one trash argument), `inst.size ≤ n`, the
+  three argument counts positive, and the byte-level verifier accepts `fullLit`.
+  `full_satisfied` adds `Circuit.Satisfied` for the same instance. No `sorry` in the closure.
+* V1 on the gate-only key: `gate_jointWitness` proves `JointWitnessAnyCircuit` (T8 before C9);
+  `gate_satisfied` adds `Circuit.Satisfied`.
 * The verifier accepts the honest proofs of the copy-constraint, lookup, trash and joint keys
   and rejects the bad-witness outputs, kernel-checked on the literal messages; that the literals
   are the fixture's output is compiled evaluation only.
 * Two falsifiers (V3, V7): the known-secret forgery and the `SrsOf` falsifier.
 
-**Finding about the spec (V2).** `Statements.JointWitness` is an existential over the circuit,
-so the gate-only circuit proves it: it does not ask for a permutation, a lookup or a trash
-argument. A joint witness that covers the arguments needs either a stronger statement (for
-example the circuit's arguments as parameters, or a conjunction over the four configurations)
-or `KeyOf` proved for `csWith true true true`. Not changed here: statements are frozen.
+**Finding about the spec (V2), resolved.** `Statements.JointWitness` was an existential over
+the circuit, so the gate-only circuit proved it without a permutation, a lookup or a trash
+argument. Proposal C9 added the three counts; `jointWitness` proves the restated form on the
+joint key. The conditions of C9 hold for `fullCircuit` (2, 1 and 1).
 
 ## 6. Owed
 
-1. The nine links of `FullLit.lean` by the kernel. Not affordable as the fixture is written:
-   `proveFull` interpolates two polynomials on 64 points (4096 powers each, `npow` unfolded
-   linearly by the kernel) and runs the verifier's query assembly 64 times. A cheaper route: a
-   second fixture whose quotient and `f` are computed by division (as `proveGates`), proved
-   equal to the literal by the kernel; `verdictOf` would then have to be restated on it (a
-   statement change, owner's decision).
-2. W3.3 for the circuits of `Full.lean`: a Core `Circuit` for `csWith perm lookup trash` (`σ` the
-   swap of `(0, 1)` and `(1, 0)`, identity elsewhere), then `KeyOf`. The new obligations are
-   `PermutationOk` (bijection on the usable cells, `δ^(16) ≠ 1`), `sigma` (the same
-   interpolation lemma, `interpolate_eq_toPoly`), `LookupSelectorsBoolean` (constant 1),
-   `char` (`usable · 1 < 7681`). Expected to hold; not yet checked.
+1. The nine links of `FullLit.lean` by the kernel. Not affordable as the fixture is written,
+   and no cheaper route was found within the frozen definitions (wave 2):
+   * the kernel run of the smallest link (trash, 14 messages) did not finish in 215 s of CPU and
+     5.3 GB (table §3), against 40 s for the verifier's two checks on the same key: the prover
+     runs the verifier's identity evaluation at 65 points, its query assembly and multi-open
+     preparation at 64 more, and runs the verifier's transcript reads nine times, five of them on a
+     buffer padded with 8192 bytes. The
+     field powers are not the cost (a power `w^3969` in `ZMod 7681` takes the kernel 0.01 s;
+     the earlier note about `npow` was wrong);
+   * a division-based fixture (as `proveGates`) would be cheap, but `proveFull`, `msgsOf` and
+     `verdictOf` are frozen (`freeze-baseline.json`), so the links cannot be moved onto it
+     without a statement change (owner's decision);
+   * proving `proveFull` equal to such a fixture needs the verifier's identity evaluator and
+     multi-open preparation read as polynomial evaluation in the point (layers B, E), and that
+     the 64-point interpolation recovers the quotient: hundreds of lines, not attempted;
+   * editing `FullLit.lean` at all rebuilds the six heavy kernel-check modules that import it
+     (up to 14.5 GB each), so even a proved link costs about 40 minutes of rebuild under load
+     (the sum of their times in §3), here and at the merge.
+   Nothing depends on the links but the nine statements of `Stated.lean` about the fixture's
+   output; T8 does not (it uses the literal `fullLit`).
+2. ~~W3.3 for the circuits of `Full.lean`~~ **done for the joint circuit** (wave 2,
+   `FullCore.lean`): `circuitOf perm lookup trash` (`σ = swapCells`, the exchange of `(0, 1)` and
+   `(1, 0)`), `full_keyOf` with `PermutationOk` (an involution mapping the 2 × 7 usable cells to
+   themselves; `δ^16 ≠ 1`), `sigma` (`interpolate_eq_toPoly` on the labels),
+   `LookupSelectorsBoolean` (constant 1), `char` (`7 · 1 < 7681`). Every condition held as
+   expected. The three one-argument circuits are defined (`circuitOf`) but their `KeyOf` is not
+   stated: T8 does not need it.
 3. Falsifiers (SPEC §8 V3), planned constructions:
    - `SelectorsLinear`: gate `[s·A, A]` with `s` simple; the verifier attaches `s` to both, so
      `A` is free where `s = 0`; false statement on such a row. The fixture must multiply a
@@ -166,6 +205,7 @@ or `KeyOf` proved for `csWith true true true`. Not changed here: statements are 
 | Literals and kernel proofs for the four configurations and the forgery | 200 | easy | none | kernel memory | **done** 2026-12-27 (verdicts on literals proved; the nine links `sorry`) |
 | `not_square_17` by `decide +kernel` | 5 | easy | none | time | **done** |
 | `srs_falsifier` | 60 | easy | fixture | none | **done** |
-| `KeyOf`, `EnvOk`, `SrsOf`, `Satisfied` on the toy | 200 | medium | Core | Core's definitions | **done for the gate-only circuit**, with `gate_jointWitness`; the full circuit owed (§6.2) |
-| The links by the kernel (a division-based fixture) | 300 | medium | statement change for `verdictOf` | kernel time |  |
+| `KeyOf`, `EnvOk`, `SrsOf`, `Satisfied` on the toy | 200 | medium | Core | Core's definitions | **done** for the gate-only circuit (`gate_jointWitness`) and the joint circuit (`full_keyOf`, `full_satisfied`, 2026-12-27) |
+| T8 (`Statements.JointWitness`, C9 form) | 400 | medium | the above | none | **done** 2026-12-27, `jointWitness`, no `sorry` |
+| The links by the kernel (a division-based fixture) | 300 | medium | statement change for `verdictOf` (frozen) | kernel time | **blocked** (§6.1): the smallest link did not finish in 215 s CPU, 5.3 GB; owner's decision on restating `msgsOf`/`verdictOf` |
 | Five falsifiers | 600 | medium | Core, fixture with simple selectors, a second prime | the challenges may hit a failure point: change `transcriptRepr` to draw again |  |

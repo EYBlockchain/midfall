@@ -20,6 +20,12 @@ git add -A formal
 cd formal/security && lake build MidfallSecurity.Statements 2>&1 | tail -1
 ```
 
+### 1b. Agents started after 13:00 on 2026-12-27
+
+The merged state is committed as `51397ee1`. Do §1 of [00-wave-brief.md](00-wave-brief.md) with
+`51397ee1` in place of `55a25ad0`, and skip the patch: your worktree is then the merged state.
+Hand off with `git add -N formal && git diff 51397ee1 -- formal > M/formal/security-prototypes/_handoff/<name>-wave2.patch`.
+
 ## 2. Differences from the wave-1 rules
 
 - **Building.** Several agents build at once on a 32 GiB machine. Never run `lake build` with no

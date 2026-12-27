@@ -1,10 +1,10 @@
 # C. The permutation argument (crude skeleton)
 
 Status: crude skeleton, written on 2026-12-24 under a 20-minute deadline; proofs filled in on
-2026-12-27 (wave 1, phases 1, 2 and part of 4). The statements below are copied from the compiled
-files in `formal/security/MidfallSecurity/Piop/Permutation/`. Every proof is complete (no `sorry`
-in its closure) except `expressions_eq_eval` (`Bridge.lean`), which looks false in one corner case
-(§8): every declaration of §3 but that one is proved. The source is
+2026-12-27 (wave 1, phases 1, 2 and part of 4; wave 1b, statement change C8). The statements below
+are copied from the compiled files in `formal/security/MidfallSecurity/Piop/Permutation/`. Every
+declaration of §3 is proved, with no `sorry` in its closure. `expressions_eq_eval` (`Bridge.lean`)
+was false in one corner case (§8); it now carries the hypothesis `hb : b + 1 ≤ n` of C8. The source is
 [research/02-permutation.md](research/02-permutation.md) (R/02), cross-checked against R/10 §1.4 and §2.3.
 
 Files:
@@ -89,7 +89,7 @@ structure PermutationOk n ω δ τ E sg : Prop  -- labels, sigma, joins; with an
 theorem vanishes_iff_rowIdentities (hω : IsPrimitiveRoot ω n) (hb : b + 1 < n) (P) :
     (∀ q ∈ permIdentities ω δ n b ℓ K β γ P, VanishesOnDomain ω n q) ↔ RowIdentities …
 theorem perm_sound_polys … -- [proved] by composition of the two above (closure: no sorry)
-theorem expressions_eq_eval … :   -- Bridge.lean, against the real Reference
+theorem expressions_eq_eval … (h0 : 0 < deg - 2) (hb : b + 1 ≤ n) … :   -- Bridge.lean, C8
     Permutation.expressions cs deg sets ⟨sigmaEvals⟩ adviceEvals fixedEvals instanceEvals
         l0 lLast lBlind beta gamma x δ =
       .ok ((permIdentities ω δ n b (deg - 2) K beta gamma P).map (·.eval x)).toArray
@@ -113,7 +113,7 @@ theorem expressions_eq_eval … :   -- Bridge.lean, against the real Reference
 | `perm_sound_rows` | `zero_or_eq`; `sideProd` as a product over cells (`Fintype.prod_prod_type`, `Fin.prod_univ_eq_prod_range`), `hsg`; case on `permPoly = idPoly` | the two above |
 | `card_bad_pairs_le` | `B·(B − A) ≠ 0`: `PermutationFingerprint.polynomial_ne_zero`, `B` monic in `γ`; total degree `≤ N + (N−1)`: `PermutationFingerprint.totalDegree_polynomial_le`; `MvPolynomial.schwartz_zippel_totalDegree` bridged as `card_filter_eval₂_eq_zero_le_of_totalDegree_le` of the counting prototype | `(2N − 1)·#S` |
 | `vanishes_iff_rowIdentities` | evaluate at `ω^r`: `Lagrange.eval_basis_self`, `Lagrange.eval_basis_of_ne`, `IsPrimitiveRoot.injOn_pow`; `Polynomial.eval_comp`; `ω⁻¹^(b+1) = ω^u` | none |
-| `expressions_eq_eval` | `Midfall.Proofs.Algebra.Stages.perm_expressions` (`Quotient/PermRef.lean:158`), unfold `permBoundary`, `permLinks`, `PermArg.setVal`, `eval_*`, `ring`, `powVartime_eq` | none |
+| `expressions_eq_eval` | `Midfall.Proofs.Algebra.Stages.perm_expressions` (`Quotient/PermRef.lean:158`), unfold `permBoundary`, `permLinks`, `PermArg.setVal`, `eval_*`, `ring`; the columns of a set as a window of `List.finRange` (`prod_take_drop_finRange`, `List.prod_toFinset`); `u + 1 = n − b` by `hb` | none |
 | `exists_rowIdentities` | recursion `Z a (t+1) = Z a t·N/Q` (`CyclicProduct.ratioPrefix`), `div_mul_cancel₀`; end `B/A = 1` by `PermutationFingerprint.products_eq_of_invariant` | none |
 
 **The constant, settled.** Joint over `(β, γ) ∈ S × S`: `(2·m·u − 1)·|S|` (R/02; R/10's `2·W·u`
@@ -152,15 +152,16 @@ than the joint `2N − 1`; T4 picks whichever its game uses. The factor 2 is rea
 
 ## 8. Findings of the proof wave (2026-12-27)
 
-- **`expressions_eq_eval` looks false when `b ≥ n ≥ 1`** (not proved, statement unchanged). The
+- **`expressions_eq_eval` was false when `b ≥ n ≥ 1`**; fixed by statement change C8 (approved
+  2026-12-27): the hypothesis `hb : b + 1 ≤ n` was added and the theorem is now proved. The
   identity side uses `lActive ω n (n - (b + 1)) = 1 - (L_u + Σ_{r ∈ [u+1, n)} L_r)` with
   `u = n - (b + 1)`, while `hlBlind` gives the Reference `Σ_{r ∈ [n-b, n)} L_r`. The two ranges
   agree when `b + 1 ≤ n` and differ when `b ≥ n` (truncated subtraction). Counterexample: `n = 1`,
   `b = 1` (so `u = 0`, `L_0 = 1`, `lLast = lBlind = 1`), `deg = 3`, one advice permutation column
   queried at rotation 0 (`K = 1`), `P.col 0 = 0`, `P.sigma 0 = 0`, `P.z 0 = 1`, `β = x = 1`, any `γ`.
   The Reference's product entry is `(γ - (1 + γ)) · (1 - (1 + 1)) = 1`, the polynomial side's is
-  `(γ - (1 + γ)) · 0 = 0`. All hypotheses hold. Proposed fix (for `statement-changes.md`): add
-  `hb : b + 1 ≤ n` (as `vanishes_iff_rowIdentities` has `b + 1 < n`; `KeyShape` gives it).
+  `(γ - (1 + γ)) · 0 = 0`. All the old hypotheses hold. The fix: `hb : b + 1 ≤ n` (as
+  `vanishes_iff_rowIdentities` has `b + 1 < n`; `KeyShape` gives it).
 - **Core's `PermutationOk` differs in shape from this layer's**: Core states it on a `Circuit`
   (`σ : ℕ × ℕ → ℕ × ℕ` a bijection of `permCells`, `δ ≠ 0`, the coset condition, no simple
   selector), this layer on `Cell m u`, an `Equiv.Perm`, a list `E` of constraints and the sigma
@@ -186,7 +187,7 @@ than the joint `2N − 1`; T4 picks whichever its game uses. The factor 2 is rea
 | `perm_sound_rows` | 50 | easy | above | low | done |
 | `card_bad_pairs_le` | 80 | medium | ArkLib fingerprint (audited), counting prototype | low | done (the two counting lemmas of the prototype copied into `Count.lean`) |
 | `vanishes_iff_rowIdentities` | 150 | medium | `Lagrange` | Lagrange values on roots of unity | done |
-| `expressions_eq_eval` | 150 | medium | `perm_expressions` (main package) | import cost; `Array.ofFn` vs lists | blocked: looks false for `b ≥ n` (§8) |
+| `expressions_eq_eval` | 150 | medium | `perm_expressions` (main package) | import cost; `Array.ofFn` vs lists | done (wave 1b, with `hb` of C8; §8) |
 | `exists_rowIdentities`, `exists_polys_of_rows` (not yet stated) | 100 | medium | `CyclicProduct.ratioPrefix`, `Lagrange.interpolate` | low | `exists_rowIdentities` done; `exists_polys_of_rows` open |
 | Switch `Local.AtMost` to Core's | 10 | easy | Core | none | done (W1.C) |
 | Non-trivial examples (`m, u ≥ 1`) | 60 | easy | layer I toy | low | done (`labelsOk_zmod5`, `PermutationOk` example) |

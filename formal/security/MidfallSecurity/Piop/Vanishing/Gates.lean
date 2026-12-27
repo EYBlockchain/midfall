@@ -14,19 +14,23 @@ the verifier really checks (`gateIdentity`: first simple selector times the poly
 selectors read as 1, `Exec/Verifier.lean:359-365`, `:737-751`; Rust `plonk/mod.rs:524-551`).
 
 ## What it is for
-Chapter B, items 1 and 2 (`docs/security/B-gates-trash-quotient.md`).
+Chapter B, items 1 and 2 (`docs/security/B-gates-trash-quotient.md`), and item B1 of §8: the
+polynomial environment of a circuit (`Circuit.polyEnv`, `extractEnv`) that the assembly and
+layers C and D take their polynomials from.
 
 ## Where it sits
-Imports `Local` and `Core/Key` (for `noSimple`, `linearIn`, Core's `SelectorsLinear`). Imported by
-`Trash`, `Quotient`.
+Imports `Local` and `Core/Key` (for `noSimple`, `linearIn`, Core's `SelectorsLinear`, and
+`KeyOf`, `Reps`, `extract` for `extractEnv`). Imported by `Trash`, `Quotient`.
 
 ## Main declarations
 `PolyEnv`, `denotePoly`, `rotRow_lt`, `zpow_mul_pow_eq_pow_rotRow`, `eval_denotePoly_pow`,
 `zeroOnRows_denotePoly_iff`, `queryEvalsAt_eq_of_namesQuery`, `evaluate_verifierCallbacks_eq`,
 `natDegree_denotePoly_le`, `gateIdentity`, `SelectorsLinear`,
 `denotePoly_eraseSimple_of_noSimple`, `denotePoly_eq_mul_of_linearIn`,
-`gateIdentity_eq_denotePoly`, `gateIdentities_zeroOnRows_iff`, `selectorsLinear_of_core`, the
-mis-verified gate `example`.
+`gateIdentity_eq_denotePoly`, `gateIdentities_zeroOnRows_iff`, `selectorsLinear_of_core`; the
+environment of a circuit (§8, B1): `eval_interpolate_pow`, `instPoly`, `Circuit.polyEnv`,
+`interpolates_polyEnv`, `PolyEnv.colPoly`, `eval_colPoly_pow`, `extractEnv`,
+`interpolates_extractEnv`, `interpolates_extractEnv_of_keyOf`; the mis-verified gate `example`.
 
 ## How to read it
 Every proof is complete (2026-12-27); each is preceded by its strategy.
@@ -433,6 +437,147 @@ theorem selectorsLinear_of_core {p : ℕ} [Fact (Nat.Prime p)] (C : Circuit (Fr 
   -- The gates conjunct of Core's predicate, membership converted.
   intro g hg P hP
   exact h.1 g (by simpa using hg) P (by simpa using hP)
+
+/-! ## The environment of a circuit (assembly glue, chapter B §8, item B1) -/
+
+/-- **Interpolation on the rows reads back the values.**
+    * In words: the polynomial that interpolates `f` on the rows `ω ^ i`, `i < n`, takes the
+      value `f j` at the row `ω ^ j`, for every `j < n`.
+    * Hypotheses: `hω`, so that the rows are distinct; `hj`, `j` is a row.
+    * Does not say: anything off the rows.
+    * Proof: `Lagrange.eval_interpolate_at_node`, the nodes being injective on `range n`
+      (`IsPrimitiveRoot.pow_inj`). Used by `interpolates_polyEnv`. -/
+theorem eval_interpolate_pow {ω : F} {n : ℕ} (hω : IsPrimitiveRoot ω n) (f : ℕ → F) {j : ℕ}
+    (hj : j < n) :
+    (Lagrange.interpolate (Finset.range n) (fun i => ω ^ i) f).eval (ω ^ j) = f j := by
+  -- The nodes are distinct; then one Mathlib lemma.
+  have hinj : Set.InjOn (fun i => ω ^ i) (Finset.range n : Set ℕ) := fun a ha c hc hac =>
+    hω.pow_inj (Finset.mem_range.1 ha) (Finset.mem_range.1 hc) hac
+  exact Lagrange.eval_interpolate_at_node f hinj (Finset.mem_range.2 hj)
+
+/-- The polynomial of instance column `c`: the interpolation on the rows of Core's instance
+    column `instCol inst c` (column 1 the public inputs, padded with `0`; every other column `0`,
+    so its polynomial is `0`). -/
+noncomputable def instPoly (C : Circuit F) (inst : Array F) (c : ℕ) : F[X] :=
+  Lagrange.interpolate (Finset.range C.n) (fun i => C.ω ^ i) (fun i => instCol inst c i)
+
+/-- **The polynomial environment of a circuit**, for advice polynomials `adv`: the generator
+    `C.ω`; fixed column `c` is the key's `C.fixedPoly c` (what `KeyOf.fixed` commits to); advice
+    column `c` is `adv c` below `numAdviceColumns` and `0` from there on (Core's `extract` reads
+    those columns as `0`); instance column `c` is `instPoly C inst c`; challenge `i` is
+    `chal.getD i 0`, as in `Circuit.tables`. Layers C and D take their column polynomials from it
+    (`PolyEnv.colPoly`, `denotePoly`). -/
+noncomputable def _root_.Midfall.Security.Circuit.polyEnv (C : Circuit F) (chal inst : Array F)
+    (adv : ℕ → F[X]) : PolyEnv F where
+  ω := C.ω
+  fixed := C.fixedPoly
+  advice c := if c < C.cs.numAdviceColumns then adv c else 0
+  inst := instPoly C inst
+  chal i := chal.getD i 0
+
+/-- **The environment of a circuit interpolates its tables.**
+    * In words: if the advice polynomials `adv` take the values of the assignment `w` on the rows
+      of the advice columns, and `w` reads `0` past the advice columns, then the environment
+      `C.polyEnv chal inst adv` interpolates the tables `C.tables chal inst w` on the `n` rows.
+      This is the hypothesis `hI` of `vanishing_layer_sound`.
+    * Hypotheses: `hω`, the generator is a primitive `n`-th root (`KeyOf.domain`); `hadv`, the
+      advice polynomials on the rows; `hzero`, the columns past the advice columns read `0`.
+    * Does not say: that `adv` has a bounded degree (that is `Rep.deg`).
+    * Proof: the fixed and instance columns by `eval_interpolate_pow`; an advice column by cases
+      on `c < numAdviceColumns`; the challenges by definition. -/
+theorem interpolates_polyEnv (C : Circuit F) (chal inst : Array F) (adv : ℕ → F[X])
+    (w : Assignment F) (hω : IsPrimitiveRoot C.ω C.n)
+    (hadv : ∀ c < C.cs.numAdviceColumns, ∀ j < C.n, (adv c).eval (C.ω ^ j) = w.advice c j)
+    (hzero : ∀ c, C.cs.numAdviceColumns ≤ c → ∀ j < C.n, w.advice c j = 0) :
+    Interpolates (C.polyEnv chal inst adv) (C.tables chal inst w) C.n where
+  -- Column by column, as in the docstring.
+  fixed c j hj := eval_interpolate_pow hω (fun i => C.fixed c i) hj
+  advice c j hj := by
+    show (if c < C.cs.numAdviceColumns then adv c else 0).eval (C.ω ^ j) = w.advice c j
+    split_ifs with hc
+    · exact hadv c hc j hj
+    · rw [eval_zero, hzero c (not_lt.1 hc) j hj]
+  inst c j hj := eval_interpolate_pow hω (fun i => instCol inst c i) hj
+  chal _ := rfl
+
+/-- The polynomial of a column by its kind: advice, fixed or instance column `col.index` of the
+    environment. Layer C's `PermPolys.col j` is `env.colPoly cs.permutation.columns[j]`. -/
+noncomputable def PolyEnv.colPoly (env : PolyEnv F) (col : Column) : F[X] :=
+  match col.columnType with
+  | .advice _ => env.advice col.index
+  | .fixed => env.fixed col.index
+  | .instance => env.inst col.index
+
+/-- **A permutation column's polynomial reads Core's cells.**
+    * In words: if `env` interpolates the tables of `C`, the polynomial of the `j`-th permutation
+      column takes at row `r` the value of Core's cell `(j, r)`.
+    * Hypotheses: `hI`, the interpolation; `hcol`, `col` is the `j`-th permutation column; `hr`,
+      `r` is a row.
+    * Does not say: anything about the sigma polynomials (Core's `sigmaPoly`) or the products.
+    * Proof: unfold `colPoly` and `Circuit.cell`; one case per column kind, each a field of
+      `Interpolates`. -/
+theorem eval_colPoly_pow (C : Circuit F) (chal inst : Array F) (w : Assignment F)
+    (env : PolyEnv F) (hI : Interpolates env (C.tables chal inst w) C.n) {j : ℕ} {col : Column}
+    (hcol : C.cs.permutation.columns[j]? = some col) {r : ℕ} (hr : r < C.n) :
+    (env.colPoly col).eval (env.ω ^ r) = C.cell inst w (j, r) := by
+  -- One case per column kind.
+  unfold PolyEnv.colPoly Circuit.cell
+  simp only [hcol]
+  cases col.columnType with
+  | advice _ => exact hI.advice _ _ hr
+  | fixed => exact hI.fixed _ _ hr
+  | «instance» => exact hI.inst _ _ hr
+
+section Extract
+
+variable {p : ℕ} [Fact (Nat.Prime p)] {G₁ G₂ Gₜ : Type}
+  [Group G₁] [Group G₂] [Group Gₜ]
+  [PrimeOrderWith G₁ p] [PrimeOrderWith G₂ p] [PrimeOrderWith Gₜ p]
+  [Module (ZMod p) (Additive G₁)] [Module (ZMod p) (Additive G₂)]
+  [Module (ZMod p) (Additive Gₜ)]
+  [P : AdmissiblePairing G₁ G₂ Gₜ]
+
+include P
+
+/-- **The environment of the extracted witness**: `C.polyEnv` with the advice polynomials of the
+    proof's coefficients (`Reps.poly`), so that its advice columns are those that Core's
+    `extract` evaluates on the rows. -/
+noncomputable def extractEnv (C : Circuit (Fr p)) (τ : Fr p) (N : ℕ) (ms : List (Msg (Fr p) G₁))
+    (ρ : Reps (P := P) τ N ms) (chal inst : Array (Fr p)) : PolyEnv (Fr p) :=
+  C.polyEnv chal inst ρ.poly
+
+/-- **The extracted environment interpolates the extracted tables.**
+    * In words: `extractEnv` interpolates the tables of `C` with the witness `extract C τ N ms ρ`
+      (Core's extractor) on the `n` rows.
+    * Hypotheses: `hω`, the generator is a primitive `n`-th root.
+    * Does not say: that the extracted witness satisfies anything.
+    * Proof: `interpolates_polyEnv`; both hypotheses on the advice hold by definition of
+      `extract` (`if c < numAdviceColumns`). -/
+theorem interpolates_extractEnv (C : Circuit (Fr p)) (τ : Fr p) (N : ℕ)
+    (ms : List (Msg (Fr p) G₁)) (ρ : Reps (P := P) τ N ms) (chal inst : Array (Fr p))
+    (hω : IsPrimitiveRoot C.ω C.n) :
+    Interpolates (extractEnv C τ N ms ρ chal inst)
+      (C.tables chal inst (extract (P := P) C τ N ms ρ)) C.n := by
+  -- `interpolates_polyEnv`; the advice by unfolding `extract`.
+  refine interpolates_polyEnv C chal inst _ _ hω (fun c hc j _ => ?_) (fun c hc j _ => ?_)
+  · simp [extract, hc]
+  · simp [extract, not_lt.2 hc]
+
+/-- **The same, from the key.**
+    * In words: if `vk` is the key of `C` (`KeyOf`), the extracted environment interpolates the
+      extracted tables.
+    * Hypotheses: `hK`; only its field `domain` (the generator is primitive) is used.
+    * Does not say: anything about the commitments.
+    * Proof: `interpolates_extractEnv` with `DomainOk.primitive` (`C.n = 2 ^ C.k`). -/
+theorem interpolates_extractEnv_of_keyOf {C : Circuit (Fr p)} {F : Features} {τ : Fr p} {N : ℕ}
+    {vk : VerifyingKey (Fr p) G₁} (hK : KeyOf (P := P) C F τ N vk)
+    (ms : List (Msg (Fr p) G₁)) (ρ : Reps (P := P) τ N ms) (chal inst : Array (Fr p)) :
+    Interpolates (extractEnv C τ N ms ρ chal inst)
+      (C.tables chal inst (extract (P := P) C τ N ms ρ)) C.n :=
+  -- `DomainOk.primitive` is the hypothesis `hω`.
+  interpolates_extractEnv C τ N ms ρ chal inst hK.domain.primitive
+
+end Extract
 
 /-! ## The mis-verified gate (SPEC §10.2): without `SelectorsLinear` the theorem is false -/
 
