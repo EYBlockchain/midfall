@@ -108,7 +108,7 @@ structure Abs.Accepts (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : Ve
       (ps : Array (Permutation.SetEvaluated (Fr p))) (le : Array (Logup.Evals (Fr p)))
       (te : Array (Trash.Eval (Fr p))) (pc : Permutation.CommonEvaluated (Fr p)),
       partiallyEvaluateIdentities E.delta vk fx #[ie] #[ae] #[ps] #[le] #[te] pc ch.x
-        (ch.x ^ vk.n) ch.β ch.γ ch.θ ch.trash ch.user.toArray = .ok V.ids
+        (ch.x ^ vk.n) ch.β ch.γ ch.θ ch.trash ch.user = .ok V.ids
   /-- M7: the linearisation. Value `j` of `ids` weighted by `y^(m-1-j)`; tagged values go to the
       scalar of their fixed commitment, untagged ones to the claimed value. -/
   linEval : V.linEval = - ((List.range V.ids.size).map fun j =>

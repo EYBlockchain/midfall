@@ -5,3 +5,72 @@ One line per task accepted or blocked under [DELEGATION.md](DELEGATION.md).
 | Date | Task | Files | `sorry` before → after | Commit | Summary | Suspicious |
 |---|---|---|---|---|---|---|
 | 2026-12-24 | baseline | — | 122 | — | crude skeleton, whole package builds, freeze baseline recorded | — |
+
+## 2026-12-27, wave 1: layers E, A, D merged (main session)
+
+| Layer | Open proofs removed | Left in the layer | Findings |
+|---|---|---|---|
+| E (opening) | 18 | `phases_spec`, cut into five code lemmas in chapter E §5 | `opening_sound`, `opening_sound_of_guard` vacuous as stated (C3); `phases_spec` needs a "labels cover points" hypothesis; the same trap in `Layers.errPoly` (C2); `x2` count looser than the papers (C1) |
+| A (refinement) | 3 (plus `Abstract/Formulas.lean`, drafted, checked by `#eval` on 8 toy runs, not wired in) | `verify_congr_of_queries`, `challenge_eq`, `verify_refines_abs` | layer A's `KeyShape` lacks `TraceKey.rows`: where `n = 0` the run's `x^(n−1)·x` and `Abs.Accepts`'s `x^n` differ; switching T1 to Core's `KeyShape` removes it. The freeze script ended a theorem at the `:=` of a `let` in its statement (fixed) |
+| D (LogUp) | 17 | none in the layer; the row reading of `lookupPolys` is outside it | `rowIdentities_exists` does not use `hu`, `hchar` |
+
+Whole package after the merge: `lake build` succeeds, 84 declarations use `sorry` (was 122), freeze
+baseline 795 items. Phase-1 renames accepted under S16 (statement-changes.md R1).
+
+## 2026-12-27, wave 1: Core and H merged (main session)
+
+| Layer | Open proofs removed | Left in the layer | Findings |
+|---|---|---|---|
+| Core | 4, plus `Core/Examples.lean` (key conditions hold on a 1-row and a 4-row circuit; `batchErr` attained at `p = 5`) | `card_truncate_fibre_le` (false, C4) and the lemmas other layers did not need yet | `card_truncate_fibre_le` false for `numBits > 512` (C4) |
+| H (accumulator) | 21 | `eval_fromDualMsm` | `Statements.DeferredCheckSound` (T5) false as stated (C5); `Accumulator.deferredCheckSound`, the corrected form, has no `sorry` in its closure |
+
+Whole package after the merge: `lake build` succeeds, 59 declarations use `sorry` (was 122).
+Phase-1 removals in H accepted under S16 (R1).
+
+## 2026-12-27, wave 1: B merged; panic survey (main session)
+
+| Layer | Open proofs removed | Left in the layer | Findings |
+|---|---|---|---|
+| B (gates, trash, quotient) | 22 | `exists_trash_poly` (false for `n = 0`, C6) | C6 |
+| T10 survey (read only) | — | — | `NoPanic` false: a proof with a lookup evaluation `−β` makes the Rust verifier panic (SPEC §10.7a); also `2^31` inputs, and `x3` on an opening point; C7 |
+
+Whole package after the merge: `lake build` succeeds, 37 declarations use `sorry` (was 122).
+
+## 2026-12-27, wave 1: C merged (main session)
+
+| Layer | Open proofs removed | Left in the layer | Findings |
+|---|---|---|---|
+| C (permutation) | 14 (`perm_sound_polys` now has no `sorry` in its closure) | `expressions_eq_eval` (false for `b ≥ n`, C8) | C8 |
+
+Whole package after the merge: `lake build` succeeds, 23 declarations use `sorry` (was 122).
+
+## 2026-12-27, wave 1: I merged; wave 1 closed (main session)
+
+| Layer | Open proofs removed | Left in the layer | Findings |
+|---|---|---|---|
+| I (non-vacuity) | 2, plus 8 kernel-checked accept/reject verdicts on literal messages (permutation, lookup, trash, the joint key, the forgery, the SRS falsifier) and `gate_jointWitness` (T8 at `p = 7681`) | the 9 links "fixture output = literal" in `FullLit.lean`, checked by `#guard` only | T8 is met by the gate-only circuit (C9) |
+
+Building: `Witness/Stated.lean` imports the six kernel-check modules, which peak at 6 to 14.5 GB
+each. Built one at a time on an idle machine they take 9 to 86 s each, 5.5 min in all; in
+parallel under load they took up to 21 min and could exceed 32 GiB together. Build them one at a
+time (`lake build MidfallSecurity.Witness.<M>`) before the root.
+
+**Wave 1 in numbers.** 122 → 20 declarations of the package use `sorry` (the 21st warning is
+ArkLib's own). What is left: A `verify_congr_of_queries`, `challenge_eq`, `verify_refines_abs`;
+E `phases_spec`; H `eval_fromDualMsm`; G the three game lemmas (not in wave 1); I the 9 links;
+and three statements found false (C4, C6, C8). The headline theorems themselves are not yet
+assembled: `Statements.lean` states them as propositions, and only T5 (in its corrected form,
+`Accumulator.deferredCheckSound`) and T8 (`gate_jointWitness`) have proofs. Nine statement
+proposals C1 to C9 wait for the owner.
+
+## 2026-12-27, wave 1b: Core (C4) and B (C6) merged (main session)
+
+Core has no `sorry` left; `Piop/Vanishing/` has none either. Layer B's list of what the assembly
+(O3.1) still needs from it: a `PolyEnv` built from `KeyOf` and `extract` with `Interpolates`
+(advice columns past `numAdviceColumns` get the polynomial 0); a proof that the verifier's flat
+list of identities at `x` (`Verifier.lean:386`) is the layer's list (gates: `readFixedEvals`
+gives `EvalsTrue (env.eraseSimple cs)`, a gate's tag is its `firstSimple`); the degree bound
+`hΔ` for `atMost_badX` (`natDegree_combine_le`, degree bounds of the gate and trash identities);
+a layer-B lemma for `lagrangeTriple`, which C's `Bridge.lean` expects. Already holding:
+`selectorsLinear_of_core`, `DomainOk.primitive`, `VanishesOnDomain = ZeroOnRows`, D's `P` as
+`denotePoly env`.

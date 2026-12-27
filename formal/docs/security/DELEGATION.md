@@ -272,6 +272,16 @@ chain of SPEC §6.1, bottom up:
 - G: `card_coll_le`, `card_badHit_le`, the chain-bookkeeping inclusion behind `ks_count`
   (600-900 lines), the Reference instance of the protocol record, then the VCVio restatement.
 
+### Phase 6: the four code properties (SPEC §7.8)
+
+| Id | What | Notes |
+|---|---|---|
+| W6.1 | T9: write `keyCheck : Circuit (Fr p) → Bool` and prove `Statements.KeyCheckSound keyCheck` | the lookup-selector part needs a syntactic condition (the selector reads fixed columns only) and then a check of its values on the `n` rows; the permutation part checks that `σ` permutes the usable cells and that the labels are distinct |
+| O6.2 | T9, second half: export the deployed circuit's fixed columns and permutation from key generation (Rust side, a new export, no change to the generator's output) and run `keyCheck` on them | needs the owner: which circuits are deployed, and where their key-generation data lives |
+| W6.3 | T10: list every `Fault.panic` site reachable from `verify` (grep the Reference for `Fault.panic` and `throw (Fault.panic`) with the condition that excludes each; then prove `NoPanic` site by site | a site that adversarial bytes can reach is a finding: record it in SPEC §10 with "Found by", do not weaken the statement |
+| W6.4 | T11: `msgsWire` injective on a fixed slot pattern from the codec laws; the length from `verify_iff_scheduled`; then `CanonicalProof` | after the `Layers` record is filled (O3.1) |
+| W6.5 | T12: from layer A's `blocks_injective` and the chain's closed form; then try the unequal-size case with a small search for two inputs of different sizes whose absorbed bytes align | the search result is a finding either way |
+
 ### Phase 5: review (not a worker)
 
 The review for vacuity and coverage, SPEC §8 (V1 to V12) and §9, recorded in SPEC §12. Use a

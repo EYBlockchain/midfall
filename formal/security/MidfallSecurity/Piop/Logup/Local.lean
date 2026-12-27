@@ -1,36 +1,32 @@
-import Mathlib.Data.Set.Card
-import Mathlib.Data.Fintype.Card
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import MidfallSecurity.Core.Count
 
 /-!
-# Midfall.Security.Logup (Local): stand-ins for the Core definitions
+# Midfall.Security.Logup (Local): the two counting facts the LogUp layer adds to Core's
 
 ## What this file is
-The one definition of `formal/docs/SECURITY-SPEC.md` §5 that the LogUp layer uses, `AtMost`, written
-here because `MidfallSecurity/Core/` did not exist when this layer was written, with the five small
-facts about it that the layer needs.
-
-**STAND-IN, to be replaced.** When `Core/` is importable, delete `AtMost` here, import the Core
-definition, and keep (or move to Core) the lemmas, whose statements do not change: the definition
-below is word for word the one of SPEC §5.1.
+The counting predicate of the LogUp layer is Core's `Midfall.Security.AtMost`
+(`Core/Count.lean`, SECURITY-SPEC §5.1). This file used to hold a stand-in for it, written when
+`Core/` did not exist; the stand-in and its lemmas `mono`, `union`, `biUnion` (word for word
+Core's) were removed on 2026-12-27, and every statement of the layer now names Core's
+definition. What is left are two facts Core does not state, in the form this layer uses them.
 
 ## What it is for
 Every count of the LogUp layer is stated as `AtMost bad d`: the set `bad` of challenge values has at
-most `d` elements (decision S3 of the SPEC: a count, never a probability).
+most `d` elements (decision S3 of the SPEC: a count, never a probability). The two facts here are
+how those counts are proved: from an explicit `Finset`, and from the size of a finite field.
 
 ## Where it sits
-Imports Mathlib only. Imported by every file of `MidfallSecurity/Piop/Logup/` that states a count.
+Imports `Core/Count.lean`. Imported by every file of `MidfallSecurity/Piop/Logup/` that states a
+count.
 
 ## The main declarations
-* `AtMost bad d`: `bad.encard ≤ d`.
-* `AtMost.mono`: a smaller set, a larger bound.
 * `AtMost.of_subset_finset`: how a count is proved, from a finite set that contains `bad`.
-* `AtMost.union`, `AtMost.biUnion`: the union bound, for two sets and for a finite family.
 * `atMost_of_card_le`: in a finite type with at most `d` elements every set has at most `d`.
 
 ## How to read it
-`Set.encard` is the number of elements of a set as an extended natural number (`⊤` when the set is
-infinite). So `AtMost bad d` says both that `bad` is finite and that it has at most `d` elements.
+`AtMost bad d` is `bad.encard ≤ d` (Core). Inside the namespace `Midfall.Security.Logup` the
+names `AtMost`, `AtMost.mono`, `AtMost.union`, `AtMost.biUnion` resolve to Core's; the two
+lemmas below live in `Midfall.Security.Logup` so as not to claim names in Core's namespace.
 
 ## What it does not do
 No probability, and nothing about which type the challenges are drawn from: a count holds for every
@@ -43,22 +39,6 @@ namespace Midfall.Security.Logup
 
 variable {α : Type*}
 
-/-- **`bad` has at most `d` elements.** The form of every count of bad challenge values
-    (SPEC §5.1, decision S3). STAND-IN for the Core definition of the same name. -/
-def AtMost (bad : Set α) (d : ℕ) : Prop := bad.encard ≤ d
-
-/-- **A smaller set has at most as many elements, and a bound can be raised.**
-
-    * In words: if `bad` has at most `d` elements, `bad'` is contained in `bad` and `d ≤ d'`, then
-      `bad'` has at most `d'` elements.
-    * Hypotheses: the count for `bad`; the inclusion; the order of the bounds.
-    * Does not say: that `bad'` is smaller than `bad`.
-    * Proof: `Set.encard_le_encard` and transitivity. -/
-theorem AtMost.mono {bad bad' : Set α} {d d' : ℕ} (h : AtMost bad d) (hs : bad' ⊆ bad)
-    (hd : d ≤ d') : AtMost bad' d' :=
-  -- monotonicity of `encard`, then the two bounds
-  (Set.encard_le_encard hs).trans (h.trans (by exact_mod_cast hd))
-
 /-- **A set inside a finite set of at most `d` elements has at most `d` elements.** This is how
     every count of this layer is proved: the bad set is put inside an explicit `Finset`.
 
@@ -66,50 +46,14 @@ theorem AtMost.mono {bad bad' : Set α} {d d' : ℕ} (h : AtMost bad d) (hs : ba
       then there are at most `d` bad values.
     * Hypotheses: the inclusion; the size of `s`.
     * Does not say: that `bad` is equal to `s`.
-    * Proof: `Set.encard_coe_eq_coe_finsetCard` and monotonicity. -/
+    * Proof: Core's `atMost_coe_finset` for `s`, then Core's `AtMost.mono`. -/
 theorem AtMost.of_subset_finset {bad : Set α} {d : ℕ} (s : Finset α) (hs : bad ⊆ (s : Set α))
-    (hd : s.card ≤ d) : AtMost bad d := by
-  -- `encard` of a coerced `Finset` is its `card`
-  refine (Set.encard_le_encard hs).trans ?_
-  rw [Set.encard_coe_eq_coe_finsetCard]
-  exact_mod_cast hd
-
-/-- **Union bound for two sets.**
-
-    * In words: if there are at most `d₁` values bad for one reason and at most `d₂` bad for
-      another, there are at most `d₁ + d₂` bad for one reason or the other.
-    * Hypotheses: the two counts.
-    * Does not say: that the two sets are disjoint (the bound is not tight when they meet).
-    * Proof: `Set.encard_union_le`. -/
-theorem AtMost.union {a b : Set α} {d₁ d₂ : ℕ} (h₁ : AtMost a d₁) (h₂ : AtMost b d₂) :
-    AtMost (a ∪ b) (d₁ + d₂) := by
-  -- `encard (a ∪ b) ≤ encard a + encard b`, then add the two bounds
-  refine (Set.encard_union_le a b).trans ?_
-  have := add_le_add h₁ h₂
-  exact_mod_cast this
-
-/-- **Union bound for a finite family.** Used for the lookups of a circuit, which share `θ` and `β`.
-
-    * In words: if for each `i` of a finite family at most `d i` values are bad for reason `i`,
-      then at most `∑ i, d i` values are bad for some reason of the family.
-    * Hypotheses: one count for each member of the family.
-    * Does not say: anything better when the sets overlap.
-    * Proof: induction on the finite family, with `AtMost.union` at each step. -/
-theorem AtMost.biUnion {ι : Type*} (I : Finset ι) {bad : ι → Set α} {d : ι → ℕ}
-    (h : ∀ i ∈ I, AtMost (bad i) (d i)) : AtMost (⋃ i ∈ I, bad i) (∑ i ∈ I, d i) := by
-  classical
-  -- induction on `I`; the empty union is empty, an insertion is a binary union
-  induction I using Finset.induction_on with
-  | empty => simp [AtMost]
-  | insert a s ha ih =>
-    have e : (⋃ i ∈ insert a s, bad i) = bad a ∪ ⋃ i ∈ s, bad i := by
-      ext x; simp
-    rw [e, Finset.sum_insert ha]
-    exact (h a (Finset.mem_insert_self a s)).union
-      (ih fun i hi => h i (Finset.mem_insert_of_mem hi))
+    (hd : s.card ≤ d) : AtMost bad d :=
+  -- the coerced `Finset` has at most `d` elements; a subset of it too
+  (atMost_coe_finset.2 hd).mono hs le_rfl
 
 /-- **In a type with at most `d` elements, every set has at most `d` elements.** This is why a
-    count that exceeds the size of the field is true for free: see `badBeta_atMost_zmod`.
+    count that exceeds the size of the field is true for free: see `atMost_badBetaVals_zmod`.
 
     * In words: a set cannot have more elements than the type it lives in.
     * Hypotheses: the type is finite and has at most `d` elements.

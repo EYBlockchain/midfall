@@ -1,8 +1,10 @@
 # D. The LogUp lookup argument
 
-Status: crude skeleton (2026-12-24). Files in `formal/security/MidfallSecurity/Piop/Logup/`:
-`Local.lean` (stand-in `AtMost`), `Core.lean` (algebraic core, proved), `Sound.lean` (rows, bad
-sets, soundness), `Bridge.lean` (the Reference's values at `x`). All four build with
+Status: skeleton of 2026-12-24, every proof done on 2026-12-27 (no `sorry` in the layer). Files in
+`formal/security/MidfallSecurity/Piop/Logup/`: `Local.lean` (two counting facts on Core's
+`AtMost`; the stand-in was removed), `Core.lean` (algebraic core, with `exists_bad_finset`),
+`Sound.lean` (rows, bad sets, soundness), `Bridge.lean` (the Reference's values at `x`, and the
+chunks as fibres of `chunkPos`). All four build with
 `lake build MidfallSecurity.Piop.Logup.{Local,Core,Sound,Bridge}`. Research: R/03, prototype
 `formal/security-prototypes/logup-core/LogUpCore.lean` (most `sorry` below have a proved
 counterpart there).
@@ -23,7 +25,18 @@ On every usable row with selector `1`, every input tuple equals the table tuple 
 (`LookupSatisfied`, matching SPEC §5.4 `Satisfied.lookup`). Rows `u` (last) and blinding rows are on
 neither side; there is no table selector.
 
-## 3. Statements (all `[compiled]`; `[proved]` where marked)
+## 3. Statements (all `[compiled]`; all `[proved]` since 2026-12-27)
+
+Added on 2026-12-27, all proved: `exists_bad_finset` (Core), `netWeight_ne_of_not_mem_finset`,
+`atMost_rowIdentities_of_netWeight_ne`, `exists_multiplicities_sum` (Sound),
+`othersSum_map_eq_sum`, `chunkPos`, `chunks_fibres`, `rustChunks_go_flatten`,
+`chunkByDegree_flatten`, `chunkByDegree_fibres`, `chunk_prod_othersSum` (Bridge).
+`rowIdentities_exists` does not use its hypotheses `hu` and `hchar` (the multiplicities are not
+normalised); the frozen statement keeps them. Against Haböck 2022/1530: Lemma 4 (uniqueness of
+fractional decompositions, any field, arbitrary weights) is `netWeight_eq_of_crossPoly_eq_zero`;
+Lemma 5's condition "characteristic above the number of looked-up values" is
+`CountsInject K (u * #ι)`; the paper's sequences have one length, ours need not. No mismatch with
+a frozen statement.
 
 `Core.lean` `[proved]`: `eval_neg_logNum`, `map_logNum`, `crossPoly`, `eval_crossPoly`,
 `natDegree_crossPoly_le`, `netWeight_eq_of_crossPoly_eq_zero` (core: zero multiplied-out polynomial
@@ -116,14 +129,14 @@ Prototype examples show `N + M − 1` and `2·#V − 1` attained on small fields
 
 ## Work breakdown
 
-| Item | Lean lines | Difficulty | Depends on | Risk |
-|---|---|---|---|---|
-| `compress*` lemmas, `atMost_compress_collision`, `atMost_badTheta` | 120 | easy | Core `atMost_roots_*` | low |
-| `sum_fractions_eq_of_rows` (chunks), `atMost_badBetaVals`, `_zmod` | 200 | medium | prototype §3, §6 | low |
-| Pole lemmas and examples, char counterexample | 80 | easy | — | low |
-| Weighted count, `valuesSatisfied_of_weighted`, selector counterexample | 120 | easy | the above | low |
-| `rowIdentities_exists` | 200 | medium | prototype `exists_multiplicities_sum` | medium |
-| `lookupVals_eq_map_eval` | 150 | medium | `Quotient.lean` | low |
-| Row reading of `lookupPolys` on the domain, `Rows` from Core's `denote` | 250 | medium | Core `Circuit`, layer B Lagrange facts | medium |
-| Switch `Local.AtMost` to Core's | 20 | easy | Core `Count` (exists) | low |
-| Chunks = fibres of `chunkOf` for `chunkByDegree` | 100 | medium | `Proofs/Quotient/Chunks.lean` | medium |
+| Item | Lean lines | Difficulty | Depends on | Risk | Status |
+|---|---|---|---|---|---|
+| `compress*` lemmas, `atMost_compress_collision`, `atMost_badTheta` | 120 | easy | Core `atMost_roots_*` | low | done 2026-12-27 |
+| `sum_fractions_eq_of_rows` (chunks), `atMost_badBetaVals`, `_zmod` | 200 | medium | prototype §3, §6 | low | done 2026-12-27 |
+| Pole lemmas and examples, char counterexample | 80 | easy | — | low | done 2026-12-27 |
+| Weighted count, `valuesSatisfied_of_weighted`, selector counterexample | 120 | easy | the above | low | done 2026-12-27 |
+| `rowIdentities_exists` | 200 | medium | prototype `exists_multiplicities_sum` | medium | done 2026-12-27 |
+| `lookupVals_eq_map_eval` | 150 | medium | `Quotient.lean` | low | done 2026-12-27 |
+| Row reading of `lookupPolys` on the domain, `Rows` from Core's `denote` | 250 | medium | Core `Circuit`, layer B Lagrange facts | medium | open |
+| Switch `Local.AtMost` to Core's | 20 | easy | Core `Count` (exists) | low | done 2026-12-27 |
+| Chunks = fibres of `chunkOf` for `chunkByDegree` | 100 | medium | `Proofs/Quotient/Chunks.lean` | medium | done 2026-12-27 (`chunkByDegree_fibres`, `chunk_prod_othersSum`, positions in `ℕ`; the passage to `Fin` indices is left to the row reading) |

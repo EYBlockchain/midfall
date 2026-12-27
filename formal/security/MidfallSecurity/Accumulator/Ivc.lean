@@ -20,7 +20,8 @@ Imports `Accumulator/Fold` and Mathlib's measures (only for the final union boun
 ## The main declarations
 `IvcApp`, `InnerVerifier`, `StepData`, `ivcInst`, `StepRel`, `IvcCircuitSpec`, `ValidIn`,
 `Unroll`, `BadFold`, `ivc_unroll_core`, `ivc_bad_subset`, `ivc_depth_bounded`,
-`unroll_reaches_genesis`.
+`unroll_reaches_genesis`; `step_back` (one level of the unrolling, shared by the core and the
+top level) and the satisfiable `StepRel` example (`unitApp`, `oneAcc`).
 
 ## How to read it
 LOCAL STAND-IN: the circuit's relation is an abstract `Sat : Array (Fr p) → W → Prop`; with
@@ -187,14 +188,133 @@ structure IvcEncodingOk (app : IvcApp p) (enc : AccumulatorEncoding) : Prop wher
 example (app : IvcApp p) : IvcEncodingOk app (AccumulatorEncoding.new (1 + app.fmtSize) 7 56) :=
   ⟨rfl, rfl, rfl⟩
 
+/-- The one-state IVC application: its only state is a genesis state, with no public state
+    words. A witness for the satisfiable `StepRel` example below. -/
+def unitApp : IvcApp p where
+  State := Unit
+  TWit := Unit
+  step := fun _ _ => ()
+  isGenesis := fun _ => True
+  fmt := fun _ => #[]
+  fmtSize := 0
+  fmt_size := fun _ => rfl
+  fmt_inj := fun _ _ _ => rfl
+
+/-- The accumulator with one identity base and scalar `1` on each side and no fixed-base
+    scalar: collapsed, well sized, and both sides evaluate to the identity. -/
+def oneAcc : KzgAcc (Fr p) G₁ G₂ Gₜ :=
+  { lhs := { bases := #[1], scalars := #[1], fixedBaseScalars := #[] }
+    rhs := { bases := #[1], scalars := #[1], fixedBaseScalars := #[] } }
+
+/-- **`StepRel` can hold** (non-vacuity of hypothesis (b)): the genesis step of `unitApp`, for
+    every inner verifier, sponge, profile, encoding, codec and key. The proof part and the
+    previous accumulator are `oneAcc` (the genesis case of (R3, R4) asks for identity sides), the
+    output is the collapsed fold the Reference computes with the sponge's scalar, and the
+    instance is the output's own `ivcInst`. -/
+example (V : InnerVerifier p G₁) (sponge : Array (Fr p) → Fr p) (F : Features) (numBits : ℕ)
+    (enc : AccumulatorEncoding) (codec : G1Codec G₁) (vk : VerifyingKey (Fr p) G₁) :
+    ∃ (inst : Array (Fr p)) (d : StepData unitApp G₁ G₂ Gₜ),
+      StepRel unitApp V sponge F numBits enc codec vk inst d := by
+  -- The fold of `#[oneAcc, oneAcc]` is one `foldStep` (`accumulate_cons`); every field of
+  -- `StepRel` then holds by computation on these small arrays.
+  set r := sponge ((KzgAcc.asPublicInput enc codec (oneAcc (p := p) (G₁ := G₁) (G₂ := G₂)
+    (Gₜ := Gₜ)) ++ KzgAcc.asPublicInput enc codec (oneAcc (p := p) (G₁ := G₁) (G₂ := G₂)
+    (Gₜ := Gₜ))).map wordFr) with hr
+  set U : KzgAcc (Fr p) G₁ G₂ Gₜ := foldStep oneAcc (oneAcc, foldWeight F numBits r 1) with hU
+  refine ⟨ivcInst unitApp enc codec vk.transcriptRepr () U.collapse,
+    { vkRepr := vk.transcriptRepr, state := (), acc := U.collapse, prevState := (), tw := (),
+      prevAcc := oneAcc, prevProof := ByteArray.empty, pa := oneAcc, uncollapsed := U }, ?_⟩
+  refine ⟨rfl, ?_, rfl, ?_, ?_, ?_, ?_⟩
+  · -- (R2) for the output: one base and one scalar per side, no fixed-base scalar.
+    refine ⟨rfl, rfl, ?_, rfl, rfl, Or.inl ?_⟩ <;>
+      simp [hU, foldStep, KzgAcc.collapse, AccMsm.collapse, AccMsm.accumulateWithR, oneAcc]
+  · -- (R2) for the previous accumulator.
+    exact ⟨rfl, rfl, rfl, rfl, rfl, Or.inl (by simp [oneAcc])⟩
+  · -- The proof part is well sized and names no fixed base.
+    exact ⟨⟨rfl, rfl⟩, fun e he => by simp [oneAcc] at he⟩
+  · -- (R3, R4), genesis: both sides of the proof part are the identity.
+    refine Or.inl ⟨trivial, ?_, ?_⟩ <;> simp [oneAcc, accMsm_eval_single, gsmul_one]
+  · -- (R5, R6): the Reference's fold, then `collapse`.
+    refine ⟨?_, rfl⟩
+    rw [accumulate_cons]
+    rfl
+
+/-- **Equal IVC instances have the same key digest and the same state**, whatever their
+    accumulators: the first word is the digest, the next `fmtSize` words determine the state
+    (`fmt_size`, `fmt_inj`). -/
+theorem ivcInst_inj (app : IvcApp p) (enc : AccumulatorEncoding) (codec : G1Codec G₁)
+    {v v' : Fr p} {s s' : app.State} {a a' : KzgAcc (Fr p) G₁ G₂ Gₜ}
+    (h : ivcInst app enc codec v s a = ivcInst app enc codec v' s' a') : v = v' ∧ s = s' := by
+  -- Split the arrays at `1 + fmtSize`, then at `1` (`Array.append_inj`).
+  unfold ivcInst at h
+  have h1 := (Array.append_inj h (by simp [app.fmt_size])).1
+  have h2 := Array.append_inj h1 rfl
+  exact ⟨by simpa using h2.1, app.fmt_inj h2.2⟩
+
+/-- **One level of the unrolling.** A satisfying witness of an instance with the key's digest,
+    whose fold is not bad, and whose instance accumulator passes, decomposes into a step from
+    its previous state, which is a genesis state or has an instance (with the key's digest)
+    whose proof the inner verifier accepts and whose accumulator passes. Used by
+    `ivc_unroll_core` and, for the top level, by `ivc_bad_subset`. -/
+theorem step_back (app : IvcApp p) (V : InnerVerifier p G₁) (sponge : Array (Fr p) → Fr p)
+    (F : Features) (numBits : ℕ) (enc : AccumulatorEncoding) (E : VerifierEnv p G₁ G₂ Gₜ)
+    (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁) {W : Type}
+    {Sat : Array (Fr p) → W → Prop}
+    (S : IvcCircuitSpec (G₂ := G₂) (Gₜ := Gₜ) app V sponge F numBits enc E.g1 vk W Sat)
+    (henc : IvcEncodingOk app enc) (hc : Midfall.Assumptions.G1CodecLaws E.g1)
+    (hp : 2 ^ 224 ≤ p) (hp' : p < 2 ^ 256) (s : app.State) (a : KzgAcc (Fr p) G₁ G₂ Gₜ) (w : W)
+    (hsat : Sat (ivcInst app enc E.g1 vk.transcriptRepr s a) w)
+    (hbad : ¬ BadFold params vk (S.decode w))
+    (hacc : accumulatorOk E params vk (some enc) (ivcInst app enc E.g1 vk.transcriptRepr s a)) :
+    (S.decode w).vkRepr = vk.transcriptRepr ∧
+      s = app.step (S.decode w).prevState (S.decode w).tw ∧
+      (app.isGenesis (S.decode w).prevState ∨
+        (V.AcceptsProof (Gₜ := Gₜ) params vk
+            (ivcInst app enc E.g1 vk.transcriptRepr (S.decode w).prevState (S.decode w).prevAcc)
+            (S.decode w).prevProof ∧
+          accumulatorOk E params vk (some enc)
+            (ivcInst app enc E.g1 vk.transcriptRepr (S.decode w).prevState (S.decode w).prevAcc))) := by
+  -- Strategy: 1. `S.sound` gives the step relation, whose public inputs identify the digest and
+  -- the state (`ivcInst_inj`); 2. at genesis, done; 3. otherwise the instance accumulator is the
+  -- step's output (`accumulatorOk_asPublicInput_iff`, the output being collapsed), so it passes,
+  -- and `¬ BadFold` makes both fold inputs pass; 4. the proof part passing is the inner pairing
+  -- (`kzgAcc_check_iff`), the previous accumulator passing is `accumulatorOk` of the previous
+  -- instance (`accumulatorOk_asPublicInput_iff` again).
+  -- Step 1.
+  have hR := S.sound _ w hsat
+  obtain ⟨hv, hs⟩ := ivcInst_inj app enc E.g1 hR.inst_eq
+  have hpre : ∀ (v : Fr p) (s' : app.State), (#[v] ++ app.fmt s').size = enc.offset := by
+    intro v s'
+    simp [app.fmt_size, henc.offset, Nat.add_comm]
+  refine ⟨hv.symm, hs.trans hR.step_eq, ?_⟩
+  rcases hR.pa_value with ⟨hg, -, -⟩ | ⟨-, hsides⟩
+  · -- Step 2.
+    exact Or.inl hg
+  · -- Step 3.
+    right
+    have hout : (S.decode w).acc.check params (selfVkFixedBases (P := P) vk) = .ok true := by
+      rw [hR.inst_eq] at hacc
+      exact (accumulatorOk_asPublicInput_iff E params vk enc henc.kind henc.shape hc hp hp'
+        (S.decode w).acc hR.acc_shape _ (hpre _ _)).1 hacc
+    obtain ⟨hpa, hprev⟩ : (S.decode w).pa.check params (selfVkFixedBases (P := P) vk) = .ok true ∧
+        (S.decode w).prevAcc.check params (selfVkFixedBases (P := P) vk) = .ok true := by
+      by_contra h
+      exact hbad ⟨hout, h⟩
+    -- Step 4.
+    rw [← hv] at hsides
+    exact ⟨⟨_, _, hsides, ((kzgAcc_check_iff _ _ _).1 hpa).2.2⟩,
+      (accumulatorOk_asPublicInput_iff E params vk enc henc.kind henc.shape hc hp hp'
+        (S.decode w).prevAcc hR.prev_shape _ (hpre _ _)).2 hprev⟩
+
 /-- **Deterministic core of T6.** `Good k inst π` is any predicate ("no bad event, `k` levels to
     go") such that a good accepted pair yields a satisfying witness whose fold is not bad and
     whose previous instance and proof are good one level down. Then a good accepted top pair
     with first word `vk.transcriptRepr` (premise E2, hazard H3) unrolls `d` levels.
-    Proof: induction on `d`; `S.sound`; genesis gives `Unroll.genesis`; otherwise
-    `defect_collapse`, `defect_accumulate_two`, `check_iff_defect` and `¬ BadFold` give that
-    `pa` and `prevAcc` pass; `pa_value` and `accumulatorOk_asPublicInput_iff` give the
-    inner validity; `fmt_inj` identifies the states. No probability. -/
+    Proof: induction on `d`; at `0` the pair itself is the still-valid instance; otherwise
+    `hwit` gives the witness and `step_back` the step: genesis gives `Unroll.genesis`, else the
+    previous instance is accepted and its accumulator passes, so the induction hypothesis
+    applies. `BadFold` is stated on `check` directly, so no defect algebra is needed here.
+    No probability. -/
 theorem ivc_unroll_core (app : IvcApp p) (V : InnerVerifier p G₁) (sponge : Array (Fr p) → Fr p)
     (F : Features) (numBits : ℕ) (enc : AccumulatorEncoding) (E : VerifierEnv p G₁ G₂ Gₜ)
     (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁) {W : Type}
@@ -214,7 +334,21 @@ theorem ivc_unroll_core (app : IvcApp p) (V : InnerVerifier p G₁) (sponge : Ar
       accumulatorOk E params vk (some enc) (ivcInst app enc E.g1 vk.transcriptRepr s a) →
       Unroll app (fun s' => ∃ a' : KzgAcc (Fr p) G₁ G₂ Gₜ, ValidIn V E params vk enc
         (ivcInst app enc E.g1 vk.transcriptRepr s' a')) d s := by
-  sorry
+  -- Induction on `d`, for every state, accumulator and proof.
+  intro d
+  induction d with
+  | zero =>
+      intro s a π _ hπ hacc
+      exact Unroll.stop ⟨a, ⟨π, hπ⟩, hacc⟩
+  | succ k ih =>
+      intro s a π hg hπ hacc
+      obtain ⟨w, hsat, hbad, hgood⟩ := hwit k _ π hg hπ hacc
+      obtain ⟨hv, hstep, hcase⟩ :=
+        step_back app V sponge F numBits enc E params vk S henc hc hp hp' s a w hsat hbad hacc
+      rcases hcase with hgen | ⟨hπ', hacc'⟩
+      · exact Unroll.genesis hgen hstep
+      · rw [hv] at hgood
+        exact Unroll.step hstep (ih _ _ _ hgood hπ' hacc')
 
 /-- The event T6 bounds, on a sample `ω`: the top proof and accumulator are accepted, the top
     instance has the key's digest, and the state does not unroll `d` levels. -/
@@ -232,8 +366,9 @@ def IvcFails {Ω : Type} (app : IvcApp p) (V : InnerVerifier p G₁) (E : Verifi
 /-- **T6 at sample level (deterministic)**: a failing sample lies in some level's bad event:
     knowledge soundness fails at level `j` (`ksBad j`) or its fold is bad. `hchain`: level
     `j + 1`'s instance and proof are read out of level `j`'s extracted witness.
-    Proof: on a sample outside every bad event, level 0 by hand (`verify`, `S.sound`), then
-    `ivc_unroll_core` with `Good k inst π := inst = instAt (d - k) ω ∧ π = proofAt (d - k) ω`. -/
+    Proof: on a sample outside every bad event, level 0 by hand (`verify`, `step_back`), then
+    `ivc_unroll_core` on the `d - 1` levels below with
+    `Good k inst π := k ≤ d - 1 ∧ inst = instAt (d - k) ω ∧ π = proofAt (d - k) ω`. -/
 theorem ivc_bad_subset {Ω : Type} (app : IvcApp p) (V : InnerVerifier p G₁)
     (sponge : Array (Fr p) → Fr p) (F : Features) (numBits : ℕ) (enc : AccumulatorEncoding)
     (E : VerifierEnv p G₁ G₂ Gₜ) (Hout : Hash) (params : ParamsVerifierKZG G₁ G₂)
@@ -252,7 +387,55 @@ theorem ivc_bad_subset {Ω : Type} (app : IvcApp p) (V : InnerVerifier p G₁)
                else V.AcceptsProof (Gₜ := Gₜ) params vk (instAt j ω) (proofAt j ω)) ∧
              ¬ Sat (instAt j ω) (witAt j ω)} ∪
          {ω | BadFold params vk (S.decode (witAt j ω))}) := by
-  sorry
+  -- Strategy: take a failing sample outside every bad event; then every accepted level has a
+  -- satisfying witness and a good fold. 1. Level 0 by hand: `verify` accepts, so the witness
+  -- satisfies, and `step_back` gives the step from the previous state; 2. at genesis, done;
+  -- 3. otherwise `ivc_unroll_core` on the `d - 1` levels below, with
+  -- `Good k inst π := k ≤ d - 1 ∧ inst = instAt (d - k) ω ∧ π = proofAt (d - k) ω`, whose
+  -- `hwit` is the absence of bad events at level `d - (k + 1) ≥ 1` and `hchain`. The sample
+  -- then unrolls, against `IvcFails`.
+  rintro ω ⟨hver, hacc, s, a, hinst, hnot⟩
+  by_contra hω
+  have hout : ∀ j < d, ω ∉
+      ({ω | (if j = 0 then verify (Gₜ := Gₜ) E Hout F params vk (instAt 0 ω) (proofAt 0 ω) = .ok ()
+               else V.AcceptsProof (Gₜ := Gₜ) params vk (instAt j ω) (proofAt j ω)) ∧
+             ¬ Sat (instAt j ω) (witAt j ω)} ∪
+         {ω | BadFold params vk (S.decode (witAt j ω))}) :=
+    fun j hj h => hω (Set.mem_iUnion₂.2 ⟨j, Finset.mem_range.2 hj, h⟩)
+  have hsat : ∀ j < d,
+      (if j = 0 then verify (Gₜ := Gₜ) E Hout F params vk (instAt 0 ω) (proofAt 0 ω) = .ok ()
+        else V.AcceptsProof (Gₜ := Gₜ) params vk (instAt j ω) (proofAt j ω)) →
+      Sat (instAt j ω) (witAt j ω) :=
+    fun j hj hc => by_contra fun h => hout j hj (Or.inl ⟨hc, h⟩)
+  have hfold : ∀ j < d, ¬ BadFold params vk (S.decode (witAt j ω)) :=
+    fun j hj h => hout j hj (Or.inr h)
+  apply hnot
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  -- Step 1.
+  have hs0 := hsat 0 (by omega) (by simpa using hver)
+  rw [hinst] at hs0 hacc
+  obtain ⟨hv, hstep, hcase⟩ := step_back app V sponge F numBits enc E params vk S henc hc hp hp'
+    s a (witAt 0 ω) hs0 (hfold 0 (by omega)) hacc
+  rcases hcase with hgen | ⟨hπ', hacc'⟩
+  · -- Step 2.
+    exact Unroll.genesis hgen hstep
+  · -- Step 3.
+    refine Unroll.step hstep (ivc_unroll_core app V sponge F numBits enc E params vk S henc hc hp
+      hp' (fun k inst π => k ≤ d' ∧ inst = instAt (d' + 1 - k) ω ∧ π = proofAt (d' + 1 - k) ω)
+      ?_ d' _ _ _ ?_ hπ' hacc')
+    · rintro k inst π ⟨hk, rfl, rfl⟩ hπ -
+      have hj1 : d' + 1 - (k + 1) ≠ 0 := by omega
+      have hjk : d' + 1 - k = d' + 1 - (k + 1) + 1 := by omega
+      refine ⟨witAt (d' + 1 - (k + 1)) ω,
+        hsat _ (by omega) (by simp only [hj1, ↓reduceIte]; exact hπ), hfold _ (by omega),
+        by omega, ?_, ?_⟩
+      · rw [hjk]
+        exact (hchain _ ω).1.symm
+      · rw [hjk]
+        exact (hchain _ ω).2.symm
+    · refine ⟨le_rfl, ?_, ?_⟩
+      · rw [show d' + 1 - d' = 0 + 1 by omega, (hchain 0 ω).1, hv]
+      · rw [show d' + 1 - d' = 0 + 1 by omega, (hchain 0 ω).2]
 
 /-- **T6, depth-bounded recursion**: for any measure, the failure event has measure at most
     `Σ_{j<d} (εKS j + εFold j)`. `hKS` at `j ≥ 1` is the heuristic assumption (hash in a
@@ -279,7 +462,17 @@ theorem ivc_depth_bounded {Ω : Type} [MeasurableSpace Ω] (μ : MeasureTheory.M
       proofAt (j + 1) ω = (S.decode (witAt j ω)).prevProof) :
     μ (IvcFails app V E Hout F params vk enc d instAt proofAt)
       ≤ ∑ j ∈ Finset.range d, (εKS j + εFold j) := by
-  sorry
+  -- The inclusion of `ivc_bad_subset`, then the union bound over the levels and over the two
+  -- events of each level; level `0`'s knowledge event is `hKS0`, the others `hKS`.
+  refine (MeasureTheory.measure_mono (ivc_bad_subset app V sponge F numBits enc E Hout params vk
+    S henc hc hp hp' d hd instAt proofAt witAt hchain)).trans
+    ((MeasureTheory.measure_biUnion_finset_le _ _).trans (Finset.sum_le_sum fun j hj => ?_))
+  have hjd := Finset.mem_range.1 hj
+  refine (MeasureTheory.measure_union_le _ _).trans (add_le_add ?_ (hFold j hjd))
+  by_cases hj0 : j = 0
+  · subst hj0
+    simpa using hKS0
+  · simpa [hj0] using hKS j (Nat.one_le_iff_ne_zero.2 hj0) hjd
 
 /-- **With a height that the decider bounds, unrolling is reachability from genesis** in at
     most `d` steps. Proof: induction on `d`; `stop` cannot occur at positive height. -/
@@ -291,6 +484,37 @@ theorem unroll_reaches_genesis (app : IvcApp p) (StillValid : app.State → Prop
     ∃ (k : ℕ) (chain : Fin (k + 1) → app.State), k ≤ d ∧ chain 0 = s ∧
       app.isGenesis (chain (Fin.last k)) ∧
       ∀ i : Fin k, ∃ tw, chain i.castSucc = app.step (chain i.succ) tw := by
-  sorry
+  -- Strategy: induction on the derivation of `Unroll`, with the two height bounds reverted.
+  -- `genesis` gives the chain `[s, s₀]`; `stop` is impossible at positive height (`hpos`,
+  -- `height s ≤ 0`); `step` from `s'`: if `s'` has height zero it is a genesis state (`hgen`)
+  -- and the chain is `[s, s']`, otherwise the induction hypothesis gives a chain for `s'`
+  -- (its height is one less, `hstep`) and `Fin.cons s` extends it.
+  revert hs hpos
+  induction h with
+  | @genesis d s s₀ tw hg he =>
+      intro _ _
+      refine ⟨1, ![s, s₀], by omega, rfl, hg, fun i => ⟨tw, ?_⟩⟩
+      rw [Fin.fin_one_eq_zero i]
+      exact he
+  | stop _ => intro hs hpos; omega
+  | @step d s s' tw he _ ih =>
+      intro hs hpos
+      have hh : height s = height s' + 1 := by rw [he, hstep]
+      by_cases h0 : height s' = 0
+      · refine ⟨1, ![s, s'], by omega, rfl, (hgen s').2 h0, fun i => ⟨tw, ?_⟩⟩
+        rw [Fin.fin_one_eq_zero i]
+        exact he
+      · obtain ⟨k, chain, hk, h0', hlast, hlink⟩ := ih (by omega) (by omega)
+        refine ⟨k + 1, Fin.cons s chain, by omega, rfl, ?_, fun i => ?_⟩
+        · rw [← Fin.succ_last, Fin.cons_succ]
+          exact hlast
+        · refine Fin.cases ⟨tw, ?_⟩ (fun j => ?_) i
+          · simp only [Fin.castSucc_zero, Fin.cons_zero, Fin.succ_zero_eq_one, Fin.cons_one]
+            rw [h0']
+            exact he
+          · obtain ⟨tw', htw'⟩ := hlink j
+            refine ⟨tw', ?_⟩
+            rw [← Fin.succ_castSucc, Fin.cons_succ, Fin.cons_succ]
+            exact htw'
 
 end Midfall.Security.Accumulator

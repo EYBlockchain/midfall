@@ -1,30 +1,27 @@
-import Mathlib.Data.Set.Card
-import Mathlib.Data.Finset.Card
+import MidfallSecurity.Core.Count
 
 /-!
-# Stand-ins for the Core definitions that the permutation layer uses
+# Two counting helpers of the permutation layer, on top of Core's `AtMost`
 
 ## What this file is
 
-**A temporary file.** It holds the one definition of `docs/SECURITY-SPEC.md` §5 that the
-permutation layer needs and that `MidfallSecurity/Core/` did not yet provide when this layer was
-written: `AtMost`, the count of bad challenge values (§5.1).
+What is left of the stand-in file of this layer. It used to define `AtMost` (SECURITY-SPEC §5.1)
+and `AtMost.mono` before `MidfallSecurity/Core/` existed. Both now come from `Core/Count.lean`
+(`Midfall.Security.AtMost`, `Midfall.Security.AtMost.mono`), with the same body and the same
+statement, so the local copies were deleted (phase 1, task W1.C of
+`docs/security/DELEGATION.md`). The two helpers below have no counterpart in Core and stay.
 
 ## What it is for
 
-So that the files of `Piop/Permutation/` compile on their own. When `Core/` exports `AtMost`,
-delete the definition here, import the Core file instead, and keep the three lemmas (or move them
-to Core): the statements of this layer do not change, because the definition below is the text
-of the SPEC.
+So that the files of `Piop/Permutation/` have Core's `AtMost` in scope through one import, and
+two bridges between `AtMost` and `Finset` cardinalities.
 
 ## Where it sits
 
-Imports Mathlib only. Imported by `TwoStage.lean`, `Sound.lean` and `Examples.lean`.
+Imports `Core/Count.lean`. Imported by `Cells.lean`, hence by every file of this layer.
 
 ## The main declarations
 
-* `AtMost bad d`: the set `bad` has at most `d` elements.
-* `AtMost.mono`: a smaller set with a larger bound.
 * `atMost_of_subset_finset`: how a bound on a finite set of roots becomes an `AtMost`.
 * `atMost_card_filter`: from `AtMost` back to the count inside a finite set `S` of challenges.
 
@@ -42,26 +39,6 @@ sampler of this verifier (a 256-bit digest reduced modulo the field order).
 set_option autoImplicit false
 
 namespace Midfall.Security.Permutation
-
-/-- **`bad` holds of at most `d` values** (stand-in for `AtMost` of `docs/SECURITY-SPEC.md` §5.1,
-    with the same body).
-
-    Every count of this layer has this form, with `bad` a function of the data fixed before the
-    challenge is derived. -/
-def AtMost {α : Type*} (bad : Set α) (d : ℕ) : Prop := bad.encard ≤ d
-
-/-- **A smaller set with a larger bound.**
-
-    * In words: if at most `d` values are bad, then at most `d'` values of any subset are, for
-      every `d' ≥ d`.
-    * Hypotheses: `hsub` the inclusion, `hd` the comparison of the bounds.
-    * Does not say: that the bound is attained.
-    * Proof: `Set.encard_le_encard` (called `Set.encard_mono`) and transitivity. -/
-theorem AtMost.mono {α : Type*} {bad bad' : Set α} {d d' : ℕ} (h : AtMost bad d)
-    (hsub : bad' ⊆ bad) (hd : d ≤ d') : AtMost bad' d' := by
-  -- Strategy: `encard` is monotone for inclusion; then compare the two natural numbers in `ℕ∞`.
-  unfold AtMost at *
-  exact (Set.encard_le_encard hsub).trans (h.trans (by exact_mod_cast hd))
 
 /-- **A set inside a finite set of at most `d` elements has at most `d` elements.**
 

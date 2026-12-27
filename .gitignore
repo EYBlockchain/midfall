@@ -15,3 +15,6 @@ Cargo.lock
 
 # macOS metadata
 .DS_Store
+formal/docs/security/research/papers/
+formal/security-prototypes/_handoff/
+formal/security-prototypes/toy-accept/.build/

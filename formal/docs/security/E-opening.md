@@ -1,9 +1,13 @@
 # E. The multi-point opening and the pairing step
 
-Status: crude skeleton (2026-12-24). Lean: `formal/security/MidfallSecurity/Opening/`
+Status: wave 1b (2026-12-27). Lean: `formal/security/MidfallSecurity/Opening/`
 (`Local`, `Pairing`, `Rounds`, `Guard`), all built with `lake build MidfallSecurity.Opening.<File>`.
-Every statement below is **[compiled]**; `commit_add` and `commit_C_mul` are **[proved]**, the rest
-are `sorry`. Source: [research/05-kzg-multiopen.md](research/05-kzg-multiopen.md) (R/05).
+`Local`, `Pairing` and `Rounds` have **no `sorry`**. In `Guard`, `phases_spec` is the one `sorry`
+left. Proposals C1 (`x2` counted on one chosen witness: `m − 1`) and C3 (`opening_sound` and
+`opening_sound_of_guard` no longer vacuous: `Γ` is a parameter with the hypothesis
+`DescribesRun`, `u` is read from the run, the root disjunct names the run's residual) are
+applied, and both theorems are proved with no `sorry` (§7.2). Proposal C10 (§7.3) adds the
+hypothesis a strengthened `phases_spec` needs. Source: [research/05-kzg-multiopen.md](research/05-kzg-multiopen.md) (R/05).
 
 ## 1. What the verifier computes
 
@@ -23,84 +27,197 @@ claimed value) is true: `P_k(z_k) = y_k`. The polynomials come from the algebrai
 
 ## 3. Statements (copied from the compiled files)
 
-`Opening/Local.lean` (stand-ins for Core, to be replaced): `commit τ f := gsmul (f.eval τ) P.g₁`;
-`SrsOf τ params := params = ParamsVerifierKZG.ofParams P.g₂ (gsmul τ P.g₂)`;
-`weight F fc c j := if F.truncatedChallenges then truncate fc.numBits (c ^ j) else c ^ j`;
-`batchWeights` (from `powers`/`truncatedPowers`); `batchErr F fc n` (SPEC §5.3, a defined number);
-`fibreMax f := ⨆ b, Set.ncard (f ⁻¹' {b})`; `x3Of F fc x3raw`; `batchWeights_getD` [compiled].
+`Opening/Local.lean`. Phase 1 (W1.E) is done: `commit`, `SrsOf` are Core's (`Core/Key.lean`),
+`batchWeights`, `batchErr` are Core's (`Core/Batch.lean`); the local stand-ins were deleted, and
+the statements of `Opening/` did not change in text (inside `namespace Midfall.Security.Opening`
+the names now resolve to `Midfall.Security.*`). Kept, because Core has no counterpart:
+`weight F fc c j` (`c ^ j`, cut when truncation is on), `x3Of F fc x3raw`, and
+`fibreMax f := ⨆ b, Set.ncard (f ⁻¹' {b})`. `fibreMax` differs in meaning from Core's `truncMult`
+(`Core/Sampler.lean`): `truncMult p numBits` is a closed-form upper bound on the fibres of
+`truncate`; `fibreMax f` is the exact largest fibre of any map. **[proved]** `powers_go_eq`,
+`batchWeights_getD : j < n → (batchWeights F fc c n).getD j 0 = weight F fc c j`.
 
-`Opening/Pairing.lean`:
+`Opening/Pairing.lean`, all **[proved]**:
 
 ```lean
 def GuardHolds (τ : Fr p) (g : DualMSM (Fr p) G₁ G₂ Gₜ) : Prop :=
   gsmul τ g.left.eval = g.right.eval
 theorem check_iff (τ) (params) (hsrs : SrsOf τ params) (g) :
-    DualMSM.check g params = true ↔ GuardHolds τ g                                  -- [compiled]
-theorem commit_add  : commit τ (f + g) = commit τ f * commit τ g                     -- [proved]
-theorem commit_C_mul : commit τ (C a * f) = gsmul a (commit τ f)                     -- [proved]
-theorem commit_eq_iff : commit τ f = commit τ g ↔ f.eval τ = g.eval τ                -- [compiled]
+    DualMSM.check g params = true ↔ GuardHolds τ g
+theorem commit_add  : commit τ (f + g) = commit τ f * commit τ g
+theorem commit_C_mul : commit τ (C a * f) = gsmul a (commit τ f)
+theorem commit_eq_iff : commit τ f = commit τ g ↔ f.eval τ = g.eval τ
 theorem residual_dichotomy (hL : g.left.eval = commit τ Lp) (hR : g.right.eval = commit τ Rp)
     (hdegL : Lp.natDegree < N) (hdegR : Rp.natDegree ≤ N) (hg : GuardHolds τ g) :
     X * Lp - Rp = 0 ∨ (X * Lp - Rp ≠ 0 ∧ (X * Lp - Rp).eval τ = 0 ∧ (X * Lp - Rp).natDegree ≤ N)
 ```
 
-`Opening/Rounds.lean`: `Grouped p` (sets `pts i`, polynomials `poly i j`, values `val i j z`);
-`q`, `r` (Lagrange interpolant), `fEval`, `G`, `fin`, `v`, `residual`; bad sets and counts:
+Helpers: `decideBool_eq_true_iff`, `pair_g₂_eq_zero` (`e(·, g₂)` is injective on `G₁`).
 
-| Challenge | Bad set (fixed before) | Count, [compiled] |
+`Opening/Rounds.lean`, all **[proved]**: `Grouped p` (sets `pts i`, polynomials `poly i j`,
+values `val i j z`); `q`, `r` (Lagrange interpolant), `fEval`, `G`, `fin`, `v`, `residual`; bad
+sets and counts:
+
+| Challenge | Bad set (fixed before) | Count |
 |---|---|---|
 | `x1` | `bad1 F fc` (Γ) | `atMost_bad1 : AtMost (Γ.bad1 F fc) (∑ i, (Γ.pts i).card * batchErr F fc (Γ.n i))` |
-| `x2` | `bad2 w1` (Γ, `x1`) | `atMost_bad2 : AtMost (Γ.bad2 w1) (Γ.allPts.card * (Γ.m - 1))` |
+| `x2` | `bad2 w1` (Γ, `x1`; one chosen witness `witness2 w1`) | `atMost_bad2 : AtMost (Γ.bad2 w1) (Γ.m - 1)` |
 | `x3` raw | `bad3 F fc w1 x2 f` (Γ, `x1`, `x2`, `f`) | `atMost_bad3 : AtMost … ((Γ.G w1 x2 f).natDegree * fibreMax (x3Of F fc))`; `natDegree_G_le : … ≤ N - 1 + Γ.allPts.card` |
 | `x4` | `bad4 F fc w1 x2 x3 u f` (… `x3`, `u`) | `atMost_bad4 : AtMost … (batchErr F fc (Γ.m + 1))` |
 
-`batchErr_le_of_untruncated (h : F.truncatedChallenges = false) : batchErr F fc n ≤ n - 1`.
-Steps `step4`, `step3` (needs `x3Of … ∉ Γ.allPts`), `step2`, `step1`; then
+`batchErr_le_of_untruncated (h : F.truncatedChallenges = false) : batchErr F fc n ≤ n - 1`
+(the same statement as Core's `batchErr_powers`, proved here directly, not by citing Core's,
+which is still `sorry`). Steps `step4`, `step3` (needs `x3Of … ∉ Γ.allPts`), `step2`, `step1`;
+then `opening_core` (true claims, or a bad challenge, or `residual ≠ 0`) and `opening_complete`
+(the honest `f`, `u`, `w` give `residual = 0`). `witness2 w1 : Option 𝔽` (C1) is a point `z ∈ T`
+where some set `i ∋ z` has `q_i(z) ≠ r_i(z)`, chosen by `Classical.choose`, a function of `Γ`
+and `x1` only. Helpers: `pts_subset`, `witness2_spec`, `witness2_isSome`, `eval_vanish`,
+`eval_vanish_ne_zero`, `eval_vanish_eq_zero`, `vanish_monic`, `natDegree_vanish`,
+`eval_vanish_split`, `atMost_sum_mul_pow_pred`, `atMost_fibreMax`, `atMost_weight_cancel`,
+`eval_q`, `eval_r_of_mem`, `eval_G_eq_zero`.
+
+`Opening/Guard.lean`: `comValue`, `ExplainedQueries τ N queries polys`, `Covers Γ queries polys`;
+`phases_spec` **[sorry]** (the three phases compute the `Grouped` formulas, statement unchanged);
+`runU b m` (the `u_i` the run read, `b.qEvalsOnX3.getD i 0`); `DescribesRun … Γ` (the conclusion
+of `phases_spec` for a given `Γ` and `u = runU b Γ.m`); `opening_sound`,
+`opening_sound_of_guard` **[proved]** through `opening_sound_core` (and `natDegree_right_le`),
+from `hΓ : DescribesRun …`, not from `phases_spec` (§7.2).
+
+## 4. Proof notes (what the proofs do)
+
+* `check_iff`: unfold `check`, `SrsOf`; `e(L, τ·g₂) + e(R, g₂⁻¹) = e(τ·L − R, g₂)` by
+  bilinearity; `pair_g₂_eq_zero`: a point `X ≠ 1` of the prime-order `G₁` generates it
+  (`zpowers_eq_top_of_prime_card`), so `g₁ = k·X` and `e(g₁, g₂) = k·e(X, g₂)`, against `hNonDeg`.
+* `commit_eq_iff`: `smul_left_injective` on the `ZMod p`-vector space `Additive G₁`, `g₁ ≠ 1`.
+* `residual_dichotomy`: `commit_C_mul`, `commit_eq_iff`; case split; degree by `natDegree_sub_le`.
+* `atMost_bad1`, `atMost_bad4`: both through `atMost_weight_cancel` (`le_ciSup` on `batchErr`,
+  bounded by `Nat.card 𝔽`, and `batchWeights_getD`).
+* `atMost_bad2`: case on `witness2`; `none`: `bad2` is empty; `some z`: one root set,
+  `atMost_sum_mul_pow_pred` (`e(z) ≠ 0` at the `i` of `witness2_spec`, because
+  `Z_{T∖S_i}(z) ≠ 0`).
+* `atMost_bad3`: `atMost_roots`, `AtMost.preimage` with `atMost_fibreMax`.
+* `natDegree_G_le`: `natDegree_vanish`, `Lagrange.degree_interpolate_lt`,
+  `Finset.card_sdiff_add_card_eq_card`.
+* `step4`: `A(x3) = Σ_{i ≤ m} c4_i δ_i` (`Fin.sum_univ_castSucc`, `linear_combination`).
+  `step3`: `eval_G_eq_zero` (`Z_T(x3) = Z_i(x3)·Z_{T∖S_i}(x3)`, `field_simp`). `step2`: a bad point makes the
+  witness `z'` exist (`witness2_isSome`); `G(z') = 0` with `Z_T(z') = 0`. `step1`: `Lagrange.eval_interpolate_at_node`.
+* `opening_complete`: `Finset.prod_dvd_of_coprime` with `pairwise_coprime_X_sub_C` gives
+  `Z_i ∣ q_i − r_i`; `modByMonic_add_div`; the residual is `(Fin − v) %ₘ (X − x3) = C 0`.
+* `opening_sound_core`: unpack `DescribesRun`; `residual_dichotomy` with `Lp = wp`,
+  `Rp = Fin + x3·wp − v`; `X·wp − Rp = −residual` (`ring`); `opening_core`; `Covers`; the root
+  disjunct's degree from `natDegree_neg` and the dichotomy.
+* No ArkLib KZG theorem is used; no hardness assumption.
+
+## 5. `phases_spec`: how to cut it into five code lemmas
+
+`phases_spec` says: on a run of `phaseA/B/C` without fault, there are `Γ`, `u` that cover the
+queries, with degrees `< N`, `b.x3 = x3Of F fc b.x3raw`, `b.x3 ∉ Γ.allPts`, left side `commit wp`,
+right side `commit (Fin + x3·wp − v)`. The existing `Stages/OpeningRef` proofs (`groups_ok`,
+`buildQ_ok`, `interp_eval`, `finalCom_ok`, `vCalc_ok`) go the **completeness** way (they exhibit the
+output for the generator's plan, at `Fr r`); here every lemma goes the **soundness** way: from
+`= .ok …` on arbitrary input to the shape of the output, at general `p`. Notation:
+`members cm s := cm.toList.filter (·.setIndex == s)` (the entries of set `s` in the order
+`buildQ` pushes them); `S.idxOf z` the position of `z` in `S`.
+
+**Code lemma 1 (grouping, `constructIntermediateSets`, `Kzg/Utils.lean:153`).** About 250 lines.
 
 ```lean
-theorem opening_core (Γ : Grouped p) (F fc) (τ x1 x2 x3raw x4) (u) (f w)
-    (hT : x3Of F fc x3raw ∉ Γ.allPts)
-    (hτ : (Γ.residual (weight F fc x1) (weight F fc x4) x2 (x3Of F fc x3raw) u f w).eval τ = 0) :
-    Γ.ClaimsTrue ∨ x1 ∈ Γ.bad1 F fc ∨ x2 ∈ Γ.bad2 (weight F fc x1) ∨
-      x3raw ∈ Γ.bad3 F fc (weight F fc x1) x2 f ∨
-      x4 ∈ Γ.bad4 F fc (weight F fc x1) x2 (x3Of F fc x3raw) u f ∨
-      Γ.residual … ≠ 0                                                              -- [compiled]
-theorem opening_complete (hT : x3 ∉ Γ.allPts) (hclaims : Γ.ClaimsTrue) :
-    let f := ∑ i, C (x2 ^ i) * ((Γ.q w1 i - Γ.r w1 i) /ₘ vanish (Γ.pts i)); …
-    Γ.residual w1 w4 x2 x3 u f w = 0                                               -- [compiled]
+theorem grouping_sound (queries : Array (VerifierQuery (Fr p) G₁))
+    (cm : Array (CD (Fr p) G₁)) (ps : Array (Array (Fr p)))
+    (h : constructIntermediateSets (kzgCommitBeq (G₂ := G₂) (Gₜ := Gₜ)) queries = .ok (cm, ps)) :
+    (∀ S ∈ ps, S.toList.Nodup) ∧
+    (∀ c ∈ cm, c.setIndex < ps.size ∧ c.evals.size = (ps.getD c.setIndex #[]).size ∧
+      ∃ k : Fin queries.size, c.commitment = queries[k].commitment) ∧
+    (∀ k : Fin queries.size, ∃ c ∈ cm, ∃ ℓ,
+      kzgCommitBeq (G₂ := G₂) (Gₜ := Gₜ) queries[k].commitment c.commitment = true ∧
+      (ps.getD c.setIndex #[])[ℓ]? = some queries[k].point ∧ c.evals[ℓ]? = some queries[k].eval)
 ```
 
-`Opening/Guard.lean`: `comValue`, `ExplainedQueries τ N queries polys` (degree, commitment,
-slotwise), `Covers Γ queries polys`; `phases_spec` (the three phases compute the `Grouped`
-formulas); `opening_sound` (run of `phaseA/B/C` with `dummyQueries = false`, `SrsOf τ params`,
-`DualMSM.check c.dual params = true` ⟹ all query claims true ∨ `∃ Γ u, Covers ∧ (x1 ∈ bad1 ∨ x2 ∈
-bad2 ∨ x3raw ∈ bad3 ∨ x4 ∈ bad4 ∨ ∃ E ≠ 0, natDegree E ≤ N ∧ E(τ) = 0)`); `opening_sound_of_guard`
-(same from `GuardHolds`, for layer H). All [compiled].
+(The `DuplicatedQuery` check, by point *value*, is what makes the third conjunct hold for two
+queries on one commitment at equal points: R/10 P4, MO1.)
 
-## 4-5. Proof sketches (prose and Lean)
+**Code lemma 2 (`buildQ`, `MultiOpen.lean:145`).** About 200 lines. Needs a hypothesis that
+`phases_spec` does not have (§7.3): a `Linear` commitment carries at least as many labels as
+points, because `buildQ` zips terms with labels (`:165`) and drops the extra terms.
 
-* `check_iff`: unfold `check`/`decideBool` (`Midfall.Reference.dualMSM_check_iff`,
-  `rustPairingCheck_iff_spec` with `nG2Prepared = g₂⁻¹`), bilinearity, injectivity of `e(·, g₂)`
-  from prime order and `P.hNonDeg`. No error term.
-* `residual_dichotomy`: `commit_C_mul`, `commit_eq_iff`; case split. Error term: the root game
-  (layer G), degree `≤ N`.
-* `atMost_bad4`: `le_ciSup` on `batchErr` (bounded by `p`), `batchWeights_getD`. Error `batchErr (m+1)`
-  (`≤ m` untruncated).
-* `atMost_bad3`: `Core.atMost_roots`, `AtMost.preimage` with fibre `fibreMax`. Error
-  `(N − 1 + |T|)·fibreMax` (`⌈p/2^128⌉` truncated, `1` otherwise; Core/Sampler to prove).
-* `atMost_bad2`: `AtMost.biUnion` over `z ∈ T`, `Core.atMost_sum_mul_pow` (`e_i ≠ 0` because
-  `z ∉ T∖S_i`). Error `|T|·(m − 1)`. (A chosen single witness would give `m − 1`.)
-* `atMost_bad1`: `AtMost.biUnion` over sets and points, `le_ciSup`. Error `Σ_i |S_i|·batchErr(n_i)`.
-* `step4`: evaluate `residual = 0` at `x3`, `Fin.sum_univ_castSucc`. `step3`: `Finset.prod_sdiff`
-  gives `Z_T(x3) = Z_i(x3)·Z_{T∖S_i}(x3)`, multiply by `Z_T(x3) ≠ 0`. `step2`: evaluate `G = 0` at
-  `z ∈ S_i`. `step1`: `Lagrange.eval_interpolate_at_node`.
-* `opening_complete`: `Polynomial.dvd_iff_isRoot` on each node, `modByMonic_add_div`,
-  `mul_divByMonic_eq_iff_isRoot`.
-* `phases_spec`: existing `Stages/OpeningRef/Found.lean:131` (`groups_ok`), `BuildQ.lean:339`
-  (`buildQ_ok`), `Proofs/Algebra/Field/Interpolation.lean:227` (`interp_eval`),
-  `Stages/OpeningMsm.lean` (`finalCom_ok`, `vCalc_ok`), `msmSpecific_eq_prod` — these are stated
-  at `Fr r` under generator hypotheses; restating them at general `p` is the main cost.
-* No ArkLib KZG theorem is used; no hardness assumption.
+```lean
+def LabelsCover : CommitmentReference (Fr p) G₁ → Prop
+  | .linear pts _ labels => pts.size ≤ labels.size
+  | _ => True
+
+theorem buildQ_sound (F : Features) (fc : FieldConsts (Fr p)) (x1 : Fr p)
+    (cm : Array (CD (Fr p) G₁)) (ps : Array (Array (Fr p)))
+    (qc : Array (MSMKZG (Fr p) G₁)) (qe ps' : Array (Array (Fr p)))
+    (h : MultiPrepare.buildQ (G₂ := G₂) (Gₜ := Gₜ) F fc x1 cm ps = .ok (qc, qe, ps'))
+    (hcm : ∀ c ∈ cm, c.setIndex < ps.size ∧ c.evals.size = (ps.getD c.setIndex #[]).size)
+    (hlab : ∀ c ∈ cm, LabelsCover c.commitment) :
+    ∃ σ : Fin ps.size ≃ Fin ps.size,
+      qc.size = ps.size ∧ qe.size = ps.size ∧ ps'.size = ps.size ∧
+      ∀ i : Fin ps.size,
+        ps'.getD i #[] = ps.getD (σ i) #[] ∧
+        (qc.getD i MSMKZG.init).eval =
+          ((members cm (σ i)).mapIdx fun j c => gsmul (weight F fc x1 j) (comValue c.commitment)).prod ∧
+        ∀ ℓ < (ps.getD (σ i) #[]).size, (qe.getD i #[]).getD ℓ 0 =
+          ((members cm (σ i)).mapIdx fun j c => weight F fc x1 j * c.evals.getD ℓ 0).sum
+```
+
+(`σ` is the sort by set size, `:409-424`; it depends on the sizes only, not on `x1`.
+`msmSpecific_eq_prod`, `AccumulatorVerdict.lean:851`, is already at general `p`.)
+
+**Code lemma 3 (interpolation, `Arith.lean:283`, `:176`).** About 150 lines.
+
+```lean
+theorem lagrangeInterpolate_sound (points evals coeffs : Array (Fr p))
+    (hnd : points.toList.Nodup) (hsz : evals.size = points.size)
+    (h : lagrangeInterpolate points evals = .ok coeffs) (x : Fr p) :
+    evalPolynomial numThreads coeffs x =
+      .ok ((Lagrange.interpolate points.toList.toFinset id
+              (fun z => evals.getD (points.idxOf z) 0)).eval x)
+```
+
+(`Proofs/Algebra/Field/Interpolation.lean:227`, `interp_eval`, is the same fact at `Fr r`.)
+
+**Code lemma 4 (`fEval`, `MultiOpen.lean:205`).** About 120 lines, on top of lemma 3.
+
+```lean
+theorem fEval_sound (ps qe : Array (Array (Fr p))) (us : List (Fr p)) (x2 x3 fe : Fr p)
+    (hsz : qe.size = ps.size) (hus : us.length = ps.size) (hnd : ∀ S ∈ ps, S.toList.Nodup)
+    (hqe : ∀ i, (qe.getD i #[]).size = (ps.getD i #[]).size)
+    (h : MultiPrepare.fEval ps qe us x2 x3 = .ok fe) :
+    (∀ S ∈ ps, x3 ∉ S) ∧
+    fe = ∑ i : Fin ps.size, x2 ^ (i : ℕ) *
+      (us.getD i 0 - (Lagrange.interpolate (ps.getD i #[]).toList.toFinset id
+          (fun z => (qe.getD i #[]).getD ((ps.getD i #[]).idxOf z) 0)).eval x3) /
+      (Grouped.vanish (ps.getD i #[]).toList.toFinset).eval x3
+```
+
+(Horner over the reversed list is `Σ_i x2^i t_i`; `invert den = none` exactly when some factor
+`x3 − z` is zero.)
+
+**Code lemma 5 (`finalCom`, `vCalc`, `MultiOpen.lean:231`, `:246`).** About 100 lines.
+
+```lean
+theorem finalCom_sound (F : Features) (fc : FieldConsts (Fr p)) (qc : Array (MSMKZG (Fr p) G₁))
+    (fCom : G₁) (x4 : Fr p) (fcm : MSMKZG (Fr p) G₁)
+    (h : MultiPrepare.finalCom F fc qc fCom x4 = .ok fcm) :
+    fcm.eval = (qc.toList.mapIdx fun i m => gsmul (weight F fc x4 i) m.eval).prod *
+      gsmul (weight F fc x4 qc.size) fCom
+theorem vCalc_sound (F : Features) (fc : FieldConsts (Fr p)) (us : List (Fr p)) (fe x4 v : Fr p)
+    (h : MultiPrepare.vCalc F fc us fe x4 = .ok v) :
+    v = (us.mapIdx fun i u => weight F fc x4 i * u).sum + weight F fc x4 us.length * fe
+```
+
+(The two power streams of the code, R/05 §3.5 item 5, both become `weight F fc x4 i`.
+`MSMKZG.collapse` must be shown to keep `eval`.)
+
+**Assembly** (about 150 lines): unfold the three `run`s (`TranscriptM` binds) to name `cm`, `ps`,
+`qc`, `qe`, `ps'`; set `Γ.m := ps'.size`, `Γ.pts i := (ps'.getD i #[]).toList.toFinset`,
+`Γ.n i := (members cm (σ i)).length`, `Γ.poly i j := polys k₀` with `k₀` the query of lemma 1
+whose commitment is that entry's, `Γ.val i j z := entry.evals.getD ((ps'.getD i #[]).idxOf z) 0`,
+`u i := b.qEvalsOnX3.getD i 0`. `Covers` from lemma 1 and `ExplainedQueries.slotwise`; degrees
+from `ExplainedQueries.deg`; `b.x3 = x3Of …` by the code of `phaseB`; `x3 ∉ T` from lemma 4; the
+left side is `π` (`hw`); the right side by lemmas 2, 5, `commit_add`, `commit_C_mul`,
+`ExplainedQueries.eq`, `hf`, and `v = Γ.v …` by lemmas 3-5. Total about 950 lines.
 
 ## 6. Hypotheses and why
 
@@ -110,29 +227,97 @@ bad2 ∨ x3raw ∈ bad3 ∨ x4 ∈ bad4 ∨ ∃ E ≠ 0, natDegree E ≤ N ∧ E
 * `ExplainedQueries.slotwise`, not "equal points ⟹ equal polynomials" (false in the AGM, R/05 §5.2).
 * `x3 ∉ T`: supplied by `fEval` not panicking; dropped, `fEval`'s division by zero gives `0`.
 * `dummyQueries = false` (SPEC S12).
+* `hΓ : DescribesRun …` in `opening_sound`, `opening_sound_of_guard`: where the run enters
+  (`Covers`, degrees, `x3 = x3Of …`, `x3 ∉ T`, the two sides of the pairing input). `hN` was
+  dropped with C3 (it was needed only by the vacuous form).
+* Unused: `hτ` in `opening_core` (the conclusion's last disjunct is `A ≠ 0` alone).
 
-## 7. Vacuity checks
+## 7. Vacuity checks, and a finding
 
-`opening_complete` exhibits data where `residual = 0`, so `ClaimsTrue` is the live disjunct and the
-bad sets are empty (each is conditioned on a defect). Tightness of `x2`, `x3` counts: polynomials
-with the maximal number of roots exist (not written as Lean examples). `batchErr` for `≥ 3`
-truncated terms: no bound known (SPEC §10.1).
+### 7.1 What is not vacuous
+
+`opening_complete` exhibits data where `residual = 0`, so in `opening_core` `ClaimsTrue` is the
+live disjunct and the bad sets are empty (each is conditioned on a defect). The bad sets of
+`Rounds` take `Γ`, `u`, `f` as parameters, so each count is for data fixed before its challenge.
+
+### 7.2 Finding: `opening_sound` and `opening_sound_of_guard` were vacuous; C3 applied
+
+The wave-1 form had the right disjunct `∃ Γ u, Covers Γ queries polys ∧ (x1 ∈ Γ.bad1 ∨ … ∨
+∃ E ≠ 0, E.natDegree ≤ N ∧ E.eval τ = 0)`. With `hN : 1 ≤ N` it always held: take for `Γ` one
+singleton set per query (it covers them) and `E = X − C τ`. Checked in Lean on 2026-12-27 (a
+scratch file outside the package, not kept): that conclusion was proved for arbitrary inputs and
+`N ≥ 1`, with no hypothesis on the run. Two reasons: (a) `E` was existential, so any root of any
+polynomial counted; (b) `Γ`, `u` were existential, so they could be chosen after the
+challenges. Found by: proving `opening_sound_core`, then asking whether its conclusion needs
+`phases_spec` at all.
+
+**Applied form (C3, wave 1b).** `Γ` is a parameter with the hypothesis
+`hΓ : DescribesRun fc F queries a b c τ N polys fp wp Γ`; `u` is `runU b Γ.m`, the values the
+run read; the root disjunct is the run's residual
+`A = Γ.residual (weight F fc a.x1) (weight F fc c.x4) a.x2 (x3Of F fc b.x3raw) (runU b Γ.m) fp wp`
+with `A ≠ 0 ∧ A.natDegree ≤ N ∧ A.eval τ = 0`. `A` is built from `Γ.poly` (the explaining
+polynomials), `fp`, `wp`, the challenges and `u`, never from `τ`: instantiated with the
+`Reps.poly` of the algebraic representations (data fixed before `τ` is used), it is the
+polynomial of layer G's root game (SPEC V13). The theorem holds for every `Γ` that describes the
+run, so layer F instantiates it with the grouping the run builds, which is a function of the
+queries and `polys` only and so is fixed before `x1`; then each bad set is fixed before its
+challenge. Not done: that grouping as a definition (`Grouped.ofRun`, the assembly of §5), and a
+`phases_spec` concluding `DescribesRun` for it (C10, §7.3); `phases_spec` keeps its statement and
+is not used by `opening_sound`, since `∃ Γ u` cannot name the run's grouping. The headline T3
+(`Statements.lean`) is not affected.
+
+### 7.3 Proposal C10: the hypothesis a strengthened `phases_spec` needs
+
+`buildQ` builds the MSM of a commitment by zipping its terms with its labels
+(`MultiOpen.lean:160-166`); a `Linear` commitment with fewer labels than points loses its last
+terms, so `qComs[i]` is then not `Σ_j c1_j · comValue`. Today's `phases_spec` may still be
+true because its `Γ` is existential (extra claims of a chosen `Γ` can absorb the difference; not
+checked in Lean), but the strengthened form, `DescribesRun … (Grouped.ofRun …)`, is false for
+such queries. **Proposed (owner's approval needed; `phases_spec`'s statement is not changed
+here):** add to the strengthened `phases_spec` the hypothesis
+`hlab : ∀ k : Fin queries.size, LabelsCover queries[k].commitment`, with
+
+```lean
+def LabelsCover : CommitmentReference (Fr p) G₁ → Prop
+  | .linear pts _ labels => pts.size ≤ labels.size
+  | _ => True
+```
+
+to be discharged by layer A/F for the queries the verifier builds. Found by: writing the
+statement of code lemma 2 (`buildQ_sound`, §5) against the code of `buildQ`.
+
+### 7.4 Cross-check with the paper
+
+Boneh, Drake, Fisch, Gabizon, ePrint 2020/081, §4 (the variant with two group elements, which
+halo2 follows) argues knowledge soundness in the AGM round by round: the combining challenge
+(our `x2`) is bad with probability about `k/|F|` (their Claim 3.2, `k` the number of sets), the
+evaluation point (our `x3`) about `2d/|F|`. Halo2 adds `x1` (batching inside a set) and `x4`
+(folding `f` and the `q_i` into one opening at `x3`) and sends `u_i = q_i(x3)`. Our `x3` count
+(`(N − 1 + |T|)·fibreMax`) matches the paper's order. Our `x2` count is `m − 1`, within the
+paper's `k` (C1: `bad2` is on one chosen witness, as in Claim 3.2; the
+wave-1 union over points gave `|T|·(m − 1)`).
+`batchErr` for `≥ 3` truncated terms: no bound known (SPEC §10.1, R/10 §6.5).
 
 ## Changes with respect to SPEC §6.3
 
-`x1`: `Σ_i |S_i|·batchErr(n_i)` (union, no choice); `x2`: `|T|·(m − 1)` instead of `m − 1` (union
-over points; R/05's chosen-witness form gives `m − 1`); `x3`: fibre as the defined `fibreMax`.
+`x1`: `Σ_i |S_i|·batchErr(n_i)` (union, no choice); `x2`: `m − 1`, as in SPEC (C1, one chosen
+witness); `x3`: fibre as the defined `fibreMax`.
 
 ## Work breakdown
 
-| Item | Lines | Difficulty | Depends on | Risk |
-|---|---|---|---|---|
-| `batchWeights_getD`, `commit_eq_iff`, `check_iff` | 80 | easy | — | low |
-| `residual_dichotomy` | 30 | easy | `commit_*` | low |
-| four counts + `batchErr_le_of_untruncated` | 200 | easy-medium | Core/Count | low |
-| `natDegree_G_le` | 60 | medium | Mathlib degree lemmas | low |
-| `step1`-`step4`, `opening_core` | 250 | medium | Lagrange | medium (sums over `Fin`) |
-| `opening_complete` | 150 | medium | Lagrange, division | medium |
-| `phases_spec` (code lemmas 1-5 at general `p`) | 800+ | hard | existing `OpeningRef` proofs at `Fr r` | high: generalising from `Fr r` and the generator's hypotheses |
-| `opening_sound`, `_of_guard` | 80 | easy | all above | low |
-| Replace `Local` by Core | 30 | easy | Core/Key, Batch, Sampler | low |
+| Item | Lines | Difficulty | Depends on | Risk | Status |
+|---|---|---|---|---|---|
+| Replace `Local` by Core | 30 | easy | Core/Key, Batch, Sampler | low | **done** (2026-12-27); `weight`, `x3Of`, `fibreMax` kept |
+| `batchWeights_getD`, `commit_eq_iff`, `check_iff` | 80 | easy | — | low | **done** |
+| `residual_dichotomy` | 30 | easy | `commit_*` | low | **done** |
+| four counts + `batchErr_le_of_untruncated` | 200 | easy-medium | Core/Count | low | **done** |
+| `natDegree_G_le` | 60 | medium | Mathlib degree lemmas | low | **done** |
+| `step1`-`step4`, `opening_core` | 250 | medium | Lagrange | medium | **done** |
+| `opening_complete` | 150 | medium | Lagrange, division | medium | **done** |
+| `opening_sound`, `_of_guard` | 80 | easy | all above | low | **done** (C3 form, from `DescribesRun`, §7.2) |
+| `phases_spec`: code lemma 1 `grouping_sound` | 250 | hard | `Kzg/Utils` | high | open |
+| `phases_spec`: code lemma 2 `buildQ_sound` | 200 | hard | lemma 1, `msmSpecific_eq_prod` | high (needs `LabelsCover`, §7.3) | open |
+| `phases_spec`: code lemma 3 `lagrangeInterpolate_sound` | 150 | medium | `interp_eval` at `Fr r` | medium | open |
+| `phases_spec`: code lemma 4 `fEval_sound` | 120 | medium | lemma 3 | medium | open |
+| `phases_spec`: code lemma 5 `finalCom_sound`, `vCalc_sound` | 100 | medium | `collapse` keeps `eval` | low | open |
+| `phases_spec`: assembly | 150 | medium | lemmas 1-5 | medium | open; target `DescribesRun … (Grouped.ofRun …)` with C10 (§7.3) |

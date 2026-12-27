@@ -10,10 +10,12 @@ import Midfall.Spec.Exclusions
   (SPEC §3.3), with the Reference's own encoders (`toEip`, `frToInputBE`).
 * What it is for: T1 (`Abs.challenges` is the challenge argument of `Abs.Accepts`) and layer G
   (`queriesOf`, `verify_congr_of_queries`, `blocks_injective`).
-* Where it sits: imports `Abstract/Local`; used by `Abstract/Accepts`, `Abstract/Refinement`.
+* Where it sits: imports `Abstract/Local` (and through it Core's `Challenges`); used by
+  `Abstract/Accepts`, `Abstract/Refinement`.
 * Main declarations: `rounds`, `blocks`, `chainDigests`, `chainQueries`, `Abs.challenges`,
-  `queriesOf`, `chainDigests_congr` [proved], `challenge_eq`, `verify_congr_of_queries`,
-  `blocks_injective`.
+  `queriesOf`, `squeezes_congr` [proved], `chainDigests_congr` [proved], `challenge_eq`,
+  `verify_congr_of_queries`, `blocks_injective` [proved] (with `blocks_go_cons`,
+  `blocks_go_inj`, `rounds_sum`).
 * How to read it: a round is (messages absorbed, challenges squeezed); the first round's block
   starts with the head (key digest, identity commitment, length, public inputs).
 * What it does not do: no probability; nothing about collisions (layer G).
@@ -118,13 +120,30 @@ def Abs.challenges (H : Hash) (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
   let userIdx : List Nat := vk.cs.phases.flatMap fun ph =>
     (List.range vk.cs.numChallenges).filter fun i =>
       (vk.cs.challengePhase[i]?.map (·.val)) == some ph.val
-  let user := (scatterIndexed vk.cs.numChallenges (0 : Fr p) (userIdx.zip (cs.take nU))).toList
+  let user := scatterIndexed vk.cs.numChallenges (0 : Fr p) (userIdx.zip (cs.take nU))
   let r := cs.drop nU
   let x3raw := r.getD 8 0
   { user, θ := r.getD 0 0, β := r.getD 1 0, γ := r.getD 2 0, trash := r.getD 3 0,
     y := r.getD 4 0, x := r.getD 5 0, x1 := r.getD 6 0, x2 := r.getD 7 0,
     x3 := if F.truncatedChallenges then truncate E.field.numBits x3raw else x3raw,
     x4 := r.getD 9 0 }
+
+/-- **In words.** Two hashes that agree on every input one round's squeezes feed them give the
+    same digests and the same next state for that round. **Hypotheses.** `h`: agreement on
+    `squeezeQueries H st s`. **Does not say** anything about other rounds. **Proof.** Induction
+    on `s`, generalising the state. Used by `chainDigests_congr`. -/
+theorem squeezes_congr (H H' : Hash) (st : Bytes) (s : Nat)
+    (h : ∀ q ∈ squeezeQueries H st s, H q = H' q) : squeezes H st s = squeezes H' st s := by
+  -- Strategy: (1) induct on `s` with the state general; (2) in the step the first query is `st`
+  -- itself, so `H st = H' st`, and the rest of the queries are those of the recursive call.
+  induction s generalizing st with
+  | zero => rfl
+  | succ s ih =>
+    -- Step 2.
+    have h0 : H st = H' st := h st (by simp [squeezeQueries])
+    have hr : squeezes H (wordToBytesBE (H st)) s = squeezes H' (wordToBytesBE (H st)) s :=
+      ih _ fun q hq => h q (by simp [squeezeQueries, hq])
+    simp only [squeezes, ← h0, hr]
 
 /-- **In words.** Two hashes that agree on every input the chain feeds them give the same
     digests. **Hypotheses.** `h`: agreement on the chain's own queries (computed with `H`).
@@ -133,9 +152,20 @@ def Abs.challenges (H : Hash) (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
 theorem chainDigests_congr (H H' : Hash) (st : Bytes) (bs : List (Bytes × Nat))
     (h : ∀ q ∈ chainQueries H st bs, H q = H' q) :
     chainDigests H st bs = chainDigests H' st bs := by
-  -- Strategy: generalise the state; per round, the squeezes agree because their queries do,
-  -- and the next state agrees for the same reason.
-  sorry
+  -- Strategy: (1) induct on the rounds `bs`, generalising the state `st`; (2) per round, the
+  -- squeezes agree by `squeezes_congr` on the round's own queries (the first part of
+  -- `chainQueries`); (3) the next states then agree, and the induction hypothesis applies to the
+  -- remaining queries.
+  induction bs generalizing st with
+  | nil => rfl
+  | cons r rest ih =>
+    obtain ⟨b, s⟩ := r
+    -- Step 2.
+    have hs : squeezes H (st ++ b) s = squeezes H' (st ++ b) s :=
+      squeezes_congr H H' (st ++ b) s fun q hq => h q (by simp [chainQueries, hq])
+    -- Step 3.
+    have hrest := ih (squeezes H (st ++ b) s).2 fun q hq => h q (by simp [chainQueries, hq])
+    simp only [chainDigests, ← hs, hrest]
 
 /-- **In words.** The Reference run's challenges are `Abs.challenges`: every challenge in the
     trace and the multi-open records is the named entry. **Hypotheses.** `EnvOk`, `KeyShape`
@@ -149,7 +179,7 @@ theorem challenge_eq (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features
     (tr : VerifierTrace (Fr p) G₁) (alg : Verifier.AlgebraRead (Fr p) G₁) (t₁ : Transcript)
     (hrun : runUpToAlgebra E H F vk inst (msgsWire E ms) = .ok ((tr, alg), t₁)) :
     let ch := Abs.challenges H E F vk inst ms
-    tr.challenges.toList = ch.user ∧ tr.theta = ch.θ ∧ tr.beta = ch.β ∧ tr.gamma = ch.γ ∧
+    tr.challenges.toList = ch.user.toList ∧ tr.theta = ch.θ ∧ tr.beta = ch.β ∧ tr.gamma = ch.γ ∧
       tr.trashChallenge = ch.trash ∧ tr.y = ch.y ∧ alg.x = ch.x := by
   -- Strategy: walk `parseTrace` with `Follows`/`SameSponge`; each `tmSqueezeChallenge` hashes
   -- the state, which is the chain state by induction on the rounds.
@@ -169,19 +199,118 @@ theorem verify_congr_of_queries (E : VerifierEnv p G₁ G₂ Gₜ) (H H' : Hash)
   -- Strategy: as stated above; the run on `msgsWire E ms` squeezes exactly at `queriesOf`.
   sorry
 
+/-! ### Injectivity of the blocks -/
+
+/-- One round of `blocks.go`: the round's bytes are the contract encoding
+    (`encodeContractProof`, one `toEip` or `frToInputBE` per message) of its first `k` messages.
+    Used by `blocks_go_inj` and `blocks_injective`. -/
+theorem blocks_go_cons (E : VerifierEnv p G₁ G₂ Gₜ) (k s : Nat) (rs : List (Nat × Nat))
+    (ms : List (Msg (Fr p) G₁)) :
+    blocks.go E ((k, s) :: rs) ms =
+      (encodeContractProof E.g1 (ms.take k), s) :: blocks.go E rs (ms.drop k) := by
+  -- `msgInput` and `msgContractBytes` agree message by message, by definition.
+  simp only [blocks.go]
+  congr 2
+
+/-- **In words.** Over any list of rounds, the bytes of `blocks.go` determine the messages they
+    cover, among message lists of one slot shape. **Hypotheses.** The codec laws and
+    `p ≤ 2^256` (`encodeContractProof_inj`); the same slots `hs`. **Does not say** anything about
+    the messages past the total round length (they are not absorbed). **Proof.** Induction on the
+    rounds; each round by `encodeContractProof_inj`, then `List.take_add`. -/
+theorem blocks_go_inj (E : VerifierEnv p G₁ G₂ Gₜ) (hc : Midfall.Assumptions.G1CodecLaws E.g1)
+    (hp : p ≤ 2 ^ 256) :
+    ∀ (rs : List (Nat × Nat)) (ms ms' : List (Msg (Fr p) G₁)),
+      ms.map Msg.slot = ms'.map Msg.slot → blocks.go E rs ms = blocks.go E rs ms' →
+      ms.take (rs.map Prod.fst).sum = ms'.take (rs.map Prod.fst).sum
+  | [], _, _, _, _ => by simp
+  | (k, s) :: rs, ms, ms', hs, h => by
+    -- Strategy: split the equal lists at the head; the head round's encodings are equal, so its
+    -- messages are (same slots); the rest is the recursive call on the dropped lists.
+    rw [blocks_go_cons, blocks_go_cons, List.cons.injEq, Prod.mk.injEq] at h
+    have h1 : ms.take k = ms'.take k :=
+      encodeContractProof_inj E.g1 hc hp _ _ (by rw [List.map_take, List.map_take, hs])
+        (congrArg Generator.bytesToNats h.1.1)
+    have h2 := blocks_go_inj E hc hp rs (ms.drop k) (ms'.drop k)
+      (by rw [List.map_drop, List.map_drop, hs]) h.2
+    simp only [List.map_cons, List.sum_cons, List.take_add, h1, h2]
+
+omit [Group G₁] [PrimeOrderWith G₁ p] [Module (ZMod p) (Additive G₁)] in
+/-- **The rounds absorb every scheduled message**: their message counts add up to the length of
+    the schedule. Used by `blocks_injective` (without it the last messages could be left out of
+    the blocks). -/
+theorem rounds_sum (vk : VerifyingKey (Fr p) G₁) (F : Features) :
+    ((rounds vk F).map Prod.fst).sum = (schedule vk F).length := by
+  -- Both sides are the same sum of counts, in the same order (`commitReads`, `evalReads`,
+  -- `openReads`).
+  simp [rounds, schedule, commitReads, evalReads, openReads, advicePhaseCounts, List.sum_map_add,
+    Function.comp_def]
+  omega
+
+omit [Group G₁] [PrimeOrderWith G₁ p] [Module (ZMod p) (Additive G₁)] in
+/-- There is at least one round (the ten named ones), so the head has a block to join. -/
+theorem rounds_ne_nil (vk : VerifyingKey (Fr p) G₁) (F : Features) : rounds vk F ≠ [] := by
+  simp [rounds]
+
+/-- The public inputs in the head are the contract encoding of the scalar messages `.fr v`. -/
+theorem foldl_frToInputBE (E : VerifierEnv p G₁ G₂ Gₜ) (l : List (Fr p)) :
+    l.foldl (fun acc v => acc ++ frToInputBE v) ByteArray.empty =
+      encodeContractProof E.g1 (l.map Msg.fr) := by
+  rw [encodeContractProof, List.foldl_map]
+  rfl
+
+/-- A common prefix cancels from two equal byte arrays. -/
+theorem bytes_cancel_left {a b c : Bytes} (h : a ++ b = a ++ c) : b = c := by
+  apply bytesToNats_inj
+  have := congrArg Generator.bytesToNats h
+  rw [bytesToNats_append, bytesToNats_append] at this
+  exact List.append_cancel_left this
+
 /-- **In words.** For a fixed key, the blocks determine the public inputs and the messages.
     **Hypotheses.** `p ≤ 2^256` (scalar encoding injective), codec laws (`toEip` injective via
     `ofEip_toEip`), both lists of the scheduled kinds, both inputs of the same length (the
     length is absorbed only mod `p`). **Does not say** that digests determine blocks (collisions;
-    layer G). **Proof.** Fixed widths per round (`schedule`), `natToBytesBE_32_inj`, `ofEip_toEip`. -/
+    layer G). **Proof.** Each block is a contract encoding (`blocks_go_cons`), the head's public
+    inputs included; `encodeContractProof_inj` (fixed widths per slot, `natToBytesBE_32_inj`,
+    `ofEip_toEip`) inverts each, and `rounds_sum` shows that every message is absorbed. -/
 theorem blocks_injective (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (hE : EnvOk E F)
     (inst inst' : Array (Fr p)) (ms ms' : List (Msg (Fr p) G₁))
     (hms : ms.map Msg.slot = schedule vk F) (hms' : ms'.map Msg.slot = schedule vk F)
     (hlen : inst.size = inst'.size)
     (h : blocks E vk F inst ms = blocks E vk F inst' ms') : inst = inst' ∧ ms = ms' := by
-  -- Strategy: split each block at the fixed widths; decode each 32-byte scalar and each
-  -- 128-byte point; the head gives `inst` once its length is known.
-  sorry
+  -- Strategy: (1) the rounds are a first round `(k, s)` and the rest `rs`; (2) the first block
+  -- is the head followed by the first `k` messages; with `hlen` the head's first three parts
+  -- are equal, they cancel, and what is left is the contract encoding of the public inputs (as
+  -- scalar messages) followed by the first `k` messages: `encodeContractProof_inj` gives both;
+  -- (3) the other blocks give the next messages (`blocks_go_inj`); (4) the counts add up to the
+  -- schedule's length (`rounds_sum`), which is the length of `ms` and of `ms'`.
+  -- Step 1.
+  obtain ⟨⟨k, s⟩, rs, hr⟩ := List.exists_cons_of_ne_nil (rounds_ne_nil vk F)
+  have hs : ms.map Msg.slot = ms'.map Msg.slot := hms.trans hms'.symm
+  simp only [blocks, hr, blocks_go_cons, List.cons.injEq, Prod.mk.injEq] at h
+  obtain ⟨⟨h1, -⟩, h2⟩ := h
+  -- Step 2.
+  simp only [head, foldl_frToInputBE E, hlen, ByteArray.append_assoc] at h1
+  have h1' := bytes_cancel_left (bytes_cancel_left (bytes_cancel_left h1))
+  rw [← encodeContractProof_append, ← encodeContractProof_append] at h1'
+  have hL := encodeContractProof_inj E.g1 hE.codec hE.small _ _
+    (by simp only [List.map_append, List.map_map, List.map_take, hs]
+        congr 1
+        simp [Function.comp_def, Msg.slot, hlen]) (congrArg Generator.bytesToNats h1')
+  obtain ⟨hi, hk⟩ := List.append_inj hL (by simp [hlen])
+  have hi' : inst.toList = inst'.toList := List.map_injective_iff.2 (fun a b h => Msg.fr.inj h) hi
+  -- Step 3.
+  have h3 := blocks_go_inj E hE.codec hE.small rs (ms.drop k) (ms'.drop k)
+    (by rw [List.map_drop, List.map_drop, hs]) h2
+  -- Step 4.
+  have hsum := rounds_sum vk F
+  rw [hr, List.map_cons, List.sum_cons] at hsum
+  have hl : ms.length = k + (rs.map Prod.fst).sum := by
+    rw [hsum, ← hms, List.length_map]
+  have hl' : ms'.length = k + (rs.map Prod.fst).sum := by
+    rw [hsum, ← hms', List.length_map]
+  refine ⟨Array.toList_inj.1 hi', ?_⟩
+  rw [← List.take_length (l := ms), ← List.take_length (l := ms'), hl, hl', List.take_add,
+    List.take_add, hk, h3]
 
 end Midfall.Security.Abstract

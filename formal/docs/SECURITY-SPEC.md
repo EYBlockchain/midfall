@@ -97,7 +97,7 @@ Each is logged in [SECURITY-PLAN.md](SECURITY-PLAN.md) §3 with its reason.
 | S7 | The extractor is straight-line: it reads coefficients and evaluates. No rewinding, no forking lemma. | This is what the algebraic group model permits. It removes expected-time machines from the formalisation. |
 | S8 | The Fiat-Shamir step is proved locally for the hash chain this verifier uses. | No published theorem and no ArkLib theorem covers a single-hash chain with no labels (§10.3). |
 | S9 | The pin of ArkLib stays at `608f550b` for the skeleton. Moving it is a gated task of the plan. | Upstream has since proved KZG extraction in the algebraic group model and a Fiat-Shamir theorem, but for uniform challenges and whole-prefix hashing, and it gives no compatibility guarantee. |
-| S10 | T6 is conditional on per-level soundness errors given as hypotheses, not derived from T4. | An adversary built from an extractor is not algebraic, so T4 does not apply below the top level. No paper proves recursion in the algebraic group model. |
+| S10 | T6 is conditional on per-level soundness errors given as hypotheses, not derived from T4. | An adversary built from an extractor is not algebraic, so T4 does not apply below the top level. No paper proves recursion in the algebraic group model. GT20 §7: when a statement contains group elements the prover did not produce, extraction in the algebraic group model needed one rewinding and lost a square root. |
 | S11 | `Features` stay a parameter where the proof does not fork. Two named profiles get corollaries: the deployed one (truncated challenges on) and the untruncated one. | The Nightfall build enables truncation; the untruncated profile is the one with a complete proof. |
 | S12 | `E.dummyQueries = false` and `F.committedInstances = true` are hypotheses. | They are the deployed values and each changes the protocol. |
 | S13 | The unused `VerifyingKey.WellFormed` is not used. `KeyOf` is new. | Its field `singlePhase` forbids user challenges, against U6, and no theorem uses it. |
@@ -192,15 +192,15 @@ input.
 |---|---|---|
 | Groups | Any `G₁ G₂ Gₜ` of prime order `p` with `AdmissiblePairing`. BLS12-381 is one instance; a toy instance where a group element is a scalar is another. | every statement |
 | Setup | A secret `τ`. The setup is `[τ^i]₁` for `i < N`, `[1]₂` and `[τ]₂`. `params` must be `ofParams [1]₂ [τ]₂`. | T2 to T6 |
-| Algebraic adversary | Each `G₁` element the adversary outputs, in the proof or inside a hash query, comes with coefficients over the `N` setup elements. | T3 takes the coefficients as data; T4 puts them in the adversary's type |
+| Algebraic adversary | Each `G₁` element the adversary outputs, in the proof or inside a hash query, comes with coefficients over the `N` setup elements. This is the asymmetric algebraic model of GWC19 §2.2 for a type-3 pairing: a `G₁` output is represented over `G₁` elements only. The key's `G₁` elements are commitments to public polynomials (`KeyOf`), so the setup is enough as a basis (FKL Definition 2.1; GT20 Figure 3). | T3 takes the coefficients as data; T4 puts them in the adversary's type |
 | Hash | T1, T2, T3, T5: any function `Bytes → H256`. T4: a uniformly random function, queried at most `Q` times. | T4 |
-| Hardness | The adversary is given the setup and must output a non-zero polynomial of degree at most `N` that vanishes at `τ`. This is equivalent to the `(N,1)` discrete-logarithm problem by root finding; the equivalence is cited, not formalised. | T4 only |
+| Hardness | The adversary is given the setup and must output a non-zero polynomial of degree at most `N` that vanishes at `τ`. Root finding turns a win into `τ`, so the game is no easier than the discrete-logarithm problem given `N` powers in `G₁` and `[τ]₂` (GWC19 Lemma 2.2, proof; FKL Theorem 7.2, proof). The reduction is randomised, cited, not formalised. GT20's two-sided `q`-dl is a different problem and is not the one meant. | T4 only |
 
 ### 4.2 What stays trusted after all proofs
 
 | Trusted | Why it cannot be proved here |
 |---|---|
-| The algebraic group model | It is a restriction on adversaries. It is stated in the type of the adversary, so a reader can see exactly what it grants. |
+| The algebraic group model | It is a restriction on adversaries. It is stated in the type of the adversary, so a reader can see exactly what it grants. It is the asymmetric form, which needs a type-3 pairing (BLS12-381 is one). FKL state the model for one group; with a symmetric pairing the basis would include `G₂` elements (GT20 footnote 6). |
 | The random-oracle model for Keccak-256 | A property of a concrete hash function. |
 | Hardness of the root game on BLS12-381 | A computational assumption. It appears as an advantage term, never as a hypothesis that could be false. |
 | That the setup secret is unknown and the setup well formed | A property of a ceremony. T8 shows that with a known secret a forgery is one division. |
@@ -424,13 +424,13 @@ states and proves its own, and §7.3 uses the chapter's.
 | Challenge | Bad when | Fixed before | Count (to be confirmed by the chapter) | Chapter |
 |---|---|---|---|---|
 | `θ` | two different tuples of a lookup compress to the same value on a violating row | advice, fixed columns | `(w - 1)·u` per lookup, `w` the tuple width | D |
-| `β` | LogUp: a pole, or a root of the numerator polynomial of a violated lookup. Permutation: the polynomial in `γ` vanishes identically | advice, multiplicities | LogUp `2·u·(K + 1) - 1` per lookup, `K` inputs per row | C, D |
+| `β` | LogUp: a pole, or a root of the numerator polynomial of a violated lookup. Permutation: the polynomial in `γ` vanishes identically | advice, multiplicities | LogUp `2·u·(K + 1) - 1` per lookup, `K` inputs per row; permutation `M·u - 1` (`Piop.Permutation.atMost_badBeta`) | C, D |
 | `γ` | root of the permutation polynomial for this `β` | advice, `β` | at most `2·M·u - 1`, `M` permutation columns | C |
 | trash | root of `Σ r^(k-1-i)·C_i(row)` for a violating selected row | advice | `k - 1` per trash argument | B |
 | `y` | root of the fold of the identities at a violated row | everything committed before the quotient | `m - 1` | B |
 | `x` | in the domain, or a root of `Σ y^(m-1-j)·I_j - (X^n - 1)·h` | quotient pieces | `n` plus the degree bound in `N` | B |
 | `x1` | a wrong claim inside a point set is cancelled by the batching weights | all evaluations | `(sets × points)·batchErr` | E |
-| `x2` | wrong claims in different point sets cancel | all evaluations | `sets - 1` | E |
+| `x2` | wrong claims in different point sets cancel | all evaluations | `sets - 1` for one chosen witness point (BDFG Claim 3.2; GWC19 Claim 4.6(2)); the compiled `Opening.atMost_bad2` now proves `sets - 1` (`bad2` on the chosen witness `Opening.Grouped.witness2`, proposal C1 in `security/statement-changes.md`, applied). T4 does not move: its per-round term uses the largest count (`x3`) | E |
 | `x3` | root of the opening identity; counted on the raw challenge before the 128-bit cut | `f_com` | `(N + t)·⌈p / 2^128⌉` when cut, `N + t` otherwise | E |
 | `x4` | the final batch cancels a wrong value | the evaluations at `x3` | `batchErr (sets + 1)` | E |
 | setup secret | `E(τ) = 0` for the explicit `E ≠ 0` of degree at most `N` | nothing: this is the hardness term | reduction to the root game | E, G |
@@ -607,6 +607,19 @@ the bound.
 
 Stated in chapter I. The mandatory items are in §8.
 
+### 7.8 T9 to T12: four properties of the code (added 2026-12-27)
+
+Added at your request after the first review of the findings. They are about the verifier's
+code and the deployed key, not about the argument, and are compiled in `Statements.lean`
+(`Statements.Code` collects them; `Statements.All` is unchanged).
+
+| Claim | Lean | In words | Why |
+|---|---|---|---|
+| T9 | `KeyCheckSound check`, `KeyCheckAccepts check C` | A Boolean checker proved to imply the four conditions of `KeyOf` about the circuit alone (`SelectorsLinear`, `QueriesConsistent`, `LookupSelectorsBoolean`, `PermutationOk`), and a run of that checker on the deployed circuit that answers `true`. | Soundness of the deployed circuits is conditional on these (§10.2, §10.4). The second half needs the fixed-column values, which the verifying key does not carry: they come from key generation. The run is a compiled check like `test/corpus/DeployedKey.lean`, or a kernel check on a literal. |
+| T10 | `NoPanic` | For a well-formed key, no public inputs and no proof bytes make `verify` stop at a branch that panics in Rust. | Denial of service by a crafted proof. Stated with no bound on the number of public inputs, on purpose: if it fails there, that is a finding (§10.7). |
+| T11 | `CanonicalProof` | An accepted proof has the length the key fixes, and two accepted proofs carrying the same messages are the same bytes. | Malleability at the byte level. Not simulation extractability, which is out of scope. |
+| T12 | `InputsBound digests` | Two runs with the same number of public inputs and the same chain digests have the same inputs and messages, or the hash has a collision. | A challenge cannot be reused for other public inputs. Whether different sizes can align in the unlabelled chain (§10.3) is an open question, not assumed. |
+
 ## 8. Checks against vacuity
 
 The earlier attempt on `formal/baseline` left 17 false statements, 17 vacuous ones and 7 hidden
@@ -627,6 +640,8 @@ hypotheses on record ([security/research/12-baseline-mining.md](security/researc
 | V10 | A count is not a disguised hypothesis. | `batchErr` is a definition; the bound for three or more cut terms is stated open, not assumed. |
 | V11 | Every bound is non-trivial at the deployed sizes. | Chapter G evaluates the bound; a bound above 1 is reported as such. |
 | V12 | No statement about `∀ adversary` hardness; no `axiom`. | Gate of the package (`Checks.lean`: `#print axioms` of every headline). |
+| V13 | A root disjunct ("`τ` is a root of a non-zero polynomial") names a polynomial built from data fixed before `τ` is used, never an existential and never a function of `τ`. Otherwise `X − τ` makes it true for every run. | Found on 2026-12-27 in layer E's `opening_sound` (proved vacuous) and in the type of `Layers.errPoly`; proposals C2, C3 in [security/statement-changes.md](security/statement-changes.md). |
+| V14 | A headline about data the adversary shapes (accumulators, key arrays) states the well-formedness that the deployment guarantees, instead of quantifying over every value of the type. A bare `∀ accs` let ill-sized inputs fold into a passing accumulator. | Found on 2026-12-27 by layer H in T5 (proposal C5). |
 
 ## 9. Coverage: every check of the verifier, and every property asked for
 
@@ -766,6 +781,34 @@ fixes the number, so the deployed path is safe when that number is at most `n`. 
 
 *Found by:* the instance evaluation's index arithmetic (read).
 
+### 10.7a A crafted proof makes the Rust verifier panic (added 2026-12-27)
+
+T10 as written (`Statements.NoPanic`) is false. Of the 78 panic sites on the call graph of
+`verify`, three are reachable with a well-formed key ([research/15-panic-sites.md](security/research/15-panic-sites.md)).
+
+| Site | Chosen by | How | Cost | Rust at the pin |
+|---|---|---|---|---|
+| `plonk/logup.rs:460` | the proof | `β` is squeezed before the evaluations are read, so the prover writes one lookup input evaluation as `−β − rest` (for an input that is one advice column, `a(x) := −β`). The inversion of `f(x) + β` is `invert().unwrap()` on zero. | one transcript replay | panics, debug and release |
+| `plonk/verifier.rs:370` | the public inputs | `inst.size ≥ 2^31`: `max_instance_len as i32` wraps, the Lagrange window is empty or short, and the slice panics. Every key with public inputs. | `2^31` inputs, 64 GiB | panics |
+| `poly/kzg/mod.rs:479` | the hash outputs | `x3` equal to one of the opening points; the inversion of `x3 − point` panics. Shown with a constant hash; with Keccak it needs about `2^128` work. | infeasible | panics |
+
+The first is the known exclusion A1 (`Spec/Exclusions.lean`, `LookupZeroDenominator`). What is
+new is the reading: the proof is rejected, so soundness is not at stake, but any Rust caller
+that runs `verify_proof` on untrusted bytes can be made to panic at the cost of one transcript
+replay. A caller that does not catch panics (no `catch_unwind`, or `panic = "abort"`) stops.
+The contract is not affected in this way: it computes inverses with a zero-safe exponentiation
+(S4). The Rust code is not changed by this track; this is for the owner to report upstream.
+
+21 further sites fire only for keys the planner rejects; `KeyShape` as written does not exclude
+them, Core's key conditions (`QueriesConsistent`, the query and fixed-commitment bounds,
+`permQueried`) do. Proposal C7 in [security/statement-changes.md](security/statement-changes.md)
+restates T10 with those conditions, `inst.size < 2^31`, and the first and third sites named as
+the only panics that remain.
+
+*Found by:* a survey of every `Fault.panic` site reachable from `verify`, each read against the
+Rust line it models and classified; the first and third confirmed by runs of `Reference.verify`
+on the toy lookup key (an honest proof with its 8th message replaced by `−β`; a constant hash).
+
 ### 10.8 Smaller items
 
 | Item | Effect | Found by |
@@ -776,6 +819,7 @@ fixes the number, so the deployed path is safe when that number is at most `n`. 
 | `delta` is a free parameter of the Reference; nothing in the tree proves its order. | A field of `PermutationOk`; provable for BLS12-381. | read |
 | `Reference.Accepts` checks neither `inst[0] = vk.transcriptRepr` nor the decider; Rust's `IvcVerifier` checks both. | Premises of T6. | read |
 | `from_dual_msm` overwrites a repeated label where the circuit adds. | Avoided by a semantic hypothesis in T6. | read |
+| PLONK's own permutation argument has the same zero-denominator issue as halo2's (GWC19 footnote 9, p. 20); its Lemma 5.2 puts it in the bad event without a count. | None for us: the exclusion is counted here. | reading the paper (report 14) |
 
 ### 10.9 About the evidence that exists today
 

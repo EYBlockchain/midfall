@@ -62,6 +62,26 @@ def strip_comments(text: str) -> str:
     return "".join(out)
 
 
+LET_BIND = re.compile(r"\b(let|have|show|from)\s+[^\s:=]+(\s*:[^:=]*)?\s*$")
+
+
+def statement_end(chunk: str) -> int:
+    """Index of the `:=` that ends a theorem's statement: the first one at bracket depth 0 that
+    is not the binding of a `let` (or `have`) inside the statement. -1 if there is none."""
+    depth, i, n = 0, 0, len(chunk)
+    while i < n:
+        c = chunk[i]
+        if c in "([{⟨":
+            depth += 1
+        elif c in ")]}⟩":
+            depth -= 1
+        elif chunk.startswith(":=", i) and depth == 0:
+            if not LET_BIND.search(chunk[:i]):
+                return i
+        i += 1
+    return -1
+
+
 def items(path: pathlib.Path):
     code = strip_comments(path.read_text())
     lines = code.split("\n")
@@ -72,7 +92,7 @@ def items(path: pathlib.Path):
         chunk = "\n".join(lines[a:b])
         m = DECL.match(lines[a])
         if m and m.group(1) in ("theorem", "lemma", "example"):
-            cut = chunk.find(":=")
+            cut = statement_end(chunk)
             chunk = chunk if cut < 0 else chunk[:cut]
         norm = " ".join(chunk.split())
         if not norm or norm.startswith(("import", "open", "set_option", "#")):

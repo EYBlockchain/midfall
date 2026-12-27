@@ -128,6 +128,46 @@ S14. **Sub-agents on this track run on Fable** (2026-12-24, your instruction "al
     fable"). Thirteen research agents first launched on Opus 5.6 were stopped by that model's
     safeguards on cryptanalysis topics; nothing of their work was kept or redone by hand.
 
+S15. **The proof waves run in worktrees, one agent per layer, on the session model while Fable
+     is out of budget** (2026-12-27, your instruction "carry out the plan, use multiple subagents
+     in worktrees"; Fable resets on 2026-12-27 at 14:00 Paris, the first wave started at 10:14).
+     Each agent hands back a patch (`security-prototypes/_handoff/<layer>.patch`); the main
+     session applies them, runs the whole build and the freeze check, and commits.
+
+S16. **The main session accepts rename-only statement changes itself.** Phase 1 of
+     [security/DELEGATION.md](security/DELEGATION.md) replaces each layer's local stand-ins by
+     Core's definitions, which changes frozen statements by renaming only. The main session
+     checks each change in the freeze report, lists them in
+     [security/statement-changes.md](security/statement-changes.md) as applied, and records the
+     new baseline. Any other statement change waits there for your approval.
+
+S17. **Four properties of the code join the track** (2026-12-27, your answer "Add all four"):
+     T9 (the key conditions, by a checker proved sound and run on the deployed circuit), T10 (no
+     panic on adversarial input), T11 (one accepted encoding per proof), T12 (public inputs bound
+     by the chain). SPEC §7.8; tasks in phase 6 of [security/DELEGATION.md](security/DELEGATION.md).
+     They are new declarations, so no frozen statement changed.
+
+S18. **Layer A may change two of its own statements in wave 2** (2026-12-27, main session, working
+     autonomously at your request; veto by reverting). (a) Layer A's local `KeyShape` stand-in
+     is replaced by Core's `KeyShape`, which adds `TraceKey.rows`: with the stand-in, a key with
+     `n = 0` makes the run's `x^(n−1)·x` differ from `Abs.Accepts`'s `x^n`. A phase-1-style
+     rename, and T1 (in `Statements.lean`) already uses Core's notions. (b) Rows M2 to M6 of
+     `Abs.Accepts` are rewritten with layer A's own formulas (`Abstract/Formulas.lean`, checked
+     by `#eval` on 8 toy runs), as rule V4 requires: today they call the Reference's own
+     functions, which would make T1 partly circular. Both are logged in statement-changes.md by
+     the main session at merge.
+
+S19. **The second wave runs on the session model until Fable is available** (14:00 Paris), then
+     on Fable, as the standing instruction says. Agents whose layers wave 1b is changing (E,
+     Core, B, C) are resumed rather than replaced, so they keep their context.
+
+S20. **Proposal C10 accepted without waiting** (2026-12-27, main session, working autonomously;
+     veto by reverting). `phases_spec` gains the hypothesis that every queried commitment's terms
+     are labelled, and names the run's grouping. Reason: without it the lemma is false
+     (`buildQ` drops unlabelled terms) and the restated `opening_sound` cannot use it. Safety: the
+     assembly must discharge the hypothesis from `KeyOf` and the run; if it cannot, the change is
+     reverted and reported. statement-changes.md §C10.
+
 ## 4. Who does what
 
 | Work | Model |

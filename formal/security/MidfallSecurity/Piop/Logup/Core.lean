@@ -19,11 +19,11 @@ The proofs are those of the prototype `formal/security-prototypes/logup-core/Log
 (`fracNum` to `logNum`, `fracDen` to `logDen`); its corollaries about `RatFunc` are left out.
 
 ## What it is for
-`Count.lean` turns `netWeight_eq_of_crossPoly_eq_zero` and `eval_neg_logNum_sub` into counts of bad
-`β`; `Sound.lean` applies those counts to the rows of a lookup.
+`exists_bad_finset` turns `eval_neg_logNum_sub` into a count of bad `β`; `Sound.lean` applies that
+count to the rows of a lookup.
 
 ## Where it sits
-Imports Mathlib and `Local.lean`. Imported by `Count.lean`.
+Imports Mathlib and `Local.lean` (hence Core's `AtMost`). Imported by `Sound.lean`.
 
 ## The main declarations
 * `logNum I b S r c`, `logDen I b`: numerator and common denominator.
@@ -35,6 +35,9 @@ Imports Mathlib and `Local.lean`. Imported by `Count.lean`.
   carries the same total weight on both sides. Weights are arbitrary field elements.
 * `eval_crossPoly_eq_zero_iff`: away from the poles, the multiplied-out identity at `β` is the
   identity between the sums of fractions at `β`.
+* `exists_bad_finset`: differing weights at one value leave at most `2 * #V - 1` challenges
+  (poles included) at which the two sums of fractions could agree. `Sound.lean` counts bad `β`
+  with it.
 
 ## How to read it
 `K` is any field. `S` and `T` are finite sets of indices (rows); `a k` and `b k` are the values of
@@ -44,7 +47,7 @@ challenge `β` with `β + a k = 0` or `β + b k = 0`. Sign convention: denominat
 the verifier (`f + β`, `t + β`), not `X - v`.
 
 ## What it does not do
-No characteristic hypothesis and no selector here (they enter in `Count.lean`); no statement about
+No characteristic hypothesis and no selector here (they enter in `Sound.lean`); no statement about
 rational functions; nothing about rows, helpers or the running sum.
 -/
 
@@ -274,7 +277,7 @@ theorem eval_neg_logNum_sub (S : Finset ι) (a c : ι → K) (T : Finset κ) (b 
       they are arbitrary field elements.
     * Does not say: that each left row has a partner on the right. With weights that cancel
       (`1` and `-1` on the same value) the total can be zero with no partner at all; see
-      `Poles.lean` for the example with a selector that is not boolean.
+      `Sound.lean`, `selector_counterexample`, for the example with a selector that is not boolean.
     * Proof: let `V` be the set of all values. By `crossPoly_mul_logDen` the difference `N` of the
       merged numerators is zero (the denominators are not). For `v ∈ V`, `eval_neg_logNum_sub`
       gives `0 = (difference of weights) × (non-zero product)`. For `v ∉ V` both sums are empty. -/
@@ -369,5 +372,75 @@ theorem eval_crossPoly_eq_zero_iff (S : Finset ι) (a c : ι → K) (T : Finset 
     rw [← coe_evalRingHom, e, mul_eq_zero, sub_eq_zero]
     exact or_iff_left (mul_ne_zero h1 h2)
   simpa using e'
+
+/-! ## 3. The count with every pole declared bad -/
+
+/-- **A finite set of bad challenges, poles included, outside of which the two sums of fractions
+    differ.**
+
+    * In words: if the total weights at one value `v` differ, there is a set `Bad` of at most
+      `2 * #V - 1` challenges, `V` the distinct values of both sides, such that every `β` outside
+      `Bad` is a pole of no row of either side and makes `∑ c k / (β + a k)` different from
+      `∑ m k / (β + b k)`. The `#V` poles are declared bad wholesale; the other `#V - 1` are the
+      roots of the merged numerator.
+    * Hypotheses: `hv`, the weights differ at `v`. None on the characteristic or on the weights.
+    * Does not say: that every element of `Bad` is bad; nor anything when the weights agree at
+      every value.
+    * Proof: the difference `N` of the merged numerators (one factor for each distinct value) is
+      non-zero at `-v` (`eval_neg_logNum_sub`; the product of the differences to the other values
+      is non-zero), so `N ≠ 0`, of degree at most `#V - 1`. `Bad` is the negated values together
+      with the roots of `N`. Outside `Bad` no factor vanishes, so by `map_logNum` the two sums
+      times the common denominator are the two merged numerators; equal sums would make `β` a
+      root of `N`. (Prototype `LogUpCore.exists_bad_finset`, names changed.) -/
+theorem exists_bad_finset (S : Finset ι) (a c : ι → K) (T : Finset κ) (b m : κ → K) (v : K)
+    (hv : ∑ k ∈ S with a k = v, c k ≠ ∑ k ∈ T with b k = v, m k) :
+    ∃ Bad : Finset K, #Bad ≤ 2 * #(S.image a ∪ T.image b) - 1 ∧
+      ∀ β ∉ Bad, (∀ k ∈ S, β + a k ≠ 0) ∧ (∀ k ∈ T, β + b k ≠ 0) ∧
+        ∑ k ∈ S, c k / (β + a k) ≠ ∑ k ∈ T, m k / (β + b k) := by
+  -- the distinct values `V`, and `v ∈ V` (otherwise both weights are empty sums)
+  set V : Finset K := S.image a ∪ T.image b with hV
+  have ha : ∀ k ∈ S, a k ∈ V := fun k hk => mem_union_left _ (mem_image_of_mem a hk)
+  have hb : ∀ k ∈ T, b k ∈ V := fun k hk => mem_union_right _ (mem_image_of_mem b hk)
+  have hvV : v ∈ V := by
+    by_contra hnot
+    refine hv ?_
+    have e1 : S.filter (fun k => a k = v) = ∅ :=
+      filter_eq_empty_iff.2 fun k hk hkv => hnot (hkv ▸ ha k hk)
+    have e2 : T.filter (fun k => b k = v) = ∅ :=
+      filter_eq_empty_iff.2 fun k hk hkv => hnot (hkv ▸ hb k hk)
+    rw [e1, e2, sum_empty, sum_empty]
+  -- the merged numerator difference: non-zero at `-v`, of degree `≤ #V - 1`
+  set N : K[X] := logNum V id S a c - logNum V id T b m with hN
+  have hNv : N.eval (-v) ≠ 0 := by
+    rw [hN, eval_neg_logNum_sub S a c T b m hvV]
+    exact mul_ne_zero (sub_ne_zero.2 hv)
+      (prod_ne_zero_iff.2 fun w hw => sub_ne_zero.2 (ne_of_mem_erase hw))
+  have hN0 : N ≠ 0 := fun h => hNv (by rw [h, eval_zero])
+  have hdeg : N.natDegree ≤ #V - 1 :=
+    (natDegree_sub_le _ _).trans
+      (max_le (natDegree_logNum_le id c ha) (natDegree_logNum_le id m hb))
+  have hVpos : 0 < #V := card_pos.2 ⟨v, hvV⟩
+  -- `Bad` = the poles and the roots of `N`
+  refine ⟨V.image (fun w => -w) ∪ N.roots.toFinset, ?_, fun β hβ => ?_⟩
+  · have h1 : #(V.image (fun w => -w) ∪ N.roots.toFinset)
+        ≤ #(V.image fun w => -w) + #N.roots.toFinset := card_union_le _ _
+    have h2 : #(V.image fun w => -w) ≤ #V := card_image_le
+    have h3 : #N.roots.toFinset ≤ N.natDegree :=
+      (Multiset.toFinset_card_le _).trans (card_roots' N)
+    omega
+  · have hpole : ∀ w ∈ V, β + w ≠ 0 := fun w hw h0 =>
+      hβ (mem_union_left _ (mem_image.2 ⟨w, hw, by linear_combination -h0⟩))
+    refine ⟨fun k hk => hpole _ (ha k hk), fun k hk => hpole _ (hb k hk), fun heq => ?_⟩
+    have hφ : ∀ w ∈ V, evalRingHom β (X + C (id w)) ≠ 0 := by simpa using hpole
+    have e1 := map_logNum (evalRingHom β) id c ha hφ
+    have e2 := map_logNum (evalRingHom β) id m hb hφ
+    have : N.eval β = 0 := by
+      have e3 : N.eval β
+          = evalRingHom β (logNum V id S a c) - evalRingHom β (logNum V id T b m) := by
+        simp [hN]
+      rw [e3, e1, e2, ← sub_mul]
+      simp only [coe_evalRingHom, eval_C, eval_add, eval_X, id_eq]
+      rw [heq, sub_self, zero_mul]
+    exact hβ (mem_union_right _ (Multiset.mem_toFinset.2 ((mem_roots hN0).2 this)))
 
 end Midfall.Security.Logup

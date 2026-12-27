@@ -1,6 +1,7 @@
 import Mathlib.Algebra.Polynomial.Eval.Coeff
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
+import MidfallSecurity.Core.Key
 import MidfallSecurity.Piop.Vanishing.Local
 
 /-!
@@ -16,15 +17,19 @@ selectors read as 1, `Exec/Verifier.lean:359-365`, `:737-751`; Rust `plonk/mod.r
 Chapter B, items 1 and 2 (`docs/security/B-gates-trash-quotient.md`).
 
 ## Where it sits
-Imports `Local`. Imported by `Trash`, `Quotient`.
+Imports `Local` and `Core/Key` (for `noSimple`, `linearIn`, Core's `SelectorsLinear`). Imported by
+`Trash`, `Quotient`.
 
 ## Main declarations
-`PolyEnv`, `denotePoly`, `eval_denotePoly_pow`, `evaluate_verifierCallbacks_eq`,
-`natDegree_denotePoly_le`, `gateIdentity`, `SelectorsLinear`, `gateIdentity_eq_denotePoly`,
-`gatesHold_iff_zeroOnRows`, the mis-verified gate `example`.
+`PolyEnv`, `denotePoly`, `rotRow_lt`, `zpow_mul_pow_eq_pow_rotRow`, `eval_denotePoly_pow`,
+`zeroOnRows_denotePoly_iff`, `queryEvalsAt_eq_of_namesQuery`, `evaluate_verifierCallbacks_eq`,
+`natDegree_denotePoly_le`, `gateIdentity`, `SelectorsLinear`,
+`denotePoly_eraseSimple_of_noSimple`, `denotePoly_eq_mul_of_linearIn`,
+`gateIdentity_eq_denotePoly`, `gateIdentities_zeroOnRows_iff`, `selectorsLinear_of_core`, the
+mis-verified gate `example`.
 
 ## How to read it
-Crude skeleton: proofs are `sorry` unless marked; each is preceded by its strategy.
+Every proof is complete (2026-12-27); each is preceded by its strategy.
 
 ## What it does not do
 Permutation and lookup identities (chapters C, D).
@@ -68,6 +73,41 @@ structure Interpolates (env : PolyEnv F) (T : Tables F) (n : ℕ) : Prop where
   inst : ∀ c, ∀ j < n, (env.inst c).eval (env.ω ^ j) = T.inst c j
   chal : ∀ i, env.chal i = T.chal i
 
+/-- **A rotated row is a row.**
+    * In words: for `0 < n`, the row `rotRow n i r` is below `n`.
+    * Hypotheses: `hn`; with `n = 0` every row is `0`, not below `n`.
+    * Does not say: which row it is.
+    * Proof: the Euclidean remainder by `n` lies in `[0, n)`. Used by `eval_denotePoly_pow`. -/
+theorem rotRow_lt {n : ℕ} (hn : 0 < n) (i : ℕ) (r : Rotation) : rotRow n i r < n := by
+  -- `0 ≤ (i + r) % n < n`, then `toNat` of a value in `[0, n)` (`omega` after generalising).
+  unfold rotRow
+  have h1 := Int.emod_nonneg ((i : ℤ) + r.int) (by exact_mod_cast hn.ne' : (n : ℤ) ≠ 0)
+  have h2 := Int.emod_lt_of_pos ((i : ℤ) + r.int) (by exact_mod_cast hn : (0 : ℤ) < n)
+  generalize ((i : ℤ) + r.int) % (n : ℤ) = m at *
+  omega
+
+/-- **Rotation by `ρ` on the domain is multiplication by `ω ^ ρ`.**
+    * In words: for `ω` of order `n > 0`, `ω ^ ρ * ω ^ i = ω ^ (rotRow n i ρ)`: the point
+      `ω ^ ρ · X` at row `i` is the row `(i + ρ) mod n`, wrapping as Rust's `rem_euclid`.
+    * Hypotheses: `hω` (so `ω ^ n = 1` and `ω ≠ 0`), `hn`.
+    * Does not say: anything off the domain.
+    * Proof: write both sides as integer powers; `i + ρ = (i + ρ) % n + n · ((i + ρ) / n)`
+      (`Int.emod_add_mul_ediv`) and `ω ^ n = 1`. Used by `eval_denotePoly_pow`. -/
+theorem zpow_mul_pow_eq_pow_rotRow {ω : F} {n : ℕ} (hω : IsPrimitiveRoot ω n) (hn : 0 < n)
+    (i : ℕ) (r : Rotation) : ω ^ r.int * ω ^ i = ω ^ rotRow n i r := by
+  -- 1. Pass to integer exponents; 2. split `i + ρ` into remainder and multiple of `n`;
+  -- 3. the multiple of `n` contributes `(ω ^ n) ^ _ = 1`.
+  have hω0 : ω ≠ 0 := hω.ne_zero hn.ne'
+  have hnz : (0 : ℤ) ≤ ((i : ℤ) + r.int) % (n : ℤ) :=
+    Int.emod_nonneg _ (by exact_mod_cast hn.ne')
+  -- Step 1.
+  unfold rotRow
+  rw [← zpow_natCast ω (Int.toNat _), Int.toNat_of_nonneg hnz, ← zpow_natCast ω i,
+    ← zpow_add₀ hω0, add_comm]
+  -- Steps 2 and 3.
+  conv_lhs => rw [← Int.emod_add_mul_ediv ((i : ℤ) + r.int) (n : ℤ)]
+  rw [zpow_add₀ hω0, zpow_mul, zpow_natCast, hω.pow_eq_one, one_zpow, mul_one]
+
 /-- **In words:** on row `i` the denoted polynomial takes the row value.
     **Hypotheses:** `hω` gives `ω ^ n = 1` (rotations wrap); `hI` the tables are the values.
     **Does not say:** anything off the rows. **Proof:** below. -/
@@ -75,15 +115,36 @@ theorem eval_denotePoly_pow (env : PolyEnv F) (T : Tables F) {n : ℕ} (hω : Is
     (hn : 0 < n) (hI : Interpolates env T n) (i : ℕ) (hi : i < n) (e : Expression F) :
     (denotePoly env e).eval (env.ω ^ i) = T.eval n i e := by
   -- Induction on `e`; leaves: `eval_comp`, `eval_mul`, `eval_C`, `eval_X`, then
-  -- `ω ^ ρ * ω ^ i = ω ^ ((i + ρ) % n)` by `zpow_add₀` and `hω.zpow_eq_one_iff_dvd`/`Int.emod_emod_of_dvd`.
-  sorry
+  -- `ω ^ ρ * ω ^ i = ω ^ ((i + ρ) % n)` (`zpow_mul_pow_eq_pow_rotRow`) and the interpolation
+  -- hypothesis at that row (`rotRow_lt`). Challenges by `hI.chal`; inner nodes by `eval_*`.
+  induction e with
+  | constant c => simp [denotePoly, Tables.eval]
+  | selector s => simp [denotePoly, Tables.eval]
+  | fixed q =>
+      simp only [denotePoly, Tables.eval, eval_comp, eval_mul, eval_C, eval_X,
+        zpow_mul_pow_eq_pow_rotRow hω hn]
+      exact hI.fixed _ _ (rotRow_lt hn _ _)
+  | advice q =>
+      simp only [denotePoly, Tables.eval, eval_comp, eval_mul, eval_C, eval_X,
+        zpow_mul_pow_eq_pow_rotRow hω hn]
+      exact hI.advice _ _ (rotRow_lt hn _ _)
+  | «instance» q =>
+      simp only [denotePoly, Tables.eval, eval_comp, eval_mul, eval_C, eval_X,
+        zpow_mul_pow_eq_pow_rotRow hω hn]
+      exact hI.inst _ _ (rotRow_lt hn _ _)
+  | challenge c => simp [denotePoly, Tables.eval, hI.chal]
+  | negated a ih => simp [denotePoly, Tables.eval, ih]
+  | sum a b iha ihb => simp [denotePoly, Tables.eval, iha, ihb]
+  | product a b iha ihb => simp [denotePoly, Tables.eval, iha, ihb]
+  | scaled a s ih => simp [denotePoly, Tables.eval, ih]
 
 /-- **In words:** row-wise vanishing of the denotation is vanishing of the row values. -/
 theorem zeroOnRows_denotePoly_iff (env : PolyEnv F) (T : Tables F) {n : ℕ}
     (hω : IsPrimitiveRoot env.ω n) (hn : 0 < n) (hI : Interpolates env T n) (e : Expression F) :
     ZeroOnRows env.ω n (denotePoly env e) ↔ ∀ i < n, T.eval n i e = 0 := by
   -- `eval_denotePoly_pow` row by row.
-  sorry
+  unfold ZeroOnRows
+  exact forall₂_congr fun i hi => by rw [eval_denotePoly_pow env T hω hn hI i hi e]
 
 /-- The verifier's evaluation arrays hold, at each query position, the value at the rotated point. -/
 structure EvalsTrue (env : PolyEnv F) (cs : ConstraintSystem F) (x : F)
@@ -96,6 +157,31 @@ structure EvalsTrue (env : PolyEnv F) (cs : ConstraintSystem F) (x : F)
     instanceEvals[i]? = some ((env.inst q.1.index).eval (env.ω ^ q.2.int * x))
   chal : ∀ i : ℕ, i < cs.numChallenges → challenges[i]? = some (env.chal i)
 
+/-- **A query that names the key's query reads the true value.**
+    * In words: if the index `idx` names, in the key's list `qs`, the query of column `col` at
+      rotation `rot` (`namesQuery`), and the evaluation array holds at each position `i` the
+      value `g` of the query `qs[i]`, then `queryEvalsAt` returns `g col rot` with no fault.
+    * Hypotheses: `hE`, the array is true position by position; `h`, the index names the query.
+    * Does not say: anything about an index that does not name its query.
+    * Proof: case on `idx` and on `qs[i]?`; `namesQuery` gives the column and the rotation.
+      Used by `evaluate_verifierCallbacks_eq`. -/
+theorem queryEvalsAt_eq_of_namesQuery {qs : Array (Column × Rotation)} {evals : Array F}
+    {idx : Option ℕ} {col : ℕ} {rot : Rotation} (site : String) (g : ℕ → ℤ → F)
+    (hE : ∀ (i : ℕ) (q : Column × Rotation), qs[i]? = some q →
+      evals[i]? = some (g q.1.index q.2.int))
+    (h : Midfall.Spec.namesQuery qs idx col rot = true) :
+    queryEvalsAt evals idx site = .ok (g col rot.int) := by
+  -- Case on the index and on the key's query at that position.
+  cases idx with
+  | none => simp [Midfall.Spec.namesQuery] at h
+  | some i =>
+    unfold Midfall.Spec.namesQuery at h
+    cases hq : qs[i]? with
+    | none => simp [hq] at h
+    | some q =>
+      simp only [hq, Bool.and_eq_true, beq_iff_eq] at h
+      simp [queryEvalsAt, hE i q hq, h.1, h.2]
+
 /-- **In words:** with true evaluation arrays, the Reference evaluates a readable expression to
     the denotation at `x`, with no fault (`= .ok _`, so not vacuous on faults).
     **Hypotheses:** `hread` (H2: the verifier reads by position); `hE` the arrays. -/
@@ -105,17 +191,83 @@ theorem evaluate_verifierCallbacks_eq (env : PolyEnv F) (cs : ConstraintSystem F
     Expression.evaluate (Expression.verifierCallbacks ae fe ie ch) e
       = .ok ((denotePoly env e).eval x) := by
   -- Induction on `e`; `namesQuery` turns `q.index` into the key's `(column, rotation)`;
-  -- `queryEvalsAt` with `hE`; `eval_comp`, `eval_mul`, `eval_C`, `eval_X`.
-  sorry
+  -- `queryEvalsAt` with `hE` (`queryEvalsAt_eq_of_namesQuery`); `eval_comp`, `eval_mul`,
+  -- `eval_C`, `eval_X`. The virtual selector is excluded by `hread`; a challenge is declared
+  -- (`hread`), so `hE.chal` reads it. Inner nodes: the callbacks combine `.ok` values.
+  induction e with
+  | constant c => simp [Expression.evaluate, Expression.verifierCallbacks, denotePoly]
+  | selector s => simp [Expression.readable] at hread
+  | fixed q =>
+      simp only [Expression.readable] at hread
+      simp only [Expression.evaluate, Expression.verifierCallbacks, denotePoly, eval_comp,
+        eval_mul, eval_C, eval_X]
+      exact queryEvalsAt_eq_of_namesQuery _ (fun c ρ => (env.fixed c).eval (env.ω ^ ρ * x))
+        hE.fixed hread
+  | advice q =>
+      simp only [Expression.readable] at hread
+      simp only [Expression.evaluate, Expression.verifierCallbacks, denotePoly, eval_comp,
+        eval_mul, eval_C, eval_X]
+      exact queryEvalsAt_eq_of_namesQuery _ (fun c ρ => (env.advice c).eval (env.ω ^ ρ * x))
+        hE.advice hread
+  | «instance» q =>
+      simp only [Expression.readable] at hread
+      simp only [Expression.evaluate, Expression.verifierCallbacks, denotePoly, eval_comp,
+        eval_mul, eval_C, eval_X]
+      exact queryEvalsAt_eq_of_namesQuery _ (fun c ρ => (env.inst c).eval (env.ω ^ ρ * x))
+        hE.inst hread
+  | challenge c =>
+      simp only [Expression.readable, decide_eq_true_eq] at hread
+      simp [Expression.evaluate, Expression.verifierCallbacks, denotePoly, hE.chal _ hread]
+  | negated a ih =>
+      simp only [Expression.readable] at hread
+      rw [Expression.evaluate, ih hread]
+      simp [Expression.verifierCallbacks, denotePoly]
+  | sum a b iha ihb =>
+      simp only [Expression.readable, Bool.and_eq_true] at hread
+      rw [Expression.evaluate, iha hread.1, ihb hread.2]
+      simp [Expression.verifierCallbacks, denotePoly]
+  | product a b iha ihb =>
+      simp only [Expression.readable, Bool.and_eq_true] at hread
+      rw [Expression.evaluate, iha hread.1, ihb hread.2]
+      simp [Expression.verifierCallbacks, denotePoly]
+  | scaled a s ih =>
+      simp only [Expression.readable] at hread
+      rw [Expression.evaluate, ih hread]
+      simp [Expression.verifierCallbacks, denotePoly]
 
 /-- **In words:** an expression of degree `δ` over columns of degree `≤ D` denotes degree `≤ δ·D`.
     Used for the degree bound of the `x` round in terms of the setup length `N`. -/
 theorem natDegree_denotePoly_le (env : PolyEnv F) (D : ℕ) (hf : ∀ c, (env.fixed c).natDegree ≤ D)
     (ha : ∀ c, (env.advice c).natDegree ≤ D) (hi : ∀ c, (env.inst c).natDegree ≤ D)
     (e : Expression F) : (denotePoly env e).natDegree ≤ e.degree * D := by
-  -- Induction; `natDegree_comp_le`, `natDegree_C_mul_X_le`, `natDegree_add_le`,
-  -- `natDegree_mul_le`, `natDegree_neg`, `natDegree_mul_C_le`.
-  sorry
+  -- Induction; `natDegree_comp_le`, `natDegree_C_mul_le`, `natDegree_add_le`,
+  -- `natDegree_mul_le`, `natDegree_neg`, `natDegree_mul_C_le`. A query has degree 1: its
+  -- column (`≤ D`) composed with the degree-one `ω ^ ρ · X`.
+  have hcomp : ∀ (f : F[X]) (a : F), f.natDegree ≤ D → (f.comp (C a * X)).natDegree ≤ 1 * D :=
+    fun f a hfD => natDegree_comp_le.trans (by
+      rw [one_mul]
+      calc f.natDegree * (C a * X).natDegree ≤ f.natDegree * 1 :=
+            Nat.mul_le_mul_left _ ((natDegree_C_mul_le a X).trans natDegree_X_le)
+        _ ≤ D := by rw [mul_one]; exact hfD)
+  induction e with
+  | constant c => simp [denotePoly]
+  | selector s => simp [denotePoly]
+  | fixed q => exact hcomp _ _ (hf _)
+  | advice q => exact hcomp _ _ (ha _)
+  | «instance» q => exact hcomp _ _ (hi _)
+  | challenge c => simp [denotePoly]
+  | negated a ih => simpa [denotePoly, Expression.degree] using ih
+  | sum a b iha ihb =>
+      simp only [denotePoly, Expression.degree]
+      refine (natDegree_add_le _ _).trans (max_le ?_ ?_)
+      · exact iha.trans (Nat.mul_le_mul_right _ (le_max_left _ _))
+      · exact ihb.trans (Nat.mul_le_mul_right _ (le_max_right _ _))
+  | product a b iha ihb =>
+      simp only [denotePoly, Expression.degree, add_mul]
+      exact natDegree_mul_le.trans (Nat.add_le_add iha ihb)
+  | scaled a s ih =>
+      simp only [denotePoly, Expression.degree]
+      exact (natDegree_mul_C_le _ _).trans ih
 
 /-! ## Gates -/
 
@@ -138,42 +290,109 @@ noncomputable def gateIdentity (env : PolyEnv F) (cs : ConstraintSystem F) (g : 
 noncomputable def gateIdentities (env : PolyEnv F) (cs : ConstraintSystem F) : List F[X] :=
   cs.gates.toList.flatMap fun g => g.polys.toList.map (gateIdentity env cs g)
 
-/-- No query of a simple-selector column. -/
-def noSimple (cs : ConstraintSystem F) : Expression F → Bool
-  | .fixed q => !cs.hasSimpleSelectorCol q.columnIndex
-  | .negated a => noSimple cs a
-  | .scaled a _ => noSimple cs a
-  | .sum a b => noSimple cs a && noSimple cs b
-  | .product a b => noSimple cs a && noSimple cs b
-  | _ => true
-
-/-- `P` is homogeneous of degree one in the query of column `s` at rotation 0, and queries no
-    other simple-selector column. -/
-def linearIn (cs : ConstraintSystem F) (s : ℕ) : Expression F → Bool
-  | .fixed q => q.columnIndex == s && q.rotation.int == 0
-  | .negated a => linearIn cs s a
-  | .scaled a _ => linearIn cs s a
-  | .sum a b => linearIn cs s a && linearIn cs s b
-  | .product a b => (linearIn cs s a && noSimple cs b) || (noSimple cs a && linearIn cs s b)
-  | _ => false
-
 /-- SPEC §10.2 / `KeyOf.selectors`: each gate polynomial is a multiple of its first simple
-    selector (or queries no simple selector when the gate has none). Decidable. -/
+    selector (or queries no simple selector when the gate has none). Decidable. `linearIn` and
+    `noSimple` are Core's (`Core/Key.lean`). This is the gates part of Core's
+    `Midfall.Security.SelectorsLinear`, stated on a constraint system over any field; Core's
+    implies it (`selectorsLinear_of_core`). -/
 def SelectorsLinear (cs : ConstraintSystem F) : Prop :=
   ∀ g ∈ cs.gates.toList, ∀ P ∈ g.polys.toList,
     match Midfall.Spec.firstSimple g with
     | some s => linearIn cs s.index P = true ∧ cs.hasSimpleSelectorCol s.index = true
     | none => noSimple cs P = true
 
+/-- **Erasing the simple selectors changes nothing in a selector-free expression.**
+    * In words: if `P` queries no simple-selector column (`noSimple`), reading those columns as
+      `1` does not change its denotation.
+    * Hypotheses: `h`, Core's `noSimple`.
+    * Does not say: anything about an expression that queries a simple selector.
+    * Proof: induction on `P`; only a fixed query reads the erased columns, and `h` says its
+      column is not one of them. Used by `gateIdentity_eq_denotePoly`. -/
+theorem denotePoly_eraseSimple_of_noSimple (env : PolyEnv F) (cs : ConstraintSystem F)
+    (P : Expression F) (h : noSimple cs P = true) :
+    denotePoly (env.eraseSimple cs) P = denotePoly env P := by
+  -- Induction on `P`, `h` generalised; the fixed leaf by `h`, the other leaves by `rfl`.
+  induction P with
+  | constant c => rfl
+  | selector s => rfl
+  | fixed q =>
+      simp only [noSimple, Bool.not_eq_eq_eq_not, Bool.not_true] at h
+      simp [denotePoly, PolyEnv.eraseSimple, h]
+  | advice q => rfl
+  | «instance» q => rfl
+  | challenge c => rfl
+  | negated a ih =>
+      simp only [noSimple] at h
+      simp only [denotePoly, ih h]
+  | sum a b iha ihb =>
+      simp only [noSimple, Bool.and_eq_true] at h
+      simp only [denotePoly, iha h.1, ihb h.2]
+  | product a b iha ihb =>
+      simp only [noSimple, Bool.and_eq_true] at h
+      simp only [denotePoly, iha h.1, ihb h.2]
+  | scaled a c ih =>
+      simp only [noSimple] at h
+      simp only [denotePoly, ih h]
+
+/-- **An expression linear in a selector is the selector times its erased form.**
+    * In words: if `P` is homogeneous of degree one in the query of simple-selector column `s`
+      at rotation 0 (`linearIn`), then its denotation is `fixed s` times the denotation with
+      the simple selectors read as `1`.
+    * Hypotheses: `hs`, column `s` holds a simple selector (so erasing reads it as `1`); `h`,
+      Core's `linearIn`.
+    * Does not say: anything when `P` is not linear in `s` (the `example` below).
+    * Proof: induction on `P`; the leaf is `fixed s ∘ (1 · X) = fixed s` against `1`; a sum by
+      `mul_add`; a product has one factor linear in `s` and the other selector-free
+      (`denotePoly_eraseSimple_of_noSimple`). Used by `gateIdentity_eq_denotePoly`. -/
+theorem denotePoly_eq_mul_of_linearIn (env : PolyEnv F) (cs : ConstraintSystem F) (s : ℕ)
+    (hs : cs.hasSimpleSelectorCol s = true) (P : Expression F) (h : linearIn cs s P = true) :
+    denotePoly env P = env.fixed s * denotePoly (env.eraseSimple cs) P := by
+  -- Induction on `P`, `h` generalised. Leaves other than a fixed query are not linear.
+  induction P with
+  | constant c => simp [linearIn] at h
+  | selector c => simp [linearIn] at h
+  | fixed q =>
+      simp only [linearIn, Bool.and_eq_true, beq_iff_eq] at h
+      obtain ⟨h1, h2⟩ := h
+      simp [denotePoly, PolyEnv.eraseSimple, h1, h2, hs]
+  | advice q => simp [linearIn] at h
+  | «instance» q => simp [linearIn] at h
+  | challenge c => simp [linearIn] at h
+  | negated a ih =>
+      simp only [linearIn] at h
+      simp only [denotePoly, ih h, mul_neg]
+  | sum a b iha ihb =>
+      simp only [linearIn, Bool.and_eq_true] at h
+      simp only [denotePoly, iha h.1, ihb h.2, mul_add]
+  | product a b iha ihb =>
+      simp only [linearIn, Bool.or_eq_true, Bool.and_eq_true] at h
+      simp only [denotePoly]
+      rcases h with ⟨ha, hb⟩ | ⟨ha, hb⟩
+      · rw [iha ha, denotePoly_eraseSimple_of_noSimple env cs b hb, mul_assoc]
+      · rw [ihb hb, denotePoly_eraseSimple_of_noSimple env cs a ha, mul_left_comm]
+  | scaled a c ih =>
+      simp only [linearIn] at h
+      simp only [denotePoly, ih h, mul_assoc]
+
 /-- **In words:** under `SelectorsLinear` the verifier's gate identity is the gate polynomial.
     **Hypotheses:** `hlin` (dropped: the `example` below). **Proof:** below. -/
 theorem gateIdentity_eq_denotePoly (env : PolyEnv F) (cs : ConstraintSystem F)
     (hlin : SelectorsLinear cs) :
     ∀ g ∈ cs.gates.toList, ∀ P ∈ g.polys.toList, gateIdentity env cs g P = denotePoly env P := by
-  -- Two inductions on `P`: `noSimple ⇒ denotePoly (eraseSimple) P = denotePoly P`, and
-  -- `linearIn s ⇒ denotePoly P = env.fixed s * denotePoly (eraseSimple) P` (`comp_X`, `zpow_zero`,
-  -- `mul_add`, `mul_assoc`, `mul_left_comm`).
-  sorry
+  -- Two inductions on `P`: `noSimple ⇒ denotePoly (eraseSimple) P = denotePoly P`
+  -- (`denotePoly_eraseSimple_of_noSimple`), and `linearIn s ⇒ denotePoly P = env.fixed s *
+  -- denotePoly (eraseSimple) P` (`denotePoly_eq_mul_of_linearIn`). Then case on the gate's first
+  -- simple selector: `some s` uses the second, `none` the first (the selector polynomial is `1`).
+  intro g hg P hP
+  have h := hlin g hg P hP
+  unfold gateIdentity gateSelectorPoly
+  cases hfs : Midfall.Spec.firstSimple g with
+  | none =>
+      rw [hfs] at h
+      rw [one_mul, denotePoly_eraseSimple_of_noSimple env cs P h]
+  | some s =>
+      rw [hfs] at h
+      rw [denotePoly_eq_mul_of_linearIn env cs s.index h.2 P h.1]
 
 /-- **In words:** under `SelectorsLinear`, the verifier's gate identities vanish on the rows iff
     every gate holds on every row of the tables (`GatesHold`, blinding rows included). -/
@@ -181,8 +400,39 @@ theorem gateIdentities_zeroOnRows_iff (env : PolyEnv F) (Cir : Circuit F) (chal 
     (w : Assignment F) (hω : IsPrimitiveRoot env.ω Cir.n)
     (hI : Interpolates env (Cir.tables chal inst w) Cir.n) (hlin : SelectorsLinear Cir.cs) :
     (∀ P ∈ gateIdentities env Cir.cs, ZeroOnRows env.ω Cir.n P) ↔ GatesHold Cir chal inst w := by
-  -- `gateIdentity_eq_denotePoly`, `List.mem_flatMap`, `zeroOnRows_denotePoly_iff` (`Cir.n > 0`).
-  sorry
+  -- `gateIdentity_eq_denotePoly`, `List.mem_flatMap`, `zeroOnRows_denotePoly_iff` (`Cir.n > 0`),
+  -- then `tables_eval_eq_denote` to read the tables as Core's `denote`. Both directions go
+  -- identity by identity: the identity of `P` in gate `g` is `denotePoly env P`.
+  have hn : 0 < Cir.n := Nat.two_pow_pos _
+  have hrow : ∀ g ∈ Cir.cs.gates.toList, ∀ P ∈ g.polys.toList,
+      ZeroOnRows env.ω Cir.n (gateIdentity env Cir.cs g P) ↔
+        ∀ i < Cir.n, Cir.denote chal inst w i P = 0 := by
+    intro g hg P hP
+    rw [gateIdentity_eq_denotePoly env Cir.cs hlin g hg P hP,
+      zeroOnRows_denotePoly_iff env _ hω hn hI]
+    simp only [tables_eval_eq_denote]
+  constructor
+  · intro h g hg P hP
+    have hg' : g ∈ Cir.cs.gates.toList := by simpa using hg
+    have hP' : P ∈ g.polys.toList := by simpa using hP
+    exact (hrow g hg' P hP').1
+      (h _ (List.mem_flatMap.2 ⟨g, hg', List.mem_map.2 ⟨P, hP', rfl⟩⟩))
+  · intro h Q hQ
+    obtain ⟨g, hg, hQ⟩ := List.mem_flatMap.1 hQ
+    obtain ⟨P, hP, rfl⟩ := List.mem_map.1 hQ
+    exact (hrow g hg P hP).2 (h g (by simpa using hg) P (by simpa using hP))
+
+/-- **Core's `SelectorsLinear` gives layer B's.**
+    * In words: the key predicate `KeyOf.selectors` (Core's `SelectorsLinear` of a circuit)
+      implies this layer's `SelectorsLinear` of its constraint system.
+    * Hypotheses: `h`, Core's predicate.
+    * Does not say: the converse (Core's also constrains lookups and trash arguments).
+    * Proof: its first conjunct, with `Array` membership read through `toList`. -/
+theorem selectorsLinear_of_core {p : ℕ} [Fact (Nat.Prime p)] (C : Circuit (Fr p))
+    (h : Midfall.Security.SelectorsLinear C) : SelectorsLinear C.cs := by
+  -- The gates conjunct of Core's predicate, membership converted.
+  intro g hg P hP
+  exact h.1 g (by simpa using hg) P (by simpa using hP)
 
 /-! ## The mis-verified gate (SPEC §10.2): without `SelectorsLinear` the theorem is false -/
 
@@ -222,8 +472,12 @@ noncomputable def badEnv : PolyEnv (ZMod 17) :=
     polynomial `s2 · a` is `1`: the verifier checks a different constraint (SPEC §10.2). -/
 example : gateIdentity badEnv badCs badGate (.product (.fixed (fq 1 1)) (.advice aq0)) = 0 ∧
     denotePoly badEnv (.product (.fixed (fq 1 1)) (.advice aq0)) ≠ 0 := by
-  -- `firstSimple badGate = some ⟨0, true⟩`, so the selector polynomial is `fixed 0 = 0`.
-  sorry
+  -- `firstSimple badGate = some ⟨0, true⟩`, so the selector polynomial is `fixed 0 = 0`; the
+  -- gate polynomial is `fixed 1 ∘ (1 · X) * advice 0 ∘ (1 · X) = 1 * 1`.
+  have hfs : Midfall.Spec.firstSimple badGate = some ⟨0, true⟩ := rfl
+  refine ⟨?_, ?_⟩
+  · simp [gateIdentity, gateSelectorPoly, hfs, badEnv]
+  · simp [denotePoly, badEnv, fq, aq0]
 
 end Example
 

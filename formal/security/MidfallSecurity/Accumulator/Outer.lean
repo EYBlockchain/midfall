@@ -69,9 +69,9 @@ theorem verifyFinal_two_checks (F : Features) (numBits : ℕ) (params : ParamsVe
     the contract's batched check. Proof: `a3_atMostOne` and `Set.Subsingleton.encard_le_one`. -/
 theorem a3_atMost (params : ParamsVerifierKZG G₁ G₂) (KL KR AL AR : G₁)
     (h : ¬ (rustPairingCheck params KL KR ∧ rustPairingCheck params AL AR)) :
-    AtMost {α : Fr p | batchedPairingCheck params α KL KR AL AR} 1 := by
+    AtMost {α : Fr p | batchedPairingCheck params α KL KR AL AR} 1 :=
   -- A subsingleton has at most one element.
-  sorry
+  Set.encard_le_one_iff.2 fun _ _ ha hb => Midfall.Proofs.Rarity.a3_atMostOne params KL KR AL AR h ha hb
 
 /-- **V3 with the contract's derivation**: `α = a` unless `a = 0`, then `α = 1`. At most two
     reduced digests `a` are bad. Proof: preimage of `a3_atMost` under `a ↦ if a = 0 then 1
@@ -79,6 +79,22 @@ theorem a3_atMost (params : ParamsVerifierKZG G₁ G₂) (KL KR AL AR : G₁)
 theorem a3_alpha_atMost (params : ParamsVerifierKZG G₁ G₂) (KL KR AL AR : G₁)
     (h : ¬ (rustPairingCheck params KL KR ∧ rustPairingCheck params AL AR)) :
     AtMost {a : Fr p | batchedPairingCheck params (if a = 0 then 1 else a) KL KR AL AR} 2 := by
-  sorry
+  -- Strategy: the set is the preimage of the set of `a3_atMost` under
+  -- `f a = if a = 0 then 1 else a`; a fibre `f ⁻¹' {c}` lies in `{0, c}`, so it has at most two
+  -- elements; `AtMost.preimage` gives `1 * 2`.
+  have hfib : ∀ c : Fr p, AtMost ((fun a : Fr p => if a = 0 then 1 else a) ⁻¹' {c}) 2 := by
+    intro c
+    have hsub : (fun a : Fr p => if a = 0 then 1 else a) ⁻¹' {c} ⊆ {0, c} := by
+      intro a ha
+      simp only [Set.mem_preimage, Set.mem_singleton_iff] at ha
+      by_cases h0 : a = 0
+      · exact Or.inl h0
+      · simp only [h0, ↓reduceIte] at ha
+        exact Or.inr ha
+    refine (Set.encard_le_encard hsub).trans ((Set.encard_insert_le _ _).trans ?_)
+    rw [Set.encard_singleton]
+    norm_num
+  exact ((a3_atMost params KL KR AL AR h).preimage _ fun c _ => hfib c).mono
+    (fun a ha => ha) (by norm_num)
 
 end Midfall.Security.Accumulator

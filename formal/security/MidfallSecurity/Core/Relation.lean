@@ -22,7 +22,8 @@ Gates and trash constraints hold on all `n` rows; copies and lookups on the usab
 row and a trash row count only when the selector is exactly `1`.
 
 ## What it does not do
-No booleanity of selectors (that is `KeyOf.boolean`). CRUDE SKELETON: one proof is `sorry`.
+No booleanity of selectors (that is `KeyOf.boolean`). CRUDE SKELETON: definitions to be checked
+by the layers that consume them; both proofs are done.
 -/
 
 set_option autoImplicit false
@@ -104,9 +105,42 @@ theorem denote_chal_irrel (C : Circuit F) (chal chal' inst : Array F) (w : Assig
 theorem satisfied_iff_of_challengeFree (C : Circuit F) (h : C.ChallengeFree)
     (chal chal' inst : Array F) (w : Assignment F) :
     C.Satisfied chal inst w ↔ C.Satisfied chal' inst w := by
-  -- Field by field, `denote_chal_irrel` on every expression (the `Array.map` equalities need
-  -- `Array.map_congr` style rewriting). Not done in the crude skeleton.
-  sorry
+  -- Strategy.
+  -- 1. One direction suffices, for any two challenge vectors `a`, `b` (`key`); the `iff` is `key`
+  --    applied both ways.
+  -- 2. Field by field: every `denote` under `b` is rewritten to the same `denote` under `a` with
+  --    `denote_chal_irrel`, using the part of `h` that covers the expression. `copies` reads no
+  --    expression, so it is the same field.
+  -- 3. For the lookup tuples, the two `Array.map`s agree because they agree on every member
+  --    (`Array.map_congr_left`).
+  obtain ⟨hg, hl, ht⟩ := h
+  have key : ∀ a b : Array F, C.Satisfied a inst w → C.Satisfied b inst w := by
+    intro a b hs
+    refine ⟨?_, hs.copies, ?_, ?_⟩
+    · -- Step 2, gates.
+      intro g hgm P hP i hi
+      rw [denote_chal_irrel C b a inst w i P (hg g hgm P hP)]
+      exact hs.gates g hgm P hP i hi
+    · -- Steps 2 and 3, lookups: the selector, then both sides of the tuple equality.
+      intro L hL i hi hsel ins hins
+      obtain ⟨hLs, hLi, hLt⟩ := hl L hL
+      rw [denote_chal_irrel C b a inst w i L.selector hLs] at hsel
+      obtain ⟨j, hj, heq⟩ := hs.lookup L hL i hi hsel ins hins
+      refine ⟨j, hj, ?_⟩
+      have e1 : ins.map (C.denote b inst w i) = ins.map (C.denote a inst w i) :=
+        Array.map_congr_left fun e he => denote_chal_irrel C b a inst w i e (hLi ins hins e he)
+      have e2 : L.tableExpressions.map (C.denote b inst w j) =
+          L.tableExpressions.map (C.denote a inst w j) :=
+        Array.map_congr_left fun e he => denote_chal_irrel C b a inst w j e (hLt e he)
+      rw [e1, e2]
+      exact heq
+    · -- Step 2, trash: the selector, then each constraint.
+      intro T hT i hi hsel e he
+      obtain ⟨hTs, hTe⟩ := ht T hT
+      rw [denote_chal_irrel C b a inst w i T.selector hTs] at hsel
+      rw [denote_chal_irrel C b a inst w i e (hTe e he)]
+      exact hs.trash T hT i hi hsel e he
+  exact ⟨key chal chal', key chal' chal⟩
 
 end Circuit
 

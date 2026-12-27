@@ -1,15 +1,17 @@
 # C. The permutation argument (crude skeleton)
 
-Status: crude skeleton, written on 2026-12-24 under a 20-minute deadline. The statements below are
-copied from the compiled files in `formal/security/MidfallSecurity/Piop/Permutation/`. Their proofs
-are `sorry` unless marked **[proved]**. The source is
+Status: crude skeleton, written on 2026-12-24 under a 20-minute deadline; proofs filled in on
+2026-12-27 (wave 1, phases 1, 2 and part of 4). The statements below are copied from the compiled
+files in `formal/security/MidfallSecurity/Piop/Permutation/`. Every proof is complete (no `sorry`
+in its closure) except `expressions_eq_eval` (`Bridge.lean`), which looks false in one corner case
+(§8): every declaration of §3 but that one is proved. The source is
 [research/02-permutation.md](research/02-permutation.md) (R/02), cross-checked against R/10 §1.4 and §2.3.
 
 Files:
 
 | File | Content |
 |---|---|
-| `Local.lean` | the stand-in `AtMost` (SPEC §5.1) and two counting helpers, all **[proved]** (earlier agent) |
+| `Local.lean` | imports Core's `AtMost` (`Core/Count.lean`; the local stand-in and its `mono` were deleted in phase 1, W1.C) and keeps two counting helpers, **[proved]** |
 | `ArkLibAudit.lean` | `#print axioms` on the ArkLib lemmas `PermutationFingerprint.*`, `AffineFactorBadChallenge.*`, `CyclicProduct.*`: standard axioms only (earlier agent) |
 | `Cells.lean` | cells, labels, `LabelsOk`, copy constraints |
 | `Rows.lean` | (H1)-(H4) on rows, telescoping, (★), the zero-end example, completeness on the rows |
@@ -49,7 +51,7 @@ def Joins (τ : Equiv.Perm U) (E : List (U × U)) : Prop := ∀ e ∈ E, τ.Same
 def JoinsOnly (τ : Equiv.Perm U) (E : List (U × U)) : Prop :=
   ∀ c, Relation.EqvGen (fun a b => (a, b) ∈ E) c (τ c)
 theorem copySatisfied_of_invariant (hτ : Joins τ E) (hv : v ∘ τ = v) : CopySatisfied E v
-    -- [proved] from apply_eq_of_sameCycle (sorry)
+    -- [proved] from apply_eq_of_sameCycle
 theorem invariant_of_copySatisfied (hτ : JoinsOnly τ E) (h : CopySatisfied E v) : v ∘ τ = v
 
 structure RowIdentities (ℓ m u K : ℕ) (v sg lab : Fin m → ℕ → F) (β γ : F) (Z : ℕ → ℕ → F) where
@@ -86,7 +88,7 @@ structure PermutationOk n ω δ τ E sg : Prop  -- labels, sigma, joins; with an
 
 theorem vanishes_iff_rowIdentities (hω : IsPrimitiveRoot ω n) (hb : b + 1 < n) (P) :
     (∀ q ∈ permIdentities ω δ n b ℓ K β γ P, VanishesOnDomain ω n q) ↔ RowIdentities …
-theorem perm_sound_polys … -- [proved] by composition of the two above (closure has sorry)
+theorem perm_sound_polys … -- [proved] by composition of the two above (closure: no sorry)
 theorem expressions_eq_eval … :   -- Bridge.lean, against the real Reference
     Permutation.expressions cs deg sets ⟨sigmaEvals⟩ adviceEvals fixedEvals instanceEvals
         l0 lLast lBlind beta gamma x δ =
@@ -135,7 +137,12 @@ than the joint `2N − 1`; T4 picks whichever its game uses. The factor 2 is rea
 
 ## 7. Vacuity
 
-- `LabelsOk` and `PermutationOk` hold in the `example`s of `Cells.lean` and `Count.lean`, but only in the degenerate case with no column. Owed: an `example` with `m, u ≥ 1` and a non-trivial `τ` (layer I).
+- `LabelsOk` and `PermutationOk` hold in the `example`s of `Cells.lean` and `Count.lean` in the
+  degenerate case with no column, and now also with real cells: `labelsOk_zmod5` (`Cells.lean`:
+  `ZMod 5`, `n = 2`, `ω = 4`, `δ = 2`, two columns, two usable rows, labels `1, 4, 2, 3`) and the
+  `PermutationOk` example of `Count.lean` on it, with `τ` the swap of cells `(0, 0)` and `(1, 1)`
+  and one copy constraint between them; a further `example` shows a table that breaks that
+  constraint, so `CopySatisfied` is not trivially true there.
 - `rowIdentities_of_zero_first_row` shows that `badGamma` is reached: for every table and every
   `β`, the `γ` that zeroes one identity-side factor lets a false copy claim through.
   So the `B = 0` half of the bound cannot be dropped.
@@ -143,20 +150,43 @@ than the joint `2N − 1`; T4 picks whichever its game uses. The factor 2 is rea
   `B − A = −β` and `badBeta = {0}` (count `1 = N − 1`). For `β ≠ 0, −1`, `badGamma = {−β, −1 − 2β}`
   (count `2 = 2N − 2`).
 
+## 8. Findings of the proof wave (2026-12-27)
+
+- **`expressions_eq_eval` looks false when `b ≥ n ≥ 1`** (not proved, statement unchanged). The
+  identity side uses `lActive ω n (n - (b + 1)) = 1 - (L_u + Σ_{r ∈ [u+1, n)} L_r)` with
+  `u = n - (b + 1)`, while `hlBlind` gives the Reference `Σ_{r ∈ [n-b, n)} L_r`. The two ranges
+  agree when `b + 1 ≤ n` and differ when `b ≥ n` (truncated subtraction). Counterexample: `n = 1`,
+  `b = 1` (so `u = 0`, `L_0 = 1`, `lLast = lBlind = 1`), `deg = 3`, one advice permutation column
+  queried at rotation 0 (`K = 1`), `P.col 0 = 0`, `P.sigma 0 = 0`, `P.z 0 = 1`, `β = x = 1`, any `γ`.
+  The Reference's product entry is `(γ - (1 + γ)) · (1 - (1 + 1)) = 1`, the polynomial side's is
+  `(γ - (1 + γ)) · 0 = 0`. All hypotheses hold. Proposed fix (for `statement-changes.md`): add
+  `hb : b + 1 ≤ n` (as `vanishes_iff_rowIdentities` has `b + 1 < n`; `KeyShape` gives it).
+- **Core's `PermutationOk` differs in shape from this layer's**: Core states it on a `Circuit`
+  (`σ : ℕ × ℕ → ℕ × ℕ` a bijection of `permCells`, `δ ≠ 0`, the coset condition, no simple
+  selector), this layer on `Cell m u`, an `Equiv.Perm`, a list `E` of constraints and the sigma
+  values. Phase 1 kept the local one; the adapter (Core's ⟹ this layer's, with `n = C.n`,
+  `u = C.usable`) is owed to the assembly (O3.1). Core has no `Cell`, `cellLabel` or `LabelsOk`.
+- **Cross-check with GWC19** (ePrint 2019/953, Claim A.1 and Lemmas 5.2, 5.3): the paper bounds
+  only the event "the two products agree" (`n/|F|`, total degree `n`) and treats a zero
+  denominator as a separate negligible event. This layer's joint count `(2N − 1)·|S|` adds the
+  event "the identity product is zero", which halo2's "0 or 1" end rule makes reachable
+  (`rowIdentities_of_zero_first_row`), and saves one degree on the difference (ArkLib's
+  `totalDegree_polynomial_le`). No mismatch with the frozen statements.
+
 ## Work breakdown
 
-| Lemma or group | Lean lines | Difficulty | Depends on | Risk |
-|---|---|---|---|---|
-| `cellLabel_injective`, `of_coprime` | 40 | easy | Mathlib | low |
-| `frDelta_labelsOk` (not yet stated: needs `Spec/Assumptions/TwoAdicity`) | 40 | medium | `frDelta_eq`, one `decide` exponentiation, `Nat.Prime 254760293` | kernel time |
-| `apply_eq_of_sameCycle`, `invariant_of_copySatisfied` | 40 | easy | Mathlib | low |
-| `prefix_invariant'`, `telescope`, `zero_or_eq` | 120 | medium | Mathlib big operators | regrouping cells by chunk |
-| `rowIdentities_of_zero_first_row` | 30 | easy | none | low |
-| `atMost_badBeta`, `atMost_badGamma` | 120 | medium | Core `AtMost.biUnion`, `atMost_roots` | low |
-| `perm_sound_rows` | 50 | easy | above | low |
-| `card_bad_pairs_le` | 80 | medium | ArkLib fingerprint (audited), counting prototype | low |
-| `vanishes_iff_rowIdentities` | 150 | medium | `Lagrange` | Lagrange values on roots of unity |
-| `expressions_eq_eval` | 150 | medium | `perm_expressions` (main package) | import cost; `Array.ofFn` vs lists |
-| `exists_rowIdentities`, `exists_polys_of_rows` (not yet stated) | 100 | medium | `CyclicProduct.ratioPrefix`, `Lagrange.interpolate` | low |
-| Switch `Local.AtMost` to Core's | 10 | easy | Core | none |
-| Non-trivial examples (`m, u ≥ 1`) | 60 | easy | layer I toy | low |
+| Lemma or group | Lean lines | Difficulty | Depends on | Risk | Status (2026-12-27) |
+|---|---|---|---|---|---|
+| `cellLabel_injective`, `of_coprime` | 40 | easy | Mathlib | low | done |
+| `frDelta_labelsOk` (not yet stated: needs `Spec/Assumptions/TwoAdicity`) | 40 | medium | `frDelta_eq`, one `decide` exponentiation, `Nat.Prime 254760293` | kernel time | open |
+| `apply_eq_of_sameCycle`, `invariant_of_copySatisfied` | 40 | easy | Mathlib | low | done |
+| `prefix_invariant'`, `telescope`, `zero_or_eq` | 120 | medium | Mathlib big operators | regrouping cells by chunk | done (`telescope` via the auxiliary `telescope_of_steps`) |
+| `rowIdentities_of_zero_first_row` | 30 | easy | none | low | done |
+| `atMost_badBeta`, `atMost_badGamma` | 120 | medium | Core `AtMost.biUnion`, `atMost_roots` | low | done |
+| `perm_sound_rows` | 50 | easy | above | low | done |
+| `card_bad_pairs_le` | 80 | medium | ArkLib fingerprint (audited), counting prototype | low | done (the two counting lemmas of the prototype copied into `Count.lean`) |
+| `vanishes_iff_rowIdentities` | 150 | medium | `Lagrange` | Lagrange values on roots of unity | done |
+| `expressions_eq_eval` | 150 | medium | `perm_expressions` (main package) | import cost; `Array.ofFn` vs lists | blocked: looks false for `b ≥ n` (§8) |
+| `exists_rowIdentities`, `exists_polys_of_rows` (not yet stated) | 100 | medium | `CyclicProduct.ratioPrefix`, `Lagrange.interpolate` | low | `exists_rowIdentities` done; `exists_polys_of_rows` open |
+| Switch `Local.AtMost` to Core's | 10 | easy | Core | none | done (W1.C) |
+| Non-trivial examples (`m, u ≥ 1`) | 60 | easy | layer I toy | low | done (`labelsOk_zmod5`, `PermutationOk` example) |

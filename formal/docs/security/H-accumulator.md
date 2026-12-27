@@ -1,17 +1,19 @@
-# H. Accumulator and recursion: T5, T6 (crude skeleton)
+# H. Accumulator and recursion: T5, T6
 
-Status: crude skeleton, written in one short pass at the user's request. Every statement below is
-**[compiled]** (`cd formal/security && lake build MidfallSecurity.Accumulator.{Local,Fold,Outer,Ivc}`
-succeeds, 2026-12-24). Two are **[proved]**: `defect_eq_zero_of_check` and
-`accumulatorOk_defect`. `verifyFinal_two_checks` and `deferredCheckSound` have term proofs, but
-they rest on lemmas still proved by `sorry`. The other 22 proofs are `sorry`. Source: [research/06-accumulator-ivc.md](research/06-accumulator-ivc.md)
-(R/06), whose file and line references are not repeated here.
+Status (2026-12-27, wave 1): every statement below is **[compiled]**
+(`cd formal/security && lake build MidfallSecurity.Accumulator.{Local,Fold,Outer,Ivc}`), and every
+proof of the layer is **[proved]** except `eval_fromDualMsm` (`sorry`, not yet attempted). T5
+(`deferredCheckSound`) and its corollaries have no `sorry` in their closure (`#print axioms`:
+`propext`, `Classical.choice`, `Quot.sound` only). Phase 1 done: `batchWeights`, `batchErr` and
+`batchErr_powers` are Core's (`Core/Batch.lean`); the `truncate` fibre count stays local (§6).
+Source: [research/06-accumulator-ivc.md](research/06-accumulator-ivc.md) (R/06), whose file and
+line references are not repeated here.
 
 Files, all under `formal/security/MidfallSecurity/Accumulator/`:
 
 | File | Content |
 |---|---|
-| `Local.lean` | **Local stand-ins for Core**: `batchWeights`, `batchErr` (SPEC §5.3), `truncBits`, `ncard_le_batchErr`, `batchErr_powers`, `truncate_fibre_atMost` |
+| `Local.lean` | What Core does not provide: `ncard_le_batchErr` (about Core's `batchErr`), `truncBits`, `truncate_eq_mod`, `truncate_fibre_atMost` |
 | `Fold.lean` | the defect of a `KzgAcc`; Lemma A (fold), Lemma B (completeness), Lemma C (counts); T5 |
 | `Outer.lean` | the outermost check in its three forms: V2 (`Accepts`), V1 (`verify_final`), V3 (contract, A3) |
 | `Ivc.lean` | T6: `IvcApp`, `InnerVerifier`, `StepRel`, `IvcCircuitSpec`, `Unroll`, `ivc_unroll_core`, `ivc_bad_subset`, `ivc_depth_bounded`, `unroll_reaches_genesis` |
@@ -110,26 +112,46 @@ where the circuit adds; H8 `prev_acc` unconstrained at genesis (caught by the fi
 
 ## 6. Changes with respect to the SPEC
 
-- `batchErr` as written in SPEC §5.3 does not elaborate (`j` is inferred as `ℕ`); the stand-in uses
-  `∑ j : Fin n, (batchWeights F fc c n).getD (j : ℕ) 0 * e.1 j`.
+- `batchErr` as written in SPEC §5.3 does not elaborate (`j` is inferred as `ℕ`). Core's compiled
+  `batchErr` binds `j : Fin n` and reads `getD ↑j 0`, the same meaning as the former stand-in
+  (its `batchWeights` is `if … then A.toArray else B.toArray`, equal to the stand-in's
+  `(if … then A else B).toArray`). Phase 1 therefore deleted the stand-ins `batchWeights`,
+  `batchErr`, `batchErr_powers` (a rename to Core's, listed REMOVED by `freeze.py check`).
+- The `truncate` fibre count is **not** replaced by Core's `card_truncate_fibre_le`
+  (`Core/Sampler.lean`): Core's `truncMult p numBits` reads `8 · b` bits for
+  `b = ⌈⌈numBits / 8⌉ / 2⌉`, but `truncate` cuts the 32-byte `frToRepr`, so it keeps
+  `8 · min b 32` bits (`truncate_eq_mod`). Counterexample to Core's lemma: `numBits = 1000`,
+  a prime `2 ^ 256 < p < 2 ^ 257`; then `truncMult p 1000 = 1`, but `0` and `2 ^ 256` both
+  truncate to `0`. The two agree for `numBits ≤ 512`, hence at the deployed 255.
+- `Statements.DeferredCheckSound batchErr` is **false** for every `batchErr` with
+  `batchErr 2 < p`, so `deferredCheckSound` does not imply it. It has no shape hypothesis;
+  counterexample: `a₀` with left side `bases #[1, 1]`, `scalars #[1]`, `a₁` with left side
+  `bases #[]`, `scalars #[0]`, both right sides `bases #[1]`, `scalars #[1]` (resp. empty), no
+  fixed bases. Both inputs panic in `check` (sizes differ), but the fold's left side is
+  `bases #[1, 1]`, `scalars #[1, 0·w]`, well sized, evaluating to `1`, so the fold passes for
+  every `r`. A second reason: `numBits` is quantified inside while the bound `batchErr k` cannot
+  depend on it, and at `numBits = 0` with truncation every weight but the first is `0`. Our T5
+  adds `WellSized`, `NamesIn`, `truncate numBits 1 = 1` and lets the bound depend on `F`, `fc`;
+  with those, its conclusion is the Statements form (take `bad` the set of passing scalars).
 - The circuit relation in T6 is an abstract `Sat` (stand-in for `C.Satisfied #[] inst`).
 - T6 is a measure bound on top of a deterministic inclusion (`ivc_bad_subset`); the per-level
   errors are probabilities given as hypotheses, as SPEC T6 says.
 
 ## 7. Work breakdown
 
-| Lemma or group | Lean lines | Difficulty | Depends on | Risk |
+| Lemma or group | Lean lines | Difficulty | Depends on | Status |
 |---|---|---|---|---|
-| Stand-ins: `ncard_le_batchErr`, `batchErr_powers` | 60 | easy | Core/Count | low (moves to Core) |
-| `truncate_fibre_atMost` | 80 | medium | `frToRepr`, `bytesToNatLE` lemmas | low |
-| `check_iff_defect`, `defect_collapse`, `check_trivial` | 80 | easy | `kzgAcc_check_iff`, `msmSpecific_eq_prod` | low |
-| `eval_accumulateWithR`, `defect_accumulate(_two)` | 200 | medium | `accMapInsertAdd` induction | medium (fixed-map fold) |
-| `eval_fromDualMsm` | 150 | medium | `processMsm` induction | medium (H6 discharge for `prepare` open) |
-| `atMost_foldBad`, `_two`, T5 and corollaries | 120 | easy-medium | dual functional, `AtMost.preimage` | low |
-| `a3_atMost`, `a3_alpha_atMost` | 40 | easy | `a3_atMostOne` | low |
-| `ivc_unroll_core` | 200 | medium | Lemma A, `accumulatorOk_asPublicInput_iff`, `fmt_inj` | medium |
-| `ivc_bad_subset`, `ivc_depth_bounded` | 120 | medium | `ivc_unroll_core`, measure union bounds | low |
-| `unroll_reaches_genesis` | 60 | easy | none | low |
-| A satisfiable `StepRel` (genesis step) example | 80 | medium | shape lemmas of `collapse`/`accumulateWithR` | low |
+| Phase 1: Core's `batchWeights`, `batchErr`, `batchErr_powers`; `ncard_le_batchErr` | 60 | easy | Core/Batch | **done** (W1.H, `ncard_le_batchErr` proved) |
+| `truncate_fibre_atMost` (with `truncate_eq_mod`) | 80 | medium | `frToRepr`, `lowDigits` | **done** |
+| `check_iff_defect`, `defect_collapse`, `check_trivial` | 80 | easy | `kzgAcc_check_iff`, `msmSpecific_eq_prod` | **done** (W2.H1) |
+| `eval_accumulateWithR`, `defect_accumulate(_two)` | 200 | medium | `accMapInsertAdd` induction | **done** |
+| `eval_fromDualMsm` | 150 | medium | `processMsm` induction | open (`sorry`) |
+| `atMost_foldBad`, `_two`, T5 and corollaries, Lemma B | 120 | easy-medium | dual functional, `AtMost.preimage` | **done** (W2.H2, phase 4); T5 closure has no `sorry` |
+| `a3_atMost`, `a3_alpha_atMost` | 40 | easy | `a3_atMostOne` | **done** (W2.H2) |
+| `ivc_unroll_core` (with `step_back`, `ivcInst_inj`) | 200 | medium | `accumulatorOk_asPublicInput_iff`, `fmt_inj` | **done** |
+| `ivc_bad_subset`, `ivc_depth_bounded` | 120 | medium | `ivc_unroll_core`, measure union bounds | **done** |
+| `unroll_reaches_genesis` | 60 | easy | none | **done** (W2.H2) |
+| A satisfiable `StepRel` (genesis step) example | 80 | medium | `accumulate_cons` | **done** (`unitApp`, `oneAcc`) |
+| `Statements.DeferredCheckSound` as stated | n/a | n/a | n/a | false (§6); needs a statement change |
 | T6 hypotheses `hKS` (j ≥ 1) | n/a | open | hash-in-circuit heuristic, non-algebraic extractors | stays an assumption |
 | `batchErr` for 3+ truncated weights | n/a | open | SPEC §10.1 | not needed: all truncated folds have 2 inputs |

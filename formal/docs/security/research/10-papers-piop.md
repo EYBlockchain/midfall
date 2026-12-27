@@ -1,5 +1,7 @@
 # 10 — Paper-level security statements for the information-theoretic (PIOP) layer
 
+> **Checked against the papers on 2026-12-27.** The five primary PDFs (GWC19 2019/953, Haböck 2022/1530, BDFG 2020/081, FKL 2017/620, GT20 2020/1351) were later read in full: see [14-paper-check.md](14-paper-check.md). Where this report's [M], [S] or NOT VERIFIED statements about those papers differ from report 14, report 14 is right; its §8 lists every correction to this report. Main ones: GWC19 has no Definition 4.2 (Remark 4.2) and no Lemma 3.2 (Remark 3.2); Claim 4.6 item 2 is proved at (k−1)/|F| and needs distinct linear factors; Lemma 4.7 is for a public-coin protocol with one identity and has no constant; the acknowledgements record two soundness-relevant corrections (an early permutation argument, public inputs missing from Fiat-Shamir); BDFG has two challenges, not four; GT20 Theorem 1 assumes uniform challenges.
+
 Status: research notes for the specification of the Lean 4 security theorems of a
 halo2-style verifier (KZG on BLS12-381, custom gates, chunked grand-product permutation,
 univariate running-sum LogUp with selector, "trash" argument, linearisation, batched
