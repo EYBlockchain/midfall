@@ -1,5 +1,6 @@
 import Mathlib.MeasureTheory.Measure.Basic
 import MidfallSecurity.Accumulator.Fold
+import MidfallSecurity.Core.Relation
 
 /-!
 # Accumulator.Ivc: T6, depth-bounded recursion, with its two hypotheses named
@@ -21,12 +22,19 @@ Imports `Accumulator/Fold` and Mathlib's measures (only for the final union boun
 `IvcApp`, `InnerVerifier`, `StepData`, `ivcInst`, `StepRel`, `IvcCircuitSpec`, `ValidIn`,
 `Unroll`, `BadFold`, `ivc_unroll_core`, `ivc_bad_subset`, `ivc_depth_bounded`,
 `unroll_reaches_genesis`; `step_back` (one level of the unrolling, shared by the core and the
-top level) and the satisfiable `StepRel` example (`unitApp`, `oneAcc`).
+top level) and the satisfiable `StepRel` example (`unitApp`, `oneAcc`). For the headline
+(`Assembly/T6.lean`), the hypotheses in the deployment's form, on Core's relation:
+`EnforcesStep` (U5), `DecodesLength`, `ChainReads`, `TopKnowledgeError`,
+`InnerKnowledgeError` (S10), `FoldError`.
 
 ## How to read it
-LOCAL STAND-IN: the circuit's relation is an abstract `Sat : Array (Fr p) → W → Prop`; with
-Core it becomes `C.Satisfied #[] inst` (the in-circuit verifier supports one phase, so no user
-challenge). The inner verifier is a parameter (hazard H2: Poseidon transcript, not ported).
+LOCAL STAND-IN: the circuit's relation is an abstract `Sat : Array (Fr p) → W → Prop`. With
+Core it is `C.Satisfied #[] inst` (the in-circuit verifier supports one phase, so no user
+challenge) restricted to instances of the deployed length: `IvcCircuitSpec.sound` for every
+`inst` cannot hold for Core's relation unless the circuit is unsatisfiable, because Core reads
+the public inputs padded with zeros (`Assembly.sound_core_unsat`). The last section states the
+hypotheses in that form. The inner verifier is a parameter (hazard H2: Poseidon transcript, not
+ported).
 
 ## What it does not do
 It does not prove the two hypotheses (hash in circuit; extractor-derived adversaries are not
@@ -132,7 +140,11 @@ structure StepRel (app : IvcApp p) (V : InnerVerifier p G₁) (sponge : Array (F
         #[d.pa, d.prevAcc] = .ok d.uncollapsed ∧ d.acc = d.uncollapsed.collapse
 
 /-- **Hypothesis (b): the step circuit enforces the step relation**, both directions.
-    `Sat` is the circuit's relation (stand-in for Core's `Circuit.Satisfied`). -/
+    `Sat` is the circuit's relation (stand-in for Core's `Circuit.Satisfied`). It holds for the
+    ideal relation (the `example` below). It is false for Core's `C.Satisfied #[]` as soon as one
+    step exists (`Assembly.not_ivcCircuitSpec_core`): Core pads the public inputs with zeros, so
+    `sound` for every instance forces an unsatisfiable circuit (`Assembly.sound_core_unsat`).
+    The headline therefore uses `EnforcesStep`, for instances of the deployed length. -/
 structure IvcCircuitSpec (app : IvcApp p) (V : InnerVerifier p G₁)
     (sponge : Array (Fr p) → Fr p) (F : Features) (numBits : ℕ) (enc : AccumulatorEncoding)
     (codec : G1Codec G₁) (vk : VerifyingKey (Fr p) G₁) (W : Type)
@@ -473,6 +485,82 @@ theorem ivc_depth_bounded {Ω : Type} [MeasurableSpace Ω] (μ : MeasureTheory.M
   · subst hj0
     simpa using hKS0
   · simpa [hj0] using hKS j (Nat.one_le_iff_ne_zero.2 hj0) hjd
+
+/-! ## The hypotheses of T6 in the deployment's form
+
+The headline `Assembly.T6Statement` states T6 on Core's relation `C.Satisfied #[]` (the
+extracted witness of T4) and names each hypothesis below. Each is a property of the deployed
+circuit, of its witness layout, of the chain of levels, or of one level's error; none is a free
+proposition. `Assembly.t6_hypotheses_hold` shows that all of them hold together, with errors
+`0`, for a satisfiable circuit. -/
+
+/-- **Hypothesis U5: the circuit enforces the step.** Every assignment that satisfies `C` (Core's
+    relation, no user challenge) for an instance of the deployed length `L` decodes to a step
+    of that instance (`StepRel`, (R1)-(R6): the new state is the transition of the previous
+    one, the new accumulator is the collapsed fold of the proof's accumulator and the previous
+    accumulator, with the in-circuit sponge's scalar).
+    The length is what lets a real circuit meet it: Core reads the public inputs padded with
+    zeros, so a circuit cannot tell `inst` from `inst.push 0`, while a step fixes its instance.
+    Without `inst.size = L` the hypothesis forces `C` to be unsatisfiable
+    (`Assembly.sound_core_unsat`). -/
+def EnforcesStep (app : IvcApp p) (V : InnerVerifier p G₁) (sponge : Array (Fr p) → Fr p)
+    (F : Features) (numBits : ℕ) (enc : AccumulatorEncoding) (codec : G1Codec G₁)
+    (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (L : ℕ)
+    (decode : Assignment (Fr p) → StepData app G₁ G₂ Gₜ) : Prop :=
+  ∀ inst w, inst.size = L → C.Satisfied #[] inst w →
+    StepRel app V sponge F numBits enc codec vk inst (decode w)
+
+/-- **The witness layout fixes the previous instance's length.** For every assignment, the
+    previous instance read out of it (`vk_repr`, previous state, previous accumulator) has the
+    deployed length `L`: the circuit verifies a proof of itself, and the previous accumulator
+    sits in cells of a fixed shape. -/
+def DecodesLength (app : IvcApp p) (enc : AccumulatorEncoding) (codec : G1Codec G₁) (L : ℕ)
+    (decode : Assignment (Fr p) → StepData app G₁ G₂ Gₜ) : Prop :=
+  ∀ w, (ivcInst app enc codec (decode w).vkRepr (decode w).prevState (decode w).prevAcc).size = L
+
+/-- **The chain of levels.** On every sample, level `j + 1`'s instance and proof are the previous
+    instance and proof carried by level `j`'s extracted witness. This is how the levels of the
+    experiment are defined from the extractors' outputs, not a property of the adversary. -/
+def ChainReads {Ω : Type} (app : IvcApp p) (enc : AccumulatorEncoding) (codec : G1Codec G₁)
+    (decode : Assignment (Fr p) → StepData app G₁ G₂ Gₜ) (instAt : ℕ → Ω → Array (Fr p))
+    (proofAt : ℕ → Ω → Bytes) (witAt : ℕ → Ω → Assignment (Fr p)) : Prop :=
+  ∀ j ω,
+    instAt (j + 1) ω = ivcInst app enc codec (decode (witAt j ω)).vkRepr
+      (decode (witAt j ω)).prevState (decode (witAt j ω)).prevAcc ∧
+    proofAt (j + 1) ω = (decode (witAt j ω)).prevProof
+
+/-- **The top level's knowledge error**: the probability that the Reference verifier accepts the
+    top proof while the extracted assignment does not satisfy `C`, at most `ε`. This is the
+    event of T4 for the top level, where the adversary is the algebraic prover. -/
+def TopKnowledgeError {Ω : Type} [MeasurableSpace Ω] (μ : MeasureTheory.Measure Ω)
+    (E : VerifierEnv p G₁ G₂ Gₜ) (Hout : Hash) (F : Features) (params : ParamsVerifierKZG G₁ G₂)
+    (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (instAt : ℕ → Ω → Array (Fr p))
+    (proofAt : ℕ → Ω → Bytes) (witAt : ℕ → Ω → Assignment (Fr p)) (ε : ENNReal) : Prop :=
+  μ {ω | verify (Gₜ := Gₜ) E Hout F params vk (instAt 0 ω) (proofAt 0 ω) = .ok () ∧
+    ¬ C.Satisfied #[] (instAt 0 ω) (witAt 0 ω)} ≤ ε
+
+/-- **The inner levels' knowledge errors (decision S10).** For each level `1 ≤ j < d`: the
+    probability that the inner verifier accepts level `j`'s proof while the extracted assignment
+    does not satisfy `C`, at most `ε j`. Assumed, not derived from T4: below the top the
+    "prover" is built from an extractor, which is not algebraic, and the hash runs inside the
+    circuit. This is the recursion heuristic. -/
+def InnerKnowledgeError {Ω : Type} [MeasurableSpace Ω] (μ : MeasureTheory.Measure Ω)
+    (V : InnerVerifier p G₁) (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁)
+    (C : Circuit (Fr p)) (d : ℕ) (instAt : ℕ → Ω → Array (Fr p)) (proofAt : ℕ → Ω → Bytes)
+    (witAt : ℕ → Ω → Assignment (Fr p)) (ε : ℕ → ENNReal) : Prop :=
+  ∀ j, 1 ≤ j → j < d →
+    μ {ω | V.AcceptsProof (Gₜ := Gₜ) params vk (instAt j ω) (proofAt j ω) ∧
+      ¬ C.Satisfied #[] (instAt j ω) (witAt j ω)} ≤ ε j
+
+/-- **The fold errors.** For each level `j < d`: the probability that the step decoded from level
+    `j`'s assignment has a bad fold (the output accumulator passes `check`, an input does not),
+    at most `ε j`. T5 counts the bad folding scalars for fixed inputs (`deferredCheck_two`); the
+    probability needs the in-circuit sponge as a random oracle, so it is assumed here. -/
+def FoldError {Ω : Type} [MeasurableSpace Ω] (μ : MeasureTheory.Measure Ω) {app : IvcApp p}
+    (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁)
+    (decode : Assignment (Fr p) → StepData app G₁ G₂ Gₜ) (d : ℕ)
+    (witAt : ℕ → Ω → Assignment (Fr p)) (ε : ℕ → ENNReal) : Prop :=
+  ∀ j, j < d → μ {ω | BadFold params vk (decode (witAt j ω))} ≤ ε j
 
 /-- **With a height that the decider bounds, unrolling is reachability from genesis** in at
     most `d` steps. Proof: induction on `d`; `stop` cannot occur at positive height. -/

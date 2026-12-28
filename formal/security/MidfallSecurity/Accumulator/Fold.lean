@@ -572,15 +572,300 @@ def FixedLabelsDistinct (d : DualMSM (Fr p) G₁ G₂ Gₜ) : Prop :=
   ((DualMSM.split d).1.toList.filterMap (fun t => key t.1)).Nodup ∧
     ((DualMSM.split d).2.toList.filterMap (fun t => key t.1)).Nodup
 
+/-! ### `fromDualMsm`, by induction on `processMsm`
+
+`processMsm` walks one side's labelled terms in order. A term whose label is a verifying-key
+commitment (`fixed i`, `permutation i`, `custom "-G"`) is moved into the fixed map under its
+name, after `sameFixedBase` checked that the map the caller supplied holds that very base; every
+other term stays in the variable part. `accMapInsert` overwrites a name already present
+(hazard H6), and `FixedLabelsDistinct` is what rules that out: distinct labels have distinct
+names (`labelKey_of_movedName`), so every insertion is of a new name. -/
+
+/-- The name under which `fromDualMsm` files a term (accumulator.rs:103-116): a fixed or a
+    permutation commitment under its `pre`-prefixed name, the custom label `-G` under `-G`;
+    `none` for a term that stays in the variable part. -/
+def movedName (pre : String) : CommitmentLabel → Option String
+  | .fixed i => some (fixedCommitmentName pre i)
+  | .permutation i => some (permCommitmentName pre i)
+  | .custom s => if s == "-G" then some "-G" else none
+  | _ => none
+
+/-- The key `FixedLabelsDistinct` compares, as a named function: `fN` for `fixed N`, `pN` for
+    `permutation N`, `-G` for the custom label `-G`, `none` otherwise. It is the local `key` of
+    `FixedLabelsDistinct` (the two agree by definition). -/
+def labelKey : CommitmentLabel → Option String
+  | .fixed i => some ("f" ++ toString i)
+  | .permutation i => some ("p" ++ toString i)
+  | .custom s => if s == "-G" then some "-G" else none
+  | _ => none
+
+/-- **A `filterMap` stays duplicate-free under a finer key.** If `g a` is defined only where
+    `f a` is, and two elements with the same `g`-value have the same `f`-value, then distinct
+    `f`-values give distinct `g`-values. Proof: induction on the list; a repeated `g`-value
+    `x` at the head would repeat the head's `f`-value in the tail. -/
+theorem nodup_filterMap_of {α β γ : Type} (f : α → Option β) (g : α → Option γ)
+    (hsome : ∀ a, (g a).isSome → (f a).isSome)
+    (hinj : ∀ a b x, g a = some x → g b = some x → f a = f b) :
+    ∀ l : List α, (l.filterMap f).Nodup → (l.filterMap g).Nodup
+  | [], _ => List.nodup_nil
+  | a :: l, h => by
+      -- Head with no `g`-value: the tail, by induction. Head with `g`-value `x`: its `f`-value
+      -- `k` is not repeated in the tail, so neither is `x` (`hinj`).
+      rw [List.filterMap_cons] at h
+      rw [List.filterMap_cons]
+      cases hg : g a with
+      | none =>
+          apply nodup_filterMap_of f g hsome hinj l
+          cases hf : f a with
+          | none => simpa [hf] using h
+          | some k => simp only [hf] at h; exact (List.nodup_cons.1 h).2
+      | some x =>
+          obtain ⟨k, hk⟩ := Option.isSome_iff_exists.1 (hsome a (by simp [hg]))
+          simp only [hk] at h
+          obtain ⟨hk1, hk2⟩ := List.nodup_cons.1 h
+          refine List.nodup_cons.2 ⟨fun hx => hk1 ?_, nodup_filterMap_of f g hsome hinj l hk2⟩
+          obtain ⟨b, hb, hgb⟩ := List.mem_filterMap.1 hx
+          exact List.mem_filterMap.2 ⟨b, hb, (hinj a b x hg hgb).symm.trans hk⟩
+
+/-- A fixed-commitment name is not a permutation-commitment name: after the common prefix the
+    two infixes differ in their second character (`f` against `p`). -/
+theorem fixed_ne_perm (pre a b : String) :
+    pre ++ "_fixed_com_" ++ a ≠ pre ++ "_perm_com_" ++ b := by
+  -- Compare the character lists after the common prefix.
+  intro h
+  have h' := congrArg String.toList h
+  simp only [String.toList_append, List.append_assoc, List.append_cancel_left_eq] at h'
+  simp at h'
+
+/-- A fixed- or permutation-commitment name is not `-G`: it has at least ten characters. -/
+theorem name_ne_G (pre a s : String) (hs : s = "_fixed_com_" ∨ s = "_perm_com_") :
+    pre ++ s ++ a ≠ "-G" := by
+  -- Compare lengths.
+  intro h
+  have h' := congrArg (fun t => t.toList.length) h
+  rcases hs with rfl | rfl <;> simp [String.toList_append] at h' <;> omega
+
+/-- **Two labels filed under the same name have the same key.** So `FixedLabelsDistinct`
+    (distinct keys) gives distinct names, whatever the prefix `pre`.
+    Proof: nine cases. Same kind: the names share the prefix up to the index, so the index
+    strings agree (cancellation on `String.toList`). Different kinds: the names differ
+    (`fixed_ne_perm`, `name_ne_G`). Two `-G` labels: equal keys. -/
+theorem labelKey_of_movedName (pre : String) (l l' : CommitmentLabel) (n : String)
+    (h : movedName pre l = some n) (h' : movedName pre l' = some n) : labelKey l = labelKey l' := by
+  -- Strategy: as in the docstring, after four facts: left cancellation of `++`, the `-G`
+  -- branch names `-G`, and the three name shapes are pairwise distinct.
+  have hcanc : ∀ (s a b : String), s ++ a = s ++ b → a = b := fun s a b h =>
+    String.ext (by simpa [String.toList_append] using congrArg String.toList h)
+  have hG : ∀ (s : String) (m : String), (if (s == "-G") = true then some "-G" else none) = some m →
+      m = "-G" := by
+    intro s m hm
+    split_ifs at hm with hs
+    · exact (Option.some.inj hm).symm
+  have hfG : ∀ i, fixedCommitmentName pre i ≠ "-G" := fun i => name_ne_G _ _ _ (Or.inl rfl)
+  have hpG : ∀ i, permCommitmentName pre i ≠ "-G" := fun i => name_ne_G _ _ _ (Or.inr rfl)
+  have hfp : ∀ i j, fixedCommitmentName pre i ≠ permCommitmentName pre j :=
+    fun i j => fixed_ne_perm _ _ _
+  cases l <;> cases l' <;> simp only [movedName, Option.some.injEq, reduceCtorEq] at h h' <;>
+    simp only [labelKey]
+  · rw [hcanc _ _ _ (h.trans h'.symm)]
+  · exact absurd (h.trans h'.symm) (hfp _ _)
+  · exact absurd (h.trans (hG _ _ h')) (hfG _)
+  · exact absurd (h'.trans h.symm) (hfp _ _)
+  · rw [hcanc _ _ _ (h.trans h'.symm)]
+  · exact absurd (h.trans (hG _ _ h')) (hpG _)
+  · exact absurd (h'.trans (hG _ _ h)) (hfG _)
+  · exact absurd (h'.trans (hG _ _ h)) (hpG _)
+  · rw [h, h']
+
+/-- **`sameFixedBase` accepts exactly the base the name's lookup returns**: the name is in the
+    map, and `lookupFixedBase` (what `eval` uses) returns `b`. Both read the first entry with
+    the name (`findIdx?`). -/
+theorem sameFixedBase_spec (fb : Array (String × G₁)) (name : String) (b : G₁)
+    (h : KzgAcc.fromDualMsm.sameFixedBase (p := p) (G₂ := G₂) (Gₜ := Gₜ) fb name b = true) :
+    (fb.findIdx? (fun e => e.1 == name)).isSome = true ∧ AccMsm.lookupFixedBase fb name = b := by
+  -- Case on the lookup; in the found case `decideBool` is `true` only on the equality.
+  unfold KzgAcc.fromDualMsm.sameFixedBase at h
+  unfold AccMsm.lookupFixedBase
+  split at h
+  · rename_i i hi
+    rw [hi]
+    refine ⟨rfl, ?_⟩
+    unfold decideBool at h
+    split at h
+    · assumption
+    · cases h
+  · cases h
+
+/-- The value of a list of labelled terms, additively: `Σ s • b` (labels dropped). -/
+def termSum (L : List (CommitmentLabel × Fr p × G₁)) : Additive G₁ :=
+  (L.map fun t => t.2.1 • Additive.ofMul t.2.2).sum
+
+/-- **The loop of `fromDualMsm`, by induction.** Started from a well-sized variable part and a
+    fixed map whose names are all in `fb` and none of which a remaining term will be filed
+    under, and with no name repeated among the remaining terms, a run of `processMsm` that
+    does not panic returns a well-sized side whose names are in `fb` and whose value is the
+    start's value plus the value of the terms.
+    Proof: induction on the terms. A moved term: `sameFixedBase_spec` gives its name in `fb`
+    and its base as the lookup's; the name is new, so `fixedSum_go` adds `s • b`. A kept term:
+    `push` on both arrays adds `s • b` to the zipped sum (`List.zip_append`). -/
+theorem processMsm_spec (pre : String) (fb : Array (String × G₁)) :
+    ∀ (L : List (CommitmentLabel × Fr p × G₁)) (bases : Array G₁) (scalars : Array (Fr p))
+      (fixed : Array (String × Fr p)) (m : AccMsm (Fr p) G₁),
+      bases.size = scalars.size →
+      (∀ e ∈ fixed.toList, (fb.findIdx? (fun b => b.1 == e.1)).isSome = true) →
+      (L.filterMap (fun t => movedName pre t.1)).Nodup →
+      (∀ e ∈ fixed.toList, e.1 ∉ L.filterMap (fun t => movedName pre t.1)) →
+      KzgAcc.fromDualMsm.processMsm (G₂ := G₂) (Gₜ := Gₜ) L pre fb bases scalars fixed = .ok m →
+      AccMsmWellSized m ∧
+        (∀ e ∈ m.fixedBaseScalars.toList, (fb.findIdx? (fun b => b.1 == e.1)).isSome = true) ∧
+        pairSum (m.scalars.toList.zip m.bases.toList) + fixedSum fb m.fixedBaseScalars.toList =
+          pairSum (scalars.toList.zip bases.toList) + fixedSum fb fixed.toList + termSum L
+  | [], bases, scalars, fixed, m, hs, hn, _, _, h => by
+      -- The loop returns its arrays.
+      simp only [KzgAcc.fromDualMsm.processMsm, Except.ok.injEq] at h
+      subst h
+      exact ⟨hs, hn, by simp [termSum]⟩
+  | (label, s, b) :: rest, bases, scalars, fixed, m, hs, hn, hnd, hdis, h => by
+      -- Strategy: the two kinds of step as `hins` and `hpush` (each the induction hypothesis
+      -- plus the value of the step), then a case on the label picks the step the Reference
+      -- takes; the `else` branches of `sameFixedBase` panic, so `h` excludes them.
+      -- The step that moves the term into the fixed map under `name`.
+      have hins : ∀ name : String, movedName pre label = some name →
+          KzgAcc.fromDualMsm.sameFixedBase (p := p) (G₂ := G₂) (Gₜ := Gₜ) fb name b = true →
+          KzgAcc.fromDualMsm.processMsm (G₂ := G₂) (Gₜ := Gₜ) rest pre fb bases scalars
+            (accMapInsert fixed name s) = .ok m →
+          AccMsmWellSized m ∧
+            (∀ e ∈ m.fixedBaseScalars.toList, (fb.findIdx? (fun b => b.1 == e.1)).isSome = true) ∧
+            pairSum (m.scalars.toList.zip m.bases.toList) + fixedSum fb m.fixedBaseScalars.toList =
+              pairSum (scalars.toList.zip bases.toList) + fixedSum fb fixed.toList +
+                termSum ((label, s, b) :: rest) := by
+        intro name hname hsame hrec
+        obtain ⟨hfound, hlook⟩ := sameFixedBase_spec fb name b hsame
+        rw [List.filterMap_cons, hname] at hnd hdis
+        obtain ⟨hnot, hnd'⟩ := List.nodup_cons.1 hnd
+        obtain ⟨h1, h2, h3⟩ := processMsm_spec pre fb rest bases scalars _ m hs
+          (fun e he => by
+            rcases mem_accMapInsert fixed name s e he with rfl | he'
+            · exact hfound
+            · exact hn e he')
+          hnd'
+          (fun e he => by
+            rcases mem_accMapInsert fixed name s e he with rfl | he'
+            · exact hnot
+            · exact fun h => hdis e he' (List.mem_cons_of_mem _ h))
+          hrec
+        refine ⟨h1, h2, ?_⟩
+        have hall : ∀ e ∈ fixed.toList, (e.1 == name) = false := fun e he => by
+          have := hdis e he
+          simp only [List.mem_cons, not_or] at this
+          simpa using this.1
+        have hfs : fixedSum fb (accMapInsert fixed name s).toList =
+            fixedSum fb fixed.toList + s • Additive.ofMul b := by
+          unfold accMapInsert
+          rw [← hlook]
+          simpa using fixedSum_go fb name s fixed.toList hall
+        rw [h3, hfs]
+        simp only [termSum, List.map_cons, List.sum_cons]
+        abel
+      -- The step that keeps the term in the variable part.
+      have hpush : movedName pre label = none →
+          KzgAcc.fromDualMsm.processMsm (G₂ := G₂) (Gₜ := Gₜ) rest pre fb (bases.push b)
+            (scalars.push s) fixed = .ok m →
+          AccMsmWellSized m ∧
+            (∀ e ∈ m.fixedBaseScalars.toList, (fb.findIdx? (fun b => b.1 == e.1)).isSome = true) ∧
+            pairSum (m.scalars.toList.zip m.bases.toList) + fixedSum fb m.fixedBaseScalars.toList =
+              pairSum (scalars.toList.zip bases.toList) + fixedSum fb fixed.toList +
+                termSum ((label, s, b) :: rest) := by
+        intro hname hrec
+        rw [List.filterMap_cons, hname] at hnd hdis
+        obtain ⟨h1, h2, h3⟩ := processMsm_spec pre fb rest (bases.push b) (scalars.push s) fixed m
+          (by simp [hs]) hn hnd hdis hrec
+        refine ⟨h1, h2, ?_⟩
+        have hlen : scalars.toList.length = bases.toList.length := by simp [hs]
+        rw [h3]
+        simp only [Array.toList_push, List.zip_append hlen, pairSum, List.map_append,
+          List.sum_append, termSum, List.map_cons, List.sum_cons, List.zip_cons_cons,
+          List.zip_nil_left, List.map_nil, List.sum_nil, add_zero]
+        abel
+      cases label with
+      | fixed i =>
+          simp only [KzgAcc.fromDualMsm.processMsm] at h
+          split_ifs at h with hsame
+          exact hins _ rfl hsame h
+      | permutation i =>
+          simp only [KzgAcc.fromDualMsm.processMsm] at h
+          split_ifs at h with hsame
+          exact hins _ rfl hsame h
+      | custom str =>
+          simp only [KzgAcc.fromDualMsm.processMsm] at h
+          split_ifs at h with hG hsame
+          · exact hins "-G" (by simp [movedName, hG]) hsame h
+          · exact hpush (by simp [movedName, hG]) h
+      | advice i => exact hpush rfl h
+      | instance_ i => exact hpush rfl h
+      | noLabel => exact hpush rfl h
+
 /-- **`from_dual_msm` keeps both values** when it does not panic and labels are distinct.
-    Proof: induction on `processMsm`; each moved term is looked up by `sameFixedBase` to the
-    same base; `hd` rules out an overwrite. -/
+    * In words: if `fromDualMsm` returns an accumulator and no verifying-key label occurs twice
+      on a side, the accumulator is well sized, names only bases of `fb`, and each side
+      evaluates to the value of the corresponding side of the dual MSM.
+    * Hypotheses: `hd`, no repeated verifying-key label (hazard H6: `accMapInsert` overwrites,
+      where the circuit adds); `h`, no panic (each moved base is the one `fb` holds).
+    * Does not say anything when a label repeats: then the value is in general different.
+    * Proof: `processMsm_spec` on each side from empty arrays; its premise "no name repeated"
+      is `hd` through `nodup_filterMap_of` and `labelKey_of_movedName`; `termSum` of a side is
+      `sideValue` additively (`ofMul_list_prod`). -/
 theorem eval_fromDualMsm (d : DualMSM (Fr p) G₁ G₂ Gₜ) (pre : String)
     (fb : Array (String × G₁)) (a : KzgAcc (Fr p) G₁ G₂ Gₜ) (hd : FixedLabelsDistinct d)
     (h : KzgAcc.fromDualMsm d pre fb = .ok a) :
     WellSized a ∧ NamesIn fb a ∧ a.lhs.eval fb = sideValue (DualMSM.split d).1 ∧
       a.rhs.eval fb = sideValue (DualMSM.split d).2 := by
-  sorry
+  -- Strategy: 1. `hd` with `labelKey` (its local `key`, by definition), then the name form of
+  -- it; 2. a side's value is its `termSum`; 3. unfold the `do` block: two non-panicking runs of
+  -- `processMsm`, read by `processMsm_spec`.
+  -- Step 1.
+  obtain ⟨hd1, hd2⟩ := hd
+  have hk1 : ((DualMSM.split d).1.toList.filterMap (fun t => labelKey t.1)).Nodup := hd1
+  have hk2 : ((DualMSM.split d).2.toList.filterMap (fun t => labelKey t.1)).Nodup := hd2
+  have hnodup : ∀ side : Array (CommitmentLabel × Fr p × G₁),
+      (side.toList.filterMap (fun t => labelKey t.1)).Nodup →
+      (side.toList.filterMap (fun t => movedName pre t.1)).Nodup := fun side hk =>
+    nodup_filterMap_of _ _
+      (fun t ht => by
+        rcases t with ⟨l, s, b⟩
+        cases l <;> simp only [movedName, labelKey] at ht ⊢
+        all_goals first | rfl | (split_ifs at ht ⊢ <;> simp_all) | simp at ht)
+      (fun t t' x ht ht' => labelKey_of_movedName pre t.1 t'.1 x ht ht') _ hk
+  -- Step 2.
+  have hval : ∀ side : Array (CommitmentLabel × Fr p × G₁),
+      Additive.ofMul (sideValue side) = termSum side.toList := fun side => by
+    unfold sideValue termSum
+    rw [ofMul_list_prod, List.map_map]
+    rfl
+  -- Step 3.
+  unfold KzgAcc.fromDualMsm at h
+  simp only [bind, Except.bind, pure, Except.pure] at h
+  split at h
+  · cases h
+  · rename_i l hl
+    split at h
+    · cases h
+    · rename_i r hr
+      cases h
+      obtain ⟨hl1, hl2, hl3⟩ := processMsm_spec pre fb _ #[] #[] #[] l rfl (by simp) (hnodup _ hk1)
+        (by simp) hl
+      obtain ⟨hr1, hr2, hr3⟩ := processMsm_spec pre fb _ #[] #[] #[] r rfl (by simp) (hnodup _ hk2)
+        (by simp) hr
+      refine ⟨⟨hl1, hr1⟩, fun e he => ?_, ?_, ?_⟩
+      · rcases List.mem_append.1 he with he | he
+        · exact hl2 e he
+        · exact hr2 e he
+      · apply Additive.ofMul.injective
+        rw [ofMul_eval _ _ hl1, hl3, hval]
+        simp [pairSum, fixedSum]
+      · apply Additive.ofMul.injective
+        rw [ofMul_eval _ _ hr1, hr3, hval]
+        simp [pairSum, fixedSum]
 
 /-! ## Lemma C: bad folding scalars, as counts -/
 
