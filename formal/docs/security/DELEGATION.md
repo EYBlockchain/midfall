@@ -1,5 +1,8 @@
 # Prompts for an orchestrator and a worker
 
+> To finish from the state of 2026-12-27 (commit 49177742), use FINISH-PROMPT.md: it replaces
+> §1 below; the worker template of §2 still applies.
+
 How to continue the security skeleton with two models: an **orchestrator** (Kimi) that plans,
 checks and accepts work, and **workers** (DeepSeek) that each do one small task. Both need a
 shell and file editing in this worktree, run from the repository root.
