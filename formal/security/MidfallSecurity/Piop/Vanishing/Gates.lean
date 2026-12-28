@@ -544,7 +544,10 @@ include P
     `extract` evaluates on the rows. -/
 noncomputable def extractEnv (C : Circuit (Fr p)) (τ : Fr p) (N : ℕ) (ms : List (Msg (Fr p) G₁))
     (ρ : Reps (P := P) τ N ms) (chal inst : Array (Fr p)) : PolyEnv (Fr p) :=
-  C.polyEnv chal inst ρ.poly
+  C.polyEnv chal inst fun c =>
+    match advicePos C.cs c with
+    | some j => ρ.poly j
+    | none => 0
 
 /-- **The extracted environment interpolates the extracted tables.**
     * In words: `extractEnv` interpolates the tables of `C` with the witness `extract C τ N ms ρ`
@@ -552,10 +555,8 @@ noncomputable def extractEnv (C : Circuit (Fr p)) (τ : Fr p) (N : ℕ) (ms : Li
     * Hypotheses: `hω`, the generator is a primitive `n`-th root.
     * Does not say: that the extracted witness satisfies anything.
     * Proof: `interpolates_polyEnv`. Past the advice columns both read `0`
-      (`advicePos_eq_none_of_le`). On the advice columns: LEFT OPEN since statement change C15
-      (2026-12-27), and false for keys out of phase order: Core's `extract` now reads column `c`
-      from message `advicePos C.cs c`, `extractEnv` still from message `c`. They agree on keys in
-      phase order (`extract_advice_of_order`). `extractEnv` needs the same reindexing. -/
+      (`advicePos_eq_none_of_le`). On the advice columns both read the polynomial of message
+      `advicePos C.cs c` (statement change C15). -/
 theorem interpolates_extractEnv (C : Circuit (Fr p)) (τ : Fr p) (N : ℕ)
     (ms : List (Msg (Fr p) G₁)) (ρ : Reps (P := P) τ N ms) (chal inst : Array (Fr p))
     (hω : IsPrimitiveRoot C.ω C.n) :
@@ -563,15 +564,8 @@ theorem interpolates_extractEnv (C : Circuit (Fr p)) (τ : Fr p) (N : ℕ)
       (C.tables chal inst (extract (P := P) C τ N ms ρ)) C.n := by
   -- `interpolates_polyEnv`; the advice by unfolding `extract`.
   refine interpolates_polyEnv C chal inst _ _ hω (fun c hc j _ => ?_) (fun c hc j _ => ?_)
-  · -- LEFT OPEN since C15: false as stated for keys out of phase order. Counterexample: two
-    -- advice columns with phases `[1, 0]` (so `adviceCommitOrder = [1, 0]` and
-    -- `advicePos cs 0 = some 1`), message 0 with the constant polynomial `0`, message 1 with the
-    -- constant `1`: `extract` gives column 0 the value `1` on every row, `extractEnv` the
-    -- polynomial `0`. Fix, for the owner (a change of the definition `extractEnv`, checked to
-    -- compile with this case then `cases advicePos C.cs c <;> simp`):
-    -- `C.polyEnv chal inst fun c => match advicePos C.cs c with | some j => ρ.poly j | none => 0`.
-    sorry
-  · simp only [extract, advicePos_eq_none_of_le hc]
+  · cases h : advicePos C.cs c <;> simp_all [extract, h]
+  · cases h : advicePos C.cs c <;> simp_all [extract, advicePos_eq_none_of_le hc]
 
 /-- **The same, from the key.**
     * In words: if `vk` is the key of `C` (`KeyOf`), the extracted environment interpolates the
