@@ -29,7 +29,8 @@ and `G1CodecLaws` (`Spec/Assumptions/Codec.lean`).
 ## The main declarations
 `commit`, `SrsOf`, `EnvOk`, `DeltaOf`, `DomainOk`, `KeyShape`, `SelectorsLinear`,
 `QueriesConsistent`, `LookupSelectorsBoolean`, `PermutationOk`, `maxLookupInputs`, `KeyOf`, `Rep`,
-`RepOf`, `Reps`, `Reps.poly`, `extract`.
+`RepOf`, `Reps`, `Reps.poly`, `adviceCommitOrder`, `advicePos`, `extract`, `advicePos_of_order`,
+`advicePos_eq_none_of_le`, `extract_advice_of_order`.
 
 ## How to read it
 `KeyOf C F τ N vk`: `vk` is the key of circuit `C` for the profile `F` under the setup secret `τ`,
@@ -207,6 +208,56 @@ structure KeyOf (C : Circuit (Fr p)) (F : Features) (τ : Fr p) (N : ℕ)
 
 /-! ### Coefficients (the algebraic group model) -/
 
+/-- The advice columns in the order a proof commits to them: phase by phase
+    (`ConstraintSystem.phases`), in column order inside a phase (`Schedule.phaseColumns`). These
+    are the first messages of the read schedule (`Schedule.commitReads`), one point each. Used by
+    `advicePos` (statement change C15). -/
+def adviceCommitOrder {F : Type} (cs : ConstraintSystem F) : List ℕ :=
+  cs.phases.flatMap (Midfall.Reference.Schedule.phaseColumns cs)
+
+/-- The position of advice column `c`'s commitment among the messages of a proof: its index in
+    `adviceCommitOrder`, or `none` if the column is not committed (no phase, or not an advice
+    column). Used by `extract` (statement change C15). -/
+def advicePos {F : Type} (cs : ConstraintSystem F) (c : ℕ) : Option ℕ :=
+  (adviceCommitOrder cs).idxOf? c
+
+/-- **In phase order, column `c` is message `c`.**
+
+    * In words: if the commitments of the advice columns come in column order
+      (`VerifyingKey.WellFormed.advicePhaseColumnOrder`, unfolded), then advice column `c` below
+      `numAdviceColumns` is committed at position `c`, and no other column is committed.
+    * Hypotheses: `h`, the order condition; `hc`, a column index below the number of columns.
+    * Does not say: anything for keys out of phase order.
+    * Proof: `List.idxOf?_eq_some_iff` on `List.range`. -/
+theorem advicePos_of_order {F : Type} {cs : ConstraintSystem F}
+    (h : adviceCommitOrder cs = List.range cs.numAdviceColumns) {c : ℕ}
+    (hc : c < cs.numAdviceColumns) : advicePos cs c = some c := by
+  -- Entry `j` of `List.range n` is `j`, so `c` is first found at `c`.
+  rw [advicePos, h, List.idxOf?_eq_some_iff]
+  refine ⟨by simpa using hc, by simp, fun j hj => ?_⟩
+  simp only [List.getElem_range]
+  omega
+
+/-- **Only advice columns are committed.**
+
+    * In words: a column index at or past `numAdviceColumns` has no position among the
+      commitments, so `extract` reads it as `0`.
+    * Hypotheses: `hc`, the index is not an advice column.
+    * Does not say: that every advice column is committed (a column with no phase is not).
+    * Proof: every entry of `adviceCommitOrder` comes from `List.range numAdviceColumns`
+      (`Schedule.phaseColumns`), so `c` is not in it (`List.idxOf?_eq_none_iff`). -/
+theorem advicePos_eq_none_of_le {F : Type} {cs : ConstraintSystem F} {c : ℕ}
+    (hc : cs.numAdviceColumns ≤ c) : advicePos cs c = none := by
+  -- A member of `adviceCommitOrder` is some `a < numAdviceColumns` kept by the filter.
+  rw [advicePos, List.idxOf?_eq_none_iff]
+  intro hmem
+  simp only [adviceCommitOrder, Midfall.Reference.Schedule.phaseColumns, List.mem_flatMap,
+    List.mem_filterMap, List.mem_range] at hmem
+  obtain ⟨_, _, a, ha, hsome⟩ := hmem
+  split_ifs at hsome with h
+  simp only [Option.some.injEq] at hsome
+  omega
+
 section Coefficients
 
 include P
@@ -243,12 +294,40 @@ noncomputable def Reps.poly {τ : Fr p} {N : ℕ} {ms : List (Msg (Fr p) G₁)}
   else 0
 
 /-- The extractor (straight-line, decision S7): advice column `c` at row `i` is the polynomial of
-    message `c`, evaluated at `ω ^ i`. CRUDE: uses that the advice commitments are the first
-    `numAdviceColumns` messages in column order (`TraceKey`'s phase order, `advicePhaseColumnOrder`);
-    layer A/F to replace the index by the schedule's position. -/
+    the message that commits to column `c`, evaluated at `ω ^ i`. That message is at position
+    `advicePos C.cs c`: the commitments come phase by phase (statement change C15, 2026-12-27;
+    before it, `extract` read message `c`, which is the same only for keys whose advice columns
+    are in phase order, `extract_advice_of_order`). A column with no commitment reads `0`. -/
 noncomputable def extract (C : Circuit (Fr p)) (τ : Fr p) (N : ℕ) (ms : List (Msg (Fr p) G₁))
     (ρ : Reps (P := P) τ N ms) : Assignment (Fr p) where
-  advice c i := if c < C.cs.numAdviceColumns then (ρ.poly c).eval (C.ω ^ i) else 0
+  advice c i :=
+    match advicePos C.cs c with
+    | some j => (ρ.poly j).eval (C.ω ^ i)
+    | none => 0
+
+/-- **In phase order, `extract` reads as before C15.**
+
+    * In words: for a key whose advice columns are in phase order, the extracted advice column
+      `c` is the polynomial of message `c` below `numAdviceColumns`, and `0` from there on: the
+      definition of `extract` before statement change C15. So C15 changes nothing on such keys
+      (the generator's keys satisfy the order condition).
+    * Hypotheses: `h`, the order condition on the circuit's constraint system.
+    * Does not say: anything for keys out of phase order (there C15 is the correction).
+    * Proof: `advicePos_of_order` below the number of columns; past it, `c` is not in
+      `List.range`, so `advicePos` is `none`. -/
+theorem extract_advice_of_order (C : Circuit (Fr p)) (τ : Fr p) (N : ℕ)
+    (ms : List (Msg (Fr p) G₁)) (ρ : Reps (P := P) τ N ms)
+    (h : adviceCommitOrder C.cs = List.range C.cs.numAdviceColumns) (c i : ℕ) :
+    (extract (P := P) C τ N ms ρ).advice c i =
+      if c < C.cs.numAdviceColumns then (ρ.poly c).eval (C.ω ^ i) else 0 := by
+  -- Cases on `c < numAdviceColumns`.
+  simp only [extract]
+  split_ifs with hc
+  · rw [advicePos_of_order h hc]
+  · have hnone : advicePos C.cs c = none := by
+      rw [advicePos, h, List.idxOf?_eq_none_iff]
+      simpa using hc
+    rw [hnone]
 
 end Coefficients
 
