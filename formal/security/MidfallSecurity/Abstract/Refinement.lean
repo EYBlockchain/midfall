@@ -1,4 +1,10 @@
 import MidfallSecurity.Abstract.Accepts
+import MidfallSecurity.Abstract.RunChain
+import MidfallSecurity.Abstract.RowIdentities
+import MidfallSecurity.Abstract.RowNamed
+import MidfallSecurity.Abstract.RowLinearize
+import MidfallSecurity.Abstract.RowOpening
+import MidfallSecurity.Abstract.RowPairing
 import Midfall.Proofs.Algebra.Schedule.Facts
 
 /-!
@@ -21,6 +27,7 @@ set_option autoImplicit false
 namespace Midfall.Security.Abstract
 
 open Midfall Midfall.Halo2 Midfall.Lowering Midfall.Reference Midfall.Reference.Schedule
+open Midfall.Proofs.Algebra.Stages (traceOf algebraOf Reads)
 
 variable {p : ℕ} [Fact (Nat.Prime p)] {G₁ G₂ Gₜ : Type}
   [Group G₁] [Group G₂] [Group Gₜ]
@@ -139,7 +146,79 @@ theorem verify_refines_abs (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Fe
       ∃ ms : List (Msg (Fr p) G₁), π = msgsWire E ms ∧ ms.map Msg.slot = schedule vk F ∧
         ∃ V : Abs.Values (Fr p) G₁,
           Abs.Accepts E F vk τ (Abs.challenges H E F vk inst ms) inst (Abs.parse vk F ms) V := by
-  -- Strategy: as in the docstring, stage by stage.
-  sorry
+  -- Strategy: (1) M0 gives the scheduled messages `ms` and `verifyMsgs = ok`; (2) the run is
+  -- cut into its records (`runOk_of_verifyMsgs`); (3) the first half's challenges are the
+  -- chain's (`challenge_eq`), its records are made by name from typed reads `rd` whose
+  -- evaluations and limbs are the parse's (`run_reads`), and the opening's challenges and reads
+  -- are the chain's and the parse's (`challenge_eq_open`); (4) the values `V` are built from the
+  -- records; (5) each field is its row lemma, rewritten with the equalities of step 3.
+  intro hv
+  -- Step 1.
+  obtain ⟨ms, hπ, hms, hvm⟩ := (verify_iff_scheduled E H F params vk hE hk.pointSets inst π).1 hv
+  refine ⟨ms, hπ, hms, ?_⟩
+  -- Step 2.
+  obtain ⟨tr, alg, qs, a, b, c, hR⟩ := runOk_of_verifyMsgs E H F params vk inst ms hvm
+  obtain ⟨t₁, hrun, t₂, t₃, t₄, hA, hB, hC, -⟩ := hR.runs
+  -- Step 3.
+  obtain ⟨hu, hθ, hβ, hγ, htr, hy, hx⟩ :=
+    challenge_eq E H F vk inst ms hE hk hms hni tr alg t₁ hrun
+  obtain ⟨hx1, hx2, hx3, hx4, hf, hq, hpi⟩ :=
+    challenge_eq_open E H F params vk inst ms hE hk hms hni tr alg qs a b c hR
+  obtain ⟨ids, hids⟩ := ids_of_linearize E F vk inst tr alg qs hR.lin
+  have hlast := fun hxn hsf => linLast_row E F vk inst tr alg qs ids hxn hsf hids hR.lin
+  obtain ⟨rd, rfl, rfl, hpts, hev, hevp, hlimbs⟩ :=
+    run_reads E H F vk inst ms hE hk hms hni tr alg t₁ hrun
+  have hlast := hlast rfl rfl
+  have hqs := queries_row E F vk inst hE hk rd hpts hev qs hR.lin
+  obtain ⟨hfx, ⟨ie, hie1, hie2⟩, hae, hpc, hpe, hle, hte⟩ := algebraOf_named vk F inst hk rd hev
+  obtain ⟨sets, hg, hfresh, hfe, hfc, hvv⟩ := opening_rows E F hE qs a b c t₁ t₂ t₃ t₄ hA hB hC
+  have hpair := pairing_row E F τ a b c t₃ t₄ hC ((pairing_iff τ params hs c.dual).1 hR.check)
+  obtain ⟨bf, hbf, -⟩ := hk.blinding
+  have hx' : rd.x = (Abs.challenges H E F vk inst ms).x := hx
+  have huser : (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd).challenges =
+      (Abs.challenges H E F vk inst ms).user := Array.toList_inj.1 hu
+  -- The identity values, in the form of `identities_eq`.
+  have hids' := hids
+  rw [hie1, hae, hpe, hle, hte, huser] at hids'
+  rw [hevp] at hfx hie2 hpc
+  rw [hx'] at hie2
+  have hI := identities_eq (δ := E.delta) (vk := vk) (F := F) (inst := inst)
+    (ch := Abs.challenges H E F vk inst ms) (evals := (Abs.parse vk F ms).evals) (hk := hk)
+    (fx := _) (ie := ie) (pc := _)
+    (ae := (Formulas.splitEvals vk F (Abs.parse vk F ms).evals).advice.toArray)
+    (pe := (permSetsOf (Formulas.splitEvals vk F (Abs.parse vk F ms).evals).perm
+      (permSets vk)).toArray)
+    (le := ((Formulas.splitEvals vk F (Abs.parse vk F ms).evals).lookups.map fun ev =>
+      (⟨ev.1, ev.2.1.toArray, ev.2.2.1, ev.2.2.2⟩ : Logup.Evals (Fr p))).toArray)
+    (te := ((Formulas.splitEvals vk F (Abs.parse vk F ms).evals).trash.map fun t =>
+      (⟨t⟩ : Trash.Eval (Fr p))).toArray)
+    (hfx := hfx) (hie := hie2) (hae := by simp) (hpc := hpc) (hpe := by simp) (hle := by simp)
+    (hte := by simp) (ids := ids)
+    (h := by rw [← hevp, ← hx', ← hβ, ← hγ, ← hθ, ← htr]; exact hids')
+  -- Step 4 and 5.
+  refine ⟨{ tri := Formulas.lagrangeOf vk.domain bf (Abs.challenges H E F vk inst ms).x
+            ids := ids
+            linCom := Abs.linComOf vk (Abs.challenges H E F vk inst ms).x
+              (Abs.challenges H E F vk inst ms).y (Abs.parse vk F ms).limbs ids
+            linEval := Abs.linEvalOf (Abs.challenges H E F vk inst ms).y ids
+            queries := Abs.claimsOf qs
+            sets := sets
+            fEval := b.fEval
+            finalCom := c.finalCom.eval
+            v := c.v }, ?_⟩
+  exact
+    { lagrange := ⟨bf, hbf, rfl⟩
+      identities := hI.1
+      linEval := rfl
+      linCom := rfl
+      queries := by rw [← hx']; exact hqs
+      linLast := by rw [← hx, ← hy, ← hlimbs]; exact hlast
+      grouped := hg
+      x3Fresh := by rw [← hx3]; exact hfresh
+      fEval := by rw [← hx2, ← hq, ← hx3]; exact hfe
+      finalCom := by rw [← hx4, ← hx1, ← hf]; exact hfc
+      v := by rw [← hx4, ← hq]; exact hvv
+      pairing := by rw [← hpi, ← hx3]; exact hpair
+      denominators := hI.2 }
 
 end Midfall.Security.Abstract

@@ -1,36 +1,38 @@
-import MidfallSecurity.Abstract.Accepts
+import MidfallSecurity.Abstract.Chain
 
 /-!
-# Own formulas for rows M2 to M6 of `Abs.Accepts` (layer A) — DRAFT, not wired in
+# Own formulas for rows M2 to M6 of `Abs.Accepts` (layer A)
 
 * What this file is: the values the verifier computes in rows M2 (Lagrange and instance values)
   and M3 to M6 (gate, permutation, LogUp and trash identities), written as formulas of the
   parsed proof's evaluations (`Abs.Proof.evals`), the challenges (Core's `Challenges`), the
-  public inputs and the key. They are meant to replace the two **[stand-in]** fields of
-  `Abs.Accepts` (`lagrange`, `identities`), which call the Reference's `lagrangeTriple` and
-  `partiallyEvaluateIdentities` against SECURITY-SPEC §8 rule V4.
-* What it is for: the main session decides whether to swap them into `Abs.Accepts`; nothing
-  imports this file yet. Chapter A §8 records the test against the Reference on the toy runs of
-  `Witness/` (all equal).
-* Where it sits: imports `Abstract/Accepts`. It calls no verifier function on proof data. It
-  reuses key-only Reference helpers that compute the shape of the key: `blindingFactors`,
-  `chunkByDegree`, `hasSimpleSelectorCol`, `getAnyQueryIndex`, and the counts of
-  `Spec/Schedule` (`committedInstanceEvals`, `fixedEvals`, `permSets`, `helperCounts`).
+  public inputs and the key. Since wave 2 (decision S18(b), 2026-12-27) they are the fields
+  `lagrange`, `identities` and `denominators` of `Abs.AcceptsZS` and `Abs.Accepts`
+  (`Abstract/Accepts.lean`), in place of the two former stand-ins that called the Reference's
+  `lagrangeTriple` and `partiallyEvaluateIdentities` (against SECURITY-SPEC §8 rule V4).
+* What it is for: the right-hand side of T1. Chapter A §8 records the test against the
+  Reference on the toy runs of `Witness/` (all equal); `Abstract/FormulasCheck.lean` keeps a
+  small part of it as `#guard` checks on the Reference's own fixtures.
+* Where it sits: imports `Abstract/Chain` (for Core's `Challenges`); imported by
+  `Abstract/Accepts`. It calls no verifier function on proof data. It reuses key-only Reference
+  helpers that compute the shape of the key: `blindingFactors`, `chunkByDegree`,
+  `hasSimpleSelectorCol`, `getAnyQueryIndex`, and the counts of `Spec/Schedule`
+  (`committedInstanceEvals`, `fixedEvals`, `permSets`, `helperCounts`).
 * Main declarations: `omegaPow`, `lag`, `lagrangeOf` (M2), `instanceEvalsOf` (M2), `splitEvals`,
   `fixedEvalsOf`, `evalE`, `gateValues` (M3), `permValues` (M4), `lookupValues`,
-  `lookupDenominators` (M5), `trashValues` (M6), `identitiesOf` (M3 to M6 in the verifier's
-  order).
+  `lookupDenominators`, `denominatorsOf` (M5), `trashValues` (M6), `identitiesOf` (M3 to M6 in
+  the verifier's order).
 * How to read it: every function returns `Option`; `none` is where the verifier panics on key
   data (a virtual selector, a missing query index, `csDegree < 3`, an unchunkable lookup). The
   LogUp helper identity is written without inverses (`Σ_j Π_{k≠j} f_k`); it agrees with the
   verifier's `product · f_j⁻¹` exactly when no `f_j = f_j(x) + β` is zero, and
-  `lookupDenominators` lists the `f_j`, so that the non-zero condition can be a field of
-  `Abs.Accepts` (the verifier panics on a zero, `logup.rs:460`).
+  `denominatorsOf` lists the `f_j`, so that the non-zero condition is a field of `Abs.Accepts`
+  (the verifier panics on a zero, `logup.rs:460`) and not of the zero-safe `Abs.AcceptsZS`.
 * What it does not do: prove anything. The equalities with `lagrangeTriple` and
-  `partiallyEvaluateIdentities` are tested on two toy runs (chapter A §8), not proved; the
-  proofs are the work of the T1 rows M2 to M6. The values are those of the verifier's reading,
-  for any domain record: the Lagrange values use the key's `omega`, `omegaInv` and
-  `barycentricWeight`, not a mathematical `ω` (equal under `DomainOk`).
+  `partiallyEvaluateIdentities` are tested (chapter A §8), not proved; the proofs are the work
+  of the T1 rows M2 to M6. The values are those of the verifier's reading, for any domain
+  record: the Lagrange values use the key's `omega`, `omegaInv` and `barycentricWeight`, not a
+  mathematical `ω` (equal under `DomainOk`).
 -/
 
 set_option autoImplicit false
@@ -256,6 +258,23 @@ def lookupValues (ae fe ie ch : Array (Fr p)) (tri : LagrangeTriple (Fr p)) (θ 
     h * fs.prod - ((List.range fs.length).map fun j => (fs.eraseIdx j).prod).sum
   pure ([(tri.l0 + tri.lLast) * zx] ++ helpers ++
     [((zωx - zx - s * hz.sum) * (t + β) + m) * (1 - (tri.lLast + tri.lBlind))])
+
+/-- **M5, every LogUp denominator of a run**: the factors `f_j = f_j(x) + β` of every chunk of
+    every lookup, lookups in order, chunks in order, as `lookupValues` uses them. The named
+    evaluations are those of `identitiesOf` (same `splitEvals`, `instanceEvalsOf`,
+    `fixedEvalsOf`). `none` exactly where `identitiesOf` is `none` on the way to the lookups
+    (a key-data panic). The Rust verifier panics when one of them is zero (`logup.rs:460`); the
+    zero-safe verifier does not. -/
+def denominatorsOf (vk : VerifyingKey (Fr p) G₁) (F : Features) (inst : Array (Fr p))
+    (ch : Challenges (Fr p)) (evals : List (Fr p)) : Option (List (Fr p)) := do
+  let e := splitEvals vk F evals
+  let ie := (← instanceEvalsOf vk.cs vk.domain inst ch.x e.committed).toArray
+  let ae := e.advice.toArray
+  let fe := (fixedEvalsOf vk.cs e.fixedRead).toArray
+  let chunked ← vk.cs.lookups.toList.mapM fun l => (l.chunkByDegree vk.csDegree).toOption
+  let ds ← (e.lookups.zip chunked).mapM fun (ev, arg) =>
+    lookupDenominators ae fe ie ch.user ch.θ ch.β arg ev.2.1
+  pure (ds.flatten.flatten)
 
 /-! ### M6: trash -/
 

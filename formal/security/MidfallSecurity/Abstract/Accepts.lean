@@ -1,17 +1,24 @@
 import MidfallSecurity.Abstract.Chain
+import MidfallSecurity.Abstract.Formulas
 
 /-!
-# The abstract verifier `Abs.Accepts` (layer A, rows M2 to M9e) — crude skeleton
+# The abstract verifier `Abs.Accepts` (layer A, rows M2 to M9e)
 
 * What this file is: the verifier's checks as equations on field and group elements: a record
-  `Abs.Values` of the values the run computes, and `Abs.Accepts`, one field per row M2 to M9e of
-  R/01 (e.1). No bytes, no monad.
+  `Abs.Values` of the values the run computes, the zero-safe abstract verifier `Abs.AcceptsZS`,
+  one field per row M2 to M9e of R/01 (e.1), and `Abs.Accepts`, which adds the one condition the
+  Rust verifier has and the zero-safe one has not: no LogUp denominator is zero. No bytes, no
+  monad.
 * What it is for: the right-hand side of T1 (`Abstract/Refinement`); layers B to E read its fields.
-* Where it sits: imports `Abstract/Chain`.
-* Main declarations: `Abs.Proof`, `Abs.parse`, `Abs.Values`, `Abs.Accepts`, `Abs.AcceptsZS`.
-* How to read it: rows marked **[stand-in]** state the row through a pure (transcript-free)
-  Reference helper instead of an own formula; they are to be replaced (chapter A, work table).
-* What it does not do: say which polynomial a value evaluates (layers B to E).
+* Where it sits: imports `Abstract/Chain` and the own formulas `Abstract/Formulas`.
+* Main declarations: `Abs.Proof`, `Abs.parse`, `Abs.Values`, `Abs.AcceptsZS`, `Abs.Accepts`.
+* How to read it: rows M2 to M6 are the own formulas of `Abstract/Formulas.lean` on the parsed
+  evaluations `pr.evals` (decision S18(b), 2026-12-27: before, they called the Reference's
+  `lagrangeTriple` and `partiallyEvaluateIdentities`, against rule V4). No field calls a
+  verifier function on proof data.
+* What it does not do: say which polynomial a value evaluates (layers B to E). Rows M8 and M9a
+  constrain only the points of the opening claims, not their commitments and evaluations
+  (chapter A §9): as written, the rows M8 to M9e do not tie `V.sets` to the proof.
 -/
 
 set_option autoImplicit false
@@ -92,23 +99,24 @@ def weights (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (c : Fr p) (n : Na
 def msm (ss : List (Fr p)) (qs : List G₁) : G₁ :=
   ((ss.zip qs).map fun e => gsmul e.1 e.2).prod
 
-/-- **The abstract verifier accepts**: one field per row of R/01 (e.1), M2 to M9e, on the values
-    `V`, the parsed proof `pr` and the challenges `ch`. The Rust verifier's own failure points on
-    proof data are fields (`noZeroDenominator`, `grouped`, `x3Fresh`). -/
-structure Abs.Accepts (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : VerifyingKey (Fr p) G₁)
-    (τ : Fr p) (ch : Challenges (Fr p)) (inst : Array (Fr p)) (pr : Abs.Proof (Fr p) G₁)
-    (V : Abs.Values (Fr p) G₁) : Prop where
-  /-- M2 [stand-in: `lagrangeTriple`]: the Lagrange values at `x`, as the verifier computes them
-      (all zero when `x^n = 1`, D13). -/
-  lagrange : lagrangeTriple vk ch.x (ch.x ^ vk.n) = .ok V.tri
-  /-- M3 to M6 [stand-in]: the identity values are those of the Reference's pure
-      `partiallyEvaluateIdentities` on the evaluations of `pr`; its only proof-data failure is
-      the LogUp zero denominator, so this field holds only when no `f_j(x) + β` is zero. -/
-  identities : ∃ (fx : Array (Fr p)) (ie ae : Array (Fr p))
-      (ps : Array (Permutation.SetEvaluated (Fr p))) (le : Array (Logup.Evals (Fr p)))
-      (te : Array (Trash.Eval (Fr p))) (pc : Permutation.CommonEvaluated (Fr p)),
-      partiallyEvaluateIdentities E.delta vk fx #[ie] #[ae] #[ps] #[le] #[te] pc ch.x
-        (ch.x ^ vk.n) ch.β ch.γ ch.θ ch.trash ch.user = .ok V.ids
+/-- **The zero-safe abstract verifier accepts**: one field per row of R/01 (e.1), M2 to M9e, on
+    the values `V`, the parsed proof `pr` and the challenges `ch`. Rows M2 to M6 are the own
+    formulas of `Abstract/Formulas.lean`; the LogUp helper identity there is written with
+    products, as the zero-safe verifier computes it, so no denominator condition. The verifier's
+    failure points on proof data in the opening are fields (`grouped`, `x3Fresh`). -/
+structure Abs.AcceptsZS (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (ch : Challenges (Fr p)) (inst : Array (Fr p))
+    (pr : Abs.Proof (Fr p) G₁) (V : Abs.Values (Fr p) G₁) : Prop where
+  /-- M2: the Lagrange values at `x`, by the own formula `Formulas.lagrangeOf`:
+      `l_last = L_{−(b+1)}(x)`, `l_blind = Σ_{j=1}^{b} L_{−j}(x)`, `l_0 = L_0(x)`, with `b` the
+      blinding factors and `L_r(x) = ω^r·(x^n − 1)·w/(x − ω^r)` (all zero when `x^n = 1`, D13). -/
+  lagrange : ∃ b, vk.cs.blindingFactors = .ok b ∧ V.tri = Formulas.lagrangeOf vk.domain b ch.x
+  /-- M3 to M6: the identity values, tagged with the fixed column of their gate's first simple
+      selector (gates) or untagged (permutation, LogUp, trash), are the own formulas
+      `Formulas.identitiesOf` on the parsed evaluations, the public inputs and the challenges.
+      `identitiesOf` is `none` exactly at the key-data panics, so this field also says that
+      there is none. -/
+  identities : Formulas.identitiesOf E.delta vk F inst ch pr.evals = some V.ids.toList
   /-- M7: the linearisation. Value `j` of `ids` weighted by `y^(m-1-j)`; tagged values go to the
       scalar of their fixed commitment, untagged ones to the claimed value. -/
   linEval : V.linEval = - ((List.range V.ids.size).map fun j =>
@@ -148,12 +156,14 @@ structure Abs.Accepts (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : Ve
   /-- M9e: the pairing equation in `G₁` form, `τ·pi = Cfin + x3·pi − v·g₁`. -/
   pairing : gsmul τ pr.pi = V.finalCom * gsmul ch.x3 pr.pi * (gsmul V.v P.g₁)⁻¹
 
-/-- The zero-safe abstract verifier: `Abs.Accepts` with the LogUp values computed by products
-    (`ZeroSafe.lean`), so no non-zero-denominator condition. [stand-in: same fields; the
-    `identities` field is to use `partiallyEvaluateIdentitiesVia` with zero-safe partials.] -/
-def Abs.AcceptsZS (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : VerifyingKey (Fr p) G₁)
+/-- **The abstract verifier accepts** (the Rust verifier's): the zero-safe abstract verifier,
+    and no LogUp denominator `f_j(x) + β` is zero (the Rust verifier panics on one,
+    `logup.rs:460`). SECURITY-SPEC §7.1: soundness drops this condition, completeness assumes
+    it, and the zero-safe verifier refines `Abs.AcceptsZS`, which is this structure without it. -/
+structure Abs.Accepts (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : VerifyingKey (Fr p) G₁)
     (τ : Fr p) (ch : Challenges (Fr p)) (inst : Array (Fr p)) (pr : Abs.Proof (Fr p) G₁)
-    (V : Abs.Values (Fr p) G₁) : Prop :=
-  Abs.Accepts E F vk τ ch inst pr V
+    (V : Abs.Values (Fr p) G₁) : Prop extends Abs.AcceptsZS E F vk τ ch inst pr V where
+  /-- M5: every LogUp denominator of the run is non-zero. -/
+  denominators : ∃ ds, Formulas.denominatorsOf vk F inst ch pr.evals = some ds ∧ ∀ d ∈ ds, d ≠ 0
 
 end Midfall.Security.Abstract

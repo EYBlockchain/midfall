@@ -1,13 +1,12 @@
 # A. Abstract verifier and refinement (T1) — crude skeleton
 
 Status: crude skeleton (2026-12-24), written under a 20-minute limit set by the user; proof wave
-of 2026-12-27 (phase 1 and W2.A1 done, `blocks_injective` proved, own formulas for M2 to M6
-drafted and tested, §8). Files:
-`formal/security/MidfallSecurity/Abstract/{Local,Chain,Accepts,Refinement}.lean`. All four build
-with `lake build MidfallSecurity.Abstract.Refinement`. The draft
-`Abstract/Formulas.lean` is imported by nothing (build it with
-`lake build MidfallSecurity.Abstract.Formulas`). Proofs are `sorry` except where marked
-**[proved]**. Source: R/01 (a), (c), (e); SECURITY-SPEC §3, §5, §7.1.
+of 2026-12-27: phase 1, W2.A1 (Core's `KeyShape`, S18(a)) and W2.A2 (own formulas for M2 to M6
+wired into `Abs.Accepts`, S18(b)) done, `blocks_injective` proved, `verify_refines_abs` cut into
+row lemmas (§10), and a vacuity of rows M8 and M9a found (§9, proposal C12). Files:
+`formal/security/MidfallSecurity/Abstract/{Local,Chain,Formulas,Accepts,Run,RunChain,Row*,
+Refinement}.lean`; all build with `lake build MidfallSecurity.Abstract.Refinement`. Proofs are
+`sorry` except where marked **[proved]**. Source: R/01 (a), (c), (e); SECURITY-SPEC §3, §5, §7.1.
 
 ## 1. What the verifier computes
 
@@ -32,17 +31,17 @@ All are **[compiled]**.
 | Lean name | File | Mark |
 |---|---|---|
 | `Challenges`, `EnvOk`, `SrsOf` | Core (`Core/Challenges.lean`, `Core/Key.lean`) | Core's since phase 1 (2026-12-27) |
-| `KeyShape` (stand-in, kept: Core's is stronger), `KeyShape.ofCore` | `Local.lean` | compiled; `ofCore` **[proved]**; `SrsOf` example proved |
+| `KeyShape` | Core (`Core/Key.lean`) | Core's since W2.A1 (S18(a)); the local stand-in and `KeyShape.ofCore` are removed; `SrsOf` example in `Local.lean` proved |
 | `rounds`, `blocks`, `chainDigests`, `chainQueries`, `queriesOf`, `Abs.challenges` | `Chain.lean` | definitions |
 | `squeezes_congr`, `chainDigests_congr` | `Chain.lean` | **[proved]** |
 | `challenge_eq` (M1) | `Chain.lean` | compiled |
 | `verify_congr_of_queries` | `Chain.lean` | compiled |
 | `blocks_injective` (with `blocks_go_cons`, `blocks_go_inj`, `rounds_sum`, `rounds_ne_nil`, `foldl_frToInputBE`, `bytes_cancel_left`) | `Chain.lean` | **[proved]** |
-| `Abs.Proof`, `Abs.parse`, `Abs.Values`, `Abs.Accepts`, `Abs.AcceptsZS` | `Accepts.lean` | definitions |
+| `Abs.Proof`, `Abs.parse`, `Abs.Values`, `Abs.AcceptsZS` (structure, rows M2 to M9e), `Abs.Accepts` (extends it with `denominators`) | `Accepts.lean` | definitions; M2 to M6 by the own formulas since W2.A2 |
 | `verify_iff_scheduled` (M0) | `Refinement.lean` | **[proved]** |
 | `pairing_iff` (M9e, with `finrank_G₁_eq_one`, `ofMul_g₁_ne_zero`, `pairing_left_eq_zero`) | `Refinement.lean` | **[proved]** |
 | `verify_refines_abs` (T1, the → direction) | `Refinement.lean` | compiled |
-| `lagrangeOf`, `instanceEvalsOf`, `splitEvals`, `fixedEvalsOf`, `evalE`, `gateValues`, `permValues`, `lookupValues`, `lookupDenominators`, `trashValues`, `identitiesOf` (own M2 to M6, draft) | `Formulas.lean` | definitions, tested (§8), not wired in |
+| `lagrangeOf`, `instanceEvalsOf`, `splitEvals`, `fixedEvalsOf`, `evalE`, `gateValues`, `permValues`, `lookupValues`, `lookupDenominators`, `denominatorsOf`, `trashValues`, `identitiesOf` (own M2 to M6) | `Formulas.lean` | definitions, tested (§8), wired into `Abs.AcceptsZS` (W2.A2) |
 
 ```lean
 theorem verify_iff_scheduled (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
@@ -231,3 +230,78 @@ equality is evidence, not a proof. **Not swapped in:** `Abs.Accepts` is unchange
 would replace `lagrange` by `V.tri = lagrangeOf vk.domain bf ch.x` and `identities` by
 `identitiesOf E.delta vk F inst ch pr.evals = some V.ids.toList`, plus a field saying that every
 entry of `lookupDenominators` is non-zero. That is a statement change for the main session.
+
+## 9. Rows M8 and M9a constrain only points: the converse of T1 is false (proposal C12, 2026-12-27)
+
+**Found by** reading `Abs.AcceptsZS` against `multi_prepare` while cutting `verify_refines_abs`
+into row lemmas (wave 2, task A5): to build `V.sets` for the forward direction, the proof needs
+nothing from the run but the points.
+
+**What is free.** In `Abs.AcceptsZS` the values `V` are existential, and three parts of them are
+tied to nothing:
+
+* `queries` (M8) fixes the *points* of the claims, and `linLast` fixes the last claim. The
+  commitments and evaluations of the other claims are free.
+* `grouped` (M9a) says only that every claim's point is in some set's point list. The claims a
+  set batches (`S.2`, commitments and evaluations) are free; they need not be claims at all.
+* `fEval` (M9c) quantifies the polynomials `rs`; nothing says that `r_i` interpolates the
+  batched evaluations of set `i`, so `r_i(x3)`, and with it `V.fEval`, is arbitrary.
+
+**Counterexample (converse of T1).** Take any scheduled `ms` for which rows M2 to M7 have values
+(`identitiesOf … = some ids`, every LogUp denominator non-zero) and `x3` is no opening point.
+Let `X` be the list of the claim points, `u := pr.qEvals.getD 0 0`, and put
+
+* `V.queries` := the claims at the points of `queryShape`, with any commitments and values, the
+  last one `(x, linCom, linEval)`;
+* `V.sets := [(X, [(C, [])])]`: one set holding every point and one batched claim `C`;
+* `rs := [0]`, so `V.fEval = u / Π_{s ∈ X} (x3 − s)`, and `V.v` what the row `v` computes from
+  it. The weights are `weights E F x1 1 = [1]` and `weights E F x4 2 = [1, w]` (`powers` start at
+  1, and `truncate` keeps 1);
+* `C := τ·pi − x3·pi + V.v·g₁ − w·f_com` (additive notation).
+
+Then `V.finalCom = C + w·f_com`, and the pairing field reads `τ·pi = C + w·f_com + x3·pi −
+V.v·g₁`, which holds by the choice of `C`. Every field holds, whatever `pi` and the evaluations
+are. The Reference verifier rejects such proofs: on the toy run with a wrong `a(x)`
+(`Witness/GateLit`, `msgsBadEval`, §8), `verify` fails the pairing check, while `Abs.Accepts`
+holds with this `V`. So `Abs.Accepts … V` does not imply `verify … = ok`. The forward direction
+(T1 as stated) stays true but says little about the opening, and T3 can draw nothing from the
+pairing row of `Abs.Accepts` as it stands.
+
+**Proposed fix (for the main session; statement change, rows M8 to M9c).**
+
+1. M8: `V.queries = Formulas.claimsOf vk F ch pr V.linCom V.linEval`, an own formula that walks
+   `queryShape vk F` and takes for each shape `(slot, rot)` the point `rotateOmega x rot`, the
+   commitment by slot (the parsed point at the slot's place in the plan, `vk.fixedCommitments`,
+   `vk.permutation.commitments`, or the linearisation) and the evaluation by name in `pr.evals`.
+2. M9a: `V.sets = Formulas.setsOf (queryShape vk F) ch.x V.queries`, the grouping of
+   `constructIntermediateSets` written on slots and rotations (the Reference groups commitments
+   by slot, so the grouping is a function of the key's shapes and `x`), each set's claims in the
+   order `buildQ` batches them.
+3. M9c: replace the free `rs` by the interpolation condition: `r_i` has degree below `|S_i|` and
+   takes at each point `s_j` of set `i` the batched value `Σ_k x1^k·e_{k,j}` (or name
+   `Formulas.interp`, the Lagrange interpolant).
+
+The forward lemma `opening_rows` (`Abstract/RowOpening.lean`) would then state the run's sets
+and polynomials instead of existential ones; `queries_row` would state the commitments and
+values as well as the points. With 1 to 3 the converse of T1 becomes a candidate again (it still
+needs the grouping to succeed exactly when the run's does, D18).
+
+## 10. The cut of `verify_refines_abs` (2026-12-27)
+
+The proof of T1 in `Refinement.lean` is an assembly with no `sorry` of its own (about 90 lines).
+It builds `V` from the run, `tri := lagrangeOf vk.domain b ch.x`, `ids` from `linearize`,
+`linCom`/`linEval` from the own formulas `Abs.linComOf`/`Abs.linEvalOf`, `queries :=
+Abs.claimsOf qs`, the run's sets, `f(x3)`, final commitment and `v`, and closes each field by a
+row lemma rewritten with the challenge equalities:
+
+| Lemma | File | What it needs | Status |
+|---|---|---|---|
+| `runOk_of_verifyMsgs`, `ids_of_linearize` | `Run.lean` | unfolding of `verifyMsgs`, `prepare_split` | handed out |
+| `lagrangeTriple_eq` | `RowLagrange.lean` | `lIRange`, `batchInvert`, `rotateOmega` | handed out |
+| `algebraOf_named` | `RowNamed.lean` | the order of `ProtocolPlan.evals`, `TraceKey.evals`, `CountsAgree` | handed out |
+| `identities_eq` | `RowIdentities.lean` | M3 to M6 family by family; uses `lagrangeTriple_eq` | handed out |
+| `queries_row`, `linLast_row` | `RowLinearize.lean` | `collectQueries`, `computeLinearizationCommitment` | handed out |
+| `opening_rows` | `RowOpening.lean` | phases A to C of `multi_prepare` | handed out |
+| `pairing_row` | `RowPairing.lean` | the shape of phase C's `DualMSM` | handed out |
+| `challenge_eq` | `Chain.lean` | the typed walk is the chain | layer A |
+| `run_reads`, `challenge_eq_open` | `RunChain.lean` | the same walk, and phases A to C follow `openT` | layer A |
