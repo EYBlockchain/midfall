@@ -70,35 +70,46 @@ structure Layers (p : ℕ) [Fact (Nat.Prime p)] (G₁ G₂ Gₜ : Type)
       group elements (never defined by calling the Reference, rule V4). -/
   AbsAccepts : VerifierEnv p G₁ G₂ Gₜ → Features → VerifyingKey (Fr p) G₁ → Fr p →
     Challenges (Fr p) → Array (Fr p) → List (Msg (Fr p) G₁) → Prop
-  /-- §7.3 and §6.3 (B, C, D, E): some challenge lies in the bad set its earlier rounds fix. -/
-  BadChallenge : Circuit (Fr p) → Features → (τ : Fr p) → (N : ℕ) → Array (Fr p) →
-    (ms : List (Msg (Fr p) G₁)) → Reps (P := P) τ N ms → Challenges (Fr p) → Prop
+  /-- §7.3 and §6.3 (B, C, D, E): some challenge lies in the bad set its earlier rounds fix.
+      It takes the environment `E` (proposal C14): the bad sets of `x1`, `x3`, `x4` depend on the
+      cut `E.field.numBits` when the challenges are truncated. -/
+  BadChallenge : VerifierEnv p G₁ G₂ Gₜ → Circuit (Fr p) → Features → (τ : Fr p) → (N : ℕ) →
+    Array (Fr p) → (ms : List (Msg (Fr p) G₁)) → Reps (P := P) τ N ms → Challenges (Fr p) → Prop
   /-- §7.3 (E): the explicit error polynomial built from the coefficients. It takes the
       polynomials behind the proof's points (`Reps.poly`), never `τ` itself (proposal C2, rule
       V13): a polynomial that may depend on `τ` can be `X - C τ`, which makes T3's third
       disjunct true for every run. The type cannot stop a definition from recovering `τ` from
       the group elements it is given (noncomputably); `Layers.ofLayers` must build it from the
-      run's residual, and the vacuity review checks that it does. -/
-  errPoly : Circuit (Fr p) → Features → VerifyingKey (Fr p) G₁ → Array (Fr p) →
-    (N : ℕ) → (ms : List (Msg (Fr p) G₁)) → (ℕ → Polynomial (Fr p)) →
+      run's residual, and the vacuity review checks that it does. It takes the environment `E`
+      (proposal C14): the opening's weights read `E.field.numBits`. -/
+  errPoly : VerifierEnv p G₁ G₂ Gₜ → Circuit (Fr p) → Features → VerifyingKey (Fr p) G₁ →
+    Array (Fr p) → (N : ℕ) → (ms : List (Msg (Fr p) G₁)) → (ℕ → Polynomial (Fr p)) →
     Challenges (Fr p) → Polynomial (Fr p)
   /-- T2 (F): honest polynomials for a circuit. -/
   Honest : Circuit (Fr p) → ℕ → Type
   /-- T2: the messages honest polynomials give at `τ`. -/
   honestMsgs : {C : Circuit (Fr p)} → {N : ℕ} → Honest C N → Fr p → List (Msg (Fr p) G₁)
-  /-- T2: every identity of the protocol holds as a polynomial identity at the challenges. -/
-  IdentitiesHold : {C : Circuit (Fr p)} → {N : ℕ} → Honest C N → Challenges (Fr p) →
-    Array (Fr p) → Prop
-  /-- T2: `x^n ≠ 1`, no zero lookup denominator, `x3` outside the opening points. -/
-  NoFailurePoint : {C : Circuit (Fr p)} → {N : ℕ} → Honest C N → Challenges (Fr p) → Prop
+  /-- T2: every identity of the protocol holds as a polynomial identity at the challenges. It
+      takes the environment, the profile and the key (proposal C16): the schedule and the
+      opening's weights depend on them. -/
+  IdentitiesHold : {C : Circuit (Fr p)} → {N : ℕ} → VerifierEnv p G₁ G₂ Gₜ → Features →
+    VerifyingKey (Fr p) G₁ → Honest C N → Challenges (Fr p) → Array (Fr p) → Prop
+  /-- T2: `x^n ≠ 1`, no zero lookup denominator, `x3` outside the opening points. It takes the
+      environment, the profile, the key and the public inputs (proposal C16; the LogUp
+      denominators read instance values). -/
+  NoFailurePoint : {C : Circuit (Fr p)} → {N : ℕ} → VerifierEnv p G₁ G₂ Gₜ → Features →
+    VerifyingKey (Fr p) G₁ → Honest C N → Challenges (Fr p) → Array (Fr p) → Prop
   /-- G: an algebraic prover making at most `Q` oracle queries. -/
   Prover : Circuit (Fr p) → ℕ → ℕ → Type
   /-- G: the probability that the prover outputs an accepted proof whose extracted table does
       not satisfy the circuit, over a uniform `τ` and a random oracle. -/
   ksExperiment : {C : Circuit (Fr p)} → {N Q : ℕ} → (Fr p → VerifyingKey (Fr p) G₁) →
     VerifierEnv p G₁ G₂ Gₜ → Features → Prover C N Q → ENNReal
-  /-- G: the success probability of the named reduction to the root game. -/
-  rootAdvantage : {C : Circuit (Fr p)} → {N Q : ℕ} → Prover C N Q → ENNReal
+  /-- G: the success probability of the named reduction to the root game. It takes the key
+      family, the environment and the profile of the experiment (proposal C13): the reduction
+      plays against the protocol they fix. -/
+  rootAdvantage : {C : Circuit (Fr p)} → {N Q : ℕ} → (Fr p → VerifyingKey (Fr p) G₁) →
+    VerifierEnv p G₁ G₂ Gₜ → Features → Prover C N Q → ENNReal
   /-- G: the number of rounds. -/
   rounds : Circuit (Fr p) → ℕ
   /-- G: the per-query error, `digestMult p · (largest bad-set count) / 2^256`. -/
@@ -109,13 +120,16 @@ structure Layers (p : ℕ) [Fact (Nat.Prime p)] (G₁ G₂ Gₜ : Type)
 variable (L : Layers p G₁ G₂ Gₜ)
 
 /-- **The three outcomes of T3**: the extracted table satisfies the circuit at the user
-    challenges, or a challenge is in its bad set, or `τ` is a root of the non-zero `errPoly`. -/
-def Outcome (C : Circuit (Fr p)) (F : Features) (vk : VerifyingKey (Fr p) G₁)
+    challenges, or a challenge is in its bad set, or `τ` is a root of the non-zero `errPoly`.
+    It takes the environment `E` and passes it to the last two (proposal C14). -/
+def Outcome (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁)
     (τ : Fr p) (N : ℕ) (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁))
     (ρ : Reps (P := P) τ N ms) (ch : Challenges (Fr p)) : Prop :=
   C.Satisfied ch.user inst (extract (P := P) C τ N ms ρ)
-  ∨ L.BadChallenge C F τ N inst ms ρ ch
-  ∨ (L.errPoly C F vk inst N ms ρ.poly ch ≠ 0 ∧ (L.errPoly C F vk inst N ms ρ.poly ch).eval τ = 0)
+  ∨ L.BadChallenge E C F τ N inst ms ρ ch
+  ∨ (L.errPoly E C F vk inst N ms ρ.poly ch ≠ 0 ∧
+      (L.errPoly E C F vk inst N ms ρ.poly ch).eval τ = 0)
 
 /-- **T1, refinement.**
     * In words: the Reference verifier accepts the bytes `π` exactly when `π` is the wire form of
@@ -142,14 +156,18 @@ def Statements.Refinement : Prop :=
     * Does not say: that a satisfying assignment gives such polynomials (prover, out of scope).
     * Proof sketch: T1 from right to left; each conjunct of `AbsAccepts` is an identity of
       `IdentitiesHold` evaluated at the challenge, and the pairing step holds because every
-      commitment is `[f(τ)]₁`. Layer F. -/
+      commitment is `[f(τ)]₁`. Layer F.
+    * Proposal C16: the two predicates read `E`, `F`, `vk` (and `NoFailurePoint` the inputs),
+      since the schedule depends on the profile; and `inst.size < 2^31` (the `i32` window, D9).
+      Without them T2 is false for every record (chapter T2-completeness §1). -/
 def Statements.VerifierComplete : Prop :=
   ∀ (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features) (params : ParamsVerifierKZG G₁ G₂)
     (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (N : ℕ) (C : Circuit (Fr p)) (inst : Array (Fr p))
     (h : L.Honest C N),
     EnvOk E F → DeltaOf E C → SrsOf (P := P) τ params → KeyOf (P := P) C F τ N vk →
-    L.IdentitiesHold h (L.challenges H E F vk inst (L.honestMsgs h τ)) inst →
-    L.NoFailurePoint h (L.challenges H E F vk inst (L.honestMsgs h τ)) →
+    inst.size < 2 ^ 31 →
+    L.IdentitiesHold E F vk h (L.challenges H E F vk inst (L.honestMsgs h τ)) inst →
+    L.NoFailurePoint E F vk h (L.challenges H E F vk inst (L.honestMsgs h τ)) inst →
       verify (Gₜ := Gₜ) E H F params vk inst (msgsWire E (L.honestMsgs h τ)) = .ok ()
 
 /-- **T3, the deterministic soundness core**, on the zero-safe verifier and on bytes.
@@ -169,7 +187,7 @@ def Statements.SoundCore : Prop :=
     ∀ (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) (ρ : Reps (P := P) τ N ms),
       inst.size ≤ C.n →
       verifyVia (Gₜ := Gₜ) zeroSafePartials E H F params vk inst (msgsWire E ms) = .ok () →
-        Outcome L C F vk τ N inst ms ρ (L.challenges H E F vk inst ms)
+        Outcome L E C F vk τ N inst ms ρ (L.challenges H E F vk inst ms)
 
 /-- **T3 for `Reference.verify`**: the same conclusion from the deployed verifier, through
     `zeroSafe_accepts_of_accepts`. -/
@@ -180,13 +198,15 @@ def Statements.SoundCoreReference : Prop :=
     ∀ (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) (ρ : Reps (P := P) τ N ms),
       inst.size ≤ C.n →
       verify (Gₜ := Gₜ) E H F params vk inst (msgsWire E ms) = .ok () →
-        Outcome L C F vk τ N inst ms ρ (L.challenges H E F vk inst ms)
+        Outcome L E C F vk τ N inst ms ρ (L.challenges H E F vk inst ms)
 
 /-- **T4, knowledge soundness** in the algebraic group model with a random oracle.
     * In words: an algebraic prover with `Q` oracle queries makes the verifier accept while the
       extracted table fails the relation with probability at most
       `(Q + rounds)·roundError + chainError + Adv_root(reduce A)`.
     * Does not say: anything about non-algebraic provers, nor that the root game is hard.
+    * The reduction's advantage is taken against the same key family, environment and profile
+      as the experiment (proposal C13).
     * Proof sketch: T3 inside the experiment; a union bound over the rounds, each charging the
       bad-set count over `2^256` times `digestMult p`; chain collisions; the third disjunct is the
       reduction's success. Layer G. -/
@@ -196,7 +216,8 @@ def Statements.KnowledgeSound : Prop :=
     EnvOk E F → DeltaOf E C → (∀ τ, KeyOf (P := P) C F τ N (vkOf τ)) →
     ∀ A : L.Prover C N Q,
       L.ksExperiment vkOf E F A ≤
-        (Q + L.rounds C) * L.roundError C F N + L.chainError Q (L.rounds C) + L.rootAdvantage A
+        (Q + L.rounds C) * L.roundError C F N + L.chainError Q (L.rounds C) +
+          L.rootAdvantage vkOf E F A
 
 /-- **T4′, the plain NP corollary**: T4 for a circuit with no user challenge. Same text; the
     relation then does not read the challenges (Core §5.4). -/
@@ -207,7 +228,8 @@ def Statements.KnowledgeSoundPlain : Prop :=
     EnvOk E F → DeltaOf E C → (∀ τ, KeyOf (P := P) C F τ N (vkOf τ)) →
     ∀ A : L.Prover C N Q,
       L.ksExperiment vkOf E F A ≤
-        (Q + L.rounds C) * L.roundError C F N + L.chainError Q (L.rounds C) + L.rootAdvantage A
+        (Q + L.rounds C) * L.roundError C F N + L.chainError Q (L.rounds C) +
+          L.rootAdvantage vkOf E F A
 
 /-- **T5, deferred-check soundness of the accumulator.** Fully concrete.
     * In words: for well-sized accumulators whose fixed-base names are all known, if not every
@@ -265,7 +287,7 @@ def Statements.ContractSoundCore : Prop :=
       ∃ (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)), inst.size = ni ∧
         verifyVia (Gₜ := Gₜ) zeroSafePartials E H F params vk inst (msgsWire E ms) = .ok () ∧
         ∀ ρ : Reps (P := P) τ N ms,
-          Outcome L C F vk τ N inst ms ρ (L.challenges H E F vk inst ms)
+          Outcome L E C F vk τ N inst ms ρ (L.challenges H E F vk inst ms)
 
 /-- **T8, non-vacuity**: one instance on which all hypotheses of T1 to T3 hold together and the
     Reference verifier accepts (rule V1). The witness is the toy circuit of layer I.
