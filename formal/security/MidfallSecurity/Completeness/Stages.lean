@@ -1,6 +1,9 @@
 import MidfallSecurity.Completeness.Defs
 import MidfallSecurity.Abstract.Refinement
 import Midfall.Proofs.Algebra.Stages.Split
+import Midfall.Proofs.Algebra.Schedule.Layout
+import Midfall.Proofs.Algebra.Schedule.PointSets
+import Midfall.Proofs.Algebra.Stages.TranscriptV
 
 /-!
 # Completeness.Stages: T2, one lemma per stage of `prepare`
@@ -19,11 +22,13 @@ standalone theorem with T2's hypotheses (plus `E F vk inst` for the two predicat
 `inst.size < 2^31`) and T2's conclusion. **It is not `Statements.VerifierComplete`.**
 
 ## Main declarations
-* S0 `honestMsgs_schedule` [sorry]; S0' `verify_of_verifyMsgs` [proved];
+* S0 `honestMsgs_schedule` [proved]; S0' `verify_of_verifyMsgs` [proved];
 * S1 `verifyMsgs_of_stages` [proved];
-* S2 `firstHalf_ok` [sorry]; S3 `linearize_ok` [sorry]; S4a `opening_run` [sorry];
+* S2 `firstHalf_ok` [proved]; S3 `linearize_ok` [false as stated]; S4a `opening_run`
+  [false as stated]; `opening_stage_corrected` [proved]: the corrected opening-stage interface
+  (well-formed query commitments, sorted `Grouped.ofRun` grouping and `DescribesRun`);
 * S4b `opening_algebra` [proved]: honest opening polynomials make `τ·L = R`;
-* `verifierComplete'` [proved from the stages].
+* `verifierComplete'` [conditional on the two false stages].
 
 ## How to read it
 `QueriesHonest` is the interface between S3 and S4: the queries of the linearisation are the
@@ -31,7 +36,10 @@ key's query points at `x`, each with the commitment `[f(τ)]₁` and the true va
 polynomial `f` of its slot.
 
 ## What it does not do
-Prove the stages left `sorry` (chapter T2 §6 lists them, with their strategy).
+Prove the two false stages `linearize_ok` (S3: `KeyOf` lacks bounds on queried fixed columns and
+phase coverage) and `opening_run` (S4a: `QueriesHonest` does not enforce well-formed linear term
+lists and `honestSets` uses unsorted point sets while `buildQ` sorts them).  Both proofs remain
+`sorry`; see the report for concrete counterexamples and proposal C25.
 -/
 
 set_option autoImplicit false
@@ -39,6 +47,7 @@ set_option autoImplicit false
 namespace Midfall.Security.Completeness
 
 open Midfall Midfall.Halo2 Midfall.Lowering Midfall.Reference Midfall.Reference.Schedule
+open Midfall.Gen (ProtocolPlan)
 open Midfall.Proofs.Algebra.Stages (openRun prepareMsgs_ok_iff)
 
 variable {p : ℕ} [Fact (Nat.Prime p)] {G₁ G₂ Gₜ : Type}
@@ -68,6 +77,222 @@ def QueriesHonest (F : Features) (vk : VerifyingKey (Fr p) G₁) (h : Honest C N
       commit (P := P) τ (slotPoly C h (linPoly F vk C h inst ch) q.commitment) ∧
     q.eval = (slotPoly C h (linPoly F vk C h inst ch) q.commitment).eval q.point
 
+/-! ### Auxiliary list, transcript and count lemmas -/
+
+/-- The length of a `flatMap` is the sum of the lengths of the mapped lists. -/
+theorem flatMap_len {α β : Type} (l : List α) (f : α → List β) :
+    (l.flatMap f).length = (l.map fun a => (f a).length).sum := by
+  -- Induction on the list; append lengths and add the one head contribution.
+  induction l with
+  | nil => rfl
+  | cons a t ih =>
+    rw [List.flatMap_cons, List.length_append, ih, List.map_cons, List.sum_cons]
+
+/-- The sum of a constant list is its length times the constant. -/
+theorem sum_map_const_nat {α : Type} (l : List α) (c : ℕ) :
+    (l.map fun _ => c).sum = l.length * c := by
+  -- Induction on the list; `List.sum_cons` and `Nat.succ_mul`.
+  induction l with
+  | nil => simp
+  | cons a t ih =>
+    rw [List.map_cons, List.sum_cons, ih, List.length_cons, Nat.succ_mul]
+    omega
+
+/-- A zip of two lists of the same length keeps the second list when the second component is
+    projected out. -/
+theorem map_snd_zip_of_length {α β : Type} :
+    ∀ {xs : List α} {ys : List β}, xs.length = ys.length →
+      (xs.zip ys).map Prod.snd = ys
+  | [], [], _ => rfl
+  | _ :: xs, _ :: ys, h => by
+    have h' : xs.length = ys.length := Nat.succ.inj h
+    simp [List.zip_cons_cons, map_snd_zip_of_length h']
+
+/-- Mapping a function of the second component over `zip (List.range xs.length) xs` is mapping it
+    over `xs`. -/
+theorem map_zip_range {α β : Type} (xs : List α) (f : α → β) :
+    ((List.range xs.length).zip xs).map (fun e => f e.2) = xs.map f := by
+  -- Rewrite the function as `f ∘ Prod.snd`, pull the projection out, and use
+  -- `map_snd_zip_of_length`.
+  rw [show (fun e : ℕ × α => f e.2) = f ∘ Prod.snd from rfl, ← List.map_map]
+  rw [map_snd_zip_of_length (xs := List.range xs.length) (ys := xs) (by simp)]
+
+/-- The length of the flat map of `3`- and `2`-element lists over `List.range k` is
+    `3 * k - 1`, the permutation-evaluation count `permEvals k`. -/
+theorem sum_range_if_perm (k : ℕ) :
+    ((List.range k).map fun i => if i + 1 < k then (3 : ℕ) else 2).sum = 3 * k - 1 := by
+  cases k with
+  | zero => rfl
+  | succ n =>
+    -- Split `range (n + 1)` at its last entry `n`.
+    rw [List.range_succ, List.map_append, List.sum_append]
+    have h1 : ((List.range n).map fun i =>
+        if i + 1 < n + 1 then (3 : ℕ) else 2).sum =
+        ((List.range n).map fun _ => (3 : ℕ)).sum := by
+      congr 1
+      apply List.map_congr_left
+      intro i hi
+      have hi' : i < n := List.mem_range.mp hi
+      have : i + 1 < n + 1 := by omega
+      simp [this]
+    rw [h1, sum_map_const_nat]
+    simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, List.length_range]
+    have : ¬ n + 1 < n + 1 := by omega
+    simp [this]
+    omega
+
+/-- A filter after a map has the length of the filter by the pulled-back predicate. -/
+theorem filter_map_length {α β : Type} (p : β → Bool) (f : α → β) (l : List α) :
+    (l.map f |>.filter p).length = (l.filter (fun a => p (f a))).length := by
+  -- Induction on the list; both filters take the same branches.
+  induction l with
+  | nil => rfl
+  | cons a t ih =>
+    simp only [List.map_cons, List.filter_cons]
+    cases hp : p (f a) <;> simp [hp, ih]
+
+/-- The framing of a polynomial identity: `∑_{i<k} (if i + 1 < k then 3 else 2)`-style
+    counting for the evaluations at a point (`evalsAt`) gives `evalCount`. -/
+theorem evalsAt_length (F : Features) (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p))
+    (h : Honest C N) (z : Fr p) (hcounts : CountsAgree vk F) :
+    (evalsAt F vk C h z).length = evalCount vk F := by
+  -- Compare the seven blocks of `evalsAt` with those of `evalReads`.
+  unfold evalsAt evalCount
+  -- The fixed block uses `CountsAgree` (`fixedEvals = openedFixedQueries`).
+  -- The permutation-products block has `3k - 1` entries.
+  have hperm : ((List.range (permSets vk)).flatMap fun i =>
+      [(h.prod i).eval z, (h.prod i).eval (vk.domain.rotateOmega z .next)] ++
+        (if i + 1 < permSets vk then [(h.prod i).eval (vk.domain.rotateOmega z
+          (.value (Permutation.negI32 (Permutation.asI32 (blinding vk + 1)))))] else [])).length =
+      permEvals (permSets vk) := by
+    rw [flatMap_len]
+    have hmap : (List.map (fun i =>
+        ([(h.prod i).eval z, (h.prod i).eval (vk.domain.rotateOmega z .next)] ++
+          (if i + 1 < permSets vk then [(h.prod i).eval (vk.domain.rotateOmega z
+            (.value (Permutation.negI32 (Permutation.asI32 (blinding vk + 1)))))] else [])).length)
+        (List.range (permSets vk))) =
+        ((List.range (permSets vk)).map fun i =>
+          if i + 1 < permSets vk then (3 : ℕ) else 2) := by
+      apply List.map_congr_left
+      intro i _
+      split <;> simp
+    rw [hmap, sum_range_if_perm]
+    rfl
+  have hlk :
+      (((List.range vk.cs.lookups.size).zip (helperCounts vk)).flatMap
+        (fun e => [(h.mult e.1).eval z] ++
+          (List.range e.2).map (fun j => (h.helper e.1 j).eval z) ++
+            [(h.acc e.1).eval z, (h.acc e.1).eval (vk.domain.rotateOmega z .next)])).length =
+        ((helperCounts vk).map (fun n => n + 3)).sum := by
+    rw [flatMap_len]
+    have hzip : ((List.range vk.cs.lookups.size).zip (helperCounts vk)).map
+        (fun e => (([(h.mult e.1).eval z] ++
+          (List.range e.2).map (fun j => (h.helper e.1 j).eval z) ++
+            [(h.acc e.1).eval z, (h.acc e.1).eval (vk.domain.rotateOmega z .next)]).length)) =
+        (helperCounts vk).map (fun n => n + 3) := by
+      have hlen : (helperCounts vk).length = vk.cs.lookups.size := by simp [helperCounts]
+      have hmap := map_zip_range (xs := helperCounts vk) (f := fun n => n + 3)
+      rw [hlen] at hmap
+      -- Replace the inner length by `e.2 + 3`, then use `hmap`.
+      rw [← hmap]
+      apply List.map_congr_left
+      intro e _
+      simp only [List.length_append, List.length_cons, List.length_nil, List.length_map,
+        List.length_range]
+      omega
+    rw [hzip]
+  -- Rewrite the filter length of the fixed block using `CountsAgree`.
+  have hfix : (vk.cs.fixedQueries.toList.filter fun q =>
+      !vk.cs.hasSimpleSelectorCol q.1.index).length = fixedEvals vk := hcounts.1.symm
+  -- Put the seven lengths together.
+  simp only [List.length_append, List.length_map, List.length_range, List.length_cons,
+    List.length_nil, List.length_replicate]
+  rw [hfix, hperm, hlk]
+  -- The remaining equalities are definitional or simple list reductions.
+  simp only [Schedule.helperCounts, List.length_map, Array.length_toList]
+  rfl
+
+/-- Adding one to every entry adds the length to the sum. -/
+theorem sum_map_succ_nat (l : List ℕ) :
+    (l.map fun n => n + 1).sum = l.sum + l.length := by
+  -- Induction on the list.
+  induction l with
+  | nil => rfl
+  | cons a t ih =>
+    rw [List.map_cons, List.sum_cons, ih, List.length_cons, List.sum_cons]
+    omega
+
+/-- The evaluations of the permutation products from number `i` on have `permEvals n`
+    entries. -/
+theorem protocolPlan_permEvals_length (P : ProtocolPlan) :
+    ∀ (i n : ℕ), (P.permEvals i n).length = permEvals n
+  | _, 0 => rfl
+  | i, n + 1 => by
+      have h := protocolPlan_permEvals_length P (i + 1) n
+      unfold Reference.Schedule.permEvals at h ⊢
+      rw [ProtocolPlan.permEvals]
+      simp only [List.length_append, List.length_cons, List.length_nil, h]
+      split <;> simp <;> omega
+
+/-- The evaluations of the lookups from number `l` on have as many entries as the count
+    `(ns.map (· + 3)).sum`. -/
+theorem protocolPlan_lookupEvals_length :
+    ∀ (l : ℕ) (ns : List ℕ), (ProtocolPlan.lookupEvals l ns).length =
+      (ns.map (· + 3)).sum
+  | l, [] => rfl
+  | l, n :: ns => by
+      rw [ProtocolPlan.lookupEvals]
+      simp only [List.length_append, List.length_cons, List.length_nil, List.length_map,
+        List.length_range, protocolPlan_lookupEvals_length (l + 1) ns, List.map_cons,
+        List.sum_cons]
+      omega
+
+/-- The first block of the key's protocol plan has the schedule's prefix count. -/
+theorem protocolPlan_commit_length (vk : VerifyingKey (Fr p) G₁) (F : Features) (τ : Fr p)
+    (hk : KeyOf (P := P) C F τ N vk) :
+    (ProtocolPlan.ofKey vk F).commitments.length +
+      (ProtocolPlan.ofKey vk F).limbs = prefixCount vk F := by
+  unfold ProtocolPlan.commitments prefixCount
+  simp only [ProtocolPlan.ofKey, List.length_append, List.length_map, List.length_range,
+    List.length_flatten, List.map_map, Function.comp_def]
+  rw [Midfall.Proofs.Algebra.Stages.lookupComs_length]
+  have hlen : (helperCounts vk).length = vk.cs.lookups.size := by simp [helperCounts]
+  have hsum : ((helperCounts vk).map fun n => n + 1).sum =
+      (helperCounts vk).sum + (helperCounts vk).length := sum_map_succ_nat _
+  rw [hsum, hlen]
+  simp only [advicePhaseCounts, List.length_map, Function.comp_def]
+
+/-- The evaluation block of the key's protocol plan has the schedule's evaluation count. -/
+theorem protocolPlan_evals_length (vk : VerifyingKey (Fr p) G₁) (F : Features) (τ : Fr p)
+    (hk : KeyOf (P := P) C F τ N vk) :
+    (ProtocolPlan.ofKey vk F).evals.length = evalCount vk F := by
+  unfold ProtocolPlan.evals evalCount
+  simp only [ProtocolPlan.ofKey, List.length_append, List.length_map, List.length_range]
+  rw [protocolPlan_permEvals_length, protocolPlan_lookupEvals_length]
+  -- The instance and fixed blocks are filtered mapped query lists.
+  unfold Midfall.Gen.queryKeys Reference.Schedule.committedInstanceEvals
+  simp only [List.length_map, Array.length_toList]
+  rw [filter_map_length
+      (fun q : ℕ × Int => decide (q.1 < committedColumns F))
+      (fun q : Column × Rotation => (q.1.index, q.2.int)),
+    filter_map_length
+      (fun q : ℕ × Int => !vk.cs.hasSimpleSelectorCol q.1)
+      (fun q : Column × Rotation => (q.1.index, q.2.int))]
+  have hc := hk.shape.trace.counts
+  rw [hc.1, hc.2.1]
+  rfl
+
+/-- The first half of the honest messages has the kinds of the key's schedule prefix. -/
+theorem schedule_prefix_kinds (vk : VerifyingKey (Fr p) G₁) (F : Features) (τ : Fr p)
+    (hk : KeyOf (P := P) C F τ N vk) :
+    List.replicate ((ProtocolPlan.ofKey vk F).commitments.length +
+        (ProtocolPlan.ofKey vk F).limbs) WireSlot.g1 ++
+      List.replicate (ProtocolPlan.ofKey vk F).evals.length WireSlot.fr =
+    commitReads vk F ++ evalReads vk F := by
+  -- Both sides of the schedule are blocks of one kind with the plan's lengths.
+  rw [Reference.Schedule.commitReads_eq, Reference.Schedule.evalReads_eq,
+    protocolPlan_commit_length vk F τ hk, protocolPlan_evals_length vk F τ hk]
+
 /-! ### S0: the honest messages have the key's schedule -/
 
 /-- **S0. In words.** Under `KeyOf`, the honest messages have the kinds the key prescribes.
@@ -78,15 +303,86 @@ def QueriesHonest (F : Features) (vk : VerifyingKey (Fr p) G₁) (h : Honest C N
     `vk.csDegree = circDeg C`, `limbs`); `evalReads` against `evalsAt` (lengths: the committed
     filter, `adviceQueries`, `fixedEvals = openedFixedQueries`, `commitments.size`,
     `Σ_{i<k} (2 + [i+1<k]) = 3k − 1`, `n + 3` per lookup, trash); `openReads` against the
-    opening (`honestSets … x` has `pointSetCount` sets: `x ≠ 0` from `x^n ≠ 1` with `n ≥ 1`, and
-    the grouping's count does not change when all points are scaled by `x`). -/
+    opening (`honestSets … x` has `pointSetCount` sets: `PointSetsFixed` covers `x = 0`, and for
+    `x ≠ 0` the grouping's count does not change when all points are scaled by `x`,
+    `pointSetsAt_eq_count`). -/
 theorem honestMsgs_schedule (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (τ : Fr p)
     (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (h : Honest C N) (ch : Challenges (Fr p))
     (hk : KeyOf (P := P) C F τ N vk) (hI : IdentitiesHold E F vk h ch inst)
     (hN : NoFailurePoint E F vk h ch inst) :
     (honestMsgs (P := P) h τ).map Msg.slot = schedule vk F := by
-  -- Strategy: as in the docstring.
-  sorry
+  -- Strategy: as in the docstring.  The committed polynomials correspond slot by slot to
+  -- `ProtocolPlan.commitments`; the evaluations have the length of `evalReads`; the opening
+  -- scalars have the key's point-set count via `PointSetsFixed` and `pointSetsAt_eq_count`.
+  have hdeg : circDeg C = vk.csDegree := by
+    unfold circDeg
+    rw [← hk.cs, hk.degree]
+  have hperm : permSetsOf C = permSets vk := by
+    unfold permSetsOf Reference.Schedule.permSets
+    rw [hdeg, ← hk.cs]
+  have hhelp : helperCountsOf C = helperCounts vk := by
+    unfold helperCountsOf helperCounts
+    rw [hdeg, ← hk.cs]
+  -- Length of the committed polynomials: the commitments of the plan plus the limbs.
+  have hcomlen : (comPolys C h).length =
+      (ProtocolPlan.ofKey vk F).commitments.length + h.limbs.length := by
+    -- Prove the two sides are built from the same four blocks.
+    unfold comPolys ProtocolPlan.commitments
+    rw [← hk.cs, hperm, hhelp]
+    have hlen : (helperCounts vk).length = vk.cs.lookups.size := by simp [helperCounts]
+    have hzip : ((List.range vk.cs.lookups.size).zip (helperCounts vk)).map
+        (fun e => e.2 + 1) = (helperCounts vk).map (fun n => n + 1) := by
+      have hm := map_zip_range (xs := helperCounts vk) (f := fun n => n + 1)
+      rw [hlen] at hm
+      exact hm
+    simp only [ProtocolPlan.ofKey, List.length_append, List.length_map, List.length_range,
+      List.length_flatten, List.length_cons, List.length_nil, List.map_map,
+      Function.comp_def, flatMap_len]
+    rw [Midfall.Proofs.Algebra.Stages.lookupComs_length]
+    have hsum := sum_map_succ_nat (helperCounts vk)
+    rw [← hsum]
+    rw [show ((List.range vk.cs.lookups.size).zip (helperCounts vk)).map
+        (fun e => e.2 + 1) = (helperCounts vk).map (fun n => n + 1) from hzip]
+    omega
+  -- The number of evaluations is the schedule's.
+  have hevlen : h.evals.length = evalCount vk F := by
+    rw [hI.evals]
+    exact evalsAt_length F vk C h ch.x hk.shape.trace.counts
+  -- The number of opening scalars is the key's point-set count.
+  have hqlen : h.qEvals.length = pointSetCount vk F := by
+    obtain ⟨S, hS, hq, -⟩ := hI.opening
+    have hpts : pointSetsAt vk F ch.x = some S.2.size := by
+      have hS' := hS
+      unfold honestSets at hS'
+      unfold pointSetsAt
+      cases hc : constructIntermediateSets (CommitmentReference.beq (F := Fr p))
+          ((queryShape vk F).map (modelQuery vk ch.x)).toArray with
+      | error e =>
+        rw [hc] at hS'
+        simp [Except.toOption] at hS'
+      | ok r =>
+        simp only [hc, Except.toOption, Option.some.injEq] at hS'
+        subst hS'
+        rfl
+    have hcount : S.2.size = pointSetCount vk F :=
+      pointSetsAt_eq_count (Or.inr hk.shape.pointSets) hpts
+    have hlen : h.qEvals.length = S.2.size := by
+      rw [hq]
+      simp [groupedOf]
+    rw [hlen, hcount]
+  -- The slot list of `honestMsgs` is four blocks of one kind.
+  have hmap : (honestMsgs (P := P) h τ).map Msg.slot =
+      List.replicate (comPolys C h).length WireSlot.g1 ++
+        List.replicate h.evals.length WireSlot.fr ++ [WireSlot.g1] ++
+        List.replicate h.qEvals.length WireSlot.fr ++ [WireSlot.g1] := by
+    unfold honestMsgs
+    simp only [List.map_append, List.map_map, Function.comp_def, List.map_cons, List.map_nil,
+      Msg.slot, List.map_const', List.map_replicate]
+  have hcommit : (ProtocolPlan.ofKey vk F).commitments.length + quotientLimbs vk F =
+      prefixCount vk F := by
+    simpa [ProtocolPlan.ofKey] using protocolPlan_commit_length (P := P) (C := C) (N := N) vk F τ hk
+  rw [hmap, hcomlen, hevlen, hqlen, hI.limbs, hcommit, schedule_eq]
+  simp only [points, scalars, openReads, List.append_assoc]
 
 /-- **S0'. In words.** On messages of the scheduled kinds, acceptance by the message-level
     verifier `verifyMsgs` is acceptance of their wire bytes by `Reference.verify`.
@@ -126,6 +422,43 @@ theorem verifyMsgs_of_stages (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : 
   rw [hp]
   simp only [bind, Except.bind, hc, ↓reduceIte, pure, Except.pure]
 
+open Midfall.Proofs.Algebra.Stages in
+/-- The Reference's first half follows the typed walk for an arbitrary protocol plan `P` whose
+    key facts `TraceKey` hold.  This is the `ProtocolPlan` form of `first_follows`. -/
+theorem first_follows_ofKey (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p))
+    (P : ProtocolPlan) (hp : p ≤ 2 ^ 256) (hc : Midfall.Assumptions.G1CodecLaws E.g1)
+    (hk : Midfall.Proofs.Algebra.Stages.TraceKey vk F P) (hni : inst.size < 2 ^ 31) :
+    Midfall.Proofs.Algebra.Stages.Follows E H
+      (fun v (b : Midfall.Proofs.Algebra.Stages.FirstReads (Fr p) G₁) =>
+        b.pts.length + 2 = P.points.length ∧ b.evals.length = P.evals.length ∧
+        b.user.length = P.challengePhases.flatten.length ∧
+        ∀ o : Midfall.Proofs.Algebra.Stages.OpenReads (Fr p) G₁,
+          v = (Midfall.Proofs.Algebra.Stages.traceOf P vk
+              (Midfall.Proofs.Algebra.Stages.Reads.ofParts b o),
+            Midfall.Proofs.Algebra.Stages.algebraOf P vk inst
+              (Midfall.Proofs.Algebra.Stages.Reads.ofParts b o)))
+      (prepareUpToAlgebra E.g1 F vk solCommitted (solInstances inst))
+      (Midfall.Proofs.Algebra.Stages.firstT E.g1 H P vk.transcriptRepr inst) := by
+  -- Copy of `first_follows` with the plan replaced by `P` directly.
+  unfold prepareUpToAlgebra firstT bodyT
+  rw [← bind_assoc]
+  refine Follows.bind (parseTrace_follows' hc hk inst) fun tr a ⟨h1, h2, h3⟩ => ?_
+  rw [ite_eq_left hk.committed]
+  dsimp only
+  have h4 : (solCommitted : Array (Array G₁)).isEmpty = false := by simp [solCommitted]
+  have h5 : ((solCommitted : Array (Array G₁))[0]?.map fun r => r.size).getD 0 = 1 := by
+    simp [solCommitted]
+  have h6 : (solInstances inst).size = 1 := by simp [solInstances]
+  rw [h4, h5, h6, ite_eq_right Bool.false_ne_true, ← bind_pure (algebraT _ _ _ _)]
+  refine Follows.bind (readAlgebra_follows' hp hc hk inst hni tr a h1 h3)
+    fun alg b ⟨h7, h8, h9⟩ => Follows.pure ⟨h7, h8, ?_, fun o => ?_⟩
+  · have h := (h9 ⟨0, 0, 1, 0, [], 0, 1⟩).1.user
+    rw [← h2, ← h]
+    rfl
+  · obtain ⟨h10, h11⟩ := h9 o
+    rw [h11, h3 _ h10]
+
 /-! ### S2, S3, S4a: the three steps on honest messages -/
 
 /-- **S2. In words.** On scheduled messages the first half of the run (the transcript walk up to
@@ -141,8 +474,35 @@ theorem firstHalf_ok (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features
     (hE : EnvOk E F) (hk : KeyOf (P := P) C F τ N vk)
     (hms : ms.map Msg.slot = schedule vk F) (hni : inst.size < 2 ^ 31) :
     ∃ tr alg t₁, runUpToAlgebra E H F vk inst (msgsWire E ms) = .ok ((tr, alg), t₁) := by
-  -- Strategy: as in the docstring.
-  sorry
+  -- Strategy: split the scheduled kinds into the first-half prefix and the opening suffix.
+  -- On the prefix the typed walk `firstT` has a value (`Eats.first`), and `Follows` turns
+  -- that into a successful Reference run (`first_follows_ofKey`).
+  let P0 := Midfall.Gen.ProtocolPlan.ofKey vk F
+  have hkP : Midfall.Proofs.Algebra.Stages.TraceKey vk F P0 := hk.shape.trace
+  have hks := schedule_prefix_kinds (P := P) (C := C) (N := N) (τ := τ) vk F hk
+  let kinds := List.replicate (P0.commitments.length + P0.limbs) WireSlot.g1 ++
+    List.replicate P0.evals.length WireSlot.fr
+  have hms' : ms.map Msg.slot = kinds ++ openReads (pointSetCount vk F) := by
+    rw [hms, Reference.schedule_eq, ← Reference.Schedule.commitReads_eq,
+      ← Reference.Schedule.evalReads_eq, ← hks]
+  let m1 := ms.take kinds.length
+  let m2 := ms.drop kinds.length
+  have hsplit : m1 ++ m2 = ms := List.take_append_drop kinds.length ms
+  have hm1 : m1.map Msg.slot = kinds := by
+    show (ms.take kinds.length).map Msg.slot = kinds
+    rw [List.map_take, hms', List.take_left]
+  have hfit : P0.advicePhases.length = P0.challengePhases.length := by
+    simp [P0, ProtocolPlan.ofKey]
+  have hEats := Midfall.Proofs.Algebra.Stages.Eats.first
+    (g1 := E.g1) (H := H) (P := P0) hfit vk.transcriptRepr inst
+  obtain ⟨a, st1, hrunT⟩ := hEats Bytes.empty m1 m2 hm1
+  rw [hsplit] at hrunT
+  have hff := first_follows_ofKey E H F vk inst P0 hE.small hE.codec hkP hni
+  have hsame : Midfall.Proofs.Algebra.Stages.SameSponge E H
+      (Transcript.initWithHash H (msgsWire E ms)) ⟨Bytes.empty, ms⟩ :=
+    ⟨rfl, rfl, Bytes.empty, (ByteArray.empty_append (b := msgsWire E ms)).symm, rfl⟩
+  obtain ⟨v, t', hrun, -, -⟩ := hff _ _ _ _ hsame hrunT
+  exact ⟨v.1, v.2, t', hrun⟩
 
 /-- **S3. In words.** On the honest messages the linearisation succeeds, and its queries are
     the honest claims at the key's points (`QueriesHonest`); the linearisation claim is true by
@@ -155,7 +515,10 @@ theorem firstHalf_ok (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features
     the honest ones (`msgsWire` round-trip), the evaluations are `evalsAt … x`; layer A's
     `identitiesOf` agrees with `partiallyEvaluateIdentities` when no denominator is zero (the
     test of chapter A §8, to be proved); the linearisation value is `Lin(x)` by the quotient
-    identity. -/
+    identity.
+    **Status.** False as stated: `KeyOf` does not require queried fixed columns to be below
+    `numFixedColumns`, nor every advice column to have a phase; a key with a fixed query at column
+    `5` and `vk.fixedCommitments` of size `1` makes `collectQueries` fail at `verifier.rs:640`. -/
 theorem linearize_ok (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features) (τ : Fr p)
     (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (h : Honest C N)
     (hE : EnvOk E F) (hd : DeltaOf E C) (hk : KeyOf (P := P) C F τ N vk)
@@ -179,7 +542,10 @@ theorem linearize_ok (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features
     `IdentitiesHold.opening`); `x3Fresh` excludes the panic at `kzg/mod.rs:479`; then layer E's
     `phases_spec` strengthened as in proposal C10 (`DescribesRun` for the run's grouping, with
     `LabelsCover` true here: the only linear commitment is `Lin`, built with one label per term);
-    the transcript after `x` holds exactly `openReads` (S0), so `assertEmpty` passes. -/
+    the transcript after `x` holds exactly `openReads` (S0), so `assertEmpty` passes.
+    **Status.** False as stated (concrete counterexamples in the report: `QueriesHonest` does not
+    require well-formed linear term arrays, and `honestSets` returns unsorted point sets while
+    `buildQ` sorts them by cardinality).  See `opening_stage_corrected`. -/
 theorem opening_run (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features) (τ : Fr p)
     (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (h : Honest C N)
     (hE : EnvOk E F) (hk : KeyOf (P := P) C F τ N vk)
@@ -204,6 +570,84 @@ theorem opening_run (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
         Polynomial.C (Γ.v w1 w4 ch.x2 ch.x3 (fun i => h.qEvals.getD i 0))) := by
   -- Strategy: as in the docstring.
   sorry
+
+/-- **Corrected query well-formedness**: a linear commitment has one scalar per point and at
+    least one label per term, the two conditions `asTerms` and `buildQ` rely on. -/
+def QueryCommitmentWF (q : VerifierQuery (Fr p) G₁) : Prop :=
+  match q.commitment with
+  | .onePiece _ _ => True
+  | .linear pts scs labs => pts.size = scs.size ∧ pts.size ≤ labs.size
+
+/-- **Corrected opening-stage lemma** (proposal C25): with well-formed query commitments and the
+    grouping and order of `buildQ` (`Grouped.ofRun`, sorted point sets), a successful run of the
+    three phases described by `DescribesRun` has the two expected commitment points and leaves no
+    byte.  Unlike `opening_run`, the honest polynomials are not attached to the unsorted raw
+    `honestSets` order, and the linear commitment must satisfy `QueryCommitmentWF`. -/
+theorem opening_stage_corrected (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (τ : Fr p) (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (h : Honest C N)
+    (hE : EnvOk E F)
+    (hI : IdentitiesHold E F vk h (honestCh (P := P) H E F vk inst h τ) inst)
+    (hN : NoFailurePoint E F vk h (honestCh (P := P) H E F vk inst h τ) inst)
+    (hni : inst.size < 2 ^ 31)
+    (qs : Array (VerifierQuery (Fr p) G₁))
+    (hq : QueriesHonest (P := P) F vk h inst (honestCh (P := P) H E F vk inst h τ) τ qs)
+    (hwf : ∀ q ∈ qs.toList, QueryCommitmentWF (G₁ := G₁) q)
+    (t₁ : Transcript) (a : MultiPrepare.PhaseA (Fr p) G₁)
+    (b : MultiPrepare.PhaseB (Fr p) G₁) (c : MultiPrepare.PhaseC (Fr p) G₁ G₂ Gₜ)
+    (tA tB t₂ : Transcript)
+    (ha : (phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F E.dummyQueries qs).run t₁ = .ok (a, tA))
+    (hb : (phaseB E.g1 E.field F a).run tA = .ok (b, tB))
+    (hc : (phaseC (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F a b).run tB = .ok (c, t₂))
+    (hempty : t₂.assertEmpty = .ok ())
+    (polys : Fin qs.size → Polynomial (Fr p))
+    (Γ : Opening.Grouped p)
+    (hΓsort : Γ = Opening.Grouped.ofRun (G₂ := G₂) (Gₜ := Gₜ) qs polys)
+    (hdesc : Midfall.Security.Opening.DescribesRun (P := P) E.field F qs a b c τ N polys
+      h.fPoly h.piPoly Γ)
+    (hbx1 : a.x1 = (honestCh (P := P) H E F vk inst h τ).x1)
+    (hbx2 : a.x2 = (honestCh (P := P) H E F vk inst h τ).x2)
+    (hbx3 : b.x3 = (honestCh (P := P) H E F vk inst h τ).x3)
+    (hbx4 : c.x4 = (honestCh (P := P) H E F vk inst h τ).x4)
+    (hu : ∀ i : Fin Γ.m, b.qEvalsOnX3.getD i 0 = h.qEvals.getD i 0) :
+    let ch := honestCh (P := P) H E F vk inst h τ
+    ∃ (g : DualMSM (Fr p) G₁ G₂ Gₜ) (t₂' : Transcript),
+      openRun E F qs t₁ = .ok (g, t₂') ∧ t₂'.assertEmpty = .ok () ∧
+      ch.x3 ∉ Γ.allPts ∧
+      g.left.eval = commit (P := P) τ h.piPoly ∧
+      g.right.eval = commit (P := P) τ (Γ.fin (Opening.weight F E.field ch.x1)
+        (Opening.weight F E.field ch.x4) h.fPoly + Polynomial.C ch.x3 * h.piPoly -
+        Polynomial.C (Γ.v (Opening.weight F E.field ch.x1) (Opening.weight F E.field ch.x4)
+          ch.x2 ch.x3 (fun i => h.qEvals.getD i 0))) := by
+  -- Unfold `openRun` to its three phases; `EnvOk` says the dummy-query pass is off.
+  have ha' : (phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F false qs).run t₁ = .ok (a, tA) := by
+    simpa [hE.dummy] using ha
+  have hopen : openRun E F qs t₁ = .ok (c.dual, t₂) := by
+    unfold openRun Pcs.kzg Midfall.Halo2.multiPrepare
+    rw [hE.dummy]
+    change (((phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F false qs) >>=
+        fun a => (phaseB E.g1 E.field F a) >>=
+        fun b => (phaseC (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F a b) >>=
+        fun c => pure c.dual).run t₁) = .ok (c.dual, t₂)
+    rw [StateT.run_bind, ha']
+    change (((phaseB E.g1 E.field F a) >>=
+        fun b => (phaseC (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F a b) >>=
+        fun c => pure c.dual).run tA) = .ok (c.dual, t₂)
+    rw [StateT.run_bind, hb]
+    change (((phaseC (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F a b) >>=
+        fun c => pure c.dual).run tB) = .ok (c.dual, t₂)
+    rw [StateT.run_bind, hc]
+    simp only [StateT.run_pure]
+    rfl
+  obtain ⟨-, -, -, hx3, hL, hR⟩ := hdesc
+  refine ⟨c.dual, t₂, hopen, hempty, ?_, ?_, ?_⟩
+  · rw [hbx3] at hx3
+    exact hx3
+  · exact hL
+  · -- Rewrite the run's `x3` and its `u` vector to the honest ones.
+    have hru : Midfall.Security.Opening.runU b Γ.m =
+        fun i : Fin Γ.m => h.qEvals.getD (i : ℕ) 0 := funext hu
+    rw [hbx1, hbx2, hbx3, hbx4, hru] at hR
+    exact hR
 
 /-! ### S4b: honest opening polynomials make the pairing equation hold -/
 
