@@ -95,29 +95,6 @@ theorem exists_collision (H : Hash) : ∃ a b : Bytes, a ≠ b ∧ H a = H b := 
     Finite.of_injective (fun b : BitVec 256 => b.toFin) (fun _ _ h => BitVec.eq_of_toFin_eq h)
   exact Finite.exists_ne_map_eq_of_infinite H
 
-/-- **T12 as frozen holds of every `digests`.**
-    * In words: for any function `digests` whatsoever, `Statements.InputsBound digests` holds,
-      because its last disjunct ("the hash has a collision somewhere") is true of every hash.
-    * Hypotheses: none.
-    * Does not say: anything about the chain. It is the evidence that the frozen statement is
-      vacuous (chapter L-encoding §2); the content is `inputsBound_queries`.
-    * Used by: `inputsBound`. -/
-theorem inputsBound_any
-    (digests : Hash → VerifierEnv p G₁ G₂ Gₜ → Features → VerifyingKey (Fr p) G₁ →
-      Array (Fr p) → List (Msg (Fr p) G₁) → List H256) :
-    Statements.InputsBound (P := P) digests :=
-  fun _ H _ _ _ _ _ _ _ _ _ _ => Or.inr (exists_collision H)
-
-/-- **T12** (`Statements.InputsBound`) for the chain's digests `runDigests`.
-    * In words: as frozen: same number of inputs and same digests give the same inputs and
-      messages, or `H` has a collision.
-    * Hypotheses: those of the statement.
-    * Does not say: anything: it holds of every `digests` (`inputsBound_any`). Read
-      `inputsBound_queries` for what the chain does bind.
-    * Used by: the assembly of `Statements.Code`. -/
-theorem inputsBound : Statements.InputsBound (P := P) runDigests :=
-  inputsBound_any runDigests
-
 /-! ### The chain as a map over its hash inputs -/
 
 /-- One round's digests are the hash of its inputs. Used by `chainDigests_eq_map`. -/
@@ -544,5 +521,17 @@ theorem inputsBound_inst (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Feat
     rw [foldl_frToInputBE E, foldl_frToInputBE E, encode_fr_size, encode_fr_size]
     simp [hsz])
   exact encode_fr_inj E hE.codec hE.small inst inst' h2
+
+/-- **T12** (`Statements.InputsBound`, proposal C17) for the chain's digests `runDigests` and
+    hash inputs `queriesOf`: the two conjuncts are `inputsBound_queries` and `inputsBound_inst`.
+    * Used by: the assembly of `Statements.Code`. -/
+theorem inputsBound :
+    Statements.InputsBound (P := P) runDigests
+      (fun H E F vk inst ms => queriesOf H E vk F inst ms) := by
+  refine ⟨?_, ?_⟩
+  · intro E H F vk hE _ inst inst' ms ms' hms hms' h
+    exact inputsBound_queries E H F vk hE inst inst' ms ms' hms hms' h
+  · intro E H F vk hE _ inst inst' ms ms' hn hn' h
+    exact inputsBound_inst E H F vk hE inst inst' ms ms' hn hn' h
 
 end Midfall.Security.Code

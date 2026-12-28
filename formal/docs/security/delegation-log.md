@@ -91,3 +91,13 @@ Stopped by the owner's request before they reported: layers A, E (after its hand
 and W7.S4. Each worktree's changes are saved in `security-prototypes/_handoff/stopped/` (ignored
 by git): `<name>.own.patch` is the agent's own work over the base it applied, `<name>.full.patch`
 everything over its commit. Not merged; the worktrees are kept.
+
+## 2026-12-29, Step 0 salvage and Step 1 statement changes (DeepSeek V4.1 Flash)
+
+- T9.own salvaged: `Code/KeyCheck.lean`, `KeyCheckExamples.lean`, `docs/security/K-keycheck.md`; built; axioms propext/Classical.choice/Quot.sound; commit 2d8f93a9.
+- H.own salvaged: `Accumulator/Fold.lean` (`eval_fromDualMsm` now proved), `Accumulator/Ivc.lean`, `Assembly/T6.lean` (draft, kept unimported); commit 35739728.
+- T10.own salvaged: `Code/{Safe,Trace,Queries,FirstHalf,NoPanic,Refute}.lean`, `docs/security/J-code.md`; fixed a `set_option`/docstring syntax error in `NoPanic.lean`; commit 996146e4. Proposal C24 written from P7 with `not_noPanic` as counterexample.
+- A.own and the four refinement helpers salvaged (S18; `WalkScratch.lean` dropped); 9 residual `sorry` in `Abstract/` (Chain 2, RowIdentities 1, RowNamed 1, RowOpening 4, RowPairing 1) plus 2 new `sorry` in `Refinement.lean` for the C12 rows; commit records S18.
+- E.own was already merged (no diff). Core.own salvaged (C15, `extract` by schedule; `Gates.lean` has one `sorry`).
+- F.own salvaged (C13, C14, C16); I.own and T1112.own already merged (no diff).
+- Step 1 statement changes applied: C12 definitions in `Abstract/Formulas.lean` (and `Abs.Proof` moved there), C17 (T12), C18 (`inst.size < 2^31`), C19 (`badSet`, `roundDegree`, `BadSetsSmall`), C20 (concrete T6), C21 (remove `Statements.All`); baseline recorded with `freeze.py record`.

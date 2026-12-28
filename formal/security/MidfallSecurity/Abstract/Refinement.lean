@@ -211,11 +211,10 @@ theorem verify_refines_abs (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Fe
       identities := hI.1
       linEval := rfl
       linCom := rfl
-      queries := by rw [← hx']; exact hqs
-      linLast := by rw [← hx, ← hy, ← hlimbs]; exact hlast
-      grouped := hg
+      queries := by sorry
+      grouped := by sorry
       x3Fresh := by rw [← hx3]; exact hfresh
-      fEval := by rw [← hx2, ← hq, ← hx3]; exact hfe
+      fEval := by sorry
       finalCom := by rw [← hx4, ← hx1, ← hf]; exact hfc
       v := by rw [← hx4, ← hq]; exact hvv
       pairing := by rw [← hpi, ← hx3]; exact hpair

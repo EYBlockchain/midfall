@@ -34,22 +34,6 @@ variable {p : ℕ} [Fact (Nat.Prime p)] {G₁ G₂ Gₜ : Type}
   [Module (ZMod p) (Additive Gₜ)]
   [P : AdmissiblePairing G₁ G₂ Gₜ]
 
-/-- The messages of a proof, by part, in reading order (SPEC §3.2). -/
-structure Abs.Proof (F G : Type) where
-  /-- Every commitment before the evaluations, in reading order (advice, multiplicities,
-      permutation products, lookup helpers and accumulators, trash, quotient limbs). -/
-  coms : List G
-  /-- The quotient limb commitments (the tail of `coms`). -/
-  limbs : List G
-  /-- Every evaluation at the rotations of `x`, in reading order. -/
-  evals : List F
-  /-- `f_com`. -/
-  fCom : G
-  /-- One evaluation per point set at `x3`. -/
-  qEvals : List F
-  /-- The opening point `pi`. -/
-  pi : G
-
 /-- The points of a message list (non-points are dropped). -/
 def points (ms : List (Msg (Fr p) G₁)) : List G₁ :=
   ms.filterMap fun | .g1 Q => some Q | .fr _ => none
@@ -132,20 +116,20 @@ structure Abs.AcceptsZS (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
             | some (some c', e) => if c' = c then ch.y ^ (V.ids.size - 1 - j) * e else 0
             | _ => 0).sum)
         vk.fixedCommitments.toList
-  /-- M8: the opening claims are at the points the key's query shapes give, last the
-      linearisation claim. -/
-  queries : V.queries.map (·.1) = (queryShape vk F).map fun s => vk.domain.rotateOmega ch.x s.2
-  linLast : V.queries.getLast? = some (ch.x, V.linCom, V.linEval)
-  /-- M9a: the grouping succeeds (no claim repeated at one point, D18) and covers the claims. -/
-  grouped : ∀ q ∈ V.queries, ∃ S ∈ V.sets, q.1 ∈ S.1
+  /-- M8: the claims are the formula's: one per entry of `queryShape`, its point the rotation of
+      `x`, its commitment the slot's, its value the evaluation of that name; the last one is the
+      linearisation. -/
+  queries : Formulas.claimsOf vk F ch.x pr V.linCom V.linEval = some V.queries
+  /-- M9a: the point sets are the grouping of the claims by commitment slot. -/
+  grouped : Formulas.setsOf ((queryShape vk F).map (·.1)) V.queries = some V.sets
   /-- M9c: `x3` is no opening point (else the verifier panics, `kzg/mod.rs:479`). -/
   x3Fresh : ∀ S ∈ V.sets, ∀ s ∈ S.1, ch.x3 ≠ s
-  /-- M9c: `f(x3) = Σ_i x2^i·(u_i - r_i(x3)) / Π_{s ∈ S_i} (x3 - s)`, `r_i` interpolating the
-      batched evaluations of set `i`. -/
-  fEval : ∃ rs : List (Polynomial (Fr p)), rs.length = V.sets.length ∧
-      V.fEval = ((List.range V.sets.length).map fun i =>
-        ch.x2 ^ i * (pr.qEvals.getD i 0 - (rs.getD i 0).eval ch.x3) /
-          (((V.sets.getD i ([], [])).1.map fun s => ch.x3 - s).prod)).sum
+  /-- M9c: `f` at `x3`, with the interpolant of each set's `x1`-batched values. -/
+  fEval : V.fEval = ((List.range V.sets.length).map fun i =>
+      let S := V.sets.getD i ([], [])
+      ch.x2 ^ i * (pr.qEvals.getD i 0 -
+          (Formulas.interp (weights E F ch.x1 S.2.length) S).eval ch.x3) /
+        ((S.1.map fun s => ch.x3 - s).prod)).sum
   /-- M9b and M9d: the final commitment and value, batched by `x1` inside each set and `x4`
       across the sets and `f`. -/
   finalCom : V.finalCom =

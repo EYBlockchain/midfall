@@ -70,44 +70,26 @@ def foldBound {Ω : Type} [MeasurableSpace Ω] (μ : MeasureTheory.Measure Ω)
     (witAt : ℕ → Ω → W) (εFold : ℕ → ENNReal) (j : ℕ) : Prop :=
   μ {ω | BadFold params vk (S.decode (witAt j ω))} ≤ εFold j
 
-/-- **T6 for layer H's recursion.**
-    * In words: for a recursion of depth `d ≥ 1` whose circuit is `S`, if every level's fold is
-      bad with probability at most `εFold j` and every level is knowledge sound with error
-      `εKS j`, then the probability that the top proof and accumulator are accepted while the
-      state does not unroll `d` valid levels is at most `Σ εKS + Σ εFold`.
-    * Hypotheses: those of `ivc_depth_bounded` that are not T6's own: the circuit `S`, the
-      encoding (`henc`), the codec laws (`hc`), the field size (`hp`, `hp'`), `1 ≤ d`, and
-      `hchain`: level `j + 1`'s instance and proof are those that level `j`'s witness decodes
-      to. `hchain` holds by construction when `instAt (j+1)` and `proofAt (j+1)` are defined from
-      `witAt j` (it constrains the random variables, not the adversary).
-    * Does not say: that the fold bound follows from T5, nor the level bound from T4.
-    * Proof: `ivc_depth_bounded`, with `levelSound` read at `0` and at `j + 1`, then
-      `Finset.sum_add_distrib`. -/
-theorem ivcDepthBounded_of_ivc {Ω : Type} [MeasurableSpace Ω] (μ : MeasureTheory.Measure Ω)
-    (app : IvcApp p) (V : InnerVerifier p G₁) (sponge : Array (Fr p) → Fr p) (F : Features)
-    (numBits : ℕ) (enc : AccumulatorEncoding) (E : VerifierEnv p G₁ G₂ Gₜ) (Hout : Hash)
-    (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁) {W : Type}
-    {Sat : Array (Fr p) → W → Prop}
-    (S : IvcCircuitSpec (G₂ := G₂) (Gₜ := Gₜ) app V sponge F numBits enc E.g1 vk W Sat)
-    (henc : IvcEncodingOk app enc) (hc : Midfall.Assumptions.G1CodecLaws E.g1)
-    (hp : 2 ^ 224 ≤ p) (hp' : p < 2 ^ 256) (d : ℕ) (hd : 1 ≤ d)
-    (instAt : ℕ → Ω → Array (Fr p)) (proofAt : ℕ → Ω → Bytes) (witAt : ℕ → Ω → W)
-    (εKS εFold : ℕ → ENNReal)
-    (hchain : ∀ j ω,
-      instAt (j + 1) ω = ivcInst app enc E.g1 (S.decode (witAt j ω)).vkRepr
-        (S.decode (witAt j ω)).prevState (S.decode (witAt j ω)).prevAcc ∧
-      proofAt (j + 1) ω = (S.decode (witAt j ω)).prevProof) :
-    Statements.IvcDepthBounded d (μ (IvcFails app V E Hout F params vk enc d instAt proofAt))
-      εKS εFold (foldBound μ app V sponge F numBits enc E params vk S witAt εFold)
-      (levelSound μ V E Hout F params vk Sat instAt proofAt witAt εKS) := by
-  -- Strategy: as in the docstring; `hKS` at `j ≥ 1` is `levelSound` at `j = k + 1`.
-  intro hF hL
-  have h := ivc_depth_bounded μ app V sponge F numBits enc E Hout params vk S henc hc hp hp' d hd
-    instAt proofAt witAt εKS εFold (hL 0 (by omega))
-    (fun j h1 hjd => by
-      obtain ⟨k, rfl⟩ : ∃ k, j = k + 1 := ⟨j - 1, by omega⟩
-      exact hL (k + 1) hjd)
-    hF hchain
+/-- **T6 for layer H's recursion.** Proves the headline `Statements.IvcDepthBounded` (proposal
+    C20), the statement of `ivc_depth_bounded` with `IvcFails`, `foldBound` and `levelSound`
+    unfolded and the hypotheses named. The proof is `ivc_depth_bounded` with the fold and level
+    bounds unpacked. -/
+theorem ivcDepthBounded_of_ivc : Statements.IvcDepthBounded (p := p) (G₁ := G₁) (G₂ := G₂)
+    (Gₜ := Gₜ) := by
+  intro Ω _ μ app V sponge F numBits enc E Hout params vk W Sat S henc hc hp hp' d hd
+    instAt proofAt witAt εKS εFold hchain hF hL
+  have hKS0 : μ {ω | verify (Gₜ := Gₜ) E Hout F params vk (instAt 0 ω) (proofAt 0 ω) = .ok () ∧
+      ¬ Sat (instAt 0 ω) (witAt 0 ω)} ≤ εKS 0 :=
+    (hL 0 (by omega)).1 rfl
+  have hKS : ∀ j, 1 ≤ j → j < d →
+      μ {ω | V.AcceptsProof (Gₜ := Gₜ) params vk (instAt j ω) (proofAt j ω) ∧
+        ¬ Sat (instAt j ω) (witAt j ω)} ≤ εKS j := by
+    intro j h1 hjd
+    obtain ⟨k, rfl⟩ : ∃ k, j = k + 1 := ⟨j - 1, by omega⟩
+    exact (hL (k + 1) hjd).2 k rfl
+  have h := Accumulator.ivc_depth_bounded (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
+    μ app V sponge F numBits enc E Hout params vk S henc hc hp hp' d hd instAt proofAt witAt
+    εKS εFold hKS0 hKS hF hchain
   rwa [Finset.sum_add_distrib] at h
 
 end Midfall.Security.Assembly

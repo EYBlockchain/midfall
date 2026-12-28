@@ -6,6 +6,8 @@ import MidfallSecurity.Core.Count
 import MidfallSecurity.Core.Key
 import MidfallSecurity.Core.Challenges
 import MidfallSecurity.Accumulator.Fold
+import MidfallSecurity.Accumulator.Ivc
+import MidfallSecurity.Abstract.Chain
 import Mathlib.Data.ENNReal.Basic
 import Mathlib.Algebra.Polynomial.Eval.Defs
 
@@ -48,6 +50,34 @@ variable {p : ℕ} [Fact (Nat.Prime p)] {G₁ G₂ Gₜ : Type}
   [Module (ZMod p) (Additive G₁)] [Module (ZMod p) (Additive G₂)]
   [Module (ZMod p) (Additive Gₜ)] [P : AdmissiblePairing G₁ G₂ Gₜ]
 
+
+/-- The challenges of a run in squeeze order, as the chain lists them: the user challenges in
+    phase order (holes filled from `user` at their indices, as `Abstract.Abs.challenges` does),
+    then `θ, β, γ, trash, y, x, x1, x2, x3, x4`. Used by `Layers.BadChallenge` to index a round. -/
+def challengeList (vk : VerifyingKey (Fr p) G₁) (ch : Challenges (Fr p)) : List (Fr p) :=
+  let cs := vk.cs
+  let userIdx : List ℕ := cs.phases.flatMap fun ph =>
+    (List.range cs.numChallenges).filter fun i =>
+      (cs.challengePhase[i]?.map (·.val)) == some ph.val
+  userIdx.map (fun i => ch.user.getD i 0) ++
+    [ch.θ, ch.β, ch.γ, ch.trash, ch.y, ch.x, ch.x1, ch.x2, ch.x3, ch.x4]
+
+/-- The number of messages absorbed before the squeeze with global index `j`, from the key's
+    rounds (`Abstract.rounds`): the messages of all rounds up to and including the round that
+    squeezes challenge `j`. Used by `Layers.BadChallenge` for the message prefix. -/
+def squeezeMsgPrefixLen (vk : VerifyingKey (Fr p) G₁) (F : Features) : ℕ → ℕ
+  | j =>
+    let rec go : List (Nat × Nat) → ℕ → ℕ → ℕ
+      | [], _, acc => acc
+      | (k, s) :: rest, j, acc =>
+          if j < s then acc + k else go rest (j - s) (acc + k)
+    go (Abstract.rounds vk F) j 0
+
+/-- The messages absorbed before squeeze `j`. -/
+def squeezeMsgPrefix (vk : VerifyingKey (Fr p) G₁) (F : Features) (j : ℕ)
+    (ms : List (Msg (Fr p) G₁)) : List (Msg (Fr p) G₁) :=
+  ms.take (squeezeMsgPrefixLen vk F j)
+
 /-- **The notions the layers above Core define**, as one record so that the headlines can be
     stated now. Core's notions (`Circuit`, `Assignment`, `Circuit.n`, `Circuit.Satisfied`,
     `Circuit.ChallengeFree`, `KeyOf`, `EnvOk`, `DeltaOf`, `SrsOf`, `Reps`, `extract`,
@@ -70,11 +100,16 @@ structure Layers (p : ℕ) [Fact (Nat.Prime p)] (G₁ G₂ Gₜ : Type)
       group elements (never defined by calling the Reference, rule V4). -/
   AbsAccepts : VerifierEnv p G₁ G₂ Gₜ → Features → VerifyingKey (Fr p) G₁ → Fr p →
     Challenges (Fr p) → Array (Fr p) → List (Msg (Fr p) G₁) → Prop
-  /-- §7.3 and §6.3 (B, C, D, E): some challenge lies in the bad set its earlier rounds fix.
-      It takes the environment `E` (proposal C14): the bad sets of `x1`, `x3`, `x4` depend on the
-      cut `E.field.numBits` when the challenges are truncated. -/
-  BadChallenge : VerifierEnv p G₁ G₂ Gₜ → Circuit (Fr p) → Features → (τ : Fr p) → (N : ℕ) →
-    Array (Fr p) → (ms : List (Msg (Fr p) G₁)) → Reps (P := P) τ N ms → Challenges (Fr p) → Prop
+  /-- §7.3 and §6.3 (B, C, D, E), proposal C19: the bad set of challenge round `j`, a function
+      of the environment (the cut `E.field.numBits`, proposal C14), the circuit, the profile, the
+      key, `N`, the public inputs, the messages before the round, the coefficient polynomials
+      (no `τ`, rule V13), the challenges before the round and the round index `j`. Its count is
+      bounded by `roundDegree`. -/
+  badSet : VerifierEnv p G₁ G₂ Gₜ → Circuit (Fr p) → Features → VerifyingKey (Fr p) G₁ →
+    (N : ℕ) → Array (Fr p) → ℕ → List (Msg (Fr p) G₁) → (ℕ → Polynomial (Fr p)) →
+    List (Fr p) → Set (Fr p)
+  /-- The degree bound of the bad set of round `j` (SPEC §6.3), proposal C19. -/
+  roundDegree : VerifierEnv p G₁ G₂ Gₜ → Circuit (Fr p) → Features → (N : ℕ) → ℕ → ℕ
   /-- §7.3 (E): the explicit error polynomial built from the coefficients. It takes the
       polynomials behind the proof's points (`Reps.poly`), never `τ` itself (proposal C2, rule
       V13): a polynomial that may depend on `τ` can be `X - C τ`, which makes T3's third
@@ -119,6 +154,19 @@ structure Layers (p : ℕ) [Fact (Nat.Prime p)] (G₁ G₂ Gₜ : Type)
 
 variable (L : Layers p G₁ G₂ Gₜ)
 
+/-- **The bad challenge of a run** (proposal C19): some round `j` (below the record's `rounds`)
+    has its challenge value `ch[j]` in the bad set of that round, evaluated on the prefix fixed
+    before it (the messages absorbed before the round and the challenges before it) and the
+    coefficient polynomials. No `τ` enters: the polynomial environment is read through `ρ.poly`. -/
+def Layers.BadChallenge (L : Layers p G₁ G₂ Gₜ) (E : VerifierEnv p G₁ G₂ Gₜ)
+    (C : Circuit (Fr p)) (F : Features) (vk : VerifyingKey (Fr p) G₁)
+    (τ : Fr p) (N : ℕ) (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁))
+    (ρ : Reps (P := P) τ N ms) (ch : Challenges (Fr p)) : Prop :=
+  let chs := challengeList vk ch
+  ∃ j, j < L.rounds C ∧ ∃ v, chs[j]? = some v ∧
+    v ∈ L.badSet E C F vk N inst j (squeezeMsgPrefix vk F j ms) ρ.poly (chs.take j)
+
+
 /-- **The three outcomes of T3**: the extracted table satisfies the circuit at the user
     challenges, or a challenge is in its bad set, or `τ` is a root of the non-zero `errPoly`.
     It takes the environment `E` and passes it to the last two (proposal C14). -/
@@ -127,7 +175,7 @@ def Outcome (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Feature
     (τ : Fr p) (N : ℕ) (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁))
     (ρ : Reps (P := P) τ N ms) (ch : Challenges (Fr p)) : Prop :=
   C.Satisfied ch.user inst (extract (P := P) C τ N ms ρ)
-  ∨ L.BadChallenge E C F τ N inst ms ρ ch
+  ∨ L.BadChallenge E C F vk τ N inst ms ρ ch
   ∨ (L.errPoly E C F vk inst N ms ρ.poly ch ≠ 0 ∧
       (L.errPoly E C F vk inst N ms ρ.poly ch).eval τ = 0)
 
@@ -144,7 +192,7 @@ def Statements.Refinement : Prop :=
   ∀ (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features) (params : ParamsVerifierKZG G₁ G₂)
     (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (C : Circuit (Fr p)) (N : ℕ),
     EnvOk E F → DeltaOf E C → SrsOf (P := P) τ params → KeyOf (P := P) C F τ N vk →
-    ∀ (inst : Array (Fr p)) (π : Bytes),
+    ∀ (inst : Array (Fr p)) (π : Bytes), inst.size < 2 ^ 31 →
       (verify (Gₜ := Gₜ) E H F params vk inst π = .ok () ↔
         ∃ ms : List (Msg (Fr p) G₁), π = msgsWire E ms ∧ ms.map L.slot = L.schedule vk F inst ∧
           L.AbsAccepts E F vk τ (L.challenges H E F vk inst ms) inst ms)
@@ -185,7 +233,7 @@ def Statements.SoundCore : Prop :=
     (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (N : ℕ) (C : Circuit (Fr p)),
     EnvOk E F → DeltaOf E C → SrsOf (P := P) τ params → KeyOf (P := P) C F τ N vk →
     ∀ (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) (ρ : Reps (P := P) τ N ms),
-      inst.size ≤ C.n →
+      inst.size ≤ C.n → inst.size < 2 ^ 31 →
       verifyVia (Gₜ := Gₜ) zeroSafePartials E H F params vk inst (msgsWire E ms) = .ok () →
         Outcome L E C F vk τ N inst ms ρ (L.challenges H E F vk inst ms)
 
@@ -196,7 +244,7 @@ def Statements.SoundCoreReference : Prop :=
     (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (N : ℕ) (C : Circuit (Fr p)),
     EnvOk E F → DeltaOf E C → SrsOf (P := P) τ params → KeyOf (P := P) C F τ N vk →
     ∀ (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) (ρ : Reps (P := P) τ N ms),
-      inst.size ≤ C.n →
+      inst.size ≤ C.n → inst.size < 2 ^ 31 →
       verify (Gₜ := Gₜ) E H F params vk inst (msgsWire E ms) = .ok () →
         Outcome L E C F vk τ N inst ms ρ (L.challenges H E F vk inst ms)
 
@@ -267,11 +315,31 @@ def Statements.DeferredCheckSound : Prop :=
       from T4 below the top (decision S10).
     * Proof sketch: induction on `d`, T5 at each fold, T4 at each level; the random oracle
       inside the circuit is the named heuristic. Layer H. -/
-def Statements.IvcDepthBounded
-    (d : ℕ) (Pr_accept_without_chain : ENNReal) (ε foldErr : ℕ → ENNReal)
-    (EnforcesFold : ℕ → Prop) (LevelSound : ℕ → Prop) : Prop :=
-  (∀ i < d, EnforcesFold i) → (∀ i < d, LevelSound i) →
-    Pr_accept_without_chain ≤ (Finset.range d).sum ε + (Finset.range d).sum foldErr
+def Statements.IvcDepthBounded : Prop :=
+  ∀ {Ω : Type} [MeasurableSpace Ω] (μ : MeasureTheory.Measure Ω)
+    (app : Accumulator.IvcApp p) (V : Accumulator.InnerVerifier p G₁)
+    (sponge : Array (Fr p) → Fr p) (F : Features) (numBits : ℕ)
+    (enc : AccumulatorEncoding) (E : VerifierEnv p G₁ G₂ Gₜ) (Hout : Hash)
+    (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁) {W : Type}
+    {Sat : Array (Fr p) → W → Prop}
+    (S : Accumulator.IvcCircuitSpec (G₂ := G₂) (Gₜ := Gₜ) app V sponge F numBits enc E.g1 vk W Sat),
+    Accumulator.IvcEncodingOk app enc → Midfall.Assumptions.G1CodecLaws E.g1 →
+    2 ^ 224 ≤ p → p < 2 ^ 256 →
+    ∀ (d : ℕ), 1 ≤ d →
+    ∀ (instAt : ℕ → Ω → Array (Fr p)) (proofAt : ℕ → Ω → Bytes) (witAt : ℕ → Ω → W)
+      (εKS εFold : ℕ → ENNReal),
+    (∀ j ω,
+      instAt (j + 1) ω = Accumulator.ivcInst app enc E.g1 (S.decode (witAt j ω)).vkRepr
+        (S.decode (witAt j ω)).prevState (S.decode (witAt j ω)).prevAcc ∧
+      proofAt (j + 1) ω = (S.decode (witAt j ω)).prevProof) →
+    (∀ i < d, μ {ω | Accumulator.BadFold params vk (S.decode (witAt i ω))} ≤ εFold i) →
+    (∀ i < d,
+      (i = 0 → μ {ω | verify (Gₜ := Gₜ) E Hout F params vk (instAt 0 ω) (proofAt 0 ω) = .ok () ∧
+          ¬ Sat (instAt 0 ω) (witAt 0 ω)} ≤ εKS 0) ∧
+      (∀ k, i = k + 1 → μ {ω | V.AcceptsProof (Gₜ := Gₜ) params vk (instAt i ω) (proofAt i ω) ∧
+          ¬ Sat (instAt i ω) (witAt i ω)} ≤ εKS i)) →
+      μ (Accumulator.IvcFails app V E Hout F params vk enc d instAt proofAt) ≤
+        (Finset.range d).sum εKS + (Finset.range d).sum εFold
 
 /-- **T7, the contract corollary**: what the contract accepts despite failures, the zero-safe
     verdict accepts (`SoundDespiteFailuresZeroSafe`, proved in the main package), and then T3.
@@ -282,7 +350,7 @@ def Statements.ContractSoundCore : Prop :=
   ∀ (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features) (params : ParamsVerifierKZG G₁ G₂)
     (vk : VerifyingKey (Fr p) G₁) (ni : ℕ) (acc : Option AccumulatorEncoding) (cd : Bytes)
     (τ : Fr p) (N : ℕ) (C : Circuit (Fr p)),
-    EnvOk E F → DeltaOf E C → SrsOf (P := P) τ params → KeyOf (P := P) C F τ N vk → ni ≤ C.n →
+    EnvOk E F → DeltaOf E C → SrsOf (P := P) τ params → KeyOf (P := P) C F τ N vk → ni ≤ C.n → ni < 2 ^ 31 →
     ZeroSafe.Accepts E H F params vk ni acc cd →
       ∃ (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)), inst.size = ni ∧
         verifyVia (Gₜ := Gₜ) zeroSafePartials E H F params vk inst (msgsWire E ms) = .ok () ∧
@@ -391,41 +459,52 @@ def Statements.CanonicalProof : Prop :=
         (verify (Gₜ := Gₜ) E H F params vk inst π' = .ok () →
           readMsgs (Gₜ := Gₜ) E H F vk inst π = readMsgs (Gₜ := Gₜ) E H F vk inst π' → π = π')
 
-/-- **T12, the public inputs are bound by the hash chain.**
-    * In words: if two runs with the same number of public inputs give the same chain digests,
-      then they have the same public inputs and the same messages, or the hash has a collision.
-      So a challenge cannot be reused for other public inputs without finding a collision.
-    * `digests` is the list of chain digests of a run; the assembly instantiates it with layer
-      A's `chainDigests`.
-    * Hypothesis `inst.size = inst'.size`: the chain is unlabelled and absorbs no length, so for
-      different sizes the byte strings could align (SPEC §10.3, §10.7); whether they can is an
-      open question to settle, not assumed here.
-    * Proof sketch: the first hash input contains the key digest and the encoding of every public
-      input before the first squeeze (`blocks`, layer A); `blocks_injective` for a fixed key and
-      size; then induction on the chain: equal digests with different inputs give a collision. -/
+/-- **T12, the public inputs are bound by the hash chain** (proposal C17).
+    * In words: if two runs with the same key, schedule and hash give the same chain digests,
+      then they have the same public inputs and the same messages except the last (which enters
+      no hash input), or two of the runs' own hash inputs collide. The second conjunct is the
+      inputs-only form: for any message lists and inputs shorter than `p`, equal digests give
+      equal inputs or a collision among the runs' own hash inputs.
+    * `digests` is the list of chain digests of a run (`runDigests`, layer A's
+      `chainDigests`), `queries` the list of hash inputs (`queriesOf`).
+    * Does not say: anything about unequal-size runs with `p` or more inputs (chapter L §3-§4). -/
 def Statements.InputsBound
     (digests : Hash → VerifierEnv p G₁ G₂ Gₜ → Features → VerifyingKey (Fr p) G₁ →
-      Array (Fr p) → List (Msg (Fr p) G₁) → List H256) : Prop :=
-  ∀ (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features) (vk : VerifyingKey (Fr p) G₁),
+      Array (Fr p) → List (Msg (Fr p) G₁) → List H256)
+    (queries : Hash → VerifierEnv p G₁ G₂ Gₜ → Features → VerifyingKey (Fr p) G₁ →
+      Array (Fr p) → List (Msg (Fr p) G₁) → List Bytes) : Prop :=
+  (∀ (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features) (vk : VerifyingKey (Fr p) G₁),
     EnvOk E F → KeyShape vk F →
-    ∀ (inst inst' : Array (Fr p)) (ms ms' : List (Msg (Fr p) G₁)), inst.size = inst'.size →
+    ∀ (inst inst' : Array (Fr p)) (ms ms' : List (Msg (Fr p) G₁)),
+      ms.map Msg.slot = schedule vk F → ms'.map Msg.slot = schedule vk F →
       digests H E F vk inst ms = digests H E F vk inst' ms' →
-        (inst = inst' ∧ ms = ms') ∨ ∃ a b : Bytes, a ≠ b ∧ H a = H b
+        (inst = inst' ∧ ms.dropLast = ms'.dropLast) ∨
+          ∃ a ∈ queries H E F vk inst ms, ∃ b ∈ queries H E F vk inst' ms',
+            a ≠ b ∧ H a = H b) ∧
+  (∀ (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features) (vk : VerifyingKey (Fr p) G₁),
+    EnvOk E F → KeyShape vk F →
+    ∀ (inst inst' : Array (Fr p)) (ms ms' : List (Msg (Fr p) G₁)),
+      inst.size < p → inst'.size < p →
+      digests H E F vk inst ms = digests H E F vk inst' ms' →
+        inst = inst' ∨
+          ∃ a ∈ queries H E F vk inst ms, ∃ b ∈ queries H E F vk inst' ms',
+            a ≠ b ∧ H a = H b)
 
 /-- **The four code properties together** (T9's first half, T10, T11, T12). -/
 def Statements.Code (check : Circuit (Fr p) → Bool)
     (digests : Hash → VerifierEnv p G₁ G₂ Gₜ → Features → VerifyingKey (Fr p) G₁ →
-      Array (Fr p) → List (Msg (Fr p) G₁) → List H256) : Prop :=
+      Array (Fr p) → List (Msg (Fr p) G₁) → List H256)
+    (queries : Hash → VerifierEnv p G₁ G₂ Gₜ → Features → VerifyingKey (Fr p) G₁ →
+      Array (Fr p) → List (Msg (Fr p) G₁) → List Bytes) : Prop :=
   Statements.KeyCheckSound (p := p) check ∧
   Statements.NoPanic (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) ∧
-  Statements.CanonicalProof L ∧ Statements.InputsBound (P := P) digests
+  Statements.CanonicalProof L ∧ Statements.InputsBound (P := P) digests queries
 
-/-- **All headlines together**, the target of the assembly phase. -/
-def Statements.All : Prop :=
-  Statements.Refinement L ∧ Statements.VerifierComplete L ∧ Statements.SoundCore L ∧
-  Statements.SoundCoreReference L ∧ Statements.KnowledgeSound L ∧
-  Statements.KnowledgeSoundPlain L ∧
-  Statements.DeferredCheckSound (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) ∧
-  Statements.ContractSoundCore L ∧ Statements.JointWitness (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) ∧ Statements.KnownSecretForgery L
-
-end Midfall.Security
+/-- **The bad sets are small** (T3's counts, SPEC §6.3; proposal C19): for every round `j` and
+    every prefix fixed before it, the bad set of the round has at most `roundDegree` elements. -/
+def Statements.BadSetsSmall (L : Layers p G₁ G₂ Gₜ) : Prop :=
+  ∀ (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (N : ℕ) (inst : Array (Fr p)) (j : ℕ)
+    (ms : List (Msg (Fr p) G₁)) (polys : ℕ → Polynomial (Fr p)) (chPrefix : List (Fr p)),
+    j < L.rounds C →
+    AtMost (L.badSet E C F vk N inst j ms polys chPrefix) (L.roundDegree E C F N j)

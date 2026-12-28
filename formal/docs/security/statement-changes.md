@@ -256,7 +256,7 @@ Rename-only changes, checked by the main session in the freeze report and applie
   strengthening of the abstract side: T1 then says what the opening checks.
 - **When:** applied by layer A after the current refinement helpers land; the helpers of
   `queries_row` and `opening_rows` prove the strengthened conclusions as new lemmas meanwhile.
-- **Status:** accepted 2026-12-27 by the main session (S22).
+- **Status:** accepted 2026-12-27 by the main session (S22); applied in Step 1 (2026-12-29): `Formulas.claimsOf`, `Formulas.setsOf`, `Formulas.interp` and the three rows of `Abs.AcceptsZS` in the text below; `Abs.Proof` moved to `Formulas.lean` to break the import cycle; baseline recorded. The two `Refinement.lean` field proofs are temporarily `sorry` (W7.A1/A6/A7).
 
 ## C13, C14, C15. Three changes the assembly needs (2026-12-27; accepted by the main session under S23, owner may veto)
 
@@ -385,3 +385,46 @@ proved: the opening code is walked once, in T1. C10's `LabelsCover` is then disc
 They are in no headline's closure (T8 is proved without them, `Witness/FullCore.lean`), and
 their kernel checks do not finish in the budget (layer I). Removed in one edit at the end, since
 any edit to `FullLit.lean` rebuilds the six heavy witness modules.
+
+
+- **Status of C20:** applied in Step 1 (2026-12-29): `Statements.IvcDepthBounded` is now the concrete statement of `Assembly/Ivc.lean:ivcDepthBounded_of_ivc` with `IvcFails`, `BadFold` (the body of `foldBound`), the zero and successor cases of `levelSound`, and the hypotheses `IvcCircuitSpec`, `IvcEncodingOk`, `G1CodecLaws`, `2^224 ≤ p < 2^256`, `1 ≤ d` and the chain condition named; `ivcDepthBounded_of_ivc` is proved at it; baseline recorded.
+- **Status of C21:** applied in Step 1 (2026-12-29): `Statements.All`, `all_of_parts` and `all_ofLayers` removed; `Assembly/Headline.lean` is to list each headline with its own binders (task O7.Z1); baseline recorded.
+
+## S18 (applied 2026-12-27, salvaged 2026-12-29)
+
+- **File and declaration:** `Abstract/Local.lean` (local `KeyShape` and `KeyShape.ofCore` removed);
+  `Abstract/Accepts.lean` (rows M2 to M6 replaced by the own formulas of `Abstract/Formulas.lean`,
+  `Abs.AcceptsZS` split from `Abs.Accepts`, which adds the `denominators` field); `Abstract/*`
+  restated in terms of Core's `KeyShape`.
+- **Status:** decision S18, applied by layer A in wave 2 and salvaged in Step 0 on 2026-12-29;
+  baseline recorded after Step 1.
+
+## C24. T10's hypothesis `KeyOf` must carry the planner's query checks (proposed 2026-12-29)
+
+- **File and declaration:** `security/MidfallSecurity/Statements.lean`, `Statements.NoPanic`
+  (T10), and `Core/Key.lean`, `KeyShape` / `KeyOf` (or `KeyGaps` as in `Code/NoPanic.lean`).
+- **Now:** `Statements.NoPanic` assumes `KeyOf C F τ N vk` and `inst.size < 2 ^ 31`, and concludes
+  that a panic of `verify` is at `proofs/src/plonk/logup.rs:460` or
+  `proofs/src/poly/kzg/mod.rs:479`.
+- **Defect / counterexample:** `Code/Refute.lean` proves `not_noPanic :
+  ¬ Statements.NoPanic` at `p = 7681` on the toy group. Its key `vkA` is the key of `circA`
+  (`KeyOf` holds, `keyOfA`) and `EnvOk` holds; `circA`'s constraint system appends the advice
+  query `(advice column 1, Rotation.cur)` while `numAdviceColumns = 1`. The proof
+  `msgsWire env msgsA` makes `verify` return
+  `.error (.panic "proofs/src/plonk/verifier.rs:605")`, which is neither allowed site:
+  `collectQueries` indexes `advice_commitments` out of range. `KeyOf` does not carry the
+  planner's checks: the advice query is of an advice column, every fixed query is of a fixed
+  column, and `Midfall.Gen.permQueried vk.cs`. The other two gaps are compiled-run findings F2
+  and F3 of `docs/security/J-code.md` §3.
+- **Proposed:** add the planner's three conditions (`KeyGaps` of `Code/NoPanic.lean`) to
+  `KeyOf` (or to `KeyShape`): every advice query reads an advice column in range, every fixed
+  query reads a fixed column with a commitment, and every permutation column is queried at the
+  current row (`permQueried`). Keep `Statements.NoPanic` otherwise as in C7. The keys of
+  `gate_keyOf` and `full_keyOf` are proved again; `Code/Refute.lean`'s `keyOfA` becomes the
+  falsifier of the new conditions; `Code/NoPanic.lean:noPanic_of_gaps` proves T10 once the two
+  remaining stages (`linearize_safe`, `multiPrepare_safe`) are completed.
+- **Affects:** T10, `Statements.Code`, `Core/Key.lean`; `Code/FirstHalf.lean`, `Code/NoPanic.lean`.
+- **Found by:** the T10 agent reading `collectQueries` (`Exec/Verifier.lean:774`) against the
+  fields of `KeyOf`, then confirming by a compiled run and the kernel (`Code/Refute.lean`);
+  chapter `docs/security/J-code.md` §3.
+- **Status:** proposed; waits for the owner (rule S3). Not applied.

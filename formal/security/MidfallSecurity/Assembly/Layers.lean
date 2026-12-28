@@ -120,9 +120,8 @@ theorem map_slotOf_eq_iff (vk : VerifyingKey (Fr p) G₁) (F : Features) (inst :
       `grouped`, `fEval`, `finalCom` do not tie the run's claims to the parsed proof). -/
 def absAccepts (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : VerifyingKey (Fr p) G₁)
     (τ : Fr p) (ch : Challenges (Fr p)) (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) : Prop :=
-  inst.size < 2 ^ 31 ∧
-    ∃ V : Abstract.Abs.Values (Fr p) G₁,
-      Abstract.Abs.Accepts E F vk τ ch inst (Abstract.Abs.parse vk F ms) V
+  ∃ V : Abstract.Abs.Values (Fr p) G₁,
+    Abstract.Abs.Accepts E F vk τ ch inst (Abstract.Abs.parse vk F ms) V
 
 /-! ## 2. The fields with no definition yet
 
@@ -141,12 +140,13 @@ structure Pending (p : ℕ) [Fact (Nat.Prime p)] (G₁ G₂ Gₜ : Type)
     [PrimeOrderWith G₁ p] [PrimeOrderWith G₂ p] [PrimeOrderWith Gₜ p]
     [Module (ZMod p) (Additive G₁)] [Module (ZMod p) (Additive G₂)]
     [Module (ZMod p) (Additive Gₜ)] [P : AdmissiblePairing G₁ G₂ Gₜ] where
-  /-- To be the inductive `Assembly.BadChallenge` of chapter F §2.2, one constructor per row of
-      SPEC §6.3, over the polynomials of `ρ` (B's `extractEnv`, merged) and the cut
-      `E.field.numBits` (C14, applied). Missing: the Core → C adapter (F), D's row reading of
-      `lookupPolys`, and E's `Grouped.ofRun`. -/
-  BadChallenge : VerifierEnv p G₁ G₂ Gₜ → Circuit (Fr p) → Features → (τ : Fr p) → (N : ℕ) →
-    Array (Fr p) → (ms : List (Msg (Fr p) G₁)) → Reps (P := P) τ N ms → Challenges (Fr p) → Prop
+  /-- To be the bad set of each round (proposal C19, `Assembly/Bad.lean`, task W7.S1): one set
+      per row of SPEC §6.3, over the polynomials of `ρ` and the cut `E.field.numBits`. -/
+  badSet : VerifierEnv p G₁ G₂ Gₜ → Circuit (Fr p) → Features → VerifyingKey (Fr p) G₁ →
+    (N : ℕ) → Array (Fr p) → ℕ → List (Msg (Fr p) G₁) → (ℕ → Polynomial (Fr p)) →
+    List (Fr p) → Set (Fr p)
+  /-- To be the degree bound of each round's bad set (SPEC §6.3, proposal C19). -/
+  roundDegree : VerifierEnv p G₁ G₂ Gₜ → Circuit (Fr p) → Features → (N : ℕ) → ℕ → ℕ
   /-- To be the run's residual of layer E, `Γ.residual …` with `Γ = Grouped.ofRun …` (chapter F
       §2.3). Missing: `Grouped.ofRun` (E, with C10). -/
   errPoly : VerifierEnv p G₁ G₂ Gₜ → Circuit (Fr p) → Features → VerifyingKey (Fr p) G₁ →
@@ -195,7 +195,8 @@ def _root_.Midfall.Security.Layers.ofLayers (pend : Pending p G₁ G₂ Gₜ) : 
   slot := slotOf
   schedule := scheduleOf
   AbsAccepts := absAccepts
-  BadChallenge := pend.BadChallenge
+  badSet := pend.badSet
+  roundDegree := pend.roundDegree
   errPoly := pend.errPoly
   Honest := Completeness.Honest
   honestMsgs := fun h τ => Completeness.honestMsgs (P := P) h τ
@@ -222,7 +223,7 @@ theorem refinement_ofLayers_iff (pend : Pending p G₁ G₂ Gₜ) :
         (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁) (τ : Fr p)
         (C : Circuit (Fr p)) (N : ℕ),
         EnvOk E F → DeltaOf E C → SrsOf (P := P) τ params → KeyOf (P := P) C F τ N vk →
-        ∀ (inst : Array (Fr p)) (π : Bytes),
+        ∀ (inst : Array (Fr p)) (π : Bytes), inst.size < 2 ^ 31 →
           (verify (Gₜ := Gₜ) E H F params vk inst π = .ok () ↔
             ∃ ms : List (Msg (Fr p) G₁), π = msgsWire E ms ∧ ms.map Msg.slot = schedule vk F ∧
               absAccepts E F vk τ (Abstract.Abs.challenges H E F vk inst ms) inst ms) := by
@@ -267,8 +268,8 @@ theorem verifyVia_zeroSafe_of_verify (E : VerifierEnv p G₁ G₂ Gₜ) (H : Has
     * Proof: one application of each. -/
 theorem soundCoreReference_of_soundCore (h3 : Statements.SoundCore L) :
     Statements.SoundCoreReference L :=
-  fun E H F params vk τ N C hE hD hS hK inst ms ρ hn hv =>
-    h3 E H F params vk τ N C hE hD hS hK inst ms ρ hn
+  fun E H F params vk τ N C hE hD hS hK inst ms ρ hn hni hv =>
+    h3 E H F params vk τ N C hE hD hS hK inst ms ρ hn hni
       (verifyVia_zeroSafe_of_verify E H F params vk inst (msgsWire E ms) hv)
 
 /-- **T7 follows from T3**, for every record.
@@ -285,7 +286,7 @@ theorem soundCoreReference_of_soundCore (h3 : Statements.SoundCore L) :
 theorem contractSoundCore_of_soundCore (h3 : Statements.SoundCore L) :
     Statements.ContractSoundCore L := by
   -- Strategy: as in the docstring.
-  intro E H F params vk ni acc cd τ N C hE hD hS hK hni hacc
+  intro E H F params vk ni acc cd τ N C hE hD hS hK hni hni31 hacc
   obtain ⟨π, inst, hn, hv, hr, -⟩ := hacc
   unfold repackVia at hr
   obtain ⟨ms, hread, -⟩ := Option.map_eq_some_iff.mp hr
@@ -293,7 +294,7 @@ theorem contractSoundCore_of_soundCore (h3 : Statements.SoundCore L) :
     hK.shape.pointSets hE.codec.compressedRoundtrip hread
   subst hw
   exact ⟨inst, ms, hn, hv, fun ρ =>
-    h3 E H F params vk τ N C hE hD hS hK inst ms ρ (hn ▸ hni) hv⟩
+    h3 E H F params vk τ N C hE hD hS hK inst ms ρ (hn ▸ hni) (hn ▸ hni31) hv⟩
 
 /-- **T4′ follows from T4**, for every record.
     * In words: the plain NP form is T4 restricted to challenge-free circuits.
@@ -333,7 +334,7 @@ theorem verifierComplete_of_refinement (h1 : Statements.Refinement L) (hh : Hone
   -- Strategy: as in the docstring.
   intro E H F params vk τ N C inst h hE hD hS hK hni hI hNF
   obtain ⟨hsl, hacc⟩ := hh E H F params vk τ N C inst h hE hD hS hK hni hI hNF
-  exact (h1 E H F params vk τ C N hE hD hS hK inst _).2 ⟨_, rfl, hsl, hacc⟩
+  exact (h1 E H F params vk τ C N hE hD hS hK inst _ hni).2 ⟨_, rfl, hsl, hacc⟩
 
 /-- **The forgery of T8 for every record, from one forged instance of a challenge-free circuit.**
     * In words: if some instance meets T3's hypotheses, its proof is accepted, and no assignment
@@ -357,20 +358,6 @@ theorem knownSecretForgery_of_challengeFree
   exact ⟨E, H, F, params, vk, τ, N, C, inst, ms, hE, hD, hS, hK, hv, fun w hw =>
     hns w ((Circuit.satisfied_iff_of_challengeFree C hcf _ _ inst w).1 hw)⟩
 
-/-- **All headlines from the six that are not corollaries**, for every record.
-    * In words: T1, `HonestAccepted`, T3, T4 and the two parts of T8 give `Statements.All`: T2
-      from T1 (`verifierComplete_of_refinement`), T3 for the Reference and T7 from T3, T4′ from
-      T4, and T5 is proved (`Assembly.t5`).
-    * Hypotheses: the six named.
-    * Does not say: any of them.
-    * Proof: one conjunct per lemma of this section. -/
-theorem all_of_parts (h1 : Statements.Refinement L) (hh : HonestAccepted L)
-    (h3 : Statements.SoundCore L) (h4 : Statements.KnowledgeSound L)
-    (h8 : Statements.JointWitness (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ))
-    (h8' : Statements.KnownSecretForgery L) : Statements.All L :=
-  ⟨h1, verifierComplete_of_refinement L h1 hh, h3, soundCoreReference_of_soundCore L h3, h4,
-    knowledgeSoundPlain_of_knowledgeSound L h4, t5, contractSoundCore_of_soundCore L h3, h8, h8'⟩
-
 end Links
 
 /-! ## 5. T2 and `All` for `ofLayers` -/
@@ -391,32 +378,7 @@ theorem verifierComplete_ofLayers (pend : Pending p G₁ G₂ Gₜ) :
   fun E H F params vk τ N C inst h hE hD hS hK hni hI hNF =>
     Completeness.verifierComplete' E H F params vk τ N C inst h hE hD hS hK hni hI hNF
 
-/-- **All headlines for the record, from the four that are neither corollaries nor proved.**
-    * In words: for `ofLayers`, T1, T3, T4 and the two parts of T8 give `Statements.All`; T2 is
-      `verifierComplete_ofLayers`.
-    * Hypotheses: the five named.
-    * Does not say: any of them. T1 is false for the record today (chapter F §4.1).
-    * Proof: `all_of_parts` with `HonestAccepted` replaced by T2 itself. -/
-theorem all_ofLayers (pend : Pending p G₁ G₂ Gₜ) (h1 : Statements.Refinement (Layers.ofLayers pend))
-    (h3 : Statements.SoundCore (Layers.ofLayers pend))
-    (h4 : Statements.KnowledgeSound (Layers.ofLayers pend))
-    (h8 : Statements.JointWitness (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ))
-    (h8' : Statements.KnownSecretForgery (Layers.ofLayers pend)) :
-    Statements.All (Layers.ofLayers pend) :=
-  ⟨h1, verifierComplete_ofLayers pend, h3, soundCoreReference_of_soundCore _ h3, h4,
-    knowledgeSoundPlain_of_knowledgeSound _ h4, t5, contractSoundCore_of_soundCore _ h3, h8, h8'⟩
-
 /-! ## 6. T1 for `ofLayers`, from its two halves -/
-
-/-- **Missing link of T1 (D9): the verifier rejects `2^31` public inputs or more.** In words:
-    with at least `2^31` public inputs the Reference verifier never accepts (the `i32` window of
-    `plonk/verifier.rs:370` is shorter than the inputs, and the slice of `:947` panics). Not
-    proved anywhere yet; chapter F §3.1 link A0. -/
-def WideInputsRejected : Prop :=
-  ∀ (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features) (params : ParamsVerifierKZG G₁ G₂)
-    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (π : Bytes),
-    EnvOk E F → KeyShape vk F → 2 ^ 31 ≤ inst.size →
-      verify (Gₜ := Gₜ) E H F params vk inst π ≠ .ok ()
 
 /-- **Missing link of T1: the abstract verifier is complete for the Reference** (T1 right to
     left). In words: messages of the scheduled slots that `absAccepts` accepts under the derived
@@ -426,7 +388,8 @@ def AbsRefinesVerify : Prop :=
   ∀ (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features) (params : ParamsVerifierKZG G₁ G₂)
     (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (C : Circuit (Fr p)) (N : ℕ),
     EnvOk E F → DeltaOf E C → SrsOf (P := P) τ params → KeyOf (P := P) C F τ N vk →
-    ∀ (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)), ms.map Msg.slot = schedule vk F →
+    ∀ (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)), inst.size < 2 ^ 31 →
+      ms.map Msg.slot = schedule vk F →
       absAccepts E F vk τ (Abstract.Abs.challenges H E F vk inst ms) inst ms →
         verify (Gₜ := Gₜ) E H F params vk inst (msgsWire E ms) = .ok ()
 
@@ -435,46 +398,34 @@ set_option linter.unreachableTactic false in
 /-- **T1 for `ofLayers`, left to right.**
     * In words: under T1's hypotheses, an accepted `π` is the wire form of scheduled messages that
       `absAccepts` accepts under the chain's challenges.
-    * Hypotheses: `hw`, the verifier rejects `2^31` inputs or more (missing link A0); the rest is
-      layer A's `verify_refines_abs` (open there, `sorry`).
-    * Does not say: the converse.
-    * Proof: below `2^31` inputs, `verify_refines_abs` with Core's key shape turned into layer A's
-      (`KeyShape.ofCore`); above, `hw` contradicts acceptance. -/
-theorem refinement_mp_ofLayers (hw : WideInputsRejected (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ))
-    (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features) (params : ParamsVerifierKZG G₁ G₂)
-    (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (C : Circuit (Fr p)) (N : ℕ)
-    (hE : EnvOk E F) (hS : SrsOf (P := P) τ params) (hK : KeyOf (P := P) C F τ N vk)
-    (inst : Array (Fr p)) (π : Bytes) (hv : verify (Gₜ := Gₜ) E H F params vk inst π = .ok ()) :
+    * Hypotheses: `hni`, fewer than `2 ^ 31` public inputs (proposal C18); the rest is layer A's
+      `verify_refines_abs`.
+    * Does not say: the converse. -/
+theorem refinement_mp_ofLayers (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁) (τ : Fr p)
+    (C : Circuit (Fr p)) (N : ℕ) (hE : EnvOk E F) (hS : SrsOf (P := P) τ params)
+    (hK : KeyOf (P := P) C F τ N vk) (inst : Array (Fr p)) (π : Bytes)
+    (hni : inst.size < 2 ^ 31) (hv : verify (Gₜ := Gₜ) E H F params vk inst π = .ok ()) :
     ∃ ms : List (Msg (Fr p) G₁), π = msgsWire E ms ∧ ms.map Msg.slot = schedule vk F ∧
       absAccepts E F vk τ (Abstract.Abs.challenges H E F vk inst ms) inst ms := by
   -- Strategy: as in the docstring.
-  by_cases hni : inst.size < 2 ^ 31
-  · -- Layer A's key hypothesis: at 51397ee1 it is A's local `KeyShape`, reached from Core's by
-    -- `KeyShape.ofCore`; A's wave-2 patch (decision S18(a)) makes it Core's own and removes
-    -- `ofCore`. The `first` accepts both, so this file builds before and after that merge.
-    obtain ⟨ms, hπ, hsl, V, hV⟩ := Abstract.verify_refines_abs E H F params vk τ hE
-      (by first
-        | exact Abstract.KeyShape.ofCore hK.shape
-        | exact hK.shape) hS inst π hni hv
-    exact ⟨ms, hπ, hsl, hni, V, hV⟩
-  · exact absurd hv (hw E H F params vk inst π hE hK.shape (by omega))
+  obtain ⟨ms, hπ, hsl, V, hV⟩ := Abstract.verify_refines_abs E H F params vk τ hE hK.shape hS
+    inst π hni hv
+  exact ⟨ms, hπ, hsl, V, hV⟩
 
 /-- **T1 for `ofLayers`, from its two halves.**
-    * In words: with the two missing links, T1 holds for the record, whatever the pending fields.
-    * Hypotheses: `hw` (link A0), `hc` (`AbsRefinesVerify`, false today with layer A's
-      definition).
-    * Does not say: either hypothesis.
-    * Proof: `refinement_ofLayers_iff`; left to right `refinement_mp_ofLayers`; right to left `hc`
-      on `π = msgsWire E ms`. -/
-theorem refinement_ofLayers_of (hw : WideInputsRejected (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ))
+    * In words: with the completeness half, T1 holds for the record, whatever the pending fields.
+    * Hypotheses: `hc` (`AbsRefinesVerify`).
+    * Does not say: the left-to-right direction, which is `refinement_mp_ofLayers`. -/
+theorem refinement_ofLayers_of
     (hc : AbsRefinesVerify (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P))
     (pend : Pending p G₁ G₂ Gₜ) : Statements.Refinement (Layers.ofLayers pend) := by
   -- Strategy: as in the docstring.
   rw [refinement_ofLayers_iff]
-  intro E H F params vk τ C N hE hD hS hK inst π
-  refine ⟨refinement_mp_ofLayers hw E H F params vk τ C N hE hS hK inst π, ?_⟩
+  intro E H F params vk τ C N hE hD hS hK inst π hni
+  refine ⟨refinement_mp_ofLayers E H F params vk τ C N hE hS hK inst π hni, ?_⟩
   rintro ⟨ms, rfl, hsl, hacc⟩
-  exact hc E H F params vk τ C N hE hD hS hK inst ms hsl hacc
+  exact hc E H F params vk τ C N hE hD hS hK inst ms hni hsl hacc
 
 end Midfall.Security.Assembly
 

@@ -1,4 +1,6 @@
 import MidfallSecurity.Abstract.Chain
+import Midfall.Reference.Exec.Kzg.MultiOpen
+import Mathlib.LinearAlgebra.Lagrange
 
 /-!
 # Own formulas for rows M2 to M6 of `Abs.Accepts` (layer A)
@@ -36,6 +38,27 @@ import MidfallSecurity.Abstract.Chain
 -/
 
 set_option autoImplicit false
+
+namespace Midfall.Security.Abstract
+
+/-- The messages of a proof, by part, in reading order (SPEC §3.2). -/
+structure Abs.Proof (F G : Type) where
+  /-- Every commitment before the evaluations, in reading order (advice, multiplicities,
+      permutation products, lookup helpers and accumulators, trash, quotient limbs). -/
+  coms : List G
+  /-- The quotient limb commitments (the tail of `coms`). -/
+  limbs : List G
+  /-- Every evaluation at the rotations of `x`, in reading order. -/
+  evals : List F
+  /-- `f_com`. -/
+  fCom : G
+  /-- One evaluation per point set at `x3`. -/
+  qEvals : List F
+  /-- The opening point `pi`. -/
+  pi : G
+
+
+end Midfall.Security.Abstract
 
 namespace Midfall.Security.Abstract.Formulas
 
@@ -309,5 +332,223 @@ def identitiesOf (δ : Fr p) (vk : VerifyingKey (Fr p) G₁) (F : Features) (ins
   let tr ← (e.trash.zip vk.cs.trashcans.toList).mapM fun (te, arg) =>
     trashValues ae fe ie ch.user ch.trash arg te
   pure (gates ++ (perm ++ lk.flatten ++ tr).map (none, ·))
+
+/-! ### M8, M9a: the opening claims and their grouping (proposal C12) -/
+
+/-- The proof-column position of an advice commitment in the read order of the key: its index in
+    the phase-ordered list `adviceReadOrder` of the constraint system. Returns `none` when the
+    column has no phase (it is never read, so there is no commitment for it). -/
+def adviceCommitPos (cs : ConstraintSystem (Fr p)) (col : ℕ) : Option ℕ :=
+  (adviceReadOrder cs).findIdx? (fun i => i == col)
+
+section OneGroup
+
+variable [One G₁]
+
+/-- **The commitment of a slot of `queryShape`**, as parsed from the messages (`pr.coms`) or read
+    from the key: an advice, multiplicity, permutation-product, lookup-helper, lookup-accumulator
+    or trash slot gives the corresponding point of `pr.coms`; a fixed or sigma slot gives the
+    key's commitment; the committed instance slot gives the identity `1`. `none` when the slot has
+    no commitment in the parsed proof (a key whose counts do not match the schedule, or a
+    non-zero proof index). -/
+def slotCommitment (vk : VerifyingKey (Fr p) G₁) (F : Features)
+    (pr : Abs.Proof (Fr p) G₁) : CommitSlot → Option G₁
+  | .advice proof col =>
+      if proof ≠ 0 then none
+      else (adviceCommitPos vk.cs col).bind fun i => pr.coms[i]?
+  | .instance_ proof col =>
+      if proof = 0 ∧ col < committedColumns F then some One.one else none
+  | .permProduct proof i =>
+      if proof ≠ 0 then none
+      else
+        let base := (adviceReadOrder vk.cs).length + vk.cs.lookups.size
+        pr.coms[base + i]?
+  | .lookupM proof l =>
+      if proof ≠ 0 then none
+      else
+        let base := (adviceReadOrder vk.cs).length
+        pr.coms[base + l]?
+  | .lookupHelper proof l j =>
+      if proof ≠ 0 then none
+      else
+        let base := (adviceReadOrder vk.cs).length + vk.cs.lookups.size + permSets vk +
+          ((helperCounts vk).take l |>.map (· + 1)).sum
+        pr.coms[base + j]?
+  | .lookupAcc proof l =>
+      if proof ≠ 0 then none
+      else
+        let base := (adviceReadOrder vk.cs).length + vk.cs.lookups.size + permSets vk +
+          ((helperCounts vk).take l |>.map (· + 1)).sum + (helperCounts vk).getD l 0
+        pr.coms[base]?
+  | .trash proof i =>
+      if proof ≠ 0 then none
+      else
+        let base := (adviceReadOrder vk.cs).length + vk.cs.lookups.size + permSets vk +
+          ((helperCounts vk).map (· + 1)).sum
+        pr.coms[base + i]?
+  | .fixed col => vk.fixedCommitments[col]?
+  | .sigma i => vk.permutation.commitments[i]?
+  | .anon _ => none
+
+/-- **The evaluation of a slot at a rotation**, as the parsed evaluations `pr.evals` give it
+    (`splitEvals`): for an advice or committed-instance slot, the query with that column and
+    rotation; for a fixed slot, the fixed query with that column and rotation (through
+    `fixedEvalsOf`); for a sigma slot, its position in the sigma evaluations; for a permutation
+    product, `cur`, `next` or the last-rotation value; for a lookup, the multiplicity, helper,
+    accumulator-at-`x` or accumulator-at-`ωx`; for a trash slot, its evaluation. `none` when no
+    such query or evaluation exists. -/
+def slotEval (vk : VerifyingKey (Fr p) G₁) (F : Features)
+    (evals : List (Fr p)) (s : CommitSlot) (rot : Rotation) : Option (Fr p) :=
+  let e := splitEvals vk F evals
+  match s with
+  | .advice proof col =>
+      if proof ≠ 0 then none
+      else
+        let qs := vk.cs.adviceQueries.toList
+        match qs.findIdx? (fun q => q.1.index == col && q.2 == rot) with
+        | some i => e.advice[i]?
+        | none => none
+  | .instance_ proof col =>
+      if proof ≠ 0 then none
+      else
+        let qs := vk.cs.instanceQueries.toList.filter
+          (fun q => decide (q.1.index < committedColumns F))
+        match qs.findIdx? (fun q => q.1.index == col && q.2 == rot) with
+        | some i => e.committed[i]?
+        | none => none
+  | .permProduct proof i =>
+      if proof ≠ 0 then none
+      else if rot == Rotation.cur then e.perm[3 * i]?
+      else if rot == Rotation.next then e.perm[3 * i + 1]?
+      else if rot == Rotation.value (Permutation.negI32 (Permutation.asI32 (blinding vk + 1))) then
+        if i + 1 < permSets vk then e.perm[3 * i + 2]? else none
+      else none
+  | .lookupM proof l =>
+      if proof ≠ 0 ∨ (rot == Rotation.cur) = false then none
+      else (e.lookups[l]?).map (·.1)
+  | .lookupHelper proof l j =>
+      if proof ≠ 0 ∨ (rot == Rotation.cur) = false then none
+      else (e.lookups[l]?).bind fun t => t.2.1[j]?
+  | .lookupAcc proof l =>
+      if proof ≠ 0 then none
+      else if rot == Rotation.cur then (e.lookups[l]?).map (·.2.2.1)
+      else if rot == Rotation.next then (e.lookups[l]?).map (·.2.2.2)
+      else none
+  | .trash proof i =>
+      if proof ≠ 0 ∨ (rot == Rotation.cur) = false then none
+      else e.trash[i]?
+  | .fixed col =>
+      let fvs := fixedEvalsOf vk.cs e.fixedRead
+      let qs := vk.cs.fixedQueries.toList
+      match qs.findIdx? (fun q => q.1.index == col && q.2 == rot) with
+      | some i => fvs[i]?
+      | none => none
+  | .sigma i =>
+      if (rot == Rotation.cur) = false then none else e.sigma[i]?
+  | .anon _ => none
+
+/-- **M8, the opening claims of `queryShape`**, the own formula (proposal C12). Walks the key's
+    query shapes: entry `(some slot, rot)` gives `(rotateOmega x rot, commitment of the slot,
+    evaluation of that slot at rot)`; the last entry `(none, cur)` gives `(x, linCom, linEval)`.
+    `none` when a slot has no commitment or no evaluation in the parsed proof (a key-data
+    failure). It calls nothing of the Reference on proof data. -/
+def claimsOf (vk : VerifyingKey (Fr p) G₁) (F : Features) (x : Fr p)
+    (pr : Abs.Proof (Fr p) G₁) (linCom : G₁) (linEval : Fr p) :
+    Option (List (Fr p × G₁ × Fr p)) :=
+  (queryShape vk F).mapM fun s =>
+    match s.1 with
+    | none =>
+        if s.2 == Rotation.cur then some (vk.domain.rotateOmega x s.2, linCom, linEval) else none
+    | some slot => do
+        let com ← slotCommitment vk F pr slot
+        let ev ← slotEval vk F pr.evals slot s.2
+        pure (vk.domain.rotateOmega x s.2, com, ev)
+
+end OneGroup
+
+/-- A membership of a claim in a slot group: point index, commitment, evaluation. -/
+abbrev SlotItem (F G : Type) := ℕ × G × F
+
+/-- A slot group: the slot and its claims in first-appearance (query) order. -/
+abbrev SlotGroup (F G : Type) := Option CommitSlot × List (SlotItem F G)
+
+/-- Insert a claim into the ordered slot groups, preserving first-appearance order of the slots
+    and of the claims; `none` when the same slot names the same point twice (D18). -/
+def slotGroupInsert (s : Option CommitSlot) (item : SlotItem (Fr p) G₁)
+    (gs : List (SlotGroup (Fr p) G₁)) : Option (List (SlotGroup (Fr p) G₁)) :=
+  match gs.findIdx? (fun g => g.1 == s) with
+  | some i =>
+      if (gs.getD i (none, [])).2.any (fun t => t.1 == item.1) then none
+      else some ((gs.set i (s, (gs.getD i (none, [])).2 ++ [item])))
+  | none => some (gs ++ [(s, [item])])
+
+/-- Build the ordered slot groups of the claims, given each claim's point index. -/
+def slotGroups (slots : List (Option CommitSlot))
+    (claims : List (Fr p × G₁ × Fr p)) (pids : List ℕ) :
+    Option (List (SlotGroup (Fr p) G₁)) :=
+  let rec go : List (Option CommitSlot) → List (Fr p × G₁ × Fr p) → List ℕ →
+      List (SlotGroup (Fr p) G₁) → Option (List (SlotGroup (Fr p) G₁))
+    | [], [], [], gs => some gs
+    | s :: ss, c :: cs, i :: is, gs =>
+        (slotGroupInsert s (i, c.2.1, c.2.2) gs).bind fun gs' => go ss cs is gs'
+    | _, _, _, _ => none
+  go slots claims pids []
+
+/-- The values of a group at the sorted point indices `set`: for each index in `set`, the
+    evaluation of the group's claim at that point. `none` if the group misses one (cannot happen
+    when `set` is the sorted list of the group's own point indices). -/
+def groupValues (items : List (SlotItem (Fr p) G₁)) (set : List ℕ) :
+    Option (List (Fr p)) :=
+  set.mapM fun i => (items.find? (fun t => t.1 == i)).map (·.2.2)
+
+/-- Insert one slot group into the ordered set table: key is its sorted point-index list, a new
+    set is appended in first-appearance order, members are appended in slot first-appearance
+    order; values are ordered by the set's sorted point indices. -/
+def setTableInsert (set : List ℕ) (vals : List (Fr p)) (com : G₁)
+    (tab : List (List ℕ × List (G₁ × List (Fr p)))) :
+    List (List ℕ × List (G₁ × List (Fr p))) :=
+  match tab.findIdx? (fun t => t.1 == set) with
+  | some i =>
+      let t := tab.getD i ([], [])
+      tab.set i (set, t.2 ++ [(com, vals)])
+  | none => tab ++ [(set, [(com, vals)])]
+
+/-- **M9a, the point sets of a claim list**, the own formula (proposal C12). The key's slots and
+    the claims (in the same order) are grouped as `constructIntermediateSets` groups them: the
+    distinct points in first-appearance order, each slot's point indices, one set per distinct
+    sorted index list, in the order `buildQ` leaves them (ascending by size, then set index). In
+    each set, the members are in slot first-appearance order with their values in the order of
+    the set's points. `none` when lengths disagree or a slot opens at the same point twice
+    (D18). -/
+def setsOf (slots : List (Option CommitSlot)) (claims : List (Fr p × G₁ × Fr p)) :
+    Option (List (List (Fr p) × List (G₁ × List (Fr p)))) := do
+  unless slots.length = claims.length do none
+  -- distinct points, first-appearance order
+  let pts := claims.foldl (fun acc c => if acc.contains c.1 then acc else acc ++ [c.1]) []
+  let pids ← claims.mapM fun c => pts.findIdx? (fun p => p == c.1)
+  let gs ← slotGroups slots claims pids
+  -- build the set table from the groups
+  let tab ← gs.foldlM (init := []) fun tab g => do
+    let items := g.2
+    let set := natSort (items.map (·.1))
+    let vals ← groupValues items set
+    let com ← match items with | t :: _ => some t.2.1 | [] => none
+    pure (setTableInsert set vals com tab)
+  -- order the sets as buildQ does: by (size, original index), ascending
+  let order := MultiPrepare.sortById (fun i => ((tab.getD i ([], [])).1.length, i))
+    (List.range tab.length)
+  let ordered := order.filterMap fun i => tab[i]?
+  pure (ordered.map fun t =>
+    (t.1.filterMap (fun i => pts[i]?), t.2))
+
+/-- **M9c, the interpolation polynomial of a point set** (proposal C12): the Lagrange interpolant
+    on the points `S.1` of the values `z_j = Σ_k ws[k] · (S.2[k]).2[j]` (each member's values at
+    the set's points, batched with the weights `ws`). -/
+noncomputable def interp (ws : List (Fr p))
+    (S : List (Fr p) × List (G₁ × List (Fr p))) : Polynomial (Fr p) :=
+  Lagrange.interpolate (Finset.range S.1.length)
+    (fun j => S.1.getD j 0)
+    (fun j => ((List.range S.2.length).map fun k =>
+      ws.getD k 0 * (match S.2[k]? with | some m => m.2.getD j 0 | none => 0)).sum)
 
 end Midfall.Security.Abstract.Formulas
