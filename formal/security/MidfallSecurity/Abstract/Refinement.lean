@@ -166,8 +166,8 @@ theorem verify_refines_abs (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Fe
     challenge_eq_open E H F params vk inst ms hE hk hms hni tr alg qs a b c hR
   obtain ⟨ids, hids⟩ := ids_of_linearize E F vk inst tr alg qs hR.lin
   have hlast := fun hxn hsf => linLast_row E F vk inst tr alg qs ids hxn hsf hids hR.lin
-  obtain ⟨rd, rfl, rfl, hpts, hev, hevp, hlimbs⟩ :=
-    run_reads E H F vk inst ms hE hk hms hni tr alg t₁ hrun
+  obtain ⟨rd, rfl, rfl, hpts, hev, hevp, hlimbs, hcomPre⟩ :=
+    run_reads_strong E H F vk inst ms hE hk hms hni tr alg t₁ hrun
   have hlast := hlast rfl rfl
   have hqs := queries_row E F vk inst hE hk rd hpts hev qs hR.lin
   obtain ⟨hfx, ⟨ie, hie1, hie2⟩, hae, hpc, hpe, hle, hte⟩ := algebraOf_named vk F inst hk rd hev
@@ -180,12 +180,31 @@ theorem verify_refines_abs (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Fe
   have hc : (if F.committedInstances then (solCommitted : Array (Array G₁))
       else arrayReplicate (solInstances inst).size (#[] : Array G₁)).size = 1 := by
     rw [hk.trace.committed]; rfl
+  obtain ⟨hadvq, hfixq⟩ := rowLin_queryBounds E F vk inst hk rd qs hR.lin
+  have hlast' : (Abs.claimsOf qs).getLast? = some ((Abs.challenges H E F vk inst ms).x,
+      Abs.linComOf vk (Abs.challenges H E F vk inst ms).x
+        (Abs.challenges H E F vk inst ms).y (Abs.parse vk F ms).limbs ids,
+      Abs.linEvalOf (Abs.challenges H E F vk inst ms).y ids) := by
+    have hY : rd.y = (Abs.challenges H E F vk inst ms).y := by
+      simpa [traceOf] using hy
+    have hlimbsList : (List.map (fun i => rd.ptNamed (Midfall.Gen.ProtocolPlan.ofKey vk F)
+        (.limb i)) (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).limbs)) =
+        (Abs.parse vk F ms).limbs := by
+      simpa [algebraOf] using hlimbs
+    simpa [traceOf, algebraOf, hx', hY, hlimbsList] using hlast
   have hclaims : Formulas.claimsOf vk F (Abs.challenges H E F vk inst ms).x
       (Abs.parse vk F ms)
       (Abs.linComOf vk (Abs.challenges H E F vk inst ms).x
         (Abs.challenges H E F vk inst ms).y (Abs.parse vk F ms).limbs ids)
       (Abs.linEvalOf (Abs.challenges H E F vk inst ms).y ids) = some (Abs.claimsOf qs) := by
-    sorry
+    exact rowLin_claimsOf_eq E F vk inst hk rd (Abs.parse vk F ms) qs
+      (Abs.challenges H E F vk inst ms).x
+      (Abs.linComOf vk (Abs.challenges H E F vk inst ms).x
+        (Abs.challenges H E F vk inst ms).y (Abs.parse vk F ms).limbs ids)
+      (Abs.linEvalOf (Abs.challenges H E F vk inst ms).y ids)
+      (Abs.linComOf vk (Abs.challenges H E F vk inst ms).x
+        (Abs.challenges H E F vk inst ms).y (Abs.parse vk F ms).limbs ids)
+      hx'.symm hcomPre hev hevp.symm hadvq hfixq hR.lin hlast' rfl
   have hslots : qs.toList.map (fun q => slotOf q.commitment) =
       (queryShape vk F).map (·.1) := by
     have hseen := (linearizeVia_queries (chunkPartials := rustPartials (p := p)) (F := F)
@@ -194,14 +213,41 @@ theorem verify_refines_abs (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Fe
       (rowLin_algebraShape vk F inst rd hk.trace) hc hR.lin).1
     have h := congrArg (List.map Prod.fst) hseen
     simpa [List.map_map, Function.comp_def, seen, shapeAt] using h
+  obtain ⟨hseen_qs, frontLin, linLin, hqsLin, hfrontLin⟩ :=
+    linearizeVia_queries (chunkPartials := rustPartials (p := p)) (F := F) ht ha hc hR.lin
+  have hlin_unique : ∀ q1 ∈ qs.toList, ∀ q2 ∈ qs.toList,
+      slotOf q1.commitment = none → slotOf q2.commitment = none → q1 = q2 := by
+    intro q1 hq1 q2 hq2 h1 h2
+    have hlast_of : ∀ q ∈ qs.toList, slotOf q.commitment = none → q = linLin := by
+      intro q hq hnone
+      rw [hqsLin] at hq
+      rcases List.mem_append.mp hq with hq | hq
+      · have hs := hfrontLin q hq
+        rw [hnone] at hs
+        simp at hs
+      · exact List.mem_singleton.mp hq
+    rw [hlast_of q1 hq1 h1, hlast_of q2 hq2 h2]
   have hbeq : ∀ q1 ∈ qs.toList, ∀ q2 ∈ qs.toList,
       kzgCommitBeq (G₂ := G₂) (Gₜ := Gₜ) q1.commitment q2.commitment =
         decide (slotOf q1.commitment = slotOf q2.commitment) := by
-    sorry
+    intro q1 hq1 q2 hq2
+    apply kzgCommitBeq_slot
+    intro h1 h2
+    rw [hlin_unique q1 hq1 q2 hq2 h1 h2]
   have hcom : ∀ q1 ∈ qs.toList, ∀ q2 ∈ qs.toList,
       slotOf q1.commitment = slotOf q2.commitment →
       Opening.refVal q1.commitment = Opening.refVal q2.commitment := by
-    sorry
+    intro q1 hq1 q2 hq2 hsame
+    cases hs : slotOf q1.commitment with
+    | none =>
+        have h1none : slotOf q1.commitment = none := hs
+        have h2none : slotOf q2.commitment = none := by rw [← hsame]; exact hs
+        rw [hlin_unique q1 hq1 q2 hq2 h1none h2none]
+    | some slot =>
+        have h1s : slotOf q1.commitment = some slot := hs
+        have h2s : slotOf q2.commitment = some slot := by rw [← hsame]; exact hs
+        rw [rowLin_refVal_of_slot E F vk inst hk rd qs hadvq hfixq hR.lin q1 hq1 slot h1s,
+          rowLin_refVal_of_slot E F vk inst hk rd qs hadvq hfixq hR.lin q2 hq2 slot h2s]
   have hlab' : ∀ q ∈ qs.toList, Opening.LabelsCover q.commitment := by
     intro q hq
     obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hq
