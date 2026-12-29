@@ -1,5 +1,6 @@
 import MidfallSecurity.Code.Queries
 import MidfallSecurity.Code.Identities
+import MidfallSecurity.Code.MultiPrepare
 import MidfallSecurity.Statements
 import Midfall.Proofs.Algebra.Schedule.Walk
 
@@ -28,7 +29,7 @@ statement it answers). Imported by nothing.
   column queried in the current row).
 * `Safe.and_reads`: a `Safe` postcondition strengthened by a `Reads` one.
 * `partiallyEvaluate_safe` (stage 3b): proved via `Code/Identities.lean`; `multiPrepare_safe`
-  (stage 4): still **`sorry`**, see the chapter's work table.
+  (stage 4): proved via `Code/MultiPrepare.lean`.
 * `linearize_safe` (stage 3): from 3b and `Code/Queries.lean`.
 * `prepareFromAlgebra_safe`: the second half panics only at an allowed site.
 * `noPanic_of_gaps`: **the conclusion of T10 under `KeyGaps`**.
@@ -40,11 +41,11 @@ check fail only with ordinary errors. In the second half, `linearize` may panic 
 `logup.rs:460` and the multi-open only at `kzg/mod.rs:479`.
 
 ## What it does not do
-It does not prove T10 (false). Stage 4 is still `sorry`.
+It does not prove T10 (false): `KeyOf` lacks the three checks.
 
 ## Trust
-One `sorry` (stage 4, `multiPrepare_safe`); no axiom. Stage 3b is proved in `Code/Identities.lean`
-using only the allowed axioms.
+No `sorry`, no axiom. Stage 3b is proved in `Code/Identities.lean`, stage 4 in
+`Code/MultiPrepare.lean`, using only the allowed axioms.
 -/
 
 set_option autoImplicit false
@@ -195,14 +196,20 @@ theorem linearize_safe (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : V
 
     Hypotheses: `hd : E.dummyQueries = false`, `hq`.
 
-    Status: **`sorry`** (chapter §5, rows 4a-4c). -/
+    Status: proved in `Code/MultiPrepare.lean` (`multiPrepare_safe_of_false`). -/
 theorem multiPrepare_safe (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (hd : E.dummyQueries = false) (queries : Array (VerifierQuery (Fr p) G₁))
     (hq : ∀ q ∈ queries.toList, QueryWf q) :
     Safe (· = kzgSite)
       ((Pcs.kzg (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F E.dummyQueries).multiPrepare queries)
       (fun _ => True) := by
-  sorry
+  change Safe (· = kzgSite)
+    (Midfall.Halo2.multiPrepare (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F E.dummyQueries queries)
+    (fun _ => True)
+  rw [hd]
+  simpa [kzgSite] using
+    (multiPrepare_safe_of_false (G₂ := G₂) (Gₜ := Gₜ) (P := P)
+      E.g1 E.field F queries hq)
 
 /-- **The second half panics only at an allowed site.**
 

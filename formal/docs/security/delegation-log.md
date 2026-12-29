@@ -315,3 +315,10 @@ everything over its commit. Not merged; the worktrees are kept.
   `[propext, Classical.choice, Quot.sound]`). Only `multiPrepare_safe` (stage 4) remains `sorry`
   in `Code/NoPanic.lean`; T10 still awaits owner decision C24.
 
+- C24 stage 4 completed: `Code/MultiPrepare.lean` proves `pass1_noPanic`,
+  `constructIntermediateSets_noPanic`, `buildQ_ok_of_grouping`, `lagrangeInterpolate_ok_of_nodup`,
+  `fEval_safe`, `finalCom_ok`, `vCalc_ok`, `phaseA_safe`, `phaseB_safe`, `phaseC_safe` and
+  `multiPrepare_safe_of_false`. `Code/NoPanic.lean:multiPrepare_safe` now delegates to it;
+  `Code/NoPanic.lean` has no `sorry`, and `#print axioms noPanic_of_gaps` =
+  `[propext, Classical.choice, Quot.sound]`. `freeze.py check` = OK. T10 still awaits owner
+  decision C24 (the frozen statement is false as written).

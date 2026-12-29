@@ -4,9 +4,9 @@ Status (2026-12-27, wave 2). **T10 as restated by C7 is false**, kernel-checked:
 `Code/Refute.lean`, `not_noPanic : ¬ Statements.NoPanic` at `p = 7681` on the toy group, with
 `KeyOf` and `EnvOk` proved (`#print axioms`: `propext`, `Classical.choice`, `Quot.sound`). `KeyOf`
 lacks three checks that the planner makes (§3, findings F1-F3). The proof of the corrected
-statement (`noPanic_of_gaps`, which adds those three checks as `KeyGaps`) is **[compiled]**, and
-proved down to two stage lemmas, `linearize_safe` and `multiPrepare_safe`, which are `sorry`
-(§5). Stages 1 and 2 (`parseTrace`, `readAlgebra`, the whole first half) are **[proved]**.
+statement (`noPanic_of_gaps`, which adds those three checks as `KeyGaps`) is **[proved]** with no
+`sorry` (§5). Stages 1 and 2 (`parseTrace`, `readAlgebra`, the whole first half) and stages 3 and
+4 (`linearize_safe`, `multiPrepare_safe`) are **[proved]**.
 Source: [research/15-panic-sites.md](research/15-panic-sites.md) (R/15), whose site table is not
 repeated here.
 
@@ -20,7 +20,7 @@ Files, all under `formal/security/MidfallSecurity/Code/`:
 | `Safe.lean` | The judgement `Safe S m Q` ("from every state, `m` panics only at a site in `S`, and its value satisfies `Q`"), dual to the main package's `Reads`; rules for bind, lift, guards, `foldlM`, `mapM`, `for` loops, `mapExceptArray`; the transcript primitives never panic |
 | `Trace.lean` | Stage 1: `parseTrace_safe` |
 | `FirstHalf.lean` | Stage 2 and the first half: `readFixedEvals_safe`, `permEvaluate_safe`, `logupEvaluate_safe`, `readAlgebra_safe`, `firstHalf_safe`; the size records `TraceRows`, `AlgRows`, `PermEvalOk` |
-| `NoPanic.lean` | `KeyGaps`, `QueryWf`, stages 3 and 4 (`sorry`), `prepareFromAlgebra_safe`, `noPanic_of_gaps` |
+| `NoPanic.lean` | `KeyGaps`, `QueryWf`, stages 3 and 4 (`Identities.lean`, `MultiPrepare.lean`), `prepareFromAlgebra_safe`, `noPanic_of_gaps` |
 | `Refute.lean` | The counterexample to T10 (F1): `verify_panics`, `keyOfA`, `not_noPanic` |
 
 ## 1. What the verifier computes
@@ -98,8 +98,8 @@ makes, so every key the generator accepts has them. With them, `noPanic_of_gaps`
 | 1 | `parseTrace_safe` | `logup.rs:237`, `:329`, `permutation/verifier.rs:45` | `TraceKey.chunks`, `.degree` | **[proved]** |
 | 2 | `readAlgebra_safe` | `verifier.rs:348`, `:366`, `:370`, `:410`, `arithmetic.rs:83` | `TraceKey.rotations`, `.instances`, `.counts.1`, `inst.size < 2^31` (`window_eq`) | **[proved]** |
 | 1+2 | `firstHalf_safe` | none | the above, `EnvOk.committed` | **[proved]** |
-| 3 | `linearize_safe` | R/15 §1.2; only `logup.rs:460` allowed | `KeyOf` (`shape`, `queries`, `fixed`), `KeyGaps`, the sizes `TraceRows`, `AlgRows`, `TraceShape`, `AlgebraShape` | `sorry` |
-| 4 | `multiPrepare_safe` | R/15 §1.3; only `kzg/mod.rs:479` allowed | `EnvOk.dummy`, `QueryWf` of the queries | `sorry` |
+| 3 | `linearize_safe` | R/15 §1.2; only `logup.rs:460` allowed | `KeyOf` (`shape`, `queries`, `fixed`), `KeyGaps`, the sizes `TraceRows`, `AlgRows`, `TraceShape`, `AlgebraShape` | **[proved]** |
+| 4 | `multiPrepare_safe` | R/15 §1.3; only `kzg/mod.rs:479` allowed | `EnvOk.dummy`, `QueryWf` of the queries | **[proved]** |
 | 3+4 | `prepareFromAlgebra_safe` | the two allowed | the above | **[proved]** from 3, 4 |
 | all | `noPanic_of_gaps` | the two allowed | the above, `verify_split`, `reads_firstHalf` | **[proved]** from 3, 4 |
 
@@ -114,13 +114,13 @@ expression of the quotient, gates, lookups and trash alike.
 
 | Row | Lemma (stage 3 or 4) | Rests on | Status |
 |---|---|---|---|
-| 3a | `lagrangeTriple`: no panic (`mod.rs:511`) | `KeyShape.blinding`, `lIRange_size` | to do |
-| 3b | `partiallyEvaluateIdentities`: only `logup.rs:460` | `QueriesConsistent`, `AlgRows`, `KeyGaps.perm`, `TraceKey.degree`, `.chunks` | to do |
-| 3c | `computeLinearizationCommitment`: no panic, `QueryWf` | `TraceKey.selectors`, `KeyOf.fixed`; lockstep lists | to do |
-| 3d | `collectQueries`: no panic, `QueryWf` | `KeyGaps.advice`, `.fixed`, `KeyOf.fixed`, `AlgRows`, `TraceRows` | to do |
-| 4a | `phaseA`: no panic | `EnvOk.dummy`, `QueryWf`; R/15 §1.3 class (b) | to do |
-| 4b | `phaseB`: only `kzg/mod.rs:479` | the point sets are deduplicated | to do |
-| 4c | `phaseC`: no panic | `MSMKZG.Wf` (`Stages/OpeningMsm.lean`) | to do |
+| 3a | `lagrangeTriple`: no panic (`mod.rs:511`) | `KeyShape.blinding`, `lIRange_size` | proved |
+| 3b | `partiallyEvaluateIdentities`: only `logup.rs:460` | `QueriesConsistent`, `AlgRows`, `KeyGaps.perm`, `TraceKey.degree`, `.chunks` | proved (`Identities.lean`) |
+| 3c | `computeLinearizationCommitment`: no panic, `QueryWf` | `TraceKey.selectors`, `KeyOf.fixed`; lockstep lists | proved |
+| 3d | `collectQueries`: no panic, `QueryWf` | `KeyGaps.advice`, `.fixed`, `KeyOf.fixed`, `AlgRows`, `TraceRows` | proved |
+| 4a | `phaseA`: no panic | `EnvOk.dummy`, `QueryWf`; R/15 §1.3 class (b) | proved (`MultiPrepare.lean`) |
+| 4b | `phaseB`: only `kzg/mod.rs:479` | the point sets are deduplicated | proved (`MultiPrepare.lean`) |
+| 4c | `phaseC`: no panic | `MSMKZG.Wf` (`Stages/OpeningMsm.lean`) | proved (`MultiPrepare.lean`) |
 
 ## 6. Changes with respect to the SPEC
 
