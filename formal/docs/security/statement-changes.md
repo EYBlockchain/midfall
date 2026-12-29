@@ -581,3 +581,27 @@ any edit to `FullLit.lean` rebuilds the six heavy witness modules.
   `OpeningExplain.polyAtSlot_spec`; `KeyOf.fixed` proves only the opposite bound.
 - **Status:** proposed; waits for the owner (rule S3). Not applied.
 
+## C30. `residualBound` does not bound the lookup/identity degree when `outerSingleHCommitment` is on (proposed 2026-12-29)
+
+- **File and declarations:** `security/MidfallSecurity/Assembly/Bad.lean` (`residualBound`, `xBad`);
+  the residual guard used by `Assembly/IdentityDegrees.lean` (`xGuard_of_keyOf`) and
+  `Assembly/AbsSound.lean` (`satisfied_of_abs` / `outcome_of_mem_badX`).
+- **Now:** `residualBound C F N` contains the factor `(quotientLimbsC C F + 1)`, but no factor
+  bounding `circDeg C` (or `C.cs.minimumDegree`). `IdentityDegrees.flatIdentities_natDegree_le_residualBound`
+  needs `hdeg : circDeg C ≤ (maxExprDegC C + 2) * (quotientLimbsC C F + 1)`; when
+  `F.outerSingleHCommitment = false` this follows because `quotientLimbsC C F = circDeg C - 1`
+  (and is exposed as `xGuard_of_keyOf_of_outerSingle_false`), but when
+  `F.outerSingleHCommitment = true`, `quotientLimbsC C F = 1`, so the RHS is twice
+  `maxExprDegC C + 2` and no longer bounds `circDeg C`.
+- **Defect:** `KeyOf` does not bound `circDeg C` by `maxExprDegC C`; lookup chunk width and the
+  identity-polynomial degrees can grow with `circDeg C` while `maxExprDegC C`, `idBound C` and `N`
+  stay small. Then the `xBad` residual can have degree above `residualBound`, so `xBad` (guarded) is
+  empty while the unguarded `badX` set can be non-empty: T3's `badX` exclusion cannot be derived
+  from `¬BadChallenge` for profiles with `outerSingleHCommitment = true`.
+- **Proposed:** either include a `circDeg` factor in `residualBound` (e.g. multiply by
+  `(circDeg C + 1)`) or add `hdeg` (or a bound `C.cs.minimumDegree`/`circDeg C ≤ …`) to `KeyOf`
+  or the T3/T3′/T7 hypotheses. The deployed Solidity profile has `outerSingleHCommitment = false`,
+  where the existing `residualBound` suffices.
+- **Found by:** `IdentityDegrees` proving `xGuard_of_keyOf`; stated and documented there.
+- **Status:** proposed; waits for the owner (rule S3). Not applied.
+
