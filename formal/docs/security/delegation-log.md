@@ -278,3 +278,11 @@ everything over its commit. Not merged; the worktrees are kept.
   `refProtocol_diff_root` (given `hN` and `N ≤ D + 1`), and
   `refProtocol_bad_count_badPending`/`_soundPending` from `badSets_small`.
 
+- `Assembly/AbsConverse.lean` (parallel subagent, commit ae8da00c): `RunNoCheck`,
+  `challenge_eq_open_of_runs`, `openRun_parts`, and
+  `absRefinesVerify_of_linearize_open` (T1 converse conditional on the first-half stage-success
+  predicate `hstage`: `linearizeAt` and `openRun`/`assertEmpty` succeed on the first-half run).
+  Building the unconditional converse now requires proving `hstage` from `Abs.Accepts`
+  (denominators for linearize; opening rows/code for openRun); a follow-up subagent is working on
+  it in `AbsConverseFull.lean`.
+
