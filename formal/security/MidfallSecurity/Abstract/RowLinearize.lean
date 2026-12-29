@@ -1,6 +1,7 @@
 import MidfallSecurity.Abstract.Run
 import Midfall.Proofs.Algebra.Schedule.Queries
 import Midfall.Proofs.Algebra.Stages.QuotientV.Linear
+import MidfallSecurity.Opening.Code.Labels
 
 /-!
 # Rows M7 and M8 of T1: the queries of `linearize` (layer A)
@@ -329,5 +330,30 @@ theorem linLast_row (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : Veri
     refine congrArg List.sum (List.map_congr_left fun j _ => ?_)
     rw [Array.getElem?_toList]
     rcases es[j]? with _ | ⟨_ | c', e⟩ <;> simp
+
+
+/-- **Every query of a successful `linearize` covers its terms with labels** (proposal C10):
+    for a trace and an algebra read of the key's shapes and one committed-instance row, a
+    successful `linearizeAt` returns only queries satisfying `Opening.LabelsCover`. This is
+    `labelsCover_linearizeVia` at Rust's partial products (`linearizeVia_rust`), rewritten through
+    the definition of `linearizeAt`. -/
+theorem linearize_labelsCover (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (tr : VerifierTrace (Fr p) G₁)
+    (alg : Verifier.AlgebraRead (Fr p) G₁) (qs : Array (VerifierQuery (Fr p) G₁))
+    (ht : TraceShape vk tr) (ha : AlgebraShape vk (committedColumns F) alg)
+    (hc : (if F.committedInstances then (solCommitted : Array (Array G₁))
+      else arrayReplicate (solInstances inst).size (#[] : Array G₁)).size = 1)
+    (h : linearizeAt E F vk inst tr alg = .ok qs) :
+    ∀ k : Fin qs.size, Midfall.Security.Opening.LabelsCover qs[k].commitment := by
+  have h' : Midfall.Reference.linearizeVia (Midfall.Reference.rustPartials (p := p))
+      E.delta vk tr.adviceCommitments
+      (if F.committedInstances then (solCommitted : Array (Array G₁))
+        else arrayReplicate (solInstances inst).size (#[] : Array G₁))
+      tr.y tr.beta tr.gamma tr.theta tr.trashChallenge tr.challenges alg = .ok qs := by
+    unfold linearizeAt at h
+    rw [show Midfall.Reference.linearizeVia Midfall.Reference.rustPartials (p := p) =
+      Verifier.linearize from Midfall.Proofs.ZeroSafe.linearizeVia_rust]
+    exact h
+  exact Midfall.Security.Opening.labelsCover_linearizeVia ht ha hc h'
 
 end Midfall.Security.Abstract
