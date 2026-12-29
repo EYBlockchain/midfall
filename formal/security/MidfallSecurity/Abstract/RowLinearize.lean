@@ -1,6 +1,8 @@
 import MidfallSecurity.Abstract.Run
+import MidfallSecurity.Abstract.RowNamed
 import Midfall.Proofs.Algebra.Schedule.Queries
 import Midfall.Proofs.Algebra.Stages.QuotientV.Linear
+import Midfall.Proofs.Algebra.Stages.QuotientV.Collect
 import MidfallSecurity.Opening.Code.Labels
 
 /-!
@@ -331,6 +333,1208 @@ theorem linLast_row (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : Veri
     rw [Array.getElem?_toList]
     rcases es[j]? with _ | ⟨_ | c', e⟩ <;> simp
 
+
+/-! ### The named reads and the own slot formulas -/
+
+/-- The evaluation arrays of `algebraOf`, rewritten by `algebraOf_named`, give the named-read
+    descriptions needed by the slot formulas: advice, sigma, fixed, trash, lookups and permutation
+    products. The last two are records rather than bare evaluation lists. -/
+theorem rowLin_namedEvals (vk : VerifyingKey (Fr p) G₁) (F : Features) (inst : Array (Fr p))
+    (hk : KeyShape vk F) (rd : Reads (Fr p) G₁)
+    (hlen : rd.evals.length = (Midfall.Gen.ProtocolPlan.ofKey vk F).evals.length) :
+    let P := Midfall.Gen.ProtocolPlan.ofKey vk F
+    let e := Formulas.splitEvals vk F rd.evals
+    (vk.cs.adviceQueries.toList.map (fun q => rd.evalNamed P (.advice 0 q.1.index) q.2.int) =
+        e.advice) ∧
+      ((List.range P.permColumns).map (fun i => rd.evalNamed P (.sigma i) 0) = e.sigma) ∧
+      (vk.cs.fixedQueries.toList.map (fun q => if vk.cs.hasSimpleSelectorCol q.1.index then 1 else
+        rd.evalNamed P (.fixed q.1.index) q.2.int) = Formulas.fixedEvalsOf vk.cs e.fixedRead) ∧
+      ((List.range P.trash).map (fun i => rd.evalNamed P (.trash 0 i) 0) = e.trash) ∧
+      ((P.helpers.mapIdx (lookupEvalsOf P rd)) = e.lookups.map (fun ev =>
+        (⟨ev.1, ev.2.1.toArray, ev.2.2.1, ev.2.2.2⟩ : Logup.Evals (Fr p)))) ∧
+      ((List.range P.permSets).map (permEvalsOf P rd) = permSetsOf e.perm (permSets vk)) := by
+  dsimp only
+  obtain ⟨hfx, ⟨ie, hie1, hie2⟩, hae, hpc, hpe, hle, hte⟩ :=
+    algebraOf_named vk F inst hk rd hlen
+  have hae' : (vk.cs.adviceQueries.toList.map (fun q =>
+      rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.advice 0 q.1.index) q.2.int)).toArray =
+      (Formulas.splitEvals vk F rd.evals).advice.toArray := by
+    simpa [algebraOf] using hae
+  have hpc' : (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).permColumns).map (fun i =>
+      rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.sigma i) 0) =
+      (Formulas.splitEvals vk F rd.evals).sigma := by
+    simpa [algebraOf] using hpc
+  have hte0 : (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).trash).map (fun i =>
+      (⟨rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.trash 0 i) 0⟩ : Trash.Eval (Fr p))) =
+      (Formulas.splitEvals vk F rd.evals).trash.map (fun t => (⟨t⟩ : Trash.Eval (Fr p))) := by
+    simpa [algebraOf, Function.comp_def] using hte
+  have hte' : (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).trash).map (fun i =>
+      rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.trash 0 i) 0) =
+      (Formulas.splitEvals vk F rd.evals).trash := by
+    have hc := congrArg (List.map fun t : Trash.Eval (Fr p) => t.trashEval) hte0
+    simpa [List.map_map, Function.comp_def] using hc
+  have hae'' := congrArg Array.toList hae'
+  have hlook0 : (((Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.mapIdx (fun l n =>
+      (⟨lookupComsOf (Midfall.Gen.ProtocolPlan.ofKey vk F) rd l n,
+        lookupEvalsOf (Midfall.Gen.ProtocolPlan.ofKey vk F) rd l n⟩ :
+          Logup.Evaluated (Fr p) G₁))).map (·.evaluated)) =
+      (Formulas.splitEvals vk F rd.evals).lookups.map (fun ev =>
+        (⟨ev.1, ev.2.1.toArray, ev.2.2.1, ev.2.2.2⟩ : Logup.Evals (Fr p))) := by
+    simpa [algebraOf, Function.comp_def] using hle
+  rw [map_mapIdx] at hlook0
+  have hlook : ((Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.mapIdx
+      (lookupEvalsOf (Midfall.Gen.ProtocolPlan.ofKey vk F) rd)) =
+      (Formulas.splitEvals vk F rd.evals).lookups.map (fun ev =>
+        (⟨ev.1, ev.2.1.toArray, ev.2.2.1, ev.2.2.2⟩ : Logup.Evals (Fr p))) := by
+    simpa using hlook0
+  have hsets : (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).permSets).map
+      (permEvalsOf (Midfall.Gen.ProtocolPlan.ofKey vk F) rd) =
+      permSetsOf (Formulas.splitEvals vk F rd.evals).perm (permSets vk) := by
+    simpa [algebraOf] using hpe
+  exact ⟨by simpa using hae'', hpc', by simpa [algebraOf] using hfx, hte', hlook, hsets⟩
+
+/-- The permutation segment of a full list of typed reads has exactly the planned length. This
+    length is what turns the `getD` fields of `permSetsOf` into successful `getElem?` reads. -/
+theorem rowLin_perm_length (vk : VerifyingKey (Fr p) G₁) (F : Features)
+    (rd : Reads (Fr p) G₁) (hk : KeyShape vk F)
+    (hlen : rd.evals.length = (Midfall.Gen.ProtocolPlan.ofKey vk F).evals.length) :
+    (Formulas.splitEvals vk F rd.evals).perm.length = permEvals (permSets vk) := by
+  simp only [Formulas.splitEvals, List.length_take, List.length_drop]
+  rw [hlen]
+  simp only [Midfall.Gen.ProtocolPlan.evals, List.length_append, List.length_map,
+    List.length_range]
+  have h1 : (Midfall.Gen.ProtocolPlan.ofKey vk F).instanceQueries.length =
+      committedInstanceEvals vk F := by
+    simp [Midfall.Gen.ProtocolPlan.ofKey, Midfall.Gen.queryKeys, committedInstanceEvals,
+      committedColumns, List.filter_map, Function.comp_def]
+  have h2 : (Midfall.Gen.ProtocolPlan.ofKey vk F).fixedQueries.length = fixedEvals vk := by
+    rw [hk.trace.counts.1]
+    simp [Midfall.Gen.ProtocolPlan.ofKey, Midfall.Gen.queryKeys, openedFixedQueries,
+      List.filter_map, Function.comp_def]
+  have h3 : ((Midfall.Gen.ProtocolPlan.ofKey vk F).permEvals 0
+      (Midfall.Gen.ProtocolPlan.ofKey vk F).permSets).length = permEvals (permSets vk) := by
+    simp [Midfall.Gen.ProtocolPlan.ofKey, permEvals_length, Schedule.permEvals]
+  have h4 : (Midfall.Gen.ProtocolPlan.lookupEvals 0
+      (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers).length =
+      ((helperCounts vk).map (· + 3)).sum := by
+    simp [Midfall.Gen.ProtocolPlan.ofKey, lookupEvals_length]
+  have hA : (Midfall.Gen.ProtocolPlan.ofKey vk F).adviceQueries.length =
+      vk.cs.adviceQueries.size := by
+    simp [Midfall.Gen.ProtocolPlan.ofKey, Midfall.Gen.queryKeys]
+  have hPC : (Midfall.Gen.ProtocolPlan.ofKey vk F).permColumns =
+      vk.permutation.commitments.size := by
+    simpa [Midfall.Gen.ProtocolPlan.ofKey] using hk.trace.counts.2.1.symm
+  have hT : (Midfall.Gen.ProtocolPlan.ofKey vk F).trash = vk.cs.trashcans.size := rfl
+  simp only [h1, h2, h3, h4, hA, hPC, hT]
+  omega
+
+/-- The committed-instance segment is the list of evaluations named by the committed instance
+    queries. This is the one segment not exposed directly by `algebraOf_named`. -/
+theorem rowLin_committed_named (vk : VerifyingKey (Fr p) G₁) (F : Features)
+    (hk : KeyShape vk F) (rd : Reads (Fr p) G₁)
+    (hlen : rd.evals.length = (Midfall.Gen.ProtocolPlan.ofKey vk F).evals.length) :
+    (vk.cs.instanceQueries.toList.filter fun q => decide (q.1.index < 1)).map (fun q =>
+      rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.instance_ 0 q.1.index) q.2.int) =
+      (Formulas.splitEvals vk F rd.evals).committed := by
+  let P := Midfall.Gen.ProtocolPlan.ofKey vk F
+  let f : CommitSlot × Int → Fr p := fun e => rd.evalNamed P e.1 e.2
+  let S1 := P.instanceQueries.map (fun q => (CommitSlot.instance_ 0 q.1, q.2))
+  have hmap : P.evals.map f = rd.evals := evals_named hk.trace.evals hlen
+  have hcomm : F.committedInstances = true := hk.trace.committed
+  have hlen1 : S1.length = committedInstanceEvals vk F := by
+    simp [S1, P, Midfall.Gen.ProtocolPlan.ofKey, Midfall.Gen.queryKeys, committedInstanceEvals,
+      committedColumns, hcomm, List.filter_map, Function.comp_def]
+  have hE : P.evals = S1 ++ (P.adviceQueries.map (fun q => (.advice 0 q.1, q.2)) ++
+      (P.fixedQueries.map (fun q => (.fixed q.1, q.2)) ++
+        ((List.range P.permColumns).map (fun i => (.sigma i, 0)) ++
+          (P.permEvals 0 P.permSets ++
+            (Midfall.Gen.ProtocolPlan.lookupEvals 0 P.helpers ++
+              (List.range P.trash).map (fun i => (.trash 0 i, 0))))))) := by
+    simp only [Midfall.Gen.ProtocolPlan.evals, S1, List.append_assoc]
+  have hslice1 : (P.evals.drop 0).take S1.length = S1 := by rw [hE]; simp
+  have hseg1 : S1.map f = (rd.evals.drop 0).take S1.length := by
+    have h := map_slice_eq f hmap 0 S1.length
+    rw [hslice1] at h
+    exact h
+  have he : S1.map f = (Formulas.splitEvals vk F rd.evals).committed := by
+    simp only [Formulas.splitEvals]
+    rw [← hlen1]
+    simpa using hseg1
+  rw [← he]
+  simp [S1, P, Midfall.Gen.ProtocolPlan.ofKey, Midfall.Gen.queryKeys, committedColumns, hcomm, f,
+    List.filter_map, Function.comp_def, List.map_map]
+
+/-- A found advice query has the evaluation named by its column and rotation. -/
+theorem rowLin_advice_eval_at (vk : VerifyingKey (Fr p) G₁) (F : Features)
+    (rd : Reads (Fr p) G₁) (q : Column × Rotation) (i : ℕ)
+    (hfind : vk.cs.adviceQueries.toList.findIdx?
+      (fun q' => q'.1.index == q.1.index && q'.2 == q.2) = some i)
+    (hadv : vk.cs.adviceQueries.toList.map (fun q =>
+      rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.advice 0 q.1.index) q.2.int) =
+      (Formulas.splitEvals vk F rd.evals).advice) :
+    Formulas.slotEval vk F rd.evals (.advice 0 q.1.index) q.2 =
+      some (rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.advice 0 q.1.index) q.2.int) := by
+  obtain ⟨hi, hq⟩ := List.findIdx?_eq_some_iff_getElem.mp hfind
+  have hb := hq.1
+  simp at hb
+  have hcol : (vk.cs.adviceQueries.toList[i]'hi).1.index = q.1.index := hb.1
+  have hb2 := hb.2
+  change ((vk.cs.adviceQueries.toList[i]'hi).2.int == q.2.int) = true at hb2
+  have hrot : (vk.cs.adviceQueries.toList[i]'hi).2.int = q.2.int := beq_iff_eq.mp hb2
+  unfold Formulas.slotEval
+  simp only [ne_eq, hfind]
+  rw [← hadv, List.getElem?_map, List.getElem?_eq_getElem hi]
+  simp only [Option.map_some, not_true_eq_false, ↓reduceIte]
+  rw [hcol, hrot]
+
+/-- A found committed-instance query has the evaluation named by its column and rotation. -/
+theorem rowLin_instance_eval_at (vk : VerifyingKey (Fr p) G₁) (F : Features)
+    (rd : Reads (Fr p) G₁) (q : Column × Rotation) (i : ℕ)
+    (hfind : (vk.cs.instanceQueries.toList.filter fun q' =>
+      decide (q'.1.index < committedColumns F)).findIdx?
+      (fun q' => q'.1.index == q.1.index && q'.2 == q.2) = some i)
+    (hins : (vk.cs.instanceQueries.toList.filter fun q' =>
+      decide (q'.1.index < committedColumns F)).map (fun q' =>
+        rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.instance_ 0 q'.1.index) q'.2.int) =
+      (Formulas.splitEvals vk F rd.evals).committed) :
+    Formulas.slotEval vk F rd.evals (.instance_ 0 q.1.index) q.2 =
+      some (rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.instance_ 0 q.1.index) q.2.int) := by
+  obtain ⟨hi, hq⟩ := List.findIdx?_eq_some_iff_getElem.mp hfind
+  have hb := hq.1
+  simp at hb
+  have hcol : ((vk.cs.instanceQueries.toList.filter fun q' =>
+    decide (q'.1.index < committedColumns F))[i]'hi).1.index = q.1.index := hb.1
+  have hb2 := hb.2
+  change (((vk.cs.instanceQueries.toList.filter fun q' =>
+    decide (q'.1.index < committedColumns F))[i]'hi).2.int == q.2.int) = true at hb2
+  have hrot : ((vk.cs.instanceQueries.toList.filter fun q' =>
+    decide (q'.1.index < committedColumns F))[i]'hi).2.int = q.2.int := beq_iff_eq.mp hb2
+  unfold Formulas.slotEval
+  simp only [ne_eq, hfind]
+  rw [← hins, List.getElem?_map, List.getElem?_eq_getElem hi]
+  simp only [Option.map_some, not_true_eq_false, ↓reduceIte]
+  rw [hcol, hrot]
+
+/-- A found fixed query has the evaluation named by its column and rotation (simple selectors do
+    not occur in `queryShape`; the hypothesis also describes their back-filled value 1). -/
+theorem rowLin_fixed_eval_at (vk : VerifyingKey (Fr p) G₁) (F : Features)
+    (rd : Reads (Fr p) G₁) (q : Column × Rotation) (i : ℕ)
+    (hfind : vk.cs.fixedQueries.toList.findIdx?
+      (fun q' => q'.1.index == q.1.index && q'.2 == q.2) = some i)
+    (hfx : vk.cs.fixedQueries.toList.map (fun q' =>
+      if vk.cs.hasSimpleSelectorCol q'.1.index then 1 else
+        rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.fixed q'.1.index) q'.2.int) =
+      Formulas.fixedEvalsOf vk.cs (Formulas.splitEvals vk F rd.evals).fixedRead)
+    (hsimple : vk.cs.hasSimpleSelectorCol q.1.index = false) :
+    Formulas.slotEval vk F rd.evals (.fixed q.1.index) q.2 =
+      some (rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.fixed q.1.index) q.2.int) := by
+  obtain ⟨hi, hq⟩ := List.findIdx?_eq_some_iff_getElem.mp hfind
+  have hb := hq.1
+  simp at hb
+  have hcol : (vk.cs.fixedQueries.toList[i]'hi).1.index = q.1.index := hb.1
+  have hb2 := hb.2
+  change ((vk.cs.fixedQueries.toList[i]'hi).2.int == q.2.int) = true at hb2
+  have hrot : (vk.cs.fixedQueries.toList[i]'hi).2.int = q.2.int := beq_iff_eq.mp hb2
+  have hnot : vk.cs.hasSimpleSelectorCol (vk.cs.fixedQueries.toList[i]'hi).1.index = false := by
+    rw [hcol]
+    exact hsimple
+  unfold Formulas.slotEval
+  simp only [hfind]
+  rw [← hfx, List.getElem?_map, List.getElem?_eq_getElem hi]
+  simp only [Option.map_some, hnot, ↓reduceIte]
+  rw [hcol, hrot]
+  simp
+
+/-- The lookup evaluation record at a valid lookup number is the corresponding tuple of the own
+    split. -/
+theorem rowLin_lookup_named_at (vk : VerifyingKey (Fr p) G₁) (F : Features)
+    (rd : Reads (Fr p) G₁) (l : ℕ)
+    (hlook : ((Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.mapIdx
+      (lookupEvalsOf (Midfall.Gen.ProtocolPlan.ofKey vk F) rd)) =
+      (Formulas.splitEvals vk F rd.evals).lookups.map (fun ev =>
+        (⟨ev.1, ev.2.1.toArray, ev.2.2.1, ev.2.2.2⟩ : Logup.Evals (Fr p))))
+    (hl : l < (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.length) :
+    ∃ ev, (Formulas.splitEvals vk F rd.evals).lookups[l]? = some ev ∧
+      lookupEvalsOf (Midfall.Gen.ProtocolPlan.ofKey vk F) rd l
+          ((Midfall.Gen.ProtocolPlan.ofKey vk F).helpers[l]'hl) =
+        (⟨ev.1, ev.2.1.toArray, ev.2.2.1, ev.2.2.2⟩ : Logup.Evals (Fr p)) := by
+  have helen : l < (Formulas.splitEvals vk F rd.evals).lookups.length := by
+    have hlen := congrArg List.length hlook
+    simp only [List.length_mapIdx, List.length_map] at hlen
+    omega
+  have hget := congrArg (fun xs => xs[l]?) hlook
+  rw [List.getElem?_eq_getElem (by simpa using hl),
+    List.getElem?_eq_getElem (by simpa using helen)] at hget
+  simp only [List.getElem_mapIdx, List.getElem_map] at hget
+  refine ⟨(Formulas.splitEvals vk F rd.evals).lookups[l]'helen,
+    List.getElem?_eq_getElem helen, Option.some.inj hget⟩
+
+/-- The permutation evaluation record at a valid product number is the corresponding member of
+    `permSetsOf`. -/
+theorem rowLin_perm_named_at (vk : VerifyingKey (Fr p) G₁) (F : Features)
+    (rd : Reads (Fr p) G₁) (i : ℕ)
+    (hsets : (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).permSets).map
+      (permEvalsOf (Midfall.Gen.ProtocolPlan.ofKey vk F) rd) =
+      permSetsOf (Formulas.splitEvals vk F rd.evals).perm (permSets vk))
+    (hi : i < permSets vk) :
+    permEvalsOf (Midfall.Gen.ProtocolPlan.ofKey vk F) rd i =
+      (permSetsOf (Formulas.splitEvals vk F rd.evals).perm (permSets vk))[i]'(by
+        simp [permSetsOf, hi]) := by
+  have hiP : i < (Midfall.Gen.ProtocolPlan.ofKey vk F).permSets := hi
+  have hget := congrArg (fun xs => xs[i]?) hsets
+  rw [List.getElem?_eq_getElem (by
+      simp only [List.length_map, List.length_range]
+      exact hiP),
+    List.getElem?_eq_getElem (by simp [permSetsOf, hi])] at hget
+  simpa only [List.getElem_map, List.getElem_range] using Option.some.inj hget
+
+/-- Boolean equality of rotations is equality of their integer rotations. -/
+theorem rowLin_rotation_beq_iff (r s : Rotation) : (r == s) = true ↔ r.int = s.int := by
+  change (r.int == s.int) = true ↔ r.int = s.int
+  exact beq_iff_eq
+
+/-- The evaluation of a permutation product at one of its three opened rotations is its named
+    evaluation. -/
+theorem rowLin_perm_eval (vk : VerifyingKey (Fr p) G₁) (F : Features)
+    (rd : Reads (Fr p) G₁) (i : ℕ) (rot : Rotation)
+    (hsets : (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).permSets).map
+      (permEvalsOf (Midfall.Gen.ProtocolPlan.ofKey vk F) rd) =
+      permSetsOf (Formulas.splitEvals vk F rd.evals).perm (permSets vk))
+    (hplen : (Formulas.splitEvals vk F rd.evals).perm.length = permEvals (permSets vk))
+    (hi : i < permSets vk)
+    (hrot : rot = .cur ∨ rot = .next ∨
+      (i + 1 < permSets vk ∧ rot = .value (Permutation.negI32
+        (Permutation.asI32 (blinding vk + 1))))) :
+    Formulas.slotEval vk F rd.evals (.permProduct 0 i) rot =
+      some (rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.permProduct 0 i) rot.int) := by
+  have hlen : permEvals (permSets vk) = 3 * permSets vk - 1 := by
+    simp [Schedule.permEvals]
+  have hcur : (Rotation.cur == Rotation.cur) = true := by decide
+  have hnext : (Rotation.next == Rotation.next) = true := by decide
+  have hcurnext : (Rotation.cur == Rotation.next) = false := by decide
+  have hnextcur : (Rotation.next == Rotation.cur) = false := by decide
+  rcases hrot with rfl | rfl | ⟨hilast, rfl⟩
+  · have hbound : 3 * i < (Formulas.splitEvals vk F rd.evals).perm.length := by
+      rw [hplen, hlen]
+      omega
+    have hget := congrArg Permutation.SetEvaluated.permutationProductEval
+      (rowLin_perm_named_at vk F rd i hsets hi)
+    have hget' : rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.permProduct 0 i) 0 =
+        (Formulas.splitEvals vk F rd.evals).perm.getD (3 * i) 0 := by
+      simpa [permEvalsOf, permSetsOf, hi, List.getD_eq_getElem?_getD,
+        List.getElem?_eq_getElem hbound] using hget
+    have hval : (Formulas.splitEvals vk F rd.evals).perm[3 * i]'hbound =
+        rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.permProduct 0 i) 0 := by
+      rw [hget']
+      simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hbound]
+    simp [Formulas.slotEval, hcur, hval]
+    rw [List.getElem?_eq_getElem hbound, hval]
+    rfl
+  · have hbound : 3 * i + 1 < (Formulas.splitEvals vk F rd.evals).perm.length := by
+      rw [hplen, hlen]
+      omega
+    have hget := congrArg Permutation.SetEvaluated.permutationProductNextEval
+      (rowLin_perm_named_at vk F rd i hsets hi)
+    have hget' : rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.permProduct 0 i) 1 =
+        (Formulas.splitEvals vk F rd.evals).perm.getD (3 * i + 1) 0 := by
+      simpa [permEvalsOf, permSetsOf, hi, List.getD_eq_getElem?_getD,
+        List.getElem?_eq_getElem hbound] using hget
+    have hval : (Formulas.splitEvals vk F rd.evals).perm[3 * i + 1]'hbound =
+        rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.permProduct 0 i) 1 := by
+      rw [hget']
+      simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hbound]
+    simp [Formulas.slotEval, hnextcur, hnext, hval]
+    rw [List.getElem?_eq_getElem hbound, hval]
+    rfl
+  · have hbound : 3 * i + 2 < (Formulas.splitEvals vk F rd.evals).perm.length := by
+      rw [hplen, hlen]
+      omega
+    have hget := congrArg Permutation.SetEvaluated.permutationProductLastEval
+      (rowLin_perm_named_at vk F rd i hsets hi)
+    have hilastP : i + 1 < (Midfall.Gen.ProtocolPlan.ofKey vk F).permSets := hilast
+    have hget' : rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.permProduct 0 i)
+        (-((Midfall.Gen.ProtocolPlan.ofKey vk F).rotationLast : Int)) =
+        (Formulas.splitEvals vk F rd.evals).perm.getD (3 * i + 2) 0 := by
+      simpa [permEvalsOf, permSetsOf, hi, hilast, hilastP, List.getD_eq_getElem?_getD,
+        List.getElem?_eq_getElem hbound] using hget
+    have hli := lastRow_int (Midfall.Proofs.blinding_le vk)
+    have hn0 : -((blinding vk + 1 : ℕ) : Int) ≠ 0 := by omega
+    have hn1 : -((blinding vk + 1 : ℕ) : Int) ≠ 1 := by omega
+    have hnot0 : (Rotation.value (Permutation.negI32 (Permutation.asI32 (blinding vk + 1))) ==
+        Rotation.cur) = false := by
+      apply Bool.eq_false_iff.mpr
+      intro h
+      have hi := (rowLin_rotation_beq_iff _ _).mp h
+      simp only [Rotation.int] at hi
+      rw [hli] at hi
+      exact hn0 hi
+    have hnot1 : (Rotation.value (Permutation.negI32 (Permutation.asI32 (blinding vk + 1))) ==
+        Rotation.next) = false := by
+      apply Bool.eq_false_iff.mpr
+      intro h
+      have hi := (rowLin_rotation_beq_iff _ _).mp h
+      simp only [Rotation.int] at hi
+      rw [hli] at hi
+      exact hn1 hi
+    have heq : (Rotation.value (Permutation.negI32 (Permutation.asI32 (blinding vk + 1))) ==
+        Rotation.value (Permutation.negI32 (Permutation.asI32 (blinding vk + 1)))) = true := by
+      apply (rowLin_rotation_beq_iff _ _).mpr
+      rfl
+    have hval : (Formulas.splitEvals vk F rd.evals).perm[3 * i + 2]'hbound =
+        rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.permProduct 0 i)
+          (Rotation.value (Permutation.negI32 (Permutation.asI32 (blinding vk + 1)))).int := by
+      change _ = rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.permProduct 0 i)
+        (Permutation.negI32 (Permutation.asI32 (blinding vk + 1)))
+      rw [hli]
+      change _ = rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.permProduct 0 i)
+        (-((Midfall.Gen.ProtocolPlan.ofKey vk F).rotationLast : Int))
+      rw [hget']
+      simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hbound]
+    simp [Formulas.slotEval, hnot0, hnot1, heq, hilast, hval]
+    rw [List.getElem?_eq_getElem hbound, hval]
+
+/-- The multiplicity evaluation of a lookup is its named read. -/
+theorem rowLin_lookupM_eval (vk : VerifyingKey (Fr p) G₁) (F : Features)
+    (rd : Reads (Fr p) G₁) (l : ℕ)
+    (hlook : ((Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.mapIdx
+      (lookupEvalsOf (Midfall.Gen.ProtocolPlan.ofKey vk F) rd)) =
+      (Formulas.splitEvals vk F rd.evals).lookups.map (fun ev =>
+        (⟨ev.1, ev.2.1.toArray, ev.2.2.1, ev.2.2.2⟩ : Logup.Evals (Fr p))))
+    (hl : l < (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.length) :
+    Formulas.slotEval vk F rd.evals (.lookupM 0 l) .cur =
+      some (rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.lookupM 0 l) 0) := by
+  obtain ⟨ev, hev, hget⟩ := rowLin_lookup_named_at vk F rd l hlook hl
+  have hm := congrArg Logup.Evals.multiplicitiesEval hget
+  have hm' : ev.1 = rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.lookupM 0 l) 0 := by
+    simpa [lookupEvalsOf] using hm.symm
+  have hcur : (Rotation.cur == Rotation.cur) = true := by decide
+  simp [Formulas.slotEval, hev, hcur, hm']
+
+/-- A helper evaluation of a lookup is the named read at its helper number. -/
+theorem rowLin_lookupHelper_eval (vk : VerifyingKey (Fr p) G₁) (F : Features)
+    (rd : Reads (Fr p) G₁) (l j : ℕ)
+    (hlook : ((Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.mapIdx
+      (lookupEvalsOf (Midfall.Gen.ProtocolPlan.ofKey vk F) rd)) =
+      (Formulas.splitEvals vk F rd.evals).lookups.map (fun ev =>
+        (⟨ev.1, ev.2.1.toArray, ev.2.2.1, ev.2.2.2⟩ : Logup.Evals (Fr p))))
+    (hl : l < (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.length)
+    (hj : j < (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers[l]'hl) :
+    Formulas.slotEval vk F rd.evals (.lookupHelper 0 l j) .cur =
+      some (rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.lookupHelper 0 l j) 0) := by
+  obtain ⟨ev, hev, hget⟩ := rowLin_lookup_named_at vk F rd l hlook hl
+  have hh := congrArg Logup.Evals.helperEvals hget
+  have hhlist := congrArg Array.toList hh
+  have hvals : (List.range ((Midfall.Gen.ProtocolPlan.ofKey vk F).helpers[l]'hl)).map (fun k =>
+      rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.lookupHelper 0 l k) 0) = ev.2.1 := by
+    simpa [lookupEvalsOf] using hhlist
+  have hjR : j < (List.range ((Midfall.Gen.ProtocolPlan.ofKey vk F).helpers[l]'hl)).length := by
+    simp only [List.length_range]
+    exact hj
+  have hgetj : ev.2.1[j]? = some (rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F)
+      (.lookupHelper 0 l j) 0) := by
+    rw [← hvals, List.getElem?_map, List.getElem?_eq_getElem hjR]
+    simp only [List.getElem_range, Option.map_some]
+  have hcur : (Rotation.cur == Rotation.cur) = true := by decide
+  simp [Formulas.slotEval, hev, hcur, hgetj]
+
+/-- The accumulator evaluation of a lookup at the current or next row is its named read. -/
+theorem rowLin_lookupAcc_eval (vk : VerifyingKey (Fr p) G₁) (F : Features)
+    (rd : Reads (Fr p) G₁) (l : ℕ) (rot : Rotation)
+    (hlook : ((Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.mapIdx
+      (lookupEvalsOf (Midfall.Gen.ProtocolPlan.ofKey vk F) rd)) =
+      (Formulas.splitEvals vk F rd.evals).lookups.map (fun ev =>
+        (⟨ev.1, ev.2.1.toArray, ev.2.2.1, ev.2.2.2⟩ : Logup.Evals (Fr p))))
+    (hl : l < (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.length)
+    (hrot : rot = .cur ∨ rot = .next) :
+    Formulas.slotEval vk F rd.evals (.lookupAcc 0 l) rot =
+      some (rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.lookupAcc 0 l) rot.int) := by
+  obtain ⟨ev, hev, hget⟩ := rowLin_lookup_named_at vk F rd l hlook hl
+  have hcur : (Rotation.cur == Rotation.cur) = true := by decide
+  have hnext : (Rotation.next == Rotation.next) = true := by decide
+  have hnextcur : (Rotation.next == Rotation.cur) = false := by decide
+  rcases hrot with rfl | rfl
+  · have ha := congrArg Logup.Evals.accumulatorEval hget
+    have ha' : ev.2.2.1 = rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.lookupAcc 0 l) 0 := by
+      simpa [lookupEvalsOf] using ha.symm
+    simp [Formulas.slotEval, hev, hcur, ha']
+    rfl
+  · have ha := congrArg Logup.Evals.accumulatorNextEval hget
+    have ha' : ev.2.2.2 = rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.lookupAcc 0 l) 1 := by
+      simpa [lookupEvalsOf] using ha.symm
+    simp [Formulas.slotEval, hev, hnextcur, hnext, ha']
+    rfl
+
+/-- A sigma evaluation at the current row is the named sigma read. -/
+theorem rowLin_sigma_eval (vk : VerifyingKey (Fr p) G₁) (F : Features)
+    (rd : Reads (Fr p) G₁) (i : ℕ)
+    (hsig : (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).permColumns).map
+      (fun j => rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.sigma j) 0) =
+      (Formulas.splitEvals vk F rd.evals).sigma)
+    (hi : i < (Midfall.Gen.ProtocolPlan.ofKey vk F).permColumns) :
+    Formulas.slotEval vk F rd.evals (.sigma i) .cur =
+      some (rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.sigma i) 0) := by
+  have hcur : (Rotation.cur == Rotation.cur) = true := by decide
+  have hiR : i < (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).permColumns).length := by
+    simp only [List.length_range]
+    exact hi
+  simp only [Formulas.slotEval, ne_eq, not_false_eq_true, ↓reduceIte, hcur]
+  rw [← hsig, List.getElem?_map, List.getElem?_eq_getElem hiR]
+  simp only [List.getElem_range, Option.map_some]
+  simp
+
+/-- A trash evaluation at the current row is the named trash read. -/
+theorem rowLin_trash_eval (vk : VerifyingKey (Fr p) G₁) (F : Features)
+    (rd : Reads (Fr p) G₁) (i : ℕ)
+    (hte : (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).trash).map
+      (fun j => rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.trash 0 j) 0) =
+      (Formulas.splitEvals vk F rd.evals).trash)
+    (hi : i < (Midfall.Gen.ProtocolPlan.ofKey vk F).trash) :
+    Formulas.slotEval vk F rd.evals (.trash 0 i) .cur =
+      some (rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.trash 0 i) 0) := by
+  have hcur : (Rotation.cur == Rotation.cur) = true := by decide
+  have hiR : i < (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).trash).length := by
+    simp only [List.length_range]
+    exact hi
+  simp only [Formulas.slotEval, ne_eq, not_false_eq_true, ↓reduceIte, hcur]
+  rw [← hte, List.getElem?_map, List.getElem?_eq_getElem hiR]
+  simp only [List.getElem_range, Option.map_some]
+  simp
+
+/-- A list search succeeds at a member satisfying its predicate. -/
+theorem rowLin_findIdx_of_mem {α : Type} (qs : List α) (pred : α → Bool) (q : α)
+    (hq : q ∈ qs) (hp : pred q = true) : ∃ i, qs.findIdx? pred = some i := by
+  have hs : (qs.findIdx? pred).isSome = true := by
+    rw [List.findIdx?_isSome, List.any_eq_true]
+    exact ⟨q, hq, hp⟩
+  cases h : qs.findIdx? pred with
+  | none => rw [h] at hs; cases hs
+  | some i => exact ⟨i, rfl⟩
+
+/-- The `i`th entry of `List.range n` is `i`, when `i < n`. -/
+theorem rowLin_range_getElem (n i : ℕ) (hi : i < n) : (List.range n)[i]? = some i := by
+  rw [List.getElem?_eq_getElem (by simpa using hi)]
+  simp
+
+/-- Adding one to every member adds the list's length to its sum. -/
+theorem rowLin_sum_add_one (ns : List ℕ) : (ns.map (· + 1)).sum = ns.sum + ns.length := by
+  induction ns with
+  | nil => rfl
+  | cons n ns ih => simp only [List.map_cons, List.sum_cons, List.length_cons, ih]; omega
+
+/-- **Slot evaluations are the named reads.** On every entry of `queryShape` carrying a slot,
+    the own `slotEval` succeeds with the evaluation that the key's protocol plan names. The proof
+    splits by slot family; the permutation last-row block is treated separately because `dropLast`
+    is precisely the condition that the third evaluation exists. -/
+theorem rowLin_slotEval_of_mem (vk : VerifyingKey (Fr p) G₁) (F : Features)
+    (hk : KeyShape vk F) (rd : Reads (Fr p) G₁)
+    (hlen : rd.evals.length = (Midfall.Gen.ProtocolPlan.ofKey vk F).evals.length)
+    (slot : CommitSlot) (rot : Rotation)
+    (hs : (some slot, rot) ∈ queryShape vk F) :
+    Formulas.slotEval vk F rd.evals slot rot =
+      some (rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) slot rot.int) := by
+  obtain ⟨hadv, hsig, hfx, hte, hlook, hsets⟩ :=
+    rowLin_namedEvals vk F (#[] : Array (Fr p)) hk rd hlen
+  have hplen := rowLin_perm_length vk F rd hk hlen
+  have hins0 := rowLin_committed_named vk F hk rd hlen
+  have hcc : committedColumns F = 1 := by
+    unfold committedColumns
+    rw [hk.trace.committed]
+    rfl
+  have hins : (vk.cs.instanceQueries.toList.filter fun q =>
+      decide (q.1.index < committedColumns F)).map (fun q =>
+        rd.evalNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.instance_ 0 q.1.index) q.2.int) =
+      (Formulas.splitEvals vk F rd.evals).committed := by
+    rw [hcc]
+    exact hins0
+  cases slot with
+  | advice proof col =>
+      simp [queryShape, permShape, lookupShape] at hs
+      rcases hs with ⟨q, hq, hp, hc⟩ | hs
+      · subst proof
+        subst col
+        have hr : (rot == rot) = true := (rowLin_rotation_beq_iff _ _).mpr rfl
+        obtain ⟨i, hf⟩ := rowLin_findIdx_of_mem vk.cs.adviceQueries.toList
+          (fun q' => q'.1.index == q.index && q'.2 == rot) (q, rot) (by simpa using hq)
+          (by simp [hr])
+        exact rowLin_advice_eval_at vk F rd (q, rot) i hf hadv
+      · have hs' := List.mem_of_mem_dropLast hs
+        simp at hs'
+  | instance_ proof col =>
+      simp [queryShape, permShape, lookupShape] at hs
+      rcases hs with ⟨q, hq, hp, hc⟩ | hs
+      · subst proof
+        subst col
+        have hq' : (q, rot) ∈ vk.cs.instanceQueries.toList.filter
+            (fun q' => decide (q'.1.index < committedColumns F)) := by
+          exact List.mem_filter.mpr ⟨by simpa using hq.1, by simpa using hq.2⟩
+        have hr : (rot == rot) = true := (rowLin_rotation_beq_iff _ _).mpr rfl
+        obtain ⟨i, hf⟩ := rowLin_findIdx_of_mem (vk.cs.instanceQueries.toList.filter fun q' =>
+          decide (q'.1.index < committedColumns F))
+          (fun q' => q'.1.index == q.index && q'.2 == rot) (q, rot) hq' (by simp [hr])
+        exact rowLin_instance_eval_at vk F rd (q, rot) i hf hins
+      · have hs' := List.mem_of_mem_dropLast hs
+        simp at hs'
+  | permProduct proof i =>
+      simp [queryShape, permShape, lookupShape] at hs
+      rcases hs with ⟨a, ha, hcur | hnext⟩ | hs
+      · obtain ⟨⟨hp, hi⟩, hr⟩ := hcur
+        subst proof
+        subst i
+        subst rot
+        exact rowLin_perm_eval vk F rd a .cur hsets hplen ha (Or.inl rfl)
+      · obtain ⟨⟨hp, hi⟩, hr⟩ := hnext
+        subst proof
+        subst i
+        subst rot
+        exact rowLin_perm_eval vk F rd a .next hsets hplen ha (Or.inr (Or.inl rfl))
+      · obtain ⟨j, hj, heq⟩ := List.getElem_of_mem hs
+        have hj' : j + 1 < permSets vk := by
+          simp only [List.length_dropLast, List.length_map, List.length_range] at hj
+          omega
+        rw [List.getElem_dropLast hj] at heq
+        simp only [List.getElem_map, List.getElem_range, Prod.mk.injEq, Option.some.injEq,
+          CommitSlot.permProduct.injEq] at heq
+        obtain ⟨⟨hp, hi⟩, hr⟩ := heq
+        subst proof
+        subst i
+        subst rot
+        exact rowLin_perm_eval vk F rd j _ hsets hplen (by omega)
+          (Or.inr (Or.inr ⟨hj', rfl⟩))
+  | lookupM proof l =>
+      simp [queryShape, permShape, lookupShape] at hs
+      rcases hs with hs | ⟨hn, hp, hr⟩
+      · have hs' := List.mem_of_mem_dropLast hs
+        simp at hs'
+      · subst proof
+        subst rot
+        obtain ⟨n, hn⟩ := hn
+        obtain ⟨k, hk, heq⟩ := List.getElem_of_mem hn
+        simp only [List.getElem_zip, List.getElem_range, Prod.mk.injEq] at heq
+        obtain ⟨hl, -⟩ := heq
+        subst l
+        have hl' : k < (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.length := by
+          simpa [helperCounts, Midfall.Gen.ProtocolPlan.ofKey] using hk
+        exact rowLin_lookupM_eval vk F rd k hlook hl'
+  | lookupHelper proof l j =>
+      simp [queryShape, permShape, lookupShape] at hs
+      rcases hs with hs | ⟨n, hn, hj, hp, hr⟩
+      · have hs' := List.mem_of_mem_dropLast hs
+        simp at hs'
+      · subst proof
+        subst rot
+        obtain ⟨k, hk, heq⟩ := List.getElem_of_mem hn
+        simp only [List.getElem_zip, List.getElem_range, Prod.mk.injEq] at heq
+        obtain ⟨hl, hn'⟩ := heq
+        subst l
+        subst n
+        have hl' : k < (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.length := by
+          simpa [helperCounts, Midfall.Gen.ProtocolPlan.ofKey] using hk
+        exact rowLin_lookupHelper_eval vk F rd k j hlook hl' hj
+  | lookupAcc proof l =>
+      simp [queryShape, permShape, lookupShape] at hs
+      rcases hs with hs | ⟨n, hn, ⟨⟨hp, hl⟩, hr⟩ | ⟨⟨hp, hl⟩, hr⟩⟩
+      · have hs' := List.mem_of_mem_dropLast hs
+        simp at hs'
+      · subst proof
+        obtain ⟨x, hx⟩ := hn
+        obtain ⟨k, hk, heq⟩ := List.getElem_of_mem hx
+        simp only [List.getElem_zip, List.getElem_range, Prod.mk.injEq] at heq
+        obtain ⟨hl', -⟩ := heq
+        subst l
+        subst n
+        have hl'' : k < (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.length := by
+          simpa [helperCounts, Midfall.Gen.ProtocolPlan.ofKey] using hk
+        subst rot
+        exact rowLin_lookupAcc_eval vk F rd k .cur hlook hl'' (Or.inl rfl)
+      · subst proof
+        obtain ⟨x, hx⟩ := hn
+        obtain ⟨k, hk, heq⟩ := List.getElem_of_mem hx
+        simp only [List.getElem_zip, List.getElem_range, Prod.mk.injEq] at heq
+        obtain ⟨hl', -⟩ := heq
+        subst l
+        subst n
+        have hl'' : k < (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.length := by
+          simpa [helperCounts, Midfall.Gen.ProtocolPlan.ofKey] using hk
+        subst rot
+        exact rowLin_lookupAcc_eval vk F rd k .next hlook hl'' (Or.inr rfl)
+  | trash proof i =>
+      simp [queryShape, permShape, lookupShape] at hs
+      rcases hs with hs | ⟨hi, hp, hr⟩
+      · have hs' := List.mem_of_mem_dropLast hs
+        simp at hs'
+      · subst proof
+        subst rot
+        exact rowLin_trash_eval vk F rd i hte
+          (by simpa [Midfall.Gen.ProtocolPlan.ofKey] using hi)
+  | fixed col =>
+      simp [queryShape, permShape, lookupShape] at hs
+      rcases hs with hs | ⟨q, ⟨⟨hq, hsimple⟩, hc⟩⟩
+      · have hs' := List.mem_of_mem_dropLast hs
+        simp at hs'
+      · rw [← hc]
+        have hq' : (q, rot) ∈ vk.cs.fixedQueries.toList := by simpa using hq
+        have hr : (rot == rot) = true := (rowLin_rotation_beq_iff _ _).mpr rfl
+        obtain ⟨i, hf⟩ := rowLin_findIdx_of_mem vk.cs.fixedQueries.toList
+          (fun q' => q'.1.index == q.index && q'.2 == rot) (q, rot) hq' (by simp [hr])
+        exact rowLin_fixed_eval_at vk F rd (q, rot) i hf hfx (by simpa using hsimple)
+  | sigma i =>
+      simp [queryShape, permShape, lookupShape] at hs
+      rcases hs with hs | ⟨hi, hr⟩
+      · have hs' := List.mem_of_mem_dropLast hs
+        simp at hs'
+      · subst rot
+        apply rowLin_sigma_eval vk F rd i hsig
+        change i < vk.cs.permutation.columns.size
+        rw [← hk.trace.counts.2.1]
+        exact hi
+  | anon n =>
+      simp [queryShape, permShape, lookupShape] at hs
+      have hs' := List.mem_of_mem_dropLast hs
+      simp at hs'
+
+/-- Reading a list after the length of a prefix is reading the middle block. -/
+theorem rowLin_getElem_append_add {α : Type} (A B C : List α) (i : ℕ) (hi : i < B.length) :
+    (A ++ B ++ C)[A.length + i]? = B[i]? := by
+  simp only [List.getElem?_append, List.length_append]
+  have h1 : ¬ A.length + i < A.length := by omega
+  have h2 : A.length + i - A.length = i := by omega
+  simp [h1, h2, hi]
+
+/-- The positions of a lookup helper and accumulator in `lookupComs` are exactly the offsets used
+    by `slotCommitment`: the sum of `n + 1` over the preceding lookups. -/
+theorem rowLin_lookupComs_at (ns : List ℕ) (m l j : ℕ)
+    (hl : l < ns.length) (hj : j < ns.getD l 0) :
+    (Midfall.Gen.ProtocolPlan.lookupComs m ns)[((ns.take l).map (· + 1)).sum + j]? =
+        some (.lookupHelper 0 (m + l) j) ∧
+      (Midfall.Gen.ProtocolPlan.lookupComs m ns)[((ns.take l).map (· + 1)).sum +
+        ns.getD l 0]? = some (.lookupAcc 0 (m + l)) := by
+  induction ns generalizing m l with
+  | nil => simp at hl
+  | cons n ns ih =>
+      cases l with
+      | zero =>
+          simp only [List.take_zero, List.map_nil, List.sum_nil, Nat.zero_add,
+            List.getD_eq_getElem?_getD, List.getElem?_cons_zero, Option.getD_some,
+            Midfall.Gen.ProtocolPlan.lookupComs, List.length_map, List.length_range,
+            List.length_append, List.length_cons, List.length_nil]
+          constructor
+          · have h := rowLin_getElem_append_add ([] : List CommitSlot)
+              ((List.range n).map (CommitSlot.lookupHelper 0 m))
+              ([CommitSlot.lookupAcc 0 m] ++ Midfall.Gen.ProtocolPlan.lookupComs (m + 1) ns) j
+              (by simpa using hj)
+            have hjR : (List.range n)[j]? = some j := by
+              rw [List.getElem?_eq_getElem (by simpa using hj)]
+              simp
+            rw [List.getElem?_map, hjR] at h
+            simpa using h
+          · have h := rowLin_getElem_append_add
+              ((List.range n).map (CommitSlot.lookupHelper 0 m))
+              ([CommitSlot.lookupAcc 0 m] : List CommitSlot)
+              (Midfall.Gen.ProtocolPlan.lookupComs (m + 1) ns) 0 (by simp)
+            simpa using h
+      | succ l =>
+          have hl' : l < ns.length := by simpa using hl
+          have hj' : j < ns.getD l 0 := by simpa using hj
+          obtain ⟨h1, h2⟩ := ih (m + 1) l hl' hj'
+          have hprefix : (((List.range n).map (CommitSlot.lookupHelper 0 m)) ++
+              [CommitSlot.lookupAcc 0 m]).length = n + 1 := by simp
+          constructor
+          · have h := rowLin_getElem_append_add
+              (((List.range n).map (CommitSlot.lookupHelper 0 m)) ++ [CommitSlot.lookupAcc 0 m])
+              (Midfall.Gen.ProtocolPlan.lookupComs (m + 1) ns) ([] : List CommitSlot)
+              (((ns.take l).map (· + 1)).sum + j)
+              (List.getElem?_eq_some_iff.mp h1).1
+            simp only [List.append_nil, hprefix] at h
+            rw [show (((n :: ns).take (l + 1)).map (· + 1)).sum + j =
+              n + 1 + (((ns.take l).map (· + 1)).sum + j) by simp; omega]
+            simpa [Midfall.Gen.ProtocolPlan.lookupComs, List.append_assoc, Nat.add_assoc, Nat.add_left_comm,
+              Nat.add_comm] using h.trans h1
+          · have h := rowLin_getElem_append_add
+              (((List.range n).map (CommitSlot.lookupHelper 0 m)) ++ [CommitSlot.lookupAcc 0 m])
+              (Midfall.Gen.ProtocolPlan.lookupComs (m + 1) ns) ([] : List CommitSlot)
+              (((ns.take l).map (· + 1)).sum + ns.getD l 0)
+              (List.getElem?_eq_some_iff.mp h2).1
+            simp only [List.append_nil, hprefix] at h
+            rw [show (((n :: ns).take (l + 1)).map (· + 1)).sum + (n :: ns).getD (l + 1) 0 =
+              n + 1 + (((ns.take l).map (· + 1)).sum + ns.getD l 0) by simp; omega]
+            simpa [Midfall.Gen.ProtocolPlan.lookupComs, List.append_assoc, Nat.add_assoc, Nat.add_left_comm,
+              Nat.add_comm] using h.trans h2
+
+/-- The accumulator position in `lookupComs` is the sum of `n + 1` over the preceding lookups
+    plus the current helper count; unlike helper positions, it also exists when that count is 0. -/
+theorem rowLin_lookupAcc_at (ns : List ℕ) (m l : ℕ) (hl : l < ns.length) :
+    (Midfall.Gen.ProtocolPlan.lookupComs m ns)[((ns.take l).map (· + 1)).sum +
+      ns.getD l 0]? = some (.lookupAcc 0 (m + l)) := by
+  induction ns generalizing m l with
+  | nil => simp at hl
+  | cons n ns ih =>
+      cases l with
+      | zero =>
+          have h := rowLin_getElem_append_add
+            ((List.range n).map (CommitSlot.lookupHelper 0 m))
+            ([CommitSlot.lookupAcc 0 m] : List CommitSlot)
+            (Midfall.Gen.ProtocolPlan.lookupComs (m + 1) ns) 0 (by simp)
+          simpa [Midfall.Gen.ProtocolPlan.lookupComs] using h
+      | succ l =>
+          have hl' : l < ns.length := by simpa using hl
+          have h2 := ih (m + 1) l hl'
+          have hprefix : (((List.range n).map (CommitSlot.lookupHelper 0 m)) ++
+              [CommitSlot.lookupAcc 0 m]).length = n + 1 := by simp
+          have h := rowLin_getElem_append_add
+            (((List.range n).map (CommitSlot.lookupHelper 0 m)) ++ [CommitSlot.lookupAcc 0 m])
+            (Midfall.Gen.ProtocolPlan.lookupComs (m + 1) ns) ([] : List CommitSlot)
+            (((ns.take l).map (· + 1)).sum + ns.getD l 0)
+            (List.getElem?_eq_some_iff.mp h2).1
+          simp only [List.append_nil, hprefix] at h
+          rw [show (((n :: ns).take (l + 1)).map (· + 1)).sum + (n :: ns).getD (l + 1) 0 =
+            n + 1 + (((ns.take l).map (· + 1)).sum + ns.getD l 0) by simp; omega]
+          simpa [Midfall.Gen.ProtocolPlan.lookupComs, List.append_assoc, Nat.add_assoc,
+            Nat.add_left_comm, Nat.add_comm] using h.trans h2
+
+/-- A successful indexed read in the mapped commitment list gives the named commitment. -/
+theorem rowLin_com_at (vk : VerifyingKey (Fr p) G₁) (F : Features)
+    (rd : Reads (Fr p) G₁) (pr : Abs.Proof (Fr p) G₁) (slot : CommitSlot) (i : ℕ)
+    (hcom : (Midfall.Gen.ProtocolPlan.ofKey vk F).commitments.map (fun s =>
+      rd.ptNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.com s)) = pr.coms)
+    (hAt : (Midfall.Gen.ProtocolPlan.ofKey vk F).commitments[i]? = some slot) :
+    pr.coms[i]? = some (rd.ptNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.com slot)) := by
+  rw [← hcom, List.getElem?_map, hAt]
+  rfl
+
+/-- An advice commitment at its position in `adviceReadOrder` is the named advice commitment. -/
+theorem rowLin_advice_com (vk : VerifyingKey (Fr p) G₁) (F : Features)
+    (rd : Reads (Fr p) G₁) (pr : Abs.Proof (Fr p) G₁) (col i : ℕ)
+    (hcom : (Midfall.Gen.ProtocolPlan.ofKey vk F).commitments.map (fun s =>
+      rd.ptNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.com s)) = pr.coms)
+    (hfind : Formulas.adviceCommitPos vk.cs col = some i) :
+    Formulas.slotCommitment vk F pr (.advice 0 col) =
+      some (rd.ptNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.com (.advice 0 col))) := by
+  obtain ⟨hi, hcol⟩ := List.findIdx?_eq_some_iff_getElem.mp hfind
+  have hcol' : (adviceReadOrder vk.cs)[i]'hi = col := by simpa using hcol.1
+  have horder : adviceReadOrder vk.cs =
+      (Midfall.Gen.ProtocolPlan.ofKey vk F).advicePhases.flatten := rfl
+  have hAt : (Midfall.Gen.ProtocolPlan.ofKey vk F).commitments[i]? = some (.advice 0 col) := by
+    let A := (Midfall.Gen.ProtocolPlan.ofKey vk F).advicePhases.flatten.map (CommitSlot.advice 0)
+    let R := (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.length).map
+        (CommitSlot.lookupM 0) ++
+      (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).permSets).map
+        (CommitSlot.permProduct 0) ++
+      Midfall.Gen.ProtocolPlan.lookupComs 0 (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers ++
+      (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).trash).map (CommitSlot.trash 0)
+    have hC : (Midfall.Gen.ProtocolPlan.ofKey vk F).commitments = A ++ R := by
+      simp only [A, R, Midfall.Gen.ProtocolPlan.commitments, List.append_assoc]
+    have hi' : i < A.length := by
+      dsimp only [A]
+      rw [List.length_map, ← horder]
+      exact hi
+    have hA : A[i]? = some (.advice 0 col) := by
+      dsimp only [A]
+      rw [List.getElem?_map, ← horder, List.getElem?_eq_getElem hi]
+      simp [hcol']
+    rw [hC, List.getElem?_append]
+    simp only [hi', ↓reduceIte, hA]
+  unfold Formulas.slotCommitment
+  simp only [ne_eq, hfind, Option.bind_some]
+  exact rowLin_com_at vk F rd pr (.advice 0 col) i hcom hAt
+
+/-- Every input of a successful `Except` list walk has a successful step. -/
+theorem rowLin_mapM_ok_mem {α β : Type} {f : α → Except Fault β} {l : List α} {bs : List β}
+    (h : l.mapM f = .ok bs) : ∀ a ∈ l, ∃ b, f a = .ok b := by
+  induction l generalizing bs with
+  | nil => simp
+  | cons a l ih =>
+      rw [List.mapM_cons] at h
+      obtain ⟨b, hb, h⟩ := bind_ok h
+      obtain ⟨bs', hbs', h⟩ := bind_ok h
+      cases h
+      intro a' ha'
+      rcases List.mem_cons.mp ha' with rfl | ha'
+      · exact ⟨b, hb⟩
+      · exact ih hbs' a' ha'
+
+/-- Successful linearization checks the two query-column bounds used by the own commitment
+    formulas. The advice bound comes from the advice commitment read; the fixed bound comes from
+    the fixed key commitment read. -/
+theorem rowLin_queryBounds (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (hk : KeyShape vk F)
+    (rd : Reads (Fr p) G₁) (qs : Array (VerifierQuery (Fr p) G₁))
+    (h : linearizeAt E F vk inst (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd)
+      (algebraOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk inst rd) = .ok qs) :
+    (∀ e ∈ vk.cs.adviceQueries, e.1.index < vk.cs.numAdviceColumns) ∧
+      (∀ e ∈ vk.cs.fixedQueries, vk.cs.hasSimpleSelectorCol e.1.index = false →
+        e.1.index < vk.fixedCommitments.size) := by
+  have ht := rowLin_traceShape vk F rd
+  have ha := rowLin_algebraShape vk F inst rd hk.trace
+  have hcom : F.committedInstances = true := hk.trace.committed
+  have hc : (if F.committedInstances then (solCommitted : Array (Array G₁))
+      else arrayReplicate (solInstances inst).size (#[] : Array G₁)).size = 1 := by
+    rw [hcom]
+    rfl
+  unfold linearizeAt Verifier.linearize at h
+  obtain ⟨es, hes, h⟩ := bind_ok h
+  obtain ⟨lc, hlc, h⟩ := bind_ok h
+  obtain ⟨ci, hci⟩ := eq_singleton hc
+  obtain ⟨ac, hac⟩ := eq_singleton ht.advice
+  obtain ⟨ie, hie⟩ := eq_singleton ha.inst
+  obtain ⟨ae, hae⟩ := eq_singleton ha.advice
+  obtain ⟨pe, hpe, hsets⟩ := eq_singleton_of_map ha.perm
+  obtain ⟨le, hle, hlk⟩ := eq_singleton_of_map ha.lookups
+  obtain ⟨te, hte, htr⟩ := eq_singleton_of_map ha.trash
+  rw [hci, hac, hie, hae, hpe, hle, hte, ha.committed] at h
+  unfold Verifier.collectQueries at h
+  obtain ⟨perProof, hper, h⟩ := bind_ok h
+  obtain ⟨fixed, hfix, h⟩ := bind_ok h
+  cases h
+  simp only [List.zip_cons_cons, List.zip_nil_right, List.length_cons, List.length_nil,
+    zero_add, List.range_one, List.mapM_cons, List.mapM_nil] at hper
+  obtain ⟨one, hone, hper⟩ := bind_ok hper
+  cases hper
+  obtain ⟨adv, hadvq, hone⟩ := bind_ok hone
+  obtain ⟨ins, hinsq, hone⟩ := bind_ok hone
+  obtain ⟨bf, hbf, hone⟩ := bind_ok hone
+  obtain ⟨perm, hperm, hone⟩ := bind_ok hone
+  cases hone
+  constructor
+  · intro e he
+    obtain ⟨i, hi, heq⟩ := List.getElem_of_mem (Array.mem_def.1 he)
+    have hzip : (i, e) ∈ (List.range vk.cs.adviceQueries.toList.length).zip
+        vk.cs.adviceQueries.toList := by
+      apply List.mem_iff_getElem.mpr
+      refine ⟨i, by simpa using hi, ?_⟩
+      simp only [List.getElem_zip, List.getElem_range, heq]
+    obtain ⟨q, hq⟩ := rowLin_mapM_ok_mem hadvq (i, e) hzip
+    obtain ⟨com, hcom, hq⟩ := bind_ok hq
+    obtain ⟨ev, hev, hq⟩ := bind_ok hq
+    have hget0 : ac[(i, e).2.1.index]? = some com := by
+      unfold Permutation.atIndex at hcom
+      cases hg : ac[(i, e).2.1.index]? with
+      | none => rw [hg] at hcom; cases hcom
+      | some c => rw [hg] at hcom; cases hcom; rfl
+    have hget : ac[e.1.index]? = some com := by simpa using hget0
+    have hi' := (Array.getElem?_eq_some_iff.mp hget).1
+    have hacSize : ac.size = vk.cs.numAdviceColumns := by
+      have hh := hac
+      simp [traceOf] at hh
+      rw [← hh]
+      simp
+    rwa [hacSize] at hi'
+  · intro e he hsimple
+    obtain ⟨i, hi, heq⟩ := List.getElem_of_mem (Array.mem_def.1 he)
+    have hzip : (i, e) ∈ ((List.range vk.cs.fixedQueries.toList.length).zip
+        vk.cs.fixedQueries.toList).filter (fun q => !vk.cs.hasSimpleSelectorCol q.2.1.index) := by
+      apply List.mem_filter.mpr
+      refine ⟨?_, by simpa using hsimple⟩
+      apply List.mem_iff_getElem.mpr
+      refine ⟨i, by simpa using hi, ?_⟩
+      simp only [List.getElem_zip, List.getElem_range, heq]
+    obtain ⟨q, hq⟩ := rowLin_mapM_ok_mem hfix (i, e) hzip
+    obtain ⟨com, hcom, hq⟩ := bind_ok hq
+    obtain ⟨ev, hev, hq⟩ := bind_ok hq
+    have hget0 : vk.fixedCommitments[(i, e).2.1.index]? = some com := by
+      unfold Permutation.atIndex at hcom
+      cases hg : vk.fixedCommitments[(i, e).2.1.index]? with
+      | none => rw [hg] at hcom; cases hcom
+      | some c => rw [hg] at hcom; cases hcom; rfl
+    have hget : vk.fixedCommitments[e.1.index]? = some com := by simpa using hget0
+    exact (Array.getElem?_eq_some_iff.mp hget).1
+
+/-- The commitment named by a slot: proof commitments are read by name, committed instances are
+    the identity, and fixed and sigma commitments come from the key. This is the `some`-slot case of
+    the main package's `comT`, without its unused quotient parameters. -/
+def rowLin_slotPoint (vk : VerifyingKey (Fr p) G₁) (F : Features)
+    (rd : Reads (Fr p) G₁) : CommitSlot → G₁
+  | .fixed c => vk.fixedCommitments.getD c 1
+  | .sigma i => vk.permutation.commitments.getD i 1
+  | .instance_ _ _ => 1
+  | .anon _ => 1
+  | s => rd.ptNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.com s)
+
+/-- **Slot commitments are the named commitments.** With query columns in range (a consequence of
+    successful `collectQueries`), every slotted entry of `queryShape` has the commitment named by
+    the protocol plan or by the key. -/
+theorem rowLin_slotCommitment_of_mem (vk : VerifyingKey (Fr p) G₁) (F : Features)
+    (hk : KeyShape vk F) (rd : Reads (Fr p) G₁) (pr : Abs.Proof (Fr p) G₁)
+    (hcom : (Midfall.Gen.ProtocolPlan.ofKey vk F).commitments.map (fun s =>
+      rd.ptNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.com s)) = pr.coms)
+    (hadv : ∀ e ∈ vk.cs.adviceQueries, e.1.index < vk.cs.numAdviceColumns)
+    (hfix : ∀ e ∈ vk.cs.fixedQueries, vk.cs.hasSimpleSelectorCol e.1.index = false →
+      e.1.index < vk.fixedCommitments.size)
+    (slot : CommitSlot) (rot : Rotation)
+    (hs : (some slot, rot) ∈ queryShape vk F) :
+    Formulas.slotCommitment vk F pr slot = some (rowLin_slotPoint vk F rd slot) := by
+  have horder : adviceReadOrder vk.cs =
+      (Midfall.Gen.ProtocolPlan.ofKey vk F).advicePhases.flatten := rfl
+  have hcc : committedColumns F = 1 := by
+    unfold committedColumns
+    rw [hk.trace.committed]
+    rfl
+  have hLenAdvice : ((Midfall.Gen.ProtocolPlan.ofKey vk F).advicePhases.flatten.map
+      (CommitSlot.advice 0)).length = (adviceReadOrder vk.cs).length := by
+    rw [List.length_map, ← horder]
+  have hPhelpers : (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.length = vk.cs.lookups.size := by
+    simp only [Midfall.Gen.ProtocolPlan.ofKey, helperCounts, List.length_map, Array.length_toList]
+  have hPsets : (Midfall.Gen.ProtocolPlan.ofKey vk F).permSets = permSets vk := rfl
+  have hHelperLen : (helperCounts vk).length = vk.cs.lookups.size := by
+    simp [helperCounts]
+  have hPtrash : (Midfall.Gen.ProtocolPlan.ofKey vk F).trash = vk.cs.trashcans.size := rfl
+  cases slot with
+  | advice proof col =>
+      simp [queryShape, permShape, lookupShape] at hs
+      rcases hs with ⟨q, hq, hp, hc⟩ | hs
+      · subst proof
+        subst col
+        have hq' : (q, rot) ∈ vk.cs.adviceQueries := hq
+        have hcol : q.index < vk.cs.numAdviceColumns := hadv (q, rot) hq'
+        have hm := mem_advice vk.cs hk.trace.adviceSize hcol
+        have hm' : q.index ∈ adviceReadOrder vk.cs := by
+          rw [horder]
+          exact hm
+        obtain ⟨i, hi⟩ := rowLin_findIdx_of_mem (adviceReadOrder vk.cs) (· == q.index) q.index hm'
+          (beq_self_eq_true _)
+        exact rowLin_advice_com vk F rd pr q.index i hcom hi
+      · have hs' := List.mem_of_mem_dropLast hs
+        simp at hs'
+  | instance_ proof col =>
+      simp [queryShape, permShape, lookupShape] at hs
+      rcases hs with ⟨q, hq, hp, hc⟩ | hs
+      · subst proof
+        subst col
+        have hz : q.index = 0 := by
+          have hb := hq.2
+          rw [hcc] at hb
+          omega
+        simp [Formulas.slotCommitment, rowLin_slotPoint, hcc, hq.2, hz]
+        rfl
+      · have hs' := List.mem_of_mem_dropLast hs
+        simp at hs'
+  | permProduct proof i =>
+      simp [queryShape, permShape, lookupShape] at hs
+      have hi : i < permSets vk := by
+        rcases hs with ⟨a, ha, h⟩ | hs
+        · obtain ⟨⟨-, hi⟩ | ⟨-, hi⟩⟩ := h <;> simp_all
+        · have hs' := List.mem_of_mem_dropLast hs
+          simp at hs'
+          omega
+      have hp : proof = 0 := by
+        rcases hs with ⟨a, ha, h⟩ | hs
+        · obtain ⟨⟨hp, -⟩ | ⟨hp, -⟩⟩ := h <;> simp_all
+        · obtain ⟨j, hj, heq⟩ := List.getElem_of_mem hs
+          rw [List.getElem_dropLast hj] at heq
+          simp only [List.getElem_map, List.getElem_range, Prod.mk.injEq, Option.some.injEq,
+            CommitSlot.permProduct.injEq] at heq
+          exact heq.1.1.symm
+      subst proof
+      let A := (Midfall.Gen.ProtocolPlan.ofKey vk F).advicePhases.flatten.map
+          (CommitSlot.advice 0) ++
+        (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.length).map
+          (CommitSlot.lookupM 0)
+      let B := (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).permSets).map
+        (CommitSlot.permProduct 0)
+      let C := Midfall.Gen.ProtocolPlan.lookupComs 0
+          (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers ++
+        (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).trash).map (CommitSlot.trash 0)
+      have hC : (Midfall.Gen.ProtocolPlan.ofKey vk F).commitments = A ++ B ++ C := by
+        simp only [A, B, C, Midfall.Gen.ProtocolPlan.commitments, List.append_assoc]
+      have hbase : A.length + i = (adviceReadOrder vk.cs).length + vk.cs.lookups.size + i := by
+        simp only [A, List.length_append, List.length_map, List.length_range, hLenAdvice, hPhelpers]
+      have hAt : (Midfall.Gen.ProtocolPlan.ofKey vk F).commitments[
+          (adviceReadOrder vk.cs).length + vk.cs.lookups.size + i]? =
+          some (.permProduct 0 i) := by
+        rw [hC, ← hbase]
+        have hiP : i < (Midfall.Gen.ProtocolPlan.ofKey vk F).permSets := hi
+        have hi' : i < B.length := by simpa only [B, List.length_map, List.length_range] using hiP
+        rw [rowLin_getElem_append_add A B C i hi']
+        simp only [B, List.getElem?_map, rowLin_range_getElem _ _ hiP, Option.map_some]
+      simpa [Formulas.slotCommitment, rowLin_slotPoint] using
+        rowLin_com_at vk F rd pr (.permProduct 0 i) _ hcom hAt
+  | lookupM proof l =>
+      simp [queryShape, permShape, lookupShape] at hs
+      rcases hs with hs | ⟨hn, hp, hr⟩
+      · have hs' := List.mem_of_mem_dropLast hs
+        simp at hs'
+      · subst proof
+        obtain ⟨x, hx⟩ := hn
+        obtain ⟨k, hk, heq⟩ := List.getElem_of_mem hx
+        simp only [List.getElem_zip, List.getElem_range, Prod.mk.injEq] at heq
+        obtain ⟨hl, -⟩ := heq
+        subst l
+        let A := (Midfall.Gen.ProtocolPlan.ofKey vk F).advicePhases.flatten.map
+          (CommitSlot.advice 0)
+        let B := (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.length).map
+          (CommitSlot.lookupM 0)
+        let C := (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).permSets).map
+            (CommitSlot.permProduct 0) ++
+          Midfall.Gen.ProtocolPlan.lookupComs 0 (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers ++
+          (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).trash).map (CommitSlot.trash 0)
+        have hC : (Midfall.Gen.ProtocolPlan.ofKey vk F).commitments = A ++ B ++ C := by
+          simp only [A, B, C, Midfall.Gen.ProtocolPlan.commitments, List.append_assoc]
+        have hbase : A.length + k = (adviceReadOrder vk.cs).length + k := by
+          simp only [A, hLenAdvice]
+        have hAt : (Midfall.Gen.ProtocolPlan.ofKey vk F).commitments[
+            (adviceReadOrder vk.cs).length + k]? = some (.lookupM 0 k) := by
+          rw [hC, ← hbase]
+          have hk0 : k < vk.cs.lookups.size := by
+            have hm := (List.of_mem_zip hx).1
+            exact List.mem_range.mp hm
+          have hk' : k < B.length := by
+            simp only [B, List.length_map, List.length_range, hPhelpers]
+            exact hk0
+          rw [rowLin_getElem_append_add A B C k hk']
+          have hkP : k < (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.length := by
+            rw [hPhelpers]
+            exact hk0
+          simp only [B, List.getElem?_map, rowLin_range_getElem _ _ hkP, Option.map_some]
+        simpa [Formulas.slotCommitment, rowLin_slotPoint] using
+          rowLin_com_at vk F rd pr (.lookupM 0 k) _ hcom hAt
+  | lookupHelper proof l j =>
+      simp [queryShape, permShape, lookupShape] at hs
+      rcases hs with hs | ⟨n, hn, hj, hp, hr⟩
+      · have hs' := List.mem_of_mem_dropLast hs
+        simp at hs'
+      · subst proof
+        obtain ⟨k, hk, heq⟩ := List.getElem_of_mem hn
+        simp only [List.getElem_zip, List.getElem_range, Prod.mk.injEq] at heq
+        obtain ⟨hl, hn'⟩ := heq
+        subst l
+        subst n
+        have hl' : k < (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.length := by
+          simpa [helperCounts, Midfall.Gen.ProtocolPlan.ofKey] using hk
+        have hj' : j < (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.getD k 0 := by
+          rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl']
+          exact hj
+        have hAtB := (rowLin_lookupComs_at (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers 0 k j
+          hl' hj').1
+        let A := (Midfall.Gen.ProtocolPlan.ofKey vk F).advicePhases.flatten.map
+            (CommitSlot.advice 0) ++
+          (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.length).map
+            (CommitSlot.lookupM 0) ++
+          (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).permSets).map
+            (CommitSlot.permProduct 0)
+        let B := Midfall.Gen.ProtocolPlan.lookupComs 0
+          (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers
+        let C := (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).trash).map (CommitSlot.trash 0)
+        have hC : (Midfall.Gen.ProtocolPlan.ofKey vk F).commitments = A ++ B ++ C := by
+          simp only [A, B, C, Midfall.Gen.ProtocolPlan.commitments, List.append_assoc]
+        have hbase : A.length + (((Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.take k).map
+            (· + 1)).sum + j = (adviceReadOrder vk.cs).length + vk.cs.lookups.size +
+              permSets vk + (((helperCounts vk).take k).map (· + 1)).sum + j := by
+          simp only [A, List.length_append, List.length_map, List.length_range, hLenAdvice, hPhelpers]
+          rfl
+        have hAt : (Midfall.Gen.ProtocolPlan.ofKey vk F).commitments[
+            (adviceReadOrder vk.cs).length + vk.cs.lookups.size + permSets vk +
+              (((helperCounts vk).take k).map (· + 1)).sum + j]? =
+            some (.lookupHelper 0 k j) := by
+          rw [hC, ← hbase]
+          simpa [Nat.add_assoc] using
+            (rowLin_getElem_append_add A B C _ (List.getElem?_eq_some_iff.mp hAtB).1).trans hAtB
+        simpa [Formulas.slotCommitment, rowLin_slotPoint] using
+          rowLin_com_at vk F rd pr (.lookupHelper 0 k j) _ hcom hAt
+  | lookupAcc proof l =>
+      simp [queryShape, permShape, lookupShape] at hs
+      rcases hs with hs | ⟨n, hn, h⟩
+      · have hs' := List.mem_of_mem_dropLast hs
+        simp at hs'
+      · obtain ⟨x, hx⟩ := hn
+        obtain ⟨k, hk, heq⟩ := List.getElem_of_mem hx
+        simp only [List.getElem_zip, List.getElem_range, Prod.mk.injEq] at heq
+        obtain ⟨hl, hn'⟩ := heq
+        have hh : proof = 0 ∧ l = n := by
+          rcases h with hcur | hnext
+          · exact hcur.1
+          · exact hnext.1
+        have hp : proof = 0 := hh.1
+        have hl0 : l = n := hh.2
+        subst proof
+        subst l
+        subst n
+        have hl' : k < (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.length := by
+          simpa [helperCounts, Midfall.Gen.ProtocolPlan.ofKey] using hk
+        have hAtB := rowLin_lookupAcc_at (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers 0 k hl'
+        let A := (Midfall.Gen.ProtocolPlan.ofKey vk F).advicePhases.flatten.map
+            (CommitSlot.advice 0) ++
+          (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.length).map
+            (CommitSlot.lookupM 0) ++
+          (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).permSets).map
+            (CommitSlot.permProduct 0)
+        let B := Midfall.Gen.ProtocolPlan.lookupComs 0
+          (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers
+        let C := (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).trash).map (CommitSlot.trash 0)
+        have hC : (Midfall.Gen.ProtocolPlan.ofKey vk F).commitments = A ++ B ++ C := by
+          simp only [A, B, C, Midfall.Gen.ProtocolPlan.commitments, List.append_assoc]
+        have hbase : A.length + (((Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.take k).map
+            (· + 1)).sum + (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.getD k 0 =
+            (adviceReadOrder vk.cs).length + vk.cs.lookups.size + permSets vk +
+              (((helperCounts vk).take k).map (· + 1)).sum + (helperCounts vk).getD k 0 := by
+          simp only [A, List.length_append, List.length_map, List.length_range, hLenAdvice, hPhelpers]
+          rfl
+        have hAt : (Midfall.Gen.ProtocolPlan.ofKey vk F).commitments[
+            (adviceReadOrder vk.cs).length + vk.cs.lookups.size + permSets vk +
+              (((helperCounts vk).take k).map (· + 1)).sum + (helperCounts vk).getD k 0]? =
+            some (.lookupAcc 0 k) := by
+          rw [hC, ← hbase]
+          simpa [Nat.add_assoc] using
+            (rowLin_getElem_append_add A B C _ (List.getElem?_eq_some_iff.mp hAtB).1).trans hAtB
+        simpa [Formulas.slotCommitment, rowLin_slotPoint] using
+          rowLin_com_at vk F rd pr (.lookupAcc 0 k) _ hcom hAt
+  | trash proof i =>
+      simp [queryShape, permShape, lookupShape] at hs
+      rcases hs with hs | ⟨hi, hp, hr⟩
+      · have hs' := List.mem_of_mem_dropLast hs
+        simp at hs'
+      · subst proof
+        let A := (Midfall.Gen.ProtocolPlan.ofKey vk F).advicePhases.flatten.map
+            (CommitSlot.advice 0) ++
+          (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers.length).map
+            (CommitSlot.lookupM 0) ++
+          (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).permSets).map
+            (CommitSlot.permProduct 0) ++
+          Midfall.Gen.ProtocolPlan.lookupComs 0 (Midfall.Gen.ProtocolPlan.ofKey vk F).helpers
+        let B := (List.range (Midfall.Gen.ProtocolPlan.ofKey vk F).trash).map (CommitSlot.trash 0)
+        let C : List CommitSlot := []
+        have hC : (Midfall.Gen.ProtocolPlan.ofKey vk F).commitments = A ++ B ++ C := by
+          simp only [A, B, C, Midfall.Gen.ProtocolPlan.commitments, List.append_assoc,
+            List.append_nil]
+        have hbase : A.length + i = (adviceReadOrder vk.cs).length + vk.cs.lookups.size +
+            permSets vk + ((helperCounts vk).map (· + 1)).sum + i := by
+          simp only [A, List.length_append, List.length_map, List.length_range, hLenAdvice,
+            hPhelpers, Midfall.Proofs.Algebra.Stages.lookupComs_length, rowLin_sum_add_one]
+          simp only [hPsets, hHelperLen]
+          rfl
+        have hAt : (Midfall.Gen.ProtocolPlan.ofKey vk F).commitments[
+            (adviceReadOrder vk.cs).length + vk.cs.lookups.size + permSets vk +
+              ((helperCounts vk).map (· + 1)).sum + i]? = some (.trash 0 i) := by
+          rw [hC, ← hbase]
+          have hiP : i < (Midfall.Gen.ProtocolPlan.ofKey vk F).trash := by
+            rw [hPtrash]
+            exact hi
+          have hi' : i < B.length := by
+            simp only [B, List.length_map, List.length_range]
+            exact hiP
+          rw [rowLin_getElem_append_add A B C i hi']
+          simp only [B, List.getElem?_map, rowLin_range_getElem _ _ hiP, Option.map_some]
+        simpa [Formulas.slotCommitment, rowLin_slotPoint] using
+          rowLin_com_at vk F rd pr (.trash 0 i) _ hcom hAt
+  | fixed col =>
+      simp [queryShape, permShape, lookupShape] at hs
+      rcases hs with hs | ⟨q, ⟨⟨hq, hsimple⟩, hc⟩⟩
+      · have hs' := List.mem_of_mem_dropLast hs
+        simp at hs'
+      · rw [← hc]
+        have hcol : q.index < vk.fixedCommitments.size := hfix (q, rot) (by simpa using hq)
+          (by simpa using hsimple)
+        simp [Formulas.slotCommitment, rowLin_slotPoint, Array.getElem?_eq_getElem hcol,
+          Array.getD_eq_getD_getElem?]
+  | sigma i =>
+      simp [queryShape, permShape, lookupShape] at hs
+      rcases hs with hs | ⟨hi, hr⟩
+      · have hs' := List.mem_of_mem_dropLast hs
+        simp at hs'
+      · simp [Formulas.slotCommitment, rowLin_slotPoint, Array.getElem?_eq_getElem hi,
+          Array.getD_eq_getD_getElem?]
+  | anon n =>
+      simp [queryShape, permShape, lookupShape] at hs
+      have hs' := List.mem_of_mem_dropLast hs
+      simp at hs'
 
 /-- **Every query of a successful `linearize` covers its terms with labels** (proposal C10):
     for a trace and an algebra read of the key's shapes and one committed-instance row, a
