@@ -427,7 +427,10 @@ any edit to `FullLit.lean` rebuilds the six heavy witness modules.
 - **Found by:** the T10 agent reading `collectQueries` (`Exec/Verifier.lean:774`) against the
   fields of `KeyOf`, then confirming by a compiled run and the kernel (`Code/Refute.lean`);
   chapter `docs/security/J-code.md` §3.
-- **Status:** proposed; waits for the owner (rule S3). Not applied.
+- **Status:** proposed; waits for the owner (rule S3). Not applied. Partial progress:
+  `Code/Identities.lean` (`partiallyEvaluate_safe_aux`) now proves stage 3b without `sorry`, and
+  `Code/NoPanic.lean:partiallyEvaluate_safe` and `linearize_safe` are sorry-free (allowed axioms
+  only); `multiPrepare_safe` remains the one `sorry` in `Code/NoPanic.lean`.
 
 
 ## C25. `ChainProtocol.Laws.block_inj` is false off the schedule (proposed 2026-12-29)

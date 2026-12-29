@@ -308,3 +308,10 @@ everything over its commit. Not merged; the worktrees are kept.
   allowed), and proposal patches in `formal/docs/security/patches/` (C27, C29, C31) plus the
   `LookupWidthUniform`/`widthUniform_lookupRows` adapter in `Assembly/LookupBridge.lean`.
 
+- C24 partial progress (salvaged from Kimi C24 worktree and completed locally):
+  `Core/Planner.lean` defines the three-condition `KeyGaps`; `Code/Identities.lean` proves
+  `partiallyEvaluate_safe_aux` (stage 3b) with no `sorry`; `Code/NoPanic.lean` now proves
+  `partiallyEvaluate_safe` and `linearize_safe` from it (`#print axioms` =
+  `[propext, Classical.choice, Quot.sound]`). Only `multiPrepare_safe` (stage 4) remains `sorry`
+  in `Code/NoPanic.lean`; T10 still awaits owner decision C24.
+

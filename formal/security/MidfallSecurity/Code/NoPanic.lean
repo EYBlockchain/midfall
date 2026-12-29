@@ -1,4 +1,5 @@
 import MidfallSecurity.Code.Queries
+import MidfallSecurity.Code.Identities
 import MidfallSecurity.Statements
 import Midfall.Proofs.Algebra.Schedule.Walk
 
@@ -26,8 +27,8 @@ statement it answers). Imported by nothing.
 * `KeyGaps`: the three checks (advice queries in range, fixed queries in range, every permutation
   column queried in the current row).
 * `Safe.and_reads`: a `Safe` postcondition strengthened by a `Reads` one.
-* `partiallyEvaluate_safe` (stage 3b), `multiPrepare_safe` (stage 4): **`sorry`**, see the
-  chapter's work table.
+* `partiallyEvaluate_safe` (stage 3b): proved via `Code/Identities.lean`; `multiPrepare_safe`
+  (stage 4): still **`sorry`**, see the chapter's work table.
 * `linearize_safe` (stage 3): from 3b and `Code/Queries.lean`.
 * `prepareFromAlgebra_safe`: the second half panics only at an allowed site.
 * `noPanic_of_gaps`: **the conclusion of T10 under `KeyGaps`**.
@@ -39,10 +40,11 @@ check fail only with ordinary errors. In the second half, `linearize` may panic 
 `logup.rs:460` and the multi-open only at `kzg/mod.rs:479`.
 
 ## What it does not do
-It does not prove T10 (false). Stages 3b and 4 are `sorry`.
+It does not prove T10 (false). Stage 4 is still `sorry`.
 
 ## Trust
-Two `sorry` (stages 3b and 4); no axiom.
+One `sorry` (stage 4, `multiPrepare_safe`); no axiom. Stage 3b is proved in `Code/Identities.lean`
+using only the allowed axioms.
 -/
 
 set_option autoImplicit false
@@ -112,7 +114,8 @@ theorem Safe.and_reads {α : Type} {S : String → Prop} {m : TranscriptM α} {Q
     Hypotheses: `KeyOf`, `KeyGaps` (its field `perm` for `circuit.rs:2074`-`:2094`, F2), `EnvOk`;
     the postconditions of `firstHalf_safe` and of `reads_firstHalf`.
 
-    Status: **`sorry`** (chapter §5, rows 3a and 3b). -/
+    Status: proved in `Code/Identities.lean` (`partiallyEvaluate_safe_aux`), with the three
+    `KeyGaps` checks supplied by `hG`. -/
 theorem partiallyEvaluate_safe (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) {C : Circuit (Fr p)} {τ : Fr p} {N : ℕ} (hE : EnvOk E F)
     (hK : KeyOf (P := P) C F τ N vk) (hG : KeyGaps vk) (tr : VerifierTrace (Fr p) G₁)
@@ -129,7 +132,17 @@ theorem partiallyEvaluate_safe (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
         (alg.trashcansEvaluated.map fun row => row.map fun e => e.evaluated)
         alg.permutationsCommon alg.x alg.xn tr.beta tr.gamma tr.theta tr.trashChallenge
         tr.challenges) := by
-  sorry
+  change SafeE (· = logupSite) (TagsBelow vk)
+    (Midfall.Halo2.partiallyEvaluateIdentities (delta := E.delta) vk alg.fixedEvals
+      alg.instanceEvals alg.adviceEvals (alg.permutationsEvaluated.map fun e => e.sets)
+      (alg.lookupsEvaluated.map fun row => row.map fun e => e.evaluated)
+      (alg.trashcansEvaluated.map fun row => row.map fun e => e.evaluated)
+      alg.permutationsCommon alg.x alg.xn tr.beta tr.gamma tr.theta tr.trashChallenge
+      tr.challenges)
+  simpa [logupSite] using
+    (partiallyEvaluate_safe_aux (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P)
+      (delta := E.delta) (F := F) (vk := vk) (C := C) (τ := τ) (N := N)
+      hK ⟨hG.advice, hG.fixed, hG.perm⟩ tr alg htr halg)
 
 /-- **Stage 3: `linearize` panics only at `logup.rs:460`, and its queries are well formed.**
 
