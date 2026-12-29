@@ -1,4 +1,5 @@
 import MidfallSecurity.Abstract.Run
+import MidfallSecurity.Opening.Code.Run
 
 /-!
 # Row M9e of T1: the final pairing check in `G₁` form (layer A)
@@ -40,8 +41,31 @@ theorem pairing_row (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (τ : Fr p
     (a : MultiPrepare.PhaseA (Fr p) G₁) (b : MultiPrepare.PhaseB (Fr p) G₁)
     (c : MultiPrepare.PhaseC (Fr p) G₁ G₂ Gₜ) (t₃ t₄ : Transcript)
     (hC : (phaseC (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F a b).run t₃ = .ok (c, t₄))
+    (hwf : c.finalCom.Wf)
     (hpair : gsmul τ c.dual.left.eval = c.dual.right.eval) :
     gsmul τ c.pi = c.finalCom.eval * gsmul b.x3 c.pi * (gsmul c.v P.g₁)⁻¹ := by
-  sorry
+  obtain ⟨-, hv, hleft, hright⟩ := Opening.phaseC_inv hC
+  have hleftWf : c.dual.left.Wf := by
+    rw [hleft]
+    exact ⟨rfl, rfl⟩
+  have hleftEval : c.dual.left.eval = c.pi := by
+    have hleftWf' : (MSMKZG.appendTerm MSMKZG.init 1 c.pi
+        (CommitmentLabel.custom "π")).Wf := by
+      rw [← hleft]; exact hleftWf
+    rw [hleft, Opening.msm_eval_wf hleftWf']
+    simp [MSMKZG.appendTerm, MSMKZG.init, gsmul_one]
+  let scaled : MSMKZG (Fr p) G₁ :=
+    { scalars := #[b.x3, c.v], bases := #[c.pi, (P.g₁)⁻¹],
+      labels := #[CommitmentLabel.custom "π", CommitmentLabel.custom "-G"] }
+  have hscaledWf : scaled.Wf := ⟨rfl, rfl⟩
+  have hinv : gsmul c.v P.g₁⁻¹ = (gsmul c.v P.g₁)⁻¹ := by
+    rw [eq_inv_iff_mul_eq_one, ← gsmul_mul, inv_mul_cancel, gsmul_one_pt]
+  have hrightEval : c.dual.right.eval =
+      c.finalCom.eval * (gsmul b.x3 c.pi * gsmul c.v P.g₁⁻¹) := by
+    rw [hright, Opening.eval_addMsm hwf hscaledWf, Opening.msm_eval_wf hscaledWf]
+    simp [scaled, List.prod_cons, List.prod_nil, mul_assoc]
+  rw [hleftEval] at hpair
+  rw [hrightEval] at hpair
+  rw [hpair, hinv, mul_assoc]
 
 end Midfall.Security.Abstract
