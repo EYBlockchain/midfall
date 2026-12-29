@@ -605,3 +605,26 @@ any edit to `FullLit.lean` rebuilds the six heavy witness modules.
 - **Found by:** `IdentityDegrees` proving `xGuard_of_keyOf`; stated and documented there.
 - **Status:** proposed; waits for the owner (rule S3). Not applied.
 
+## C31. `thetaBad` is guarded by `WidthUniform`, which `KeyOf` does not carry (proposed 2026-12-29)
+
+- **File and declarations:** `security/MidfallSecurity/Assembly/Bad.lean` (`thetaBad`, `lookupRows`);
+  `Assembly/LookupBridge.lean` (`thetaBad_subset_badTheta_chunked`,
+  `badTheta_chunked_subset_thetaBad`); `Assembly/AbsSound.lean` (`satisfied_of_abs` needs
+  exclusion from the unguarded union of chunked `badTheta` sets).
+- **Now:** `Bad.thetaBad env C` is `⋃ l, if WidthUniform C.usable L.tableExpressions.size R then
+  badTheta C.usable R else ∅`, where `R = lookupRows env L`. The `WidthUniform` guard compares every
+  lookup input tuple's width (`L.inputExpressions[j].size`) with `L.tableExpressions.size`.
+  `KeyOf` (`Core/Key.lean`) has no field requiring lookup input tuples and table tuples to have the
+  same width; `KeyShape.trace.chunks` only checks that each lookup chunking succeeds.
+- **Defect:** for a key whose lookup inputs have a different width from its table expressions,
+  `WidthUniform` is false, so `thetaBad` is empty and no `θ` is a `BadChallenge`; however the chunked
+  LogUp layer can still have `θ ∈ ⋃ l, badTheta C.usable (lookupRows ... (cl l))` (the
+  compressed relation can hold while the raw tuple lists have different lengths). Then the T3
+  proof cannot derive either `Circuit.Satisfied` or `BadChallenge` from acceptance.
+- **Proposed:** add lookup width uniformity to `KeyOf`/`KeyShape` (for every lookup, every
+  `L.inputExpressions[j]` has size `L.tableExpressions.size`), or require it in the T3/T3′/T7
+  hypotheses. Generated keys satisfy it (LogUp tuples have the table width).
+- **Found by:** assembling W7.S6; `LookupBridge` proves the two inclusions and exposes the width
+  premise of the reverse one.
+- **Status:** proposed; waits for the owner (rule S3). Not applied.
+
