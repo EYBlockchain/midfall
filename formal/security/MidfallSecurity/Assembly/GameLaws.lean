@@ -1,6 +1,8 @@
 import MidfallSecurity.Assembly.Game
 import MidfallSecurity.Assembly.AbsSound
 import MidfallSecurity.Opening.Pairing
+import MidfallSecurity.Assembly.OpeningDeg
+import MidfallSecurity.Opening.Guard
 
 /-!
 # Assembly.GameLaws: independent laws for the Reference `ChainProtocol`
@@ -380,5 +382,55 @@ theorem refProtocol_bad_count (base : Pending p G₁ G₂ Gₜ)
   simpa only [refProtocol, Layers.ofLayers, soundPending] using
     (badSets_small (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P)
       E C F vk N s j (flatBundles ms) (polyEnv es) ch)
+
+
+/-! ## Degree of the opening residual and error polynomial -/
+
+/-- **Degree of the opening residual**: at most `N` when every coefficient polynomial has degree
+    below `N` and the key holds. -/
+theorem openingResidual_natDegree_le (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p))
+    (F : Features) (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (N : ℕ)
+    (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) (polys : ℕ → Polynomial (Fr p))
+    (ch : Challenges (Fr p)) (hK : KeyOf (P := P) C F τ N vk)
+    (hdeg : ∀ i, (polys i).natDegree < N) :
+    (openingResidual (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P)
+      E C F vk inst N ms polys ch).natDegree ≤ N := by
+  have hN : 0 < N := lt_of_lt_of_le (Nat.two_pow_pos C.k) hK.fits
+  unfold openingResidual
+  dsimp only
+  have hg := openingGrouped_x3Guard (P := P) E C F vk τ N inst ms polys
+    (challengeList vk ch) hK hdeg
+  obtain ⟨-, hpoly, hf, -⟩ := hg
+  have hwp := pointPolyOf_natDegree_lt (p := p) (G₁ := G₁) ms polys hN hdeg
+    (Abstract.Abs.parse vk F ms).pi
+  exact Midfall.Security.Opening.natDegree_residual_le _ _ _ _ _ _ _ _ N hpoly hf hwp
+
+/-- **Degree of the error polynomial**: at most `N` on consistent opening claims and on a
+    commitment collision, for coefficient polynomials of degree below `N` under a key. -/
+theorem openingErrPoly_natDegree_le (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p))
+    (F : Features) (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (N : ℕ)
+    (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) (polys : ℕ → Polynomial (Fr p))
+    (ch : Challenges (Fr p)) (hK : KeyOf (P := P) C F τ N vk)
+    (hdeg : ∀ i, (polys i).natDegree < N) :
+    (openingErrPoly (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P)
+      E C F vk inst N ms polys ch).natDegree ≤ N := by
+  have hN : 0 < N := lt_of_lt_of_le (Nat.two_pow_pos C.k) hK.fits
+  unfold openingErrPoly
+  dsimp only
+  split
+  · exact openingResidual_natDegree_le E C F vk τ N inst ms polys ch hK hdeg
+  · rename_i ids hids
+    split
+    · exact openingResidual_natDegree_le E C F vk τ N inst ms polys ch hK hdeg
+    · rename_i claims hclaims
+      split_ifs with h
+      · unfold claimCollisionDiff
+        have hq : ∀ k, (queryPoly C F vk (chOfPrefix C.cs (challengeList vk ch)) polys ids k).natDegree < N :=
+          fun k => queryPoly_natDegree_lt C F vk hK (chOfPrefix C.cs (challengeList vk ch)) polys ids
+            hN hdeg k
+        have h1 := hq (Classical.choice h).k
+        have h2 := hq (Classical.choice h).k'
+        exact (natDegree_sub_le _ _).trans (max_le (le_of_lt h1) (le_of_lt h2))
+      · exact openingResidual_natDegree_le E C F vk τ N inst ms polys ch hK hdeg
 
 end Midfall.Security.Assembly

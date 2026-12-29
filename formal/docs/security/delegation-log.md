@@ -356,3 +356,8 @@ everything over its commit. Not merged; the worktrees are kept.
   `refProtocol_bad_count` (the `bad_count` law for the Reference protocol of `soundPending base`
   from `badSets_small`). Both build with only the allowed axioms; freeze OK. `block_inj` still
   waits on C25 and `core`/`pairing`/`errDeg` on the remaining assembly/C28-C31 decisions.
+
+- W7.G2b: added `Assembly/GameLaws.openingResidual_natDegree_le` and
+  `openingErrPoly_natDegree_le` (degree bounds `≤ N` for the reference opening residual and error
+  polynomial from `KeyOf` and coefficient degree `< N`), reusing `openingGrouped_x3Guard`,
+  `pointPolyOf_natDegree_lt` and `Opening.natDegree_residual_le`. Allowed axioms only.
