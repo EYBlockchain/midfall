@@ -133,3 +133,17 @@ everything over its commit. Not merged; the worktrees are kept.
   `DeltaOf E C`; proposal C27 written. `identities_values` remains the only `sorry` in the file.
 - Verified `lake build MidfallSecurity.Assembly.Identities` succeeds (only that `sorry` warning)
   and `python3 formal/security/tools/freeze.py check` says OK.
+
+## 2026-12-29, layer G chain congruence and partial headline file (DeepSeek V4.1 Flash)
+
+- `verify_congr_of_queries` proved in `Abstract/Chain.lean` (with helpers: readAlgebra success
+  no-public-or-`hni`, sponge transport on success, phase A/B/C outcome congruence, multiPrepare
+  and prepare congruence); no `sorry` in the file; `#print axioms verify_congr_of_queries` gives
+  `[propext, Classical.choice, Quot.sound]`; commit f793dca1.
+- Added `Assembly/Headline.lean` and `Checks.lean` with the headline theorems currently closed
+  without an owner decision: T5, T6, T8 (joint witness and known-secret forgery), T9 first half
+  and a kernel-checked wide example for the second half, T11, T12, `BadSetsSmall`; each
+  `#print axioms` is `[propext, Classical.choice, Quot.sound]`.
+- Still open: T1 converse (W7.A8), T2 (false as frozen, C26), T3/T7 assembly (W7.S6, uses the
+  C27-corrected identities lemmas), T4 (C25), T10 (false as frozen, C24), and the frozen
+  `identities_values` / `identities_abs` C27 statements.

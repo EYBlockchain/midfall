@@ -1,0 +1,90 @@
+import MidfallSecurity.Assembly.Bad
+import MidfallSecurity.Assembly.Ivc
+import MidfallSecurity.Assembly.T5
+import MidfallSecurity.Code.Canonical
+import MidfallSecurity.Code.InputsBound
+import MidfallSecurity.Code.KeyCheck
+import MidfallSecurity.Code.KeyCheckExamples
+import MidfallSecurity.Witness.FullCore
+
+/-!
+# Assembly.Headline: the headline theorems (T1 to T12, BadSetsSmall, KnownSecretForgery)
+
+This file lists the headline results with their own binders (proposal C21).  At the present
+state of the work it contains the headlines whose proofs are closed without an owner decision:
+T5, T6, T8, T9's first half, T11, T12 and `BadSetsSmall`.  The remaining headlines wait for the
+statement decisions C24-C27 or for the open assembly tasks; they are deliberately not stated
+here as axioms or sorries.
+-/
+
+set_option autoImplicit false
+
+namespace Midfall.Security.Assembly
+
+open Midfall Midfall.Halo2 Midfall.Lowering Midfall.Reference
+open Midfall.Security Midfall.Security.Code Midfall.Security.Witness
+
+variable {p : ℕ} [Fact (Nat.Prime p)] {G₁ G₂ Gₜ : Type}
+  [Group G₁] [Group G₂] [Group Gₜ]
+  [PrimeOrderWith G₁ p] [PrimeOrderWith G₂ p] [PrimeOrderWith Gₜ p]
+  [Module (ZMod p) (Additive G₁)] [Module (ZMod p) (Additive G₂)]
+  [Module (ZMod p) (Additive Gₜ)] [P : AdmissiblePairing G₁ G₂ Gₜ]
+
+/-- **T5** (deferred-check soundness of the accumulator). -/
+theorem t5_headline :
+    Statements.DeferredCheckSound (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) :=
+  t5
+
+/-- **T6** (depth-bounded recursion), at the concrete statement of proposal C20. -/
+theorem t6_headline :
+    Statements.IvcDepthBounded (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) :=
+  ivcDepthBounded_of_ivc
+
+/-- **T8**, joint non-vacuity witness at the toy field `ZMod 7681`. -/
+theorem t8_jointWitness :
+    Statements.JointWitness (p := 7681) (G₁ := G) (G₂ := G) (Gₜ := G) :=
+  jointWitness
+
+/-- **T8**, the known-secret forgery at `Layers.ofLayers`, for every pending record. -/
+theorem t8_knownSecretForgery (pend : Pending 7681 G G G) :
+    Statements.KnownSecretForgery (Layers.ofLayers pend) :=
+  full_knownSecretForgery pend
+
+/-- **T9, first half**: the key checker `keyCheck` is sound. -/
+theorem t9_keyCheckSound :
+    Statements.KeyCheckSound (p := p) keyCheck :=
+  keyCheck_sound
+
+local instance factPrime97 : Fact (Nat.Prime 97) := ⟨by norm_num⟩
+
+/-- **T9, second half on the wide example circuit**: the checker accepts a circuit with a gate,
+a lookup, a permutation and a selector, computed by the kernel. -/
+theorem t9_keyCheckAccepts_wide :
+    Statements.KeyCheckAccepts (p := 97) keyCheck
+      (Midfall.Security.KeyCheckExamples.wide) :=
+  Midfall.Security.KeyCheckExamples.keyCheck_wide
+
+/-- The schedule of `Layers.ofLayers` is T11's concrete point schedule. -/
+theorem schedule_ofLayers (pend : Pending p G₁ G₂ Gₜ) :
+    (Layers.ofLayers pend).schedule = pointSchedule (p := p) (G₁ := G₁) := by
+  funext vk F inst
+  rfl
+
+/-- **T11** (canonical proof encoding) at `Layers.ofLayers`, for every pending record. -/
+theorem t11_canonicalProof (pend : Pending p G₁ G₂ Gₜ) :
+    Statements.CanonicalProof (Layers.ofLayers pend) :=
+  canonicalProof _ (schedule_ofLayers pend)
+
+/-- **T12** (public inputs bound by the chain), at the chain's digests and queries. -/
+theorem t12_inputsBound :
+    Statements.InputsBound (P := P) runDigests
+      (fun H E F vk inst ms => Abstract.queriesOf H E vk F inst ms) :=
+  inputsBound
+
+/-- **Bad sets are small** at the pending record of `Bad.badPending`. -/
+theorem badSetsSmall_headline :
+    Statements.BadSetsSmall (Layers.ofLayers
+      (badPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P))) :=
+  badSetsSmall_ofLayers
+
+end Midfall.Security.Assembly

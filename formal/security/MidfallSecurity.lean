@@ -1,4 +1,5 @@
 import MidfallSecurity.Abstract.Accepts
+import MidfallSecurity.Assembly.Headline
 import MidfallSecurity.Assembly.Ivc
 import MidfallSecurity.Assembly.Layers
 import MidfallSecurity.Assembly.T5
@@ -66,3 +67,5 @@ import MidfallSecurity.Witness.Stated
 import MidfallSecurity.Witness.ToyGroup
 
 /-! The package root: every module of the security skeleton (SPEC §6.2), so that `lake build` checks them together. -/
+
+import MidfallSecurity.Checks
