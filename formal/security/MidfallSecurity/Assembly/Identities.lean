@@ -228,7 +228,9 @@ theorem linEvalOf_eq_finset (ch : Challenges (Fr p)) (arr : Array (Option ℕ ×
     have hj' : j < arr.toList.length := by simpa using hjlt
     simp [List.getElem?_eq_getElem hj', Array.getElem?_toList,
       Array.getElem?_eq_getElem hjlt, Array.length_toList, f]
-  rw [hL, Finset.sum_filter]
+  rw [neg_inj]
+  refine hL.trans ?_
+  rw [Finset.sum_filter]
   let g : ℕ → Fr p := fun j => if hj : j < arr.size then
       (if arr[(⟨j, hj⟩ : Fin arr.size)].1 = none then
         ch.y ^ (arr.size - 1 - j) * arr[(⟨j, hj⟩ : Fin arr.size)].2 else 0) else 0
@@ -240,7 +242,6 @@ theorem linEvalOf_eq_finset (ch : Challenges (Fr p)) (arr : Array (Option ℕ ×
     intro a _
     simp only [g, a.isLt, dif_pos]
   rw [hfin]
-  congr 1
   apply Finset.sum_congr rfl
   intro j hj
   have hjlt : j < arr.size := Finset.mem_range.mp hj
@@ -275,7 +276,8 @@ theorem fixedBatch_eq_finset (ch : Challenges (Fr p)) (arr : Array (Option ℕ �
     have hj' : j < arr.toList.length := by simpa using hjlt
     simp [List.getElem?_eq_getElem hj', Array.getElem?_toList,
       Array.getElem?_eq_getElem hjlt, Array.length_toList, f]
-  rw [hL, Finset.sum_filter]
+  refine hL.trans ?_
+  rw [Finset.sum_filter]
   let g : ℕ → Fr p := fun j => if hj : j < arr.size then
       (if arr[(⟨j, hj⟩ : Fin arr.size)].1 = some c then
         ch.y ^ (arr.size - 1 - j) * arr[(⟨j, hj⟩ : Fin arr.size)].2 else 0) else 0
@@ -347,7 +349,9 @@ theorem eval_linPolyOf_eq (C : Circuit (Fr p)) (F : Features) (vk : VerifyingKey
             | _ => 0).sum) * (C.fixedPoly c).eval ch.x := by
       intro c hc
       simp [Polynomial.eval_mul]
-    rw [Finset.sum_congr rfl hm]
+    have hsum := Finset.sum_congr rfl hm
+    simp only [Function.comp_apply, Polynomial.eval_mul] at hsum ⊢
+    refine hsum.trans ?_
     apply Finset.sum_congr rfl
     intro c hc
     rw [← fixedBatch_eq_finset ch arr c]
@@ -366,6 +370,7 @@ theorem linEvalOf_eq_linEvalFormula (ch : Challenges (Fr p))
   apply List.map_congr_left
   intro j hj
   simp only [Array.getElem?_toList]
+  rfl
 
 /-- **The quotient check of layer B from the abstract identity values.** -/
 theorem hcheck_of_identities
