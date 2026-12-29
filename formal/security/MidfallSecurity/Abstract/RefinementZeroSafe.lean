@@ -185,4 +185,23 @@ theorem verifyVia_zeroSafe_refines_abs (E : VerifierEnv p G₁ G₂ Gₜ) (H : H
       v := by rw [← hx4, ← hq]; exact hvv
       pairing := by rw [← hpi, ← hx3]; exact hpair }
 
+
+/-- **S1 on a proof read to the end.**  If the zero-safe verifier accepts the bytes `π` and its
+    log reads them as `ms`, then `Abs.AcceptsZS` holds on `Abs.parse vk F ms`.  This is the
+    form used by T7, where `ms` comes from `readMsgsVia`. -/
+theorem verifyVia_zeroSafe_refines_abs_readMsgs (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash)
+    (F : Features) (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁) (τ : Fr p)
+    (hE : EnvOk E F) (hk : KeyShape vk F) (hs : SrsOf (G₁ := G₁) τ params)
+    (inst : Array (Fr p)) (π : Bytes) (ms : List (Msg (Fr p) G₁))
+    (hni : inst.size < 2 ^ 31)
+    (hread : readMsgsVia (Gₜ := Gₜ) zeroSafePartials E H F vk inst π = some ms)
+    (hv : verifyVia (Gₜ := Gₜ) zeroSafePartials E H F params vk inst π = .ok ()) :
+    ∃ V : Abs.Values (Fr p) G₁,
+      Abs.AcceptsZS E F vk τ (Abs.challenges H E F vk inst ms) inst
+        (Abs.parse vk F ms) V := by
+  obtain ⟨hms, hπ⟩ := readMsgsVia_scheduled hE.dummy hk.pointSets hE.codec.compressedRoundtrip
+    hread
+  rw [← hπ] at hv
+  exact verifyVia_zeroSafe_refines_abs E H F params vk τ hE hk hs inst ms hni hms hv
+
 end Midfall.Security.Abstract

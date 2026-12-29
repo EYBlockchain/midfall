@@ -180,3 +180,7 @@ everything over its commit. Not merged; the worktrees are kept.
   `freeze.py check` is OK. Next: connect S1 to T3 (the frozen T3 statement has no schedule
   hypothesis on `ms`; this needs checking/proposing) and guarded bad-set/errPoly pending wiring.
 
+- Added `verifyVia_zeroSafe_refines_abs_readMsgs` (the T7-facing form of S1) and proposal C28:
+  `SoundCore`/`SoundCoreReference`/`ContractSoundCore` need the schedule conjunct on `ms`;
+  `contractSoundCore_of_soundCore` already has it from `readMsgsVia_scheduled` and discards it.
+

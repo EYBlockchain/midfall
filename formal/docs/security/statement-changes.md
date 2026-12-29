@@ -529,3 +529,30 @@ any edit to `FullLit.lean` rebuilds the six heavy witness modules.
   file are proved.
 - **Affects:** W7.S5/W7.S6 assembly only; no headline statement changes.
 - **Status:** proposed; waits for the owner (rule S3). Not applied to the frozen names.
+
+
+## C28. T3/T3′/T7 need the proof messages' schedule hypothesis (proposed 2026-12-29)
+
+- **File and declarations:** `security/MidfallSecurity/Statements.lean`, `Statements.SoundCore`
+  (T3), `Statements.SoundCoreReference` (T3′), `Statements.ContractSoundCore` (T7); and the
+  link `Assembly/Layers.lean:contractSoundCore_of_soundCore`.
+- **Now:** `SoundCore` and `SoundCoreReference` quantify `ms : List (Msg …)` and assume
+  `verifyVia … (msgsWire E ms) = .ok ()` (or `verify … (msgsWire E ms) = .ok ()`).  They do not
+  assume `ms.map Msg.slot = schedule vk F`.  `ContractSoundCore` existentially produces `ms` with
+  the same acceptance hypothesis.
+- **Defect:** `verifyVia` sees `ms` only through `msgsWire E ms`.  `msgsWire` is injective only
+  among lists with the same slot pattern (`Code/Canonical.lean:msgsWire_inj`), because a 48-byte
+  point and 32-byte scalar have different widths but totals can coincide (96 bytes is two points
+  or three scalars; see the counterexample discussion in `Code/Canonical.lean`).  The rest of T3
+  reads `ms` itself: `Abs.parse`, `extract`, `Reps.poly`, `Abs.challenges` and `Outcome`.  Zero-safe
+  refinement S1 (`Abstract/RefinementZeroSafe.lean:verifyVia_zeroSafe_refines_abs`) therefore
+  needs `ms.map Msg.slot = schedule vk F`; without it the acceptance hypothesis does not tie the
+  proof bytes to the parsed messages used in the conclusion.  For T7 the schedule is available
+  from `readMsgsVia_scheduled` (`Proofs/Algebra/Schedule/Facts.lean`), but
+  `contractSoundCore_of_soundCore` currently discards it (`obtain ⟨-, hw⟩`).
+- **Proposed:** add `(hms : ms.map Msg.slot = schedule vk F)` to the hypotheses of `SoundCore`
+  and `SoundCoreReference`; add the conjunct `ms.map Msg.slot = schedule vk F` to the existential
+  conclusion of `ContractSoundCore`; in `contractSoundCore_of_soundCore` keep both components of
+  `readMsgsVia_scheduled` and pass the schedule to `h3`.  No other headline changes.
+- **Affects:** W7.S6 (T3/T7); S1 already has the hypothesis in the refined theorem.
+- **Status:** proposed; waits for the owner (rule S3).  Not applied.
