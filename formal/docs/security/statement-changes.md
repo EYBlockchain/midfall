@@ -501,3 +501,31 @@ any edit to `FullLit.lean` rebuilds the six heavy witness modules.
   above (kernel-checked computations where finite).
 - **Status:** proposed; waits for the owner (rule S3). Not applied. `honestMsgs_schedule` and
   `firstHalf_ok` are proved in `Completeness/Stages.lean`.
+
+
+## C27. `identities_values` and `identities_abs` omit `DeltaOf E C` (proposed 2026-12-29)
+
+- **File and declaration:** `security/MidfallSecurity/Assembly/Identities.lean`,
+  `identities_values` and `identities_abs`.
+- **Now:** both take `hids : Formulas.identitiesOf E.delta vk F inst ch pr.evals = some ...`,
+  whose permutation values use `E.delta`, while both conclude equality with `identityEntries` built
+  from `permIdentitiesC env C ... ch`, whose `Permutation.permIdentities` uses `C.δ`
+  (`Permutation.permIdentities C.ω C.δ ...`). Neither statement assumes `DeltaOf E C` (defined in
+  `Core/Key.lean`: `E.delta = C.δ`), and nothing else in their hypotheses relates `E.delta` to
+  `C.δ` (`KeyOf` constrains `C`, not `E`; `FormsEnv` has no delta field).
+- **Defect:** the statements are missing the link between `E.delta` and `C.δ`. The permutation
+  identity terms depend on `δ` (the products `v + β·x·δ^(cL+i) + γ`), so changing `E.delta` while
+  keeping `C`, `vk`, `ch`, `pr` and `hids` (with the corresponding `V.ids`) changes the left side
+  without changing the right side. The T3 assembly already carries `DeltaOf E C` as a separate
+  hypothesis; the internal lemma just forgot to take it.
+- **Proposed:** add `DeltaOf E C` to `identities_values` and `identities_abs` (no other change).
+  I have added and proved, without changing the frozen declarations, the corresponding declarations
+  `identities_values_of_delta` and `identities_abs_of_delta` in
+  `Assembly/Identities.lean`, with the same arguments plus `(hD : DeltaOf E C)`, so the assembly can
+  use them immediately. If the owner accepts the change, either rename these into the frozen names
+  and re-record the baseline, or keep the new names and remove the two superseded statements.
+  `identities_values` remains the one `sorry` in `Assembly/Identities.lean`; all its helper
+  lemmas, `identities_values_of_delta`, `identities_abs_of_delta`, and all other declarations in the
+  file are proved.
+- **Affects:** W7.S5/W7.S6 assembly only; no headline statement changes.
+- **Status:** proposed; waits for the owner (rule S3). Not applied to the frozen names.
