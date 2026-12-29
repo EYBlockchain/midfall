@@ -556,3 +556,28 @@ any edit to `FullLit.lean` rebuilds the six heavy witness modules.
   `readMsgsVia_scheduled` and pass the schedule to `h3`.  No other headline changes.
 - **Affects:** W7.S6 (T3/T7); S1 already has the hypothesis in the refined theorem.
 - **Status:** proposed; waits for the owner (rule S3).  Not applied.
+
+## C29. T3/T2 assembly needs the fixed-commitment array size from `KeyOf` (proposed 2026-12-29)
+
+- **File and declarations:** `security/MidfallSecurity/Core/Key.lean` (`KeyOf` / `KeyShape`);
+  consumers in `Assembly/Explained.lean`, `Assembly/Identities.lean`, `Assembly/OpeningExplain.lean`,
+  `Assembly/AbsSound.lean`.
+- **Now:** the opening-claim and identity-value assembly takes
+  `hfixSize : vk.fixedCommitments.size ≤ C.cs.numFixedColumns` as an explicit hypothesis
+  (`explained_of_reps`, `slotPolyOf_spec`, `identities_values_of_delta`, `identities_abs_of_delta`,
+  `explainedAbs_opening`, `polyAtSlot_spec`, `linPolyOf_commit`, `satisfied_of_abs`). `KeyOf.fixed`
+  says `∀ c < C.cs.numFixedColumns, vk.fixedCommitments[c]? = some (commit (C.fixedPoly c))`,
+  which implies `C.cs.numFixedColumns ≤ vk.fixedCommitments.size` and bounds no entry past
+  `numFixedColumns`; `KeyShape.trace.counts` only counts opened non-simple fixed queries.
+- **Defect:** a key whose `fixedCommitments` array has extra entries past `C.cs.numFixedColumns`
+  satisfies all fields of `KeyOf` but not `hfixSize`; a fixed query at such a column can have a
+  slot commitment while `KeyOf.fixed` gives no polynomial for it. So T3/T3′/T7 (and the T2
+  assembly) cannot derive `hfixSize` from `KeyOf` as stated; they would need it as an extra
+  hypothesis, or `KeyOf` must constrain the array size.
+- **Proposed:** add `vk.fixedCommitments.size = C.cs.numFixedColumns` (equivalently, the
+  `≤` direction together with `KeyOf.fixed`; generated keys satisfy it) to `KeyOf` (or
+  `KeyShape`). If preferred, add `hfixSize` to the hypotheses of the affected statements.
+- **Found by:** assembling W7.S6 with `OpeningExplain.explainedAbs_opening` and
+  `OpeningExplain.polyAtSlot_spec`; `KeyOf.fixed` proves only the opposite bound.
+- **Status:** proposed; waits for the owner (rule S3). Not applied.
+
