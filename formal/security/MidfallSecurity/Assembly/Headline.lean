@@ -1,4 +1,6 @@
 import MidfallSecurity.Assembly.Bad
+import MidfallSecurity.Assembly.Layers
+import MidfallSecurity.Assembly.AbsConverseFull
 import MidfallSecurity.Assembly.Ivc
 import MidfallSecurity.Assembly.T5
 import MidfallSecurity.Code.Canonical
@@ -29,6 +31,14 @@ variable {p : ℕ} [Fact (Nat.Prime p)] {G₁ G₂ Gₜ : Type}
   [PrimeOrderWith G₁ p] [PrimeOrderWith G₂ p] [PrimeOrderWith Gₜ p]
   [Module (ZMod p) (Additive G₁)] [Module (ZMod p) (Additive G₂)]
   [Module (ZMod p) (Additive Gₜ)] [P : AdmissiblePairing G₁ G₂ Gₜ]
+
+/-- **T1** (refinement, both directions), at `Layers.ofLayers`, for every pending record.
+    The left-to-right direction is `refinement_mp_ofLayers`; the converse
+    `AbsRefinesVerify` is proved in `Assembly.AbsConverseFull`. -/
+theorem t1_headline (pend : Pending p G₁ G₂ Gₜ) :
+    Statements.Refinement (Layers.ofLayers pend) :=
+  refinement_ofLayers_of (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P)
+    absRefinesVerify_full pend
 
 /-- **T5** (deferred-check soundness of the accumulator). -/
 theorem t5_headline :
