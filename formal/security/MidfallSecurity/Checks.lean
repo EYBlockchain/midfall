@@ -3,6 +3,7 @@ import MidfallSecurity.Assembly.Headline
 /-! Axiom checks for the assembled headlines.  Each `#print axioms` must list only
 `propext`, `Classical.choice` and `Quot.sound`. -/
 
+#print axioms Midfall.Security.Assembly.t1_headline
 #print axioms Midfall.Security.Assembly.t5_headline
 #print axioms Midfall.Security.Assembly.t6_headline
 #print axioms Midfall.Security.Assembly.t8_jointWitness
