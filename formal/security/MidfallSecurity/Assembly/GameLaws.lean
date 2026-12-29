@@ -212,57 +212,128 @@ theorem coeffDiff_natDegree_lt {N : ℕ} {τ : Fr p} {m : RefBundle p G₁}
   · rw [natDegree_zero]
     exact hN
 
-/-! ## `diff_root` and `bad_count` for `refProtocol` -/
+/-! ## Flattening valid bundles into Core's `Reps` -/
 
-/-- **The `diff_root` law of `ChainProtocol.Laws` for `refProtocol`.** -/
-theorem refProtocol_diff_root (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
-    (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N D : ℕ)
+/-- A valid coefficient list has one entry per message. -/
+theorem validCoeffs_length {N : ℕ} {τ : Fr p} {m : RefBundle p G₁} {e : RefCoeffs p}
+    (h : ValidCoeffs (G₂ := G₂) (Gₜ := Gₜ) (P := P) N τ m e) :
+    m.length = e.length := by
+  induction m generalizing e with
+  | nil => cases e <;> simp [ValidCoeffs] at *
+  | cons m ms ih =>
+    cases e with
+    | nil => simp [ValidCoeffs] at h
+    | cons a as =>
+      cases m with
+      | g1 Q =>
+        simp only [ValidCoeffs, List.length_cons] at h ⊢
+        rw [ih h.2.2]
+      | fr x =>
+        simp only [ValidCoeffs, List.length_cons] at h ⊢
+        rw [ih h.2]
+
+/-- Validity is preserved by concatenating message/coefficient bundles. -/
+theorem validCoeffs_append {N : ℕ} {τ : Fr p} {m₁ m₂ : RefBundle p G₁}
+    {e₁ e₂ : RefCoeffs p}
+    (h₁ : ValidCoeffs (G₂ := G₂) (Gₜ := Gₜ) (P := P) N τ m₁ e₁)
+    (h₂ : ValidCoeffs (G₂ := G₂) (Gₜ := Gₜ) (P := P) N τ m₂ e₂) :
+    ValidCoeffs (G₂ := G₂) (Gₜ := Gₜ) (P := P) N τ (m₁ ++ m₂) (e₁ ++ e₂) := by
+  induction m₁ generalizing e₁ with
+  | nil =>
+    cases e₁ with
+    | nil => simpa [ValidCoeffs] using h₂
+    | cons a as => simp [ValidCoeffs] at h₁
+  | cons m ms ih =>
+    cases e₁ with
+    | nil => simp [ValidCoeffs] at h₁
+    | cons a as =>
+      cases m with
+      | g1 Q =>
+        simp only [List.cons_append, ValidCoeffs] at h₁ ⊢
+        exact ⟨h₁.1, h₁.2.1, ih h₁.2.2⟩
+      | fr x =>
+        simp only [List.cons_append, ValidCoeffs] at h₁ ⊢
+        exact ⟨h₁.1, ih h₁.2⟩
+
+/-- Protocol validity on a list of bundles is validity of their flattening. -/
+theorem validCoeffs_flatten {N : ℕ} {τ : Fr p} (mss : List (RefBundle p G₁))
+    (ess : List (RefCoeffs p)) (hlen : mss.length = ess.length)
+    (hv : ∀ (j : ℕ) (hj : j < mss.length) (he : j < ess.length),
+      ValidCoeffs (G₂ := G₂) (Gₜ := Gₜ) (P := P) N τ mss[j] ess[j]) :
+    ValidCoeffs (G₂ := G₂) (Gₜ := Gₜ) (P := P) N τ
+      (flatBundles mss) (List.flatten ess) := by
+  induction mss generalizing ess with
+  | nil =>
+    cases ess with
+    | nil => trivial
+    | cons e es => simp at hlen
+  | cons m mss ih =>
+    cases ess with
+    | nil => simp at hlen
+    | cons e es =>
+      have htail : mss.length = es.length := by simpa using hlen
+      change ValidCoeffs (G₂ := G₂) (Gₜ := Gₜ) (P := P) N τ
+        (m ++ flatBundles mss) (e ++ List.flatten es)
+      apply validCoeffs_append
+      · have h0 := hv 0 (by simp) (by simp)
+        change ValidCoeffs (G₂ := G₂) (Gₜ := Gₜ) (P := P) N τ m e at h0
+        exact h0
+      · apply ih es htail
+        intro j hj he
+        have hnext := hv (j + 1) (by simp; omega) (by simp; omega)
+        change ValidCoeffs (G₂ := G₂) (Gₜ := Gₜ) (P := P) N τ mss[j] es[j] at hnext
+        exact hnext
+
+/-- Protocol validity on bundles gives a flat valid coefficient list. -/
+theorem refProtocol_valid_flat (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
     (L : Layers p G₁ G₂ Gₜ)
     (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
-    (hN : 0 < N) (hND : N ≤ D + 1) :
-    ∀ (τ : Fr p) (m : RefBundle p G₁) (e e' : RefCoeffs p),
-      (refProtocol E F vk C N L accepts).valid τ m e →
-      (refProtocol E F vk C N L accepts).valid τ m e' → e ≠ e' →
-      (refProtocol E F vk C N L accepts).diff m e e' ≠ 0 ∧
-        ((refProtocol E F vk C N L accepts).diff m e e').eval τ = 0 ∧
-        ((refProtocol E F vk C N L accepts).diff m e e').natDegree ≤ D := by
-  intro τ m e e' h1 h2 hne
-  refine ⟨coeffDiff_ne_zero h1 h2 hne, coeffDiff_eval_eq_zero h1 h2, ?_⟩
-  have hdeg := coeffDiff_natDegree_lt h1 h2 hN
-  change (coeffDiff e e').natDegree ≤ D
-  omega
+    (τ : Fr p) (mss : List (RefBundle p G₁))
+    (ess : List (RefCoeffs p))
+    (hV : (refProtocol E F vk C N L accepts).Valid τ mss ess) :
+    ValidCoeffs (G₂ := G₂) (Gₜ := Gₜ) (P := P) N τ
+      (flatBundles mss) (List.flatten ess) := by
+  apply validCoeffs_flatten mss ess hV.1
+  intro j hj he
+  exact hV.2 j hj he
 
-/-- **The `bad_count` law for `refProtocol` at the concrete pending record `badPending`.** -/
-theorem refProtocol_bad_count_badPending
-    (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
-    (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
-    (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop) :
-    ∀ (j : ℕ) (s : Array (Fr p)) (ms : List (RefBundle p G₁)) (es : List (RefCoeffs p))
-      (ch : List (Fr p)),
-      AtMost ((refProtocol E F vk C N
-          (Layers.ofLayers (badPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-            (P := P))) accepts).bad j s ms es ch)
-        (roundDegree (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F N j) := by
-  intro j s ms es ch
-  simpa only [refProtocol, Layers.ofLayers, badPending] using
-    (badSets_small (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P)
-      E C F vk N s j (flatBundles ms) (polyEnv es) ch)
+/-- At a valid position, the coefficient polynomial explains a point, or is zero at a scalar. -/
+theorem validCoeffs_getD_rep {N : ℕ} {τ : Fr p} {m : RefBundle p G₁} {e : RefCoeffs p}
+    (h : ValidCoeffs (G₂ := G₂) (Gₜ := Gₜ) (P := P) N τ m e)
+    {i : ℕ} (hi : i < m.length) :
+    match m.get ⟨i, hi⟩ with
+    | .g1 Q => Q = commit (P := P) τ (e.getD i 0)
+    | .fr _ => e.getD i 0 = 0 := by
+  induction m generalizing e i with
+  | nil => simp at hi
+  | cons m ms ih =>
+    cases e with
+    | nil => simp [ValidCoeffs] at h
+    | cons a as =>
+      cases i with
+      | zero =>
+        cases m with
+        | g1 Q => simpa [ValidCoeffs] using h.2.1
+        | fr x => simpa [ValidCoeffs] using h.1
+      | succ i =>
+        cases m with
+        | g1 Q =>
+          simp only [ValidCoeffs] at h
+          simpa using ih h.2.2 (by simpa using hi)
+        | fr x =>
+          simp only [ValidCoeffs] at h
+          simpa using ih h.2 (by simpa using hi)
 
-/-- **The `bad_count` law for `refProtocol` at the concrete pending record `soundPending`.** -/
-theorem refProtocol_bad_count_soundPending
-    (base : Pending p G₁ G₂ Gₜ)
-    (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
-    (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
-    (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop) :
-    ∀ (j : ℕ) (s : Array (Fr p)) (ms : List (RefBundle p G₁)) (es : List (RefCoeffs p))
-      (ch : List (Fr p)),
-      AtMost ((refProtocol E F vk C N
-          (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-            (P := P) base)) accepts).bad j s ms es ch)
-        (roundDegree (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F N j) := by
-  intro j s ms es ch
-  simpa only [refProtocol, Layers.ofLayers, soundPending] using
-    (badSets_small (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P)
-      E C F vk N s j (flatBundles ms) (polyEnv es) ch)
+/-- Turn a flat valid coefficient list into Core's representation family. -/
+theorem pointPolyOf_natDegree_lt {N : ℕ} (ms : List (Msg (Fr p) G₁))
+    (polys : ℕ → Polynomial (Fr p)) (hN : 0 < N)
+    (hdeg : ∀ i, (polys i).natDegree < N) (Q : G₁) :
+    (pointPolyOf ms polys Q).natDegree < N := by
+  classical
+  unfold pointPolyOf
+  split_ifs
+  · exact hdeg _
+  · simpa using hN
 
 end Midfall.Security.Assembly

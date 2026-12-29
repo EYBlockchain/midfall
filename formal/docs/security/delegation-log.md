@@ -329,3 +329,8 @@ everything over its commit. Not merged; the worktrees are kept.
 - Salvaged C26 `parse_honestMsgs` into `Completeness/C26.lean` (imported from root; build succeeds,
   no `sorry`). C26 itself remains proposed: the frozen T2 stages `linearize_ok`/`opening_run`
   are still `sorry`.
+
+- More C25/W7.G2b salvage in `Assembly/GameLaws.lean` without statement changes:
+  `validCoeffs_length`, `validCoeffs_append`, `validCoeffs_flatten`, `validCoeffs_getD_rep`
+  (flattening valid bundles to `Core.Reps`-style coefficient lists) and
+  `pointPolyOf_natDegree_lt`; module builds cleanly.
