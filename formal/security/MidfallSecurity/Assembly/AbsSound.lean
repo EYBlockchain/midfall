@@ -1,5 +1,6 @@
 import MidfallSecurity.Assembly.Bad
 import MidfallSecurity.Assembly.Identities
+import MidfallSecurity.Assembly.Explained
 import MidfallSecurity.Opening.Abs
 import MidfallSecurity.Core.Key
 import Midfall.Proofs.Quotient.Chunks
@@ -924,5 +925,128 @@ theorem groupedOfSets_allPts_card_le (sets : List (List (Fr p) × List (G₁ × 
     exact hb.2 _ hS |>.2.2 z hzi
   exact le_trans (Finset.card_le_card hsub)
     (by simpa using List.toFinset_card_le (claims.map (fun c => c.1)))
+
+/-! ## Opening guards for `openingGrouped` -/
+
+/-- The empty grouping satisfies the opening guard. -/
+theorem emptyGrouped_openingGuard1 (C : Circuit (Fr p)) :
+    openingGuard1 (emptyGrouped p) C := by
+  refine ⟨?_, ?_, ?_⟩
+  · simp [emptyGrouped]
+  · intro i; exact i.elim0
+  · intro i; exact i.elim0
+
+/-- The empty grouping has no opening points. -/
+theorem emptyGrouped_allPts_card_le (C : Circuit (Fr p)) :
+    (emptyGrouped p).allPts.card ≤ qBound C := by
+  have h : (emptyGrouped p).allPts = ∅ := by
+    ext z
+    rw [Grouped.allPts, Finset.mem_biUnion]
+    simp only [Finset.mem_univ, true_and, Finset.notMem_empty, iff_false]
+    rintro ⟨i, _⟩
+    exact i.elim0
+  rw [h]
+  simp
+
+/-- **The opening guard holds on a grouping built from `setsOf`.** The number of sets, points
+    per set and members per set are bounded by the number of claims, which is the length of the
+    key's query shape and hence at most `qBound C`. -/
+theorem groupedOfSets_openingGuard1 {C : Circuit (Fr p)} {F : Features} {τ : Fr p} {N : ℕ}
+    {vk : VerifyingKey (Fr p) G₁} (hK : KeyOf (P := P) C F τ N vk)
+    (claims : List (Fr p × G₁ × Fr p))
+    (sets : List (List (Fr p) × List (G₁ × List (Fr p))))
+    (qpoly : ℕ → Polynomial (Fr p))
+    (hClaimsLen : claims.length = (queryShape vk F).length)
+    (hSets : Formulas.setsOf ((queryShape vk F).map (·.1)) claims = some sets) :
+    openingGuard1 (groupedOfSets sets claims qpoly) C := by
+  have hb := setsOf_card_bounds ((queryShape vk F).map (·.1)) claims sets hSets
+  have hnd := setsOf_points_nodup ((queryShape vk F).map (·.1)) claims sets hSets
+  have hq := queryShape_length_le_qBound hK
+  have hcle : claims.length ≤ qBound C := by rw [hClaimsLen]; exact hq
+  refine ⟨?_, ?_, ?_⟩
+  · show sets.length ≤ qBound C
+    exact le_trans hb.1 hcle
+  · intro i
+    have hi : i.1 < sets.length := by simpa [groupedOfSets] using i.2
+    have hmem : sets[i.1] ∈ sets := List.getElem_mem hi
+    show ((sets.getD i.1 ([], [])).1.toFinset).card ≤ qBound C
+    rw [getD_eq_getElem_list hi]
+    rw [List.toFinset_card_of_nodup (hnd sets[i.1] hmem)]
+    exact le_trans (hb.2 sets[i.1] hmem).1 hcle
+  · intro i
+    have hi : i.1 < sets.length := by simpa [groupedOfSets] using i.2
+    have hmem : sets[i.1] ∈ sets := List.getElem_mem hi
+    show (sets.getD i.1 ([], [])).2.length ≤ qBound C
+    rw [getD_eq_getElem_list hi]
+    exact le_trans (hb.2 sets[i.1] hmem).2.1 hcle
+
+/-- **The opening guard is unconditional on `openingGrouped`** (the failure branches return the
+    empty grouping, where all bounds are `0 ≤ qBound C`). -/
+theorem openingGuard1_openingGrouped (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p))
+    (F : Features) (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (N : ℕ)
+    (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) (polys : ℕ → Polynomial (Fr p))
+    (chPrefix : List (Fr p)) (hK : KeyOf (P := P) C F τ N vk) :
+    openingGuard1 (openingGrouped E C F vk inst ms polys chPrefix) C := by
+  let ch := chOfPrefix C.cs chPrefix
+  let pr := Abstract.Abs.parse vk F ms
+  unfold openingGrouped
+  dsimp only
+  cases hIds : Formulas.identitiesOf E.delta vk F inst
+      (chOfPrefix C.cs chPrefix) (Abstract.Abs.parse vk F ms).evals with
+  | none => exact emptyGrouped_openingGuard1 C
+  | some ids =>
+    dsimp only
+    cases hClaims : Formulas.claimsOf vk F (chOfPrefix C.cs chPrefix).x
+        (Abstract.Abs.parse vk F ms)
+        (linComOf vk (chOfPrefix C.cs chPrefix) (Abstract.Abs.parse vk F ms) ids)
+        (linEvalOf (chOfPrefix C.cs chPrefix) ids) with
+    | none => exact emptyGrouped_openingGuard1 C
+    | some claims =>
+      dsimp only
+      cases hSets : Formulas.setsOf ((queryShape vk F).map (·.1)) claims with
+      | none => exact emptyGrouped_openingGuard1 C
+      | some sets =>
+        dsimp only
+        exact groupedOfSets_openingGuard1 hK claims sets _
+          ((claimsOf_facts hClaims).1.symm) hSets
+
+/-- **The number of opening sets is at most `qBound C`** (the `x2`/`x4` guard). -/
+theorem openingGrouped_m_le_qBound (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p))
+    (F : Features) (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (N : ℕ)
+    (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) (polys : ℕ → Polynomial (Fr p))
+    (chPrefix : List (Fr p)) (hK : KeyOf (P := P) C F τ N vk) :
+    (openingGrouped E C F vk inst ms polys chPrefix).m ≤ qBound C :=
+  (openingGuard1_openingGrouped E C F vk τ N inst ms polys chPrefix hK).1
+
+/-- **The union of opening points is at most `qBound C`.** -/
+theorem openingGrouped_allPts_card_le (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p))
+    (F : Features) (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (N : ℕ)
+    (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) (polys : ℕ → Polynomial (Fr p))
+    (chPrefix : List (Fr p)) (hK : KeyOf (P := P) C F τ N vk) :
+    (openingGrouped E C F vk inst ms polys chPrefix).allPts.card ≤ qBound C := by
+  unfold openingGrouped
+  dsimp only
+  cases hIds : Formulas.identitiesOf E.delta vk F inst
+      (chOfPrefix C.cs chPrefix) (Abstract.Abs.parse vk F ms).evals with
+  | none => exact emptyGrouped_allPts_card_le C
+  | some ids =>
+    dsimp only
+    cases hClaims : Formulas.claimsOf vk F (chOfPrefix C.cs chPrefix).x
+        (Abstract.Abs.parse vk F ms)
+        (linComOf vk (chOfPrefix C.cs chPrefix) (Abstract.Abs.parse vk F ms) ids)
+        (linEvalOf (chOfPrefix C.cs chPrefix) ids) with
+    | none => exact emptyGrouped_allPts_card_le C
+    | some claims =>
+      dsimp only
+      cases hSets : Formulas.setsOf ((queryShape vk F).map (·.1)) claims with
+      | none => exact emptyGrouped_allPts_card_le C
+      | some sets =>
+        dsimp only
+        have hlen : claims.length = (queryShape vk F).length :=
+          (claimsOf_facts hClaims).1.symm
+        have hcle : claims.length ≤ qBound C := by
+          rw [hlen]; exact queryShape_length_le_qBound hK
+        exact le_trans (groupedOfSets_allPts_card_le sets claims
+          ((queryShape vk F).map (·.1)) _ hSets) hcle
 
 end Midfall.Security.Assembly
