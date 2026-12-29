@@ -628,3 +628,37 @@ any edit to `FullLit.lean` rebuilds the six heavy witness modules.
   premise of the reverse one.
 - **Status:** proposed; waits for the owner (rule S3). Not applied.
 
+## C32. T3 assembly needs equal-commitment polynomial consistency and linearisation uniqueness (proposed 2026-12-29)
+
+- **File and declarations:** `security/MidfallSecurity/Statements.lean` (`SoundCore`,
+  `SoundCoreReference`, `ContractSoundCore`); consumers in `Assembly/OpeningForms.lean`
+  (`formsEnv_of_absClaimsTrue`), `Assembly/ClaimsLin.lean`
+  (`claimsTrue_linEval_of_no_earlier`, `claimsTrue_linEval_of_polyEq`) and
+  `Assembly/SoundCore.lean` (`soundCore_of_pieces`).
+- **Now:** `Groups.ofAbs` / `openingGrouped` choose one query polynomial per commitment
+  **value** (`claimPoly` picks the first claim with that value). Two facts are therefore needed
+  in the `ClaimsTrue` branch of T3:
+  1. `hCongr`: if two claims in `V.queries` have the same commitment value, their query
+     polynomials (`queryPoly C F vk ch ρ.poly V.ids.toList k`) agree. Without this, the
+     `ClaimsTrue → FormsEnv` adapter cannot read the evaluation arrays from the grouped claims.
+  2. `huniq`: no claim before the last (linearisation) claim has commitment `V.linCom`; without
+     it `claimPoly V.queries qpoly V.linCom` may pick an earlier slot's polynomial, and
+     `ClaimsTrue` only gives that polynomial at `x`, not `linPolyOf` at `x`; so
+     `hlinEval : (linPolyOf C F vk ch ρ.poly V.ids.toList).eval ch.x = V.linEval` needed by
+     `satisfied_of_abs` does not follow. (Equivalently one may assume
+     `claimPoly V.queries qpoly V.linCom = linPolyOf ...`, or equality of evaluations at `x`.)
+- **Evidence:** `ClaimsLin.obstruction_7681` exhibits over `ZMod 7681` distinct polynomials
+  `X` and `0` with equal evaluation (hence equal commitment) at `τ = 0` and different values at
+  `x = 1`, showing that neither uniqueness nor `hCongr` follows from a commitment's equality
+  under `τ`. `ClaimsLin.claimsTrue_linEval_of_no_earlier` and
+  `claimsTrue_linEval_of_polyEq` prove the needed evaluation from the stated uniqueness
+  conditions.
+- **Proposed:** include these consistency hypotheses in T3/T3′/T7 (or strengthen the algebraic
+  model `Reps`/`Abs.AcceptsZS` so that equal commitments across slots carry equal polynomials and
+  the linearisation slot is the only source of `V.linCom`, e.g. add them to `Layers.AbsAccepts`
+  / `Abs.AcceptsZS` as rows, or to the hypotheses of `SoundCore`). They are true for honest runs;
+  the question is which object the owner wants to carry them.
+- **Status:** proposed; waits for the owner (rule S3). Not applied. The full conditional assembly
+  is `Assembly.SoundCore.soundCore_of_pieces` (commit 77368867), with C28-C32 as explicit
+  parameters.
+

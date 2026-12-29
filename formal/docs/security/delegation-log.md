@@ -250,3 +250,25 @@ everything over its commit. Not merged; the worktrees are kept.
   `outcome_of_mem_permBetaBad`, `outcome_of_mem_permGammaBad`,
   `outcome_of_mem_chunked_badBeta`.
 
+## 2026-12-29, W7.S6 opening assembly pieces and conditional T3 (DeepSeek V4.1 Flash)
+
+- Integrated the parallel subagent results:
+  * `Assembly/OpeningForms.lean` (115d33fb -> ca1611ea): `formsEnv_of_groupedClaimsTrue`,
+    `formsEnv_of_openingGrouped_claimsTrue` (needs `hCongr` and `inst.size ≤ C.n`, `x^n ≠ 1`).
+  * `Assembly/IdentityDegrees.lean` (b98f0b5a -> 1a8c0655): `flatIdentities_length_le_idBound`,
+    `yGuard_of_keyOf`, `extractEnv_isPrimitiveRoot`, `flatIdentities_natDegree_le_residualBound`,
+    `xGuard_of_keyOf`, `xGuard_of_keyOf_of_outerSingle_false`.
+  * `Assembly/OpeningLength.lean` (f2aa9d04 -> 8984e6fb): `parse_qEvals_length`,
+    `setsOf_length_eq_pointSetCount`, `qEvals_length_eq_sets`.
+  * `Assembly/ClaimsLin.lean` (7aa67665 -> 9ddf8858): `claimsTrue_linEval_of_no_earlier`,
+    `claimsTrue_linEval_of_polyEq`, `obstruction_7681`.
+  * `Assembly/SoundCoreAux.lean`: `quotientLimbsC_eq_of_keyOf`,
+    `firstSimple_index_lt_fixedCommitments` (derived `htag` from `KeyOf.selectors` and
+    `TraceKey.selectors`), `x_pow_ne_one_of_not_badX`, and early-round `Outcome` wrappers.
+  * `Assembly/SoundCore.lean` (77368867): `soundCore_of_pieces` — full conditional T3 assembly
+    modulo C28 (schedule), C29 (`hfixSize`), C30 (residual `hdegX`), C31 (lookup width
+    uniformity), C32 (equal-commitment polynomial consistency + linearisation uniqueness).
+    `#print axioms` = `[propext, Classical.choice, Quot.sound]`; build succeeds; `freeze.py check`
+    OK.
+- Added proposals C29-C32 in `statement-changes.md`; none applied to frozen statements.
+
