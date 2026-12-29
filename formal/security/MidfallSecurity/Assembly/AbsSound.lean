@@ -570,4 +570,148 @@ theorem badSet_x_eq (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F :
   have h4 : uLenOf C.cs + 5 ≠ uLenOf C.cs + 4 := by omega
   simp only [badSet, hcs, if_true, if_false, h0, h1, h2, h3, h4]
 
+
+/-! ## Opening grouping equality -/
+
+/-- The polynomial attached to a commitment value by the opening grouping: the query polynomial
+    of the first claim with that commitment, or `0`. -/
+noncomputable def claimPoly (claims : List (Fr p × G₁ × Fr p))
+    (qpoly : ℕ → Polynomial (Fr p)) (Q : G₁) : Polynomial (Fr p) := by
+  classical
+  exact match claims.findIdx? (fun c => decide (c.2.1 = Q)) with
+  | some k => qpoly k
+  | none => 0
+
+private theorem getD_eq_getElem_list {α : Type} {l : List α} {i : ℕ} {d : α}
+    (h : i < l.length) : l.getD i d = l[i] := by
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h, Option.getD_some]
+
+/-- Dependent function equality for families of finite domains. -/
+private theorem heq_fun_fin_congr {α : Type} {β : Type} {n1 n2 : α → ℕ} (hn : n2 = n1)
+    {f : (i : α) → Fin (n1 i) → β} {g : (i : α) → Fin (n2 i) → β}
+    (h : ∀ (i : α) (j : Fin (n1 i)),
+      f i j = g i (Fin.cast (congrFun hn i).symm j)) : HEq f g := by
+  cases hn
+  apply heq_of_eq
+  funext i j
+  simpa using h i j
+
+/-- **The abstract opening grouping of `V` is `groupedOfSets` on its claims and sets.** -/
+theorem groupedOfSets_eq_ofAbs (V : Abs.Values (Fr p) G₁)
+    (sets : List (List (Fr p) × List (G₁ × List (Fr p))))
+    (claims : List (Fr p × G₁ × Fr p)) (qpoly : ℕ → Polynomial (Fr p))
+    (hsets : V.sets = sets) (hclaims : V.queries = claims) :
+    Grouped.ofAbs V (claimPoly claims qpoly) = groupedOfSets sets claims qpoly := by
+  classical
+  subst hsets
+  subst hclaims
+  have hgeti : ∀ i : Fin V.sets.length, V.sets.getD i.1 ([], []) = V.sets[i.1] :=
+    fun i => getD_eq_getElem_list i.2
+  unfold Grouped.ofAbs groupedOfSets claimPoly absSet
+  rw [Grouped.mk.injEq]
+  refine ⟨rfl, ?_, ?_, ?_, ?_⟩
+  · apply heq_of_eq
+    funext i
+    rw [hgeti i]
+  · apply heq_of_eq
+    funext i
+    rw [hgeti i]
+  · refine heq_fun_fin_congr
+      (n1 := fun i : Fin V.sets.length => V.sets[i.1].2.length)
+      (n2 := fun i : Fin V.sets.length => (V.sets.getD i.1 ([], [])).2.length) ?_ ?_
+    · funext i
+      rw [hgeti i]
+    · intro i j
+      simp only [Fin.val_cast, hgeti i]
+      rw [getD_eq_getElem_list j.2]
+      rfl
+  · refine heq_fun_fin_congr
+      (n1 := fun i : Fin V.sets.length => V.sets[i.1].2.length)
+      (n2 := fun i : Fin V.sets.length => (V.sets.getD i.1 ([], [])).2.length) ?_ ?_
+    · funext i
+      rw [hgeti i]
+    · intro i j
+      funext z
+      simp only [Fin.val_cast, hgeti i]
+      rw [getD_eq_getElem_list j.2]
+      rfl
+
+
+/-- **Reduction of `openingGrouped`** when the identity, claim and set formulas all succeed. -/
+theorem openingGrouped_eq_groupedOfSets (E : VerifierEnv p G₁ G₂ Gₜ)
+    (C : Circuit (Fr p)) (F : Features) (vk : VerifyingKey (Fr p) G₁)
+    (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) (polys : ℕ → Polynomial (Fr p))
+    (chPrefix : List (Fr p)) (ids : List (Option ℕ × Fr p))
+    (claims : List (Fr p × G₁ × Fr p))
+    (sets : List (List (Fr p) × List (G₁ × List (Fr p))))
+    (hIds : Formulas.identitiesOf E.delta vk F inst (chOfPrefix C.cs chPrefix)
+      (Abstract.Abs.parse vk F ms).evals = some ids)
+    (hClaims : Formulas.claimsOf vk F (chOfPrefix C.cs chPrefix).x
+      (Abstract.Abs.parse vk F ms)
+      (linComOf vk (chOfPrefix C.cs chPrefix) (Abstract.Abs.parse vk F ms) ids)
+      (linEvalOf (chOfPrefix C.cs chPrefix) ids) = some claims)
+    (hSets : Formulas.setsOf ((queryShape vk F).map (·.1)) claims = some sets) :
+    openingGrouped E C F vk inst ms polys chPrefix =
+      groupedOfSets sets claims
+        (fun k => queryPoly C F vk (chOfPrefix C.cs chPrefix) polys ids k) := by
+  unfold openingGrouped
+  simp only [hIds, hClaims, hSets]
+
+/-- The linearisation commitment of `Assembly.Bad` is `Abs.linComOf`. -/
+theorem linComOf_eq_absLinComOf (vk : VerifyingKey (Fr p) G₁) (ch : Challenges (Fr p))
+    (pr : Abs.Proof (Fr p) G₁) (arr : Array (Option ℕ × Fr p)) :
+    linComOf vk ch pr arr.toList = Abs.linComOf vk ch.x ch.y pr.limbs arr := by
+  unfold linComOf Abs.linComOf
+  simp only [Array.length_toList, Array.getElem?_toList]
+  rfl
+
+/-- The linearisation evaluation of `Assembly.Bad` is `Abs.linEvalOf`. -/
+theorem linEvalOf_toList (ch : Challenges (Fr p)) (arr : Array (Option ℕ × Fr p)) :
+    linEvalOf ch arr.toList = Abs.linEvalOf ch.y arr := by
+  unfold linEvalOf Abs.linEvalOf
+  rw [Array.length_toList]
+  congr 2
+  apply List.map_congr_left
+  intro j hj
+  rw [Array.getElem?_toList]
+  rfl
+
+
+/-- **The abstract grouping equals the concrete `openingGrouped`** of the module, with its
+    query polynomials. -/
+theorem groupedOfAbs_eq_openingGrouped (E : VerifierEnv p G₁ G₂ Gₜ)
+    (C : Circuit (Fr p)) (F : Features) (vk : VerifyingKey (Fr p) G₁) (τ : Fr p)
+    (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) (pr : Abs.Proof (Fr p) G₁)
+    (V : Abs.Values (Fr p) G₁) (ch : Challenges (Fr p)) (chPrefix : List (Fr p))
+    (polys : ℕ → Polynomial (Fr p))
+    (hA : Abs.AcceptsZS E F vk τ ch inst pr V)
+    (hpr : pr = Abs.parse vk F ms)
+    (hch : ch = chOfPrefix C.cs chPrefix) :
+    Grouped.ofAbs V
+      (claimPoly V.queries
+        (fun k => queryPoly C F vk ch polys V.ids.toList k)) =
+      openingGrouped E C F vk inst ms polys chPrefix := by
+  rw [hch, hpr] at hA
+  rw [hch]
+  let chC := chOfPrefix C.cs chPrefix
+  have hA' : Abs.AcceptsZS E F vk τ chC inst (Abs.parse vk F ms) V := hA
+  have hlinCom : linComOf vk chC (Abs.parse vk F ms) V.ids.toList = V.linCom := by
+    rw [linComOf_eq_absLinComOf vk chC (Abs.parse vk F ms) V.ids]
+    exact hA'.linCom.symm
+  have hlinEval : linEvalOf chC V.ids.toList = V.linEval := by
+    rw [linEvalOf_toList]
+    unfold Abs.linEvalOf
+    exact hA'.linEval.symm
+  have hclaims : Formulas.claimsOf vk F chC.x (Abs.parse vk F ms) V.linCom V.linEval =
+      some V.queries := hA'.queries
+  have hclaims' : Formulas.claimsOf vk F chC.x (Abs.parse vk F ms)
+      (linComOf vk chC (Abs.parse vk F ms) V.ids.toList)
+      (linEvalOf chC V.ids.toList) = some V.queries := by
+    rw [hlinCom, hlinEval]
+    exact hclaims
+  rw [openingGrouped_eq_groupedOfSets E C F vk inst ms polys chPrefix
+    V.ids.toList V.queries V.sets hA'.identities hclaims' hA'.grouped]
+  exact groupedOfSets_eq_ofAbs V V.sets V.queries
+    (fun k => queryPoly C F vk chC polys V.ids.toList k) rfl rfl
+
 end Midfall.Security.Assembly

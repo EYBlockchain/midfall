@@ -194,3 +194,8 @@ everything over its commit. Not merged; the worktrees are kept.
 - Still open in W7.S6: the guard bounds (`openingGuard1`, degree/all-points/x3 guards) and the
   `Grouped.ofAbs` / `openingGrouped` equality; then the opening `ClaimsTrue -> FormsEnv` adapter.
 
+- Proved the opening grouping equality in `Assembly/AbsSound.lean`: `claimPoly`,
+  `heq_fun_fin_congr`, `groupedOfSets_eq_ofAbs`, `openingGrouped_eq_groupedOfSets`,
+  `linComOf_eq_absLinComOf`, `linEvalOf_toList`, and
+  `groupedOfAbs_eq_openingGrouped` (turning an `Abs.AcceptsZS` value into `openingGrouped`).
+
