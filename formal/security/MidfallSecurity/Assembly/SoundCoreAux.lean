@@ -97,6 +97,80 @@ theorem outcome_of_mem_chunked_badBeta
     (badChallenge_of_mem_betaBad base E C F vk τ N inst ms ρ H ch hK hch
       (Or.inr (badBeta_chunked_subset_logupBetaBad_extractEnv C ch inst ms ρ cl hK hcl ch.θ ch.β hbad)))
 
+/-- **A simple selector's column index is a fixed commitment index.** From `KeyOf.selectors` and
+    the selector-count agreement in `KeyShape.trace.selectors`: the simple flags are exactly one
+    per simple-selector column in `range numFixedColumns`, so a gate's `firstSimple` index is
+    below `numFixedColumns`, hence below `vk.fixedCommitments.size` by `KeyOf.fixed`. -/
+theorem firstSimple_index_lt_fixedCommitments
+    {C : Circuit (Fr p)} {F : Features} {τ : Fr p} {N : ℕ}
+    {vk : VerifyingKey (Fr p) G₁} (hK : KeyOf (P := P) C F τ N vk) :
+    ∀ g ∈ C.cs.gates.toList, ∀ P ∈ g.polys.toList, ∀ s,
+      Midfall.Spec.firstSimple g = some s → s.index < vk.fixedCommitments.size := by
+  intro g hg P hP s hs
+  have hsel := (hK.selectors).1 g (by simpa using hg) P (by simpa using hP)
+  rw [hs] at hsel
+  have hhas : C.cs.hasSimpleSelectorCol s.index = true := hsel.2
+  let flags : List SelectorFlag := C.cs.selectorFlags.toList
+  let sflags : List SelectorFlag := flags.filter (fun f => f.isSimple)
+  let cols : List ℕ := (List.range C.cs.numFixedColumns).filter C.cs.hasSimpleSelectorCol
+  have hnum : C.cs.numSimpleSelectors = sflags.length := by
+    unfold ConstraintSystem.numSimpleSelectors
+    have hto : sflags = (C.cs.selectorFlags.filter (fun f => f.isSimple)).toList := by
+      simp [sflags, flags]
+    rw [hto, Array.length_toList]
+  have hcount : C.cs.numSimpleSelectors = cols.length := by
+    have hselc := hK.shape.trace.selectors
+    rw [hK.cs] at hselc
+    simpa [cols, Midfall.Gen.Quotient.selectorCols] using hselc
+  let S : Finset ℕ := (sflags.filterMap fun f => f.colIdx).toFinset
+  have hmem_has : ∀ c, c ∈ S ↔ C.cs.hasSimpleSelectorCol c = true := by
+    intro c
+    unfold S
+    rw [List.mem_toFinset, List.mem_filterMap]
+    constructor
+    · rintro ⟨f, hf, hfc⟩
+      rw [List.mem_filter] at hf
+      obtain ⟨hfm, hfs⟩ := hf
+      unfold ConstraintSystem.hasSimpleSelectorCol
+      rw [List.any_eq_true]
+      exact ⟨f, hfm, by simp [hfs, hfc]⟩
+    · intro hc
+      unfold ConstraintSystem.hasSimpleSelectorCol at hc
+      rw [List.any_eq_true] at hc
+      obtain ⟨f, hf, hbf⟩ := hc
+      simp only [Bool.and_eq_true, beq_iff_eq] at hbf
+      exact ⟨f, List.mem_filter.mpr ⟨hf, hbf.1⟩, hbf.2⟩
+  have hcols_eq : cols.toFinset = S.filter (fun c => c < C.cs.numFixedColumns) := by
+    ext c
+    simp only [List.mem_toFinset, List.mem_filter, List.mem_range, cols, Finset.mem_filter]
+    rw [hmem_has c]
+    constructor
+    · rintro ⟨hc, hlt⟩; exact ⟨hlt, hc⟩
+    · rintro ⟨hlt, hc⟩; exact ⟨hc, hlt⟩
+  have hcols_len : cols.length = (S.filter (fun c => c < C.cs.numFixedColumns)).card := by
+    rw [← hcols_eq]
+    have hnd : cols.Nodup := (List.nodup_range).filter _
+    exact (List.toFinset_card_of_nodup hnd).symm
+  have hS_card_le : S.card ≤ sflags.length := by
+    calc S.card ≤ (sflags.filterMap fun f => f.colIdx).length :=
+          List.toFinset_card_le (sflags.filterMap fun f => f.colIdx)
+      _ ≤ sflags.length := List.length_filterMap_le _ _
+  have hfilt_le : (S.filter (fun c => c < C.cs.numFixedColumns)).card ≤ S.card :=
+    Finset.card_filter_le _ _
+  have hS_eq_card : (S.filter (fun c => c < C.cs.numFixedColumns)).card = S.card := by
+    have h1 : S.card ≤ (S.filter (fun c => c < C.cs.numFixedColumns)).card := by omega
+    exact (Finset.card_le_card (Finset.filter_subset _ _)).antisymm h1
+  have hfilt_eq : S.filter (fun c => c < C.cs.numFixedColumns) = S :=
+    Finset.eq_of_subset_of_card_le (Finset.filter_subset _ _) (le_of_eq hS_eq_card.symm)
+  have hs_in_S : s.index ∈ S := by
+    rw [hmem_has s.index]
+    exact hhas
+  have hs_lt_cols : s.index < C.cs.numFixedColumns := by
+    rw [← hfilt_eq] at hs_in_S
+    exact (Finset.mem_filter.mp hs_in_S).2
+  have hfix := hK.fixed s.index hs_lt_cols
+  exact (Array.getElem?_eq_some_iff.mp hfix).1
+
 /-- Membership in `thetaBad` gives `Outcome` (bad challenge). -/
 theorem outcome_of_mem_thetaBad
     (base : Pending p G₁ G₂ Gₜ)
