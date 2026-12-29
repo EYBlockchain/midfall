@@ -227,3 +227,15 @@ everything over its commit. Not merged; the worktrees are kept.
   `challengeList`).
 - All listed public theorems build with only `[propext, Classical.choice, Quot.sound]`.
 
+- `Assembly/OpeningOutcome.lean` (from the parallel opening-outcome subagent, commit f77c521f):
+  `outcome_of_opening` wires the five branches of `opening_abs` into `Outcome` for
+  `Layers.ofLayers (soundPending base)` (opening bad-set prefixes and `x3` cut via
+  `mem_bad3_x3Of`; residual matched to `openingErrPoly`; `pointPolyOf_eq_msgPoly`,
+  `eval_eq_of_commit_eq_pointPolyOf`).
+- `Assembly/LayerOutcome.lean`: `badChallenge_of_mem_thetaBad`, `badChallenge_of_mem_betaBad`,
+  `badChallenge_of_mem_gammaBad`, `badChallenge_of_mem_badTrashAll`,
+  `badChallenge_of_mem_badY`, `badChallenge_of_mem_badX` lift the early-round unguarded layer
+  bad sets to `Layers.BadChallenge` (the `y`/`x` lemmas take the length/residual-degree guard
+  hypotheses, being proved in parallel).
+- Root `lake build` succeeds (20003 jobs) and `freeze.py check` is OK after these additions.
+
