@@ -14,8 +14,8 @@ import MidfallSecurity.Witness.FullCore
 
 This file lists the headline results with their own binders (proposal C21).  At the present
 state of the work it contains the headlines whose proofs are closed without an owner decision:
-T5, T6, T8, T9's first half, T11, T12 and `BadSetsSmall`.  The remaining headlines wait for the
-statement decisions C24-C27 or for the open assembly tasks; they are deliberately not stated
+T1, T5, T6, T8 (both), T9 (both), T11, T12 and `BadSetsSmall`.  The remaining headlines T2, T3,
+T3', T4, T4' and T10 wait for the statement decisions C24-C31; they are deliberately not stated
 here as axioms or sorries.
 -/
 

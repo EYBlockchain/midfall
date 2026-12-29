@@ -1,5 +1,6 @@
 import MidfallSecurity.Abstract.Accepts
 import MidfallSecurity.Checks
+import MidfallSecurity.Assembly.Contract
 import MidfallSecurity.Assembly.Headline
 import MidfallSecurity.Assembly.Ivc
 import MidfallSecurity.Assembly.Layers

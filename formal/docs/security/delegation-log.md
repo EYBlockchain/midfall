@@ -345,3 +345,8 @@ everything over its commit. Not merged; the worktrees are kept.
 - Remaining headlines T2 (C26), T3/T3'/T7 (C28-C31), T4/T4' (C25), T10 (C24) wait for the
   owner's decisions on the proposals in `statement-changes.md`; no further statement-changing
   work was applied. `freeze.py check` reports `freeze: OK`.
+
+- W7.F2 `Assembly/Contract.lean` (`W7.F2`): `envOk_of_faithful` and `contract_sound` build with
+  only the allowed axioms; added the module to the root `MidfallSecurity.lean` (it was not
+  imported by anything). Updated the stale headline docstring to list T1 and the C24-C31
+  blockers.
