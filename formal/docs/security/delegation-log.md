@@ -162,3 +162,21 @@ everything over its commit. Not merged; the worktrees are kept.
   `Assembly/Identities.lean:identities_values` still reports its C27 `sorry` warning).
 - Next W7.S6 pieces: remaining S1 zero-safe refinement, S8 guarded bad-set/errPoly wiring on a
   concrete `Pending`, and the opening-claims -> `FormsEnv` step.
+
+## 2026-12-29, W7.S6 zero-safe refinement (S1) (DeepSeek V4.1 Flash)
+
+- Added zero-safe lookup/identity bridges in `Abstract/RowIdentitiesAux.lean`
+  (`lkStepZS`, `lookupExpressionsVia_eval_ok`, `lookupExpressionsVia_zeroSafe_trim`,
+  `lookup_ok_zeroSafe`, `lookups_ok_zeroSafe`) and `Abstract/RowIdentitiesZeroSafe.lean`
+  (`pei_run_zeroSafe`, `identities_eq_zeroSafe`).
+- Generalized `Abstract/RowLinearize.lean` and `Abstract/Chain.lean`/`RunChain.lean`
+  (`phaseA_qEvalSets_size`, `challenge_eq_open`) to arbitrary `ChunkPartials p`, so the row
+  lemmas cover zero-safe linearization; updated `Abstract/Refinement.lean` calls to pass
+  `rustPartials`.
+- Added `Abstract/RefinementZeroSafe.lean` with `verifyVia_zeroSafe_refines_abs`: on scheduled
+  messages `ms` (explicit schedule hypothesis), an accepted zero-safe wire proof gives
+  `Abs.AcceptsZS` on `Abs.parse vk F ms`.
+- Standalone builds of all new/modified modules succeed; root `lake build` succeeds and
+  `freeze.py check` is OK. Next: connect S1 to T3 (the frozen T3 statement has no schedule
+  hypothesis on `ms`; this needs checking/proposing) and guarded bad-set/errPoly pending wiring.
+

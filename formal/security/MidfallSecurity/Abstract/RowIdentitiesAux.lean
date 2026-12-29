@@ -1740,4 +1740,313 @@ theorem lookups_ok (ae fe ie ch : Array (Fr p)) (tri : LagrangeTriple (Fr p))
   obtain ⟨h1, h2⟩ := H pairs #[] ls (by simpa [K] using h)
   exact ⟨h1, h2⟩
 
+
+/-! ## Zero-safe lookup identities (for W7.S6 / T3) -/
+
+/-- One step of the zero-safe lookup loop, with the partial products as a parameter. -/
+def lkStepZS (ae fe ie ch : Array (Fr p)) (θ β : Fr p) (cp : ChunkPartials p)
+    (x : Array (Array (Expression (Fr p))) × Fr p) (s : Fr p × Array (Fr p)) :
+    Except Fault (ForInStep (Fr p × Array (Fr p))) := do
+  let cb := Logup.evalCallbacks ae fe ie ch
+  let withBeta ← mapExceptArray (fun input => do
+    let vs ← mapExceptArray (fun e => Expression.evaluate cb e) input
+    pure ((vs.foldl (fun acc v => acc * θ + v) 0) + β)) x.1
+  let partials ← cp withBeta
+  pure (ForInStep.yield (s.1 + x.2,
+    s.2.push (x.2 * withBeta.foldl (fun a b => a * b) 1 -
+      partials.foldl (fun a b => a + b) 0)))
+
+/-- A successful zero-safe lookup step is a `yield`. -/
+theorem lkStepZS_yield (ae fe ie ch : Array (Fr p)) (θ β : Fr p) (cp : ChunkPartials p)
+    (x : Array (Array (Expression (Fr p))) × Fr p) (s : Fr p × Array (Fr p))
+    {y : ForInStep (Fr p × Array (Fr p))}
+    (h : lkStepZS ae fe ie ch θ β cp x s = .ok y) :
+    ∃ s', y = .yield s' := by
+  unfold lkStepZS at h
+  rw [bind_eq_ok] at h
+  obtain ⟨wb, hwb, h⟩ := h
+  rw [bind_eq_ok] at h
+  obtain ⟨ps, hps, h⟩ := h
+  rw [pure_eq_ok] at h
+  exact ⟨_, h.symm⟩
+
+/-- **Every input expression of one successful zero-safe lookup step evaluates.** -/
+theorem lkStepZS_eval_inputs (ae fe ie ch : Array (Fr p)) (θ β : Fr p) (cp : ChunkPartials p)
+    (x : Array (Array (Expression (Fr p))) × Fr p) (s : Fr p × Array (Fr p))
+    {y : ForInStep (Fr p × Array (Fr p))}
+    (h : lkStepZS ae fe ie ch θ β cp x s = .ok y) :
+    ∀ input ∈ x.1.toList, ∀ e ∈ input, ∃ v,
+      Expression.evaluate (Logup.evalCallbacks ae fe ie ch) e = .ok v := by
+  unfold lkStepZS at h
+  rw [bind_eq_ok] at h
+  obtain ⟨wb, hwb, h⟩ := h
+  rw [bind_eq_ok] at h
+  obtain ⟨ps, hps, h⟩ := h
+  have hF := mapExceptArray_ok_forall₂ hwb
+  intro input hin e he
+  obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp hin
+  cases hget
+  obtain ⟨hi2, hrel⟩ := forall₂_get hF i hi
+  have hrel' : (do
+      let vs ← mapExceptArray (fun e =>
+        Expression.evaluate (Logup.evalCallbacks ae fe ie ch) e) (x.1.toList[i])
+      pure (Array.foldl (fun acc v => acc * θ + v) 0 vs + β)) = .ok wb.toList[i] := by
+    simpa using hrel
+  rw [bind_eq_ok] at hrel'
+  obtain ⟨vs, hvs, _⟩ := hrel'
+  have hE := mapExceptArray_ok_forall₂ hvs
+  have heL : e ∈ (x.1.toList[i]).toList := Array.mem_toList_iff.mpr he
+  obtain ⟨j, hj, hgetE⟩ := List.mem_iff_getElem.mp heL
+  cases hgetE
+  obtain ⟨hj2, hrelE⟩ := forall₂_get hE j hj
+  exact ⟨vs.toList[j], by simpa using hrelE⟩
+
+/-- **A successful zero-safe lookup fold evaluates every input expression.** -/
+theorem forIn_lkStepZS_eval_inputs (ae fe ie ch : Array (Fr p)) (θ β : Fr p)
+    (cp : ChunkPartials p) :
+    ∀ (pairs : List (Array (Array (Expression (Fr p))) × Fr p))
+      (acc res : Fr p × Array (Fr p)),
+      forIn pairs acc (fun x s => lkStepZS ae fe ie ch θ β cp x s) = .ok res →
+      ∀ c ∈ pairs, ∀ input ∈ c.1.toList, ∀ e ∈ input, ∃ v,
+        Expression.evaluate (Logup.evalCallbacks ae fe ie ch) e = .ok v
+  | [], acc, res, _, c, hc => by simp at hc
+  | x :: xs, acc, res, h, c, hc => by
+    rw [List.forIn_cons] at h
+    rw [bind_eq_ok] at h
+    obtain ⟨y, hy, hrest⟩ := h
+    obtain ⟨y', rfl⟩ := lkStepZS_yield ae fe ie ch θ β cp x acc hy
+    simp only at hrest
+    intro input hinput e he
+    rcases List.mem_cons.mp hc with hcx | hc'
+    · subst c
+      exact lkStepZS_eval_inputs ae fe ie ch θ β cp x acc hy input hinput e he
+    · exact forIn_lkStepZS_eval_inputs ae fe ie ch θ β cp xs y' res hrest c hc' input hinput e he
+
+/-- **A successful zero-safe lookup identity call evaluates every expression it reads.** -/
+theorem lookupExpressionsVia_eval_ok (ae fe ie ch : Array (Fr p)) (θ β : Fr p)
+    (l0 lLast lBlind : Fr p) (arg : LogupChunkedArgument (Fr p)) (ev : Logup.Evals (Fr p))
+    (es : Array (Fr p))
+    (h : lookupExpressionsVia zeroSafePartials ev l0 lLast lBlind θ β arg ae fe ie ch = .ok es) :
+    ∀ e : Expression (Fr p),
+      (e = arg.selector ∨ e ∈ arg.tableExpressions ∨
+        ∃ p ∈ arg.inputExpressionChunks.toList.zip ev.helperEvals.toList,
+          ∃ es ∈ p.1, e ∈ es) →
+      ∃ v, Expression.evaluate (Logup.evalCallbacks ae fe ie ch) e = .ok v := by
+  unfold lookupExpressionsVia at h
+  dsimp only at h
+  rw [bind_eq_ok] at h
+  obtain ⟨ct, hct, h⟩ := h
+  rw [bind_eq_ok] at h
+  obtain ⟨selArr, hselArr, h⟩ := h
+  rw [bind_eq_ok] at h
+  obtain ⟨sel, hsel, h⟩ := h
+  rw [bind_eq_ok] at h
+  obtain ⟨s, hfor, h⟩ := h
+  have hTable : ∀ e ∈ arg.tableExpressions.toList, ∃ v,
+      Expression.evaluate (Logup.evalCallbacks ae fe ie ch) e = .ok v := by
+    rw [bind_eq_ok] at hct
+    obtain ⟨vs, hvs, _⟩ := hct
+    have hF := mapExceptArray_ok_forall₂ hvs
+    intro e he
+    obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp he
+    cases hget
+    obtain ⟨hi2, hrel⟩ := forall₂_get hF i hi
+    exact ⟨vs.toList[i], by simpa using hrel⟩
+  have hSel : ∃ v, Expression.evaluate (Logup.evalCallbacks ae fe ie ch) arg.selector = .ok v := by
+    have hF := mapExceptArray_ok_forall₂ hselArr
+    have hmem : arg.selector ∈ (#[arg.selector] : Array (Expression (Fr p))).toList := by simp
+    obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp hmem
+    obtain ⟨hi2, hrel⟩ := forall₂_get hF i hi
+    exact ⟨selArr.toList[i], by simpa [hget] using hrel⟩
+  have hLoop : ∀ p ∈ arg.inputExpressionChunks.toList.zip ev.helperEvals.toList,
+      ∀ input ∈ p.1.toList, ∀ e ∈ input, ∃ v,
+      Expression.evaluate (Logup.evalCallbacks ae fe ie ch) e = .ok v := by
+    have hfor' : forIn (arg.inputExpressionChunks.toList.zip ev.helperEvals.toList)
+        ((0 : Fr p), (#[] : Array (Fr p)))
+        (fun x s => lkStepZS ae fe ie ch θ β zeroSafePartials x s) = .ok s := by
+      simpa [lkStepZS] using hfor
+    exact forIn_lkStepZS_eval_inputs ae fe ie ch θ β zeroSafePartials
+      (arg.inputExpressionChunks.toList.zip ev.helperEvals.toList) (0, #[]) s hfor'
+  intro e hcases
+  rcases hcases with rfl | hmem | ⟨p, hp, es, hes, he⟩
+  · exact hSel
+  · exact hTable e (Array.mem_toList_iff.mpr hmem)
+  · exact hLoop p hp es (Array.mem_toList_iff.mpr hes) e he
+
+/-- Trimming the chunks does not change the zero-safe lookup identity call. -/
+theorem lookupExpressionsVia_zeroSafe_trim (ev : Logup.Evals (Fr p)) (l0 lLast lBlind theta beta : Fr p)
+    (arg : LogupChunkedArgument (Fr p)) (ae fe ie ch : Array (Fr p)) :
+    lookupExpressionsVia zeroSafePartials ev l0 lLast lBlind theta beta
+        (lookupArgTrim arg ev.helperEvals.toList) ae fe ie ch =
+      lookupExpressionsVia zeroSafePartials ev l0 lLast lBlind theta beta arg ae fe ie ch := by
+  unfold lookupExpressionsVia lookupArgTrim
+  simp only [List.toList_toArray]
+  rw [map_fst_zip_zip]
+
+/-- **The own lookup values are the Reference's (zero-safe partial products).**  Same as
+    `lookup_ok` but for `lookupExpressionsVia zeroSafePartials`, without any denominator
+    condition. -/
+theorem lookup_ok_zeroSafe (ae fe ie ch : Array (Fr p)) (tri : LagrangeTriple (Fr p))
+    (θ β : Fr p) (arg : LogupChunkedArgument (Fr p)) (ev : Logup.Evals (Fr p))
+    (ev' : Fr p × List (Fr p) × Fr p × Fr p)
+    (hev : ev = ⟨ev'.1, ev'.2.1.toArray, ev'.2.2.1, ev'.2.2.2⟩)
+    (es : Array (Fr p))
+    (h : lookupExpressionsVia zeroSafePartials ev tri.l0 tri.lLast tri.lBlind θ β arg
+      ae fe ie ch = .ok es) :
+    Formulas.lookupValues ae fe ie ch tri θ β arg ev' = some es.toList := by
+  let a : IdIn (Fr p) :=
+    { advice := ae, fixed := fe, inst := ie, chal := ch,
+      sigma := #[], sets := #[], lookups := #[], trash := #[],
+      theta := θ, beta := β, gamma := 0, tau := 0, x := 0,
+      l0 := tri.l0, lLast := tri.lLast, lBlind := tri.lBlind }
+  let l' := lookupArgTrim arg ev.helperEvals.toList
+  have hE := lookupExpressionsVia_eval_ok ae fe ie ch θ β tri.l0 tri.lLast tri.lBlind
+    arg ev es h
+  have hv : ∀ e : Expression (Fr p),
+      (e = arg.selector ∨ e ∈ arg.tableExpressions ∨
+        ∃ p ∈ arg.inputExpressionChunks.toList.zip ev.helperEvals.toList,
+          ∃ es ∈ p.1, e ∈ es) →
+      Expression.evaluate (Logup.evalCallbacks a.advice a.fixed a.inst a.chal) e
+        = .ok (exprT a e) := by
+    intro e he
+    obtain ⟨v, hv_e⟩ := hE e he
+    have htr := exprT_eq_of_logup_ok a hv_e
+    rw [htr]
+    simpa [a] using hv_e
+  have hv_trim : ∀ e : Expression (Fr p),
+      (e = l'.selector ∨ e ∈ l'.tableExpressions ∨
+        ∃ c ∈ l'.inputExpressionChunks, ∃ es ∈ c, e ∈ es) →
+      Expression.evaluate (Logup.evalCallbacks a.advice a.fixed a.inst a.chal) e
+        = .ok (exprT a e) := by
+    intro e he
+    apply hv e
+    rcases he with h | h | ⟨c, hc, es, hes, e_mem⟩
+    · exact Or.inl h
+    · exact Or.inr (Or.inl h)
+    · right; right
+      have hcL : c ∈ l'.inputExpressionChunks.toList := Array.mem_toList_iff.mpr hc
+      have hmap : l'.inputExpressionChunks.toList =
+          (arg.inputExpressionChunks.toList.zip ev.helperEvals.toList).map Prod.fst := by
+        simp [l', lookupArgTrim]
+      rw [hmap] at hcL
+      obtain ⟨p, hp, hp_eq⟩ := List.mem_map.mp hcL
+      exact ⟨p, hp, es, by rw [hp_eq]; exact hes, e_mem⟩
+  have htrim : lookupExpressionsVia zeroSafePartials ev tri.l0 tri.lLast tri.lBlind θ β
+      (lookupArgTrim arg ev.helperEvals.toList) ae fe ie ch = .ok es := by
+    rw [lookupExpressionsVia_zeroSafe_trim]
+    exact h
+  have hres' : es.toList = lookupVals a ev l' := by
+    have hrun := lookupVia_run (zeroSafePartials_like (q := p) (.panic "")) (a := a)
+      (ev := ev) hv_trim
+    dsimp only [a] at hrun
+    rw [htrim] at hrun
+    exact hrun.1
+  have hres : es.toList = lookupVals a ev arg := by
+    change es.toList = lookupVals a ev (lookupArgTrim arg ev.helperEvals.toList) at hres'
+    rwa [lookupVals_trim a ev arg] at hres'
+  have htable : Formulas.compress a.advice a.fixed a.inst a.chal a.theta
+      arg.tableExpressions.toList = some (compT a a.theta arg.tableExpressions) := by
+    apply compress_eq_compT a
+    intro e he
+    exact hv e (Or.inr (Or.inl he))
+  have hsel : Formulas.evalE a.advice a.fixed a.inst a.chal arg.selector =
+      some (exprT a arg.selector) := by
+    have h0 := hv arg.selector (Or.inl rfl)
+    exact evalE_of_ok (shape_logup a.advice a.fixed a.inst a.chal) h0
+  let densList := (arg.inputExpressionChunks.toList.zip ev.helperEvals.toList).map
+    fun p => densT a p.1
+  have hden := lookupDenominators_eq_densT a arg ev hv
+  have hhl : ev.helperEvals.toList = ev'.2.1 := by simp [hev]
+  have hden' : Formulas.lookupDenominators ae fe ie ch θ β arg ev'.2.1 = some densList := by
+    rw [← hhl]
+    simpa [a] using hden
+  have hval_eq : Formulas.lookupValues ae fe ie ch tri θ β arg ev' =
+      some (lookupVals a ev arg) := by
+    unfold Formulas.lookupValues
+    dsimp only
+    rw [show Formulas.compress a.advice a.fixed a.inst a.chal a.theta
+        arg.tableExpressions.toList = some (compT a a.theta arg.tableExpressions) from htable]
+    rw [hsel]
+    rw [show Formulas.lookupDenominators a.advice a.fixed a.inst a.chal a.theta a.beta arg ev'.2.1
+        = some densList from by simpa [a] using hden']
+    simp
+    unfold lookupVals
+    simp only [hev]
+    have hdensDef : densList = (arg.inputExpressionChunks.toList.zip ev'.2.1).map
+        fun p => densT a p.1 := by
+      simp [densList, hhl]
+    rw [hdensDef]
+    let pairs := arg.inputExpressionChunks.toList.zip ev'.2.1
+    have hzipL : ev'.2.1.zip (pairs.map fun p => densT a p.1) =
+        pairs.map fun p => (p.2, densT a p.1) :=
+      zip_snd_dens_of_pairs (arg.inputExpressionChunks.toList) ev'.2.1
+        (fun c => densT a c)
+    rw [hzipL]
+    simp only [List.map_map, Function.comp_def]
+    have hmid : List.map (fun p : Array (Array (Expression (Fr p))) × Fr p =>
+          p.2 * (densT a p.1).prod -
+            (List.map (fun j => ((densT a p.1).eraseIdx j).prod)
+              (List.range (densT a p.1).length)).sum) pairs =
+        List.map (fun c : Array (Array (Expression (Fr p))) × Fr p =>
+          c.2 * (densT a c.1).prod - othersSum (densT a c.1)) pairs := by
+      apply List.map_congr_left
+      intro p _
+      rw [sum_eraseIdx_eq_othersSum (densT a p.1)]
+    rw [hmid]
+    simp [a, pairs, List.map_map, Function.comp_def]
+  rw [hval_eq, hres]
+
+
+/-- **All zero-safe lookups**: the Reference's zero-safe identity fold over the lookups gives
+    the own `lookupValues` walk with the same flattened values. -/
+theorem lookups_ok_zeroSafe (ae fe ie ch : Array (Fr p)) (tri : LagrangeTriple (Fr p))
+    (θ β : Fr p)
+    (pairs : List ((Fr p × List (Fr p) × Fr p × Fr p) × LogupChunkedArgument (Fr p)))
+    (ls : Array (Option ℕ × Fr p))
+    (h : ((pairs.map fun q =>
+        ((⟨q.1.1, q.1.2.1.toArray, q.1.2.2.1, q.1.2.2.2⟩ : Logup.Evals (Fr p)), q.2))).foldlM
+        (init := #[]) (fun acc pair => do
+          let es ← lookupExpressionsVia zeroSafePartials pair.1 tri.l0 tri.lLast tri.lBlind
+            θ β pair.2 ae fe ie ch
+          pure (acc ++ (es.map fun e => ((none : Option ℕ), e)))) = .ok ls) :
+    ∃ lk, pairs.mapM (fun q => Formulas.lookupValues ae fe ie ch tri θ β q.2 q.1) = some lk ∧
+      ls.toList = lk.flatten.map (none, ·) := by
+  let K := fun q : (Fr p × List (Fr p) × Fr p × Fr p) × LogupChunkedArgument (Fr p) =>
+    ((⟨q.1.1, q.1.2.1.toArray, q.1.2.2.1, q.1.2.2.2⟩ : Logup.Evals (Fr p)), q.2)
+  have H : ∀ (pairs : List ((Fr p × List (Fr p) × Fr p × Fr p) × LogupChunkedArgument (Fr p)))
+      (acc res : Array (Option ℕ × Fr p)),
+      List.foldlM (fun acc pair => do
+          let es ← lookupExpressionsVia zeroSafePartials pair.1 tri.l0 tri.lLast tri.lBlind
+            θ β pair.2 ae fe ie ch
+          pure (acc ++ (es.map fun e => ((none : Option ℕ), e)))) acc (pairs.map K) = .ok res →
+      ∃ lk, pairs.mapM (fun q => Formulas.lookupValues ae fe ie ch tri θ β q.2 q.1) = some lk ∧
+        res.toList = acc.toList ++ lk.flatten.map (none, ·) := by
+    intro pairs
+    induction pairs with
+    | nil =>
+      intro acc res h
+      simp only [List.map_nil, List.foldlM_nil, pure_eq_ok] at h
+      subst h
+      exact ⟨[], by simp [List.mapM_nil], by simp⟩
+    | cons q rest ih =>
+      intro acc res h
+      simp only [List.map_cons] at h
+      rw [List.foldlM_cons] at h
+      obtain ⟨acc', hstep, hrest⟩ := bind_eq_ok.1 h
+      obtain ⟨es, hes, hpure⟩ := bind_eq_ok.1 hstep
+      rw [pure_eq_ok] at hpure
+      subst acc'
+      have hval := lookup_ok_zeroSafe ae fe ie ch tri θ β q.2
+        (⟨q.1.1, q.1.2.1.toArray, q.1.2.2.1, q.1.2.2.2⟩ : Logup.Evals (Fr p))
+        q.1 rfl es hes
+      obtain ⟨lkRest, hlkRest, hresRest⟩ :=
+        ih (acc ++ (es.map fun e => ((none : Option ℕ), e))) res hrest
+      refine ⟨es.toList :: lkRest, ?_, ?_⟩
+      · simp [List.mapM_cons, hval, hlkRest]
+      · rw [hresRest]
+        simp only [Array.toList_append, List.flatten_cons]
+        rw [Array.toList_map, List.map_append, List.append_assoc]
+  obtain ⟨lk, hlk, hres⟩ := H pairs #[] ls (by simpa [K] using h)
+  exact ⟨lk, hlk, by simpa using hres⟩
+
 end Midfall.Security.Abstract.RowIds

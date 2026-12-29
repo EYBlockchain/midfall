@@ -34,6 +34,7 @@ namespace Midfall.Security.Abstract
 open Midfall Midfall.Halo2 Midfall.Lowering Midfall.Reference Midfall.Reference.Schedule
 open Midfall.Proofs.Algebra.Stages
 open Midfall.Proofs (bind_ok)
+open Midfall.Proofs.ZeroSafe (linearizeAtVia)
 
 variable {p : ℕ} [Fact (Nat.Prime p)] {G₁ G₂ Gₜ : Type}
   [Group G₁] [Group G₂] [Group Gₜ]
@@ -253,12 +254,13 @@ theorem rowLin_linCom (vk : VerifyingKey (Fr p) G₁) (es : Array (Option Nat ×
     linearisation); `linearizeVia_queries` (`Proofs/Algebra/Schedule/Queries.lean`, generic in
     the prime) says so once the records have the key's sizes (`rowLin_traceShape`,
     `rowLin_algebraShape`). `linearizeAt` is `linearizeVia rustPartials` by definition. -/
-theorem queries_row (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : VerifyingKey (Fr p) G₁)
-    (inst : Array (Fr p)) (hE : EnvOk E F) (hk : KeyShape vk F) (rd : Reads (Fr p) G₁)
+theorem queries_row_via (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : VerifyingKey (Fr p) G₁)
+    (inst : Array (Fr p)) (cp : ChunkPartials p) (hE : EnvOk E F) (hk : KeyShape vk F)
+    (rd : Reads (Fr p) G₁)
     (hpts : rd.pts.length = (Midfall.Gen.ProtocolPlan.ofKey vk F).points.length)
     (hev : rd.evals.length = (Midfall.Gen.ProtocolPlan.ofKey vk F).evals.length)
     (qs : Array (VerifierQuery (Fr p) G₁))
-    (h : linearizeAt E F vk inst (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd)
+    (h : linearizeAtVia cp E F vk inst (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd)
       (algebraOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk inst rd) = .ok qs) :
     (Abs.claimsOf qs).map (·.1) = (queryShape vk F).map fun s => vk.domain.rotateOmega rd.x s.2 := by
   -- Strategy: the main package's `linearizeVia_queries` (generic in the prime) gives slot and
@@ -272,12 +274,36 @@ theorem queries_row (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : Veri
   have hc : (if F.committedInstances then (solCommitted : Array (Array G₁))
       else arrayReplicate (solInstances inst).size (#[] : Array G₁)).size = 1 := by
     rw [hcom]; rfl
-  obtain ⟨h1, -⟩ := linearizeVia_queries (chunkPartials := rustPartials) (F := F) ht ha hc h
+  have hlin : Midfall.Reference.linearizeVia cp E.delta vk
+      (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd).adviceCommitments
+      (if F.committedInstances then (solCommitted : Array (Array G₁))
+        else arrayReplicate (solInstances inst).size (#[] : Array G₁))
+      (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd).y
+      (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd).beta
+      (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd).gamma
+      (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd).theta
+      (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd).trashChallenge
+      (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd).challenges
+      (algebraOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk inst rd) = .ok qs := by
+    simpa [linearizeAtVia] using h
+  obtain ⟨h1, -⟩ := linearizeVia_queries (chunkPartials := cp) (F := F) ht ha hc hlin
   have h2 := congrArg (List.map Prod.snd) h1
   simp only [List.map_map] at h2
   unfold Abs.claimsOf
   rw [List.map_map]
   exact h2
+
+theorem queries_row (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : VerifyingKey (Fr p) G₁)
+    (inst : Array (Fr p)) (hE : EnvOk E F) (hk : KeyShape vk F) (rd : Reads (Fr p) G₁)
+    (hpts : rd.pts.length = (Midfall.Gen.ProtocolPlan.ofKey vk F).points.length)
+    (hev : rd.evals.length = (Midfall.Gen.ProtocolPlan.ofKey vk F).evals.length)
+    (qs : Array (VerifierQuery (Fr p) G₁))
+    (h : linearizeAt E F vk inst (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd)
+      (algebraOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk inst rd) = .ok qs) :
+    (Abs.claimsOf qs).map (·.1) = (queryShape vk F).map fun s => vk.domain.rotateOmega rd.x s.2 := by
+  exact queries_row_via E F vk inst (rustPartials (p := p)) hE hk rd hpts hev qs
+    (by simpa [Midfall.Proofs.ZeroSafe.linearizeAtVia_rust] using h)
+
 
 /-- **M7, M8. In words.** The last claim of `linearize` is the linearisation: at `x`, with the
     commitment `linComOf` (limbs and fixed commitments weighted as the own formula says) and the
@@ -291,23 +317,24 @@ theorem queries_row (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : Veri
     `x`, with value `− Σ` over the untagged values (`rowLin_linCom`); a column with no tagged
     value has scalar 0 in `linComOf`, which multiplies by the identity. The sums by position are
     the batches of `Proofs/Quotient/Fold.lean` (`rowLin_batched`). -/
-theorem linLast_row (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : VerifyingKey (Fr p) G₁)
-    (inst : Array (Fr p)) (tr : VerifierTrace (Fr p) G₁) (alg : Verifier.AlgebraRead (Fr p) G₁)
+theorem linLast_row_via (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : VerifyingKey (Fr p) G₁)
+    (inst : Array (Fr p)) (cp : ChunkPartials p) (tr : VerifierTrace (Fr p) G₁)
+    (alg : Verifier.AlgebraRead (Fr p) G₁)
     (qs : Array (VerifierQuery (Fr p) G₁)) (ids : Array (Option Nat × Fr p))
     (hxn : alg.xn = alg.x ^ vk.n) (hsf : alg.splittingFactor = alg.x ^ (vk.n - 1))
-    (hids : partiallyEvaluateIdentities E.delta vk alg.fixedEvals alg.instanceEvals
+    (hids : partiallyEvaluateIdentitiesVia cp E.delta vk alg.fixedEvals alg.instanceEvals
       alg.adviceEvals (alg.permutationsEvaluated.map (·.sets))
       (alg.lookupsEvaluated.map (·.map (·.evaluated)))
       (alg.trashcansEvaluated.map (·.map (·.evaluated))) alg.permutationsCommon alg.x alg.xn
       tr.beta tr.gamma tr.theta tr.trashChallenge tr.challenges = .ok ids)
-    (h : linearizeAt E F vk inst tr alg = .ok qs) :
+    (h : linearizeAtVia cp E F vk inst tr alg = .ok qs) :
     (Abs.claimsOf qs).getLast? = some (alg.x,
       Abs.linComOf vk alg.x tr.y alg.quotientLimbComs.toList ids, Abs.linEvalOf tr.y ids) := by
   -- Strategy: cut `linearize` into its three binds; the first is `hids`, so its values are
   -- `ids`; the last bind (`collectQueries`) ends its list with the query of the second
   -- (`computeLinearizationCommitment`), which `rowLin_linCom` computes; the own formulas are the
   -- same sums written by position (`rowLin_batched`), with `xn = x^n` and `sf = x^(n−1)`.
-  unfold linearizeAt Verifier.linearize at h
+  unfold linearizeAtVia Midfall.Reference.linearizeVia at h
   obtain ⟨es, hes, h⟩ := bind_ok h
   obtain ⟨lq, hlq, h⟩ := bind_ok h
   obtain rfl : es = ids := Except.ok.inj (hes.symm.trans hids)
@@ -335,6 +362,23 @@ theorem linLast_row (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : Veri
 
 
 /-! ### The named reads and the own slot formulas -/
+
+theorem linLast_row (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : VerifyingKey (Fr p) G₁)
+    (inst : Array (Fr p)) (tr : VerifierTrace (Fr p) G₁) (alg : Verifier.AlgebraRead (Fr p) G₁)
+    (qs : Array (VerifierQuery (Fr p) G₁)) (ids : Array (Option Nat × Fr p))
+    (hxn : alg.xn = alg.x ^ vk.n) (hsf : alg.splittingFactor = alg.x ^ (vk.n - 1))
+    (hids : partiallyEvaluateIdentities E.delta vk alg.fixedEvals alg.instanceEvals
+      alg.adviceEvals (alg.permutationsEvaluated.map (·.sets))
+      (alg.lookupsEvaluated.map (·.map (·.evaluated)))
+      (alg.trashcansEvaluated.map (·.map (·.evaluated))) alg.permutationsCommon alg.x alg.xn
+      tr.beta tr.gamma tr.theta tr.trashChallenge tr.challenges = .ok ids)
+    (h : linearizeAt E F vk inst tr alg = .ok qs) :
+    (Abs.claimsOf qs).getLast? = some (alg.x,
+      Abs.linComOf vk alg.x tr.y alg.quotientLimbComs.toList ids, Abs.linEvalOf tr.y ids) := by
+  exact linLast_row_via E F vk inst (rustPartials (p := p)) tr alg qs ids hxn hsf
+    (by simpa [Midfall.Proofs.ZeroSafe.partiallyEvaluateIdentitiesVia_rust] using hids)
+    (by simpa [Midfall.Proofs.ZeroSafe.linearizeAtVia_rust] using h)
+
 
 /-- The evaluation arrays of `algebraOf`, rewritten by `algebraOf_named`, give the named-read
     descriptions needed by the slot formulas: advice, sigma, fixed, trash, lookups and permutation
@@ -1155,10 +1199,11 @@ theorem rowLin_mapM_ok_mem {α β : Type} {f : α → Except Fault β} {l : List
 /-- Successful linearization checks the two query-column bounds used by the own commitment
     formulas. The advice bound comes from the advice commitment read; the fixed bound comes from
     the fixed key commitment read. -/
-theorem rowLin_queryBounds (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
-    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (hk : KeyShape vk F)
+theorem rowLin_queryBounds_via (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (cp : ChunkPartials p)
+    (hk : KeyShape vk F)
     (rd : Reads (Fr p) G₁) (qs : Array (VerifierQuery (Fr p) G₁))
-    (h : linearizeAt E F vk inst (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd)
+    (h : linearizeAtVia cp E F vk inst (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd)
       (algebraOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk inst rd) = .ok qs) :
     (∀ e ∈ vk.cs.adviceQueries, e.1.index < vk.cs.numAdviceColumns) ∧
       (∀ e ∈ vk.cs.fixedQueries, vk.cs.hasSimpleSelectorCol e.1.index = false →
@@ -1170,7 +1215,7 @@ theorem rowLin_queryBounds (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
       else arrayReplicate (solInstances inst).size (#[] : Array G₁)).size = 1 := by
     rw [hcom]
     rfl
-  unfold linearizeAt Verifier.linearize at h
+  unfold linearizeAtVia Midfall.Reference.linearizeVia at h
   obtain ⟨es, hes, h⟩ := bind_ok h
   obtain ⟨lc, hlc, h⟩ := bind_ok h
   obtain ⟨ci, hci⟩ := eq_singleton hc
@@ -1237,6 +1282,18 @@ theorem rowLin_queryBounds (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
       | some c => rw [hg] at hcom; cases hcom; rfl
     have hget : vk.fixedCommitments[e.1.index]? = some com := by simpa using hget0
     exact (Array.getElem?_eq_some_iff.mp hget).1
+
+theorem rowLin_queryBounds (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (hk : KeyShape vk F)
+    (rd : Reads (Fr p) G₁) (qs : Array (VerifierQuery (Fr p) G₁))
+    (h : linearizeAt E F vk inst (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd)
+      (algebraOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk inst rd) = .ok qs) :
+    (∀ e ∈ vk.cs.adviceQueries, e.1.index < vk.cs.numAdviceColumns) ∧
+      (∀ e ∈ vk.cs.fixedQueries, vk.cs.hasSimpleSelectorCol e.1.index = false →
+        e.1.index < vk.fixedCommitments.size) := by
+  exact rowLin_queryBounds_via E F vk inst (rustPartials (p := p)) hk rd qs
+    (by simpa [Midfall.Proofs.ZeroSafe.linearizeAtVia_rust] using h)
+
 
 /-- The commitment named by a slot: proof commitments are read by name, committed instances are
     the identity, and fixed and sigma commitments come from the key. This is the `some`-slot case of
@@ -1881,6 +1938,23 @@ theorem rowLin_slotCommitment_of_mem (vk : VerifyingKey (Fr p) G₁) (F : Featur
     successful `linearizeAt` returns only queries satisfying `Opening.LabelsCover`. This is
     `labelsCover_linearizeVia` at Rust's partial products (`linearizeVia_rust`), rewritten through
     the definition of `linearizeAt`. -/
+theorem linearize_labelsCover_via (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (cp : ChunkPartials p)
+    (tr : VerifierTrace (Fr p) G₁)
+    (alg : Verifier.AlgebraRead (Fr p) G₁) (qs : Array (VerifierQuery (Fr p) G₁))
+    (ht : TraceShape vk tr) (ha : AlgebraShape vk (committedColumns F) alg)
+    (hc : (if F.committedInstances then (solCommitted : Array (Array G₁))
+      else arrayReplicate (solInstances inst).size (#[] : Array G₁)).size = 1)
+    (h : linearizeAtVia cp E F vk inst tr alg = .ok qs) :
+    ∀ k : Fin qs.size, Midfall.Security.Opening.LabelsCover qs[k].commitment := by
+  have h' : Midfall.Reference.linearizeVia cp
+      E.delta vk tr.adviceCommitments
+      (if F.committedInstances then (solCommitted : Array (Array G₁))
+        else arrayReplicate (solInstances inst).size (#[] : Array G₁))
+      tr.y tr.beta tr.gamma tr.theta tr.trashChallenge tr.challenges alg = .ok qs := by
+    simpa [linearizeAtVia] using h
+  exact Midfall.Security.Opening.labelsCover_linearizeVia ht ha hc h'
+
 theorem linearize_labelsCover (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (tr : VerifierTrace (Fr p) G₁)
     (alg : Verifier.AlgebraRead (Fr p) G₁) (qs : Array (VerifierQuery (Fr p) G₁))
@@ -1889,16 +1963,9 @@ theorem linearize_labelsCover (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
       else arrayReplicate (solInstances inst).size (#[] : Array G₁)).size = 1)
     (h : linearizeAt E F vk inst tr alg = .ok qs) :
     ∀ k : Fin qs.size, Midfall.Security.Opening.LabelsCover qs[k].commitment := by
-  have h' : Midfall.Reference.linearizeVia (Midfall.Reference.rustPartials (p := p))
-      E.delta vk tr.adviceCommitments
-      (if F.committedInstances then (solCommitted : Array (Array G₁))
-        else arrayReplicate (solInstances inst).size (#[] : Array G₁))
-      tr.y tr.beta tr.gamma tr.theta tr.trashChallenge tr.challenges alg = .ok qs := by
-    unfold linearizeAt at h
-    rw [show Midfall.Reference.linearizeVia Midfall.Reference.rustPartials (p := p) =
-      Verifier.linearize from Midfall.Proofs.ZeroSafe.linearizeVia_rust]
-    exact h
-  exact Midfall.Security.Opening.labelsCover_linearizeVia ht ha hc h'
+  exact linearize_labelsCover_via E F vk inst (rustPartials (p := p)) tr alg qs ht ha hc
+    (by simpa [Midfall.Proofs.ZeroSafe.linearizeAtVia_rust] using h)
+
 
 /-- The group value of a query's commitment, as the Reference uses it. -/
 def rowLin_queryVal (v : VerifierQuery (Fr p) G₁) : Fr p × Option G₁ :=
@@ -2187,8 +2254,9 @@ set_option maxHeartbeats 1600000 in
     values of the collected queries: when the opening claims of `linearize` have the
     last claim `(x, linCom, linEval)`, the own `claimsOf` formula on the parsed proof returns
     exactly the claims of the query vector. -/
-theorem rowLin_claimsOf_eq (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
-    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (hk : KeyShape vk F)
+theorem rowLin_claimsOf_eq_via (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (cp : ChunkPartials p)
+    (hk : KeyShape vk F)
     (rd : Reads (Fr p) G₁) (pr : Abs.Proof (Fr p) G₁)
     (qs : Array (VerifierQuery (Fr p) G₁)) (x : Fr p) (linCom : G₁) (linEval : Fr p) (Gx : G₁)
     (hx : x = rd.x)
@@ -2200,7 +2268,7 @@ theorem rowLin_claimsOf_eq (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (hadv : ∀ e ∈ vk.cs.adviceQueries, e.1.index < vk.cs.numAdviceColumns)
     (hfix : ∀ e ∈ vk.cs.fixedQueries, vk.cs.hasSimpleSelectorCol e.1.index = false →
       e.1.index < vk.fixedCommitments.size)
-    (hlin : linearizeAt E F vk inst (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd)
+    (hlin : linearizeAtVia cp E F vk inst (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd)
       (algebraOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk inst rd) = .ok qs)
     (hlast : (Abs.claimsOf qs).getLast? = some (x, Gx, linEval))
     (hGx : Gx = linCom) :
@@ -2210,7 +2278,7 @@ theorem rowLin_claimsOf_eq (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     unfold Schedule.committedColumns; rw [hk.trace.committed]; rfl
   -- the actual linearization query
   have hlin' := hlin
-  unfold linearizeAt Verifier.linearize at hlin'
+  unfold linearizeAtVia Midfall.Reference.linearizeVia at hlin'
   obtain ⟨es, hes, hlin'⟩ := bind_ok hlin'
   obtain ⟨lc, hlc, hq⟩ := bind_ok hlin'
   -- the shape split and its front part
@@ -2247,7 +2315,7 @@ theorem rowLin_claimsOf_eq (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
       else arrayReplicate (solInstances inst).size (#[] : Array G₁)).size = 1 := by
     rw [hk.trace.committed]; rfl
   obtain ⟨hseen_qs, front0, lin0, hqs0, hfront0some⟩ :=
-    linearizeVia_queries (chunkPartials := rustPartials (p := p)) (F := F) ht ha hcc hlin
+    linearizeVia_queries (chunkPartials := cp) (F := F) ht ha hcc hlin
   have hlast_lc : qs.toList.getLast? = some lc := by
     rw [hqslist, List.getLast?_concat]
   have hlast_lin : qs.toList.getLast? = some lin0 := by
@@ -2364,17 +2432,40 @@ theorem rowLin_claimsOf_eq (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     simp
   rw [hfinal, hAbs]
 
-set_option maxHeartbeats 1200000 in
-/-- **The value of a slotted query is its slot's named point.** On the records made by name and
-    a successful `linearize`, every query whose commitment has a slot denotes the named point of
-    that slot, independently of the query. -/
-theorem rowLin_refVal_of_slot (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+theorem rowLin_claimsOf_eq (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (hk : KeyShape vk F)
-    (rd : Reads (Fr p) G₁) (qs : Array (VerifierQuery (Fr p) G₁))
+    (rd : Reads (Fr p) G₁) (pr : Abs.Proof (Fr p) G₁)
+    (qs : Array (VerifierQuery (Fr p) G₁)) (x : Fr p) (linCom : G₁) (linEval : Fr p) (Gx : G₁)
+    (hx : x = rd.x)
+    (hcom : pr.coms.take (Midfall.Gen.ProtocolPlan.ofKey vk F).commitments.length =
+      (Midfall.Gen.ProtocolPlan.ofKey vk F).commitments.map (fun s =>
+        rd.ptNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.com s)))
+    (hlen : rd.evals.length = (Midfall.Gen.ProtocolPlan.ofKey vk F).evals.length)
+    (hev : pr.evals = rd.evals)
     (hadv : ∀ e ∈ vk.cs.adviceQueries, e.1.index < vk.cs.numAdviceColumns)
     (hfix : ∀ e ∈ vk.cs.fixedQueries, vk.cs.hasSimpleSelectorCol e.1.index = false →
       e.1.index < vk.fixedCommitments.size)
     (hlin : linearizeAt E F vk inst (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd)
+      (algebraOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk inst rd) = .ok qs)
+    (hlast : (Abs.claimsOf qs).getLast? = some (x, Gx, linEval))
+    (hGx : Gx = linCom) :
+    Formulas.claimsOf vk F x pr linCom linEval = some (Abs.claimsOf qs) := by
+  exact rowLin_claimsOf_eq_via E F vk inst (rustPartials (p := p)) hk rd pr qs x linCom
+    linEval Gx hx hcom hlen hev hadv hfix (by simpa [Midfall.Proofs.ZeroSafe.linearizeAtVia_rust] using hlin) hlast hGx
+
+
+set_option maxHeartbeats 1200000 in
+/-- **The value of a slotted query is its slot's named point.** On the records made by name and
+    a successful `linearize`, every query whose commitment has a slot denotes the named point of
+    that slot, independently of the query. -/
+theorem rowLin_refVal_of_slot_via (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (cp : ChunkPartials p)
+    (hk : KeyShape vk F)
+    (rd : Reads (Fr p) G₁) (qs : Array (VerifierQuery (Fr p) G₁))
+    (hadv : ∀ e ∈ vk.cs.adviceQueries, e.1.index < vk.cs.numAdviceColumns)
+    (hfix : ∀ e ∈ vk.cs.fixedQueries, vk.cs.hasSimpleSelectorCol e.1.index = false →
+      e.1.index < vk.fixedCommitments.size)
+    (hlin : linearizeAtVia cp E F vk inst (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd)
       (algebraOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk inst rd) = .ok qs) :
     ∀ q ∈ qs.toList, ∀ slot, slotOf q.commitment = some slot →
       Midfall.Security.Opening.refVal q.commitment = rowLin_slotPoint vk F rd slot := by
@@ -2382,7 +2473,7 @@ theorem rowLin_refVal_of_slot (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
   have hF : Schedule.committedColumns F = 1 := by
     unfold Schedule.committedColumns; rw [hk.trace.committed]; rfl
   have hlin' := hlin
-  unfold linearizeAt Verifier.linearize at hlin'
+  unfold linearizeAtVia Midfall.Reference.linearizeVia at hlin'
   obtain ⟨es, hes, hlin'⟩ := bind_ok hlin'
   obtain ⟨lc, hlc, hq⟩ := bind_ok hlin'
   obtain ⟨shape, hshape_eq, hshape_some⟩ : ∃ shape : List QueryShape,
@@ -2419,7 +2510,7 @@ theorem rowLin_refVal_of_slot (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
       else arrayReplicate (solInstances inst).size (#[] : Array G₁)).size = 1 := by
     rw [hk.trace.committed]; rfl
   obtain ⟨hseen_qs, front0, lin0, hqs0, hfront0some⟩ :=
-    linearizeVia_queries (chunkPartials := rustPartials (p := p)) (F := F) ht ha hcc hlin
+    linearizeVia_queries (chunkPartials := cp) (F := F) ht ha hcc hlin
   have hlast_lc : qs.toList.getLast? = some lc := by
     rw [hqslist, List.getLast?_concat]
   have hlast_lin : qs.toList.getLast? = some lin0 := by
@@ -2480,5 +2571,19 @@ theorem rowLin_refVal_of_slot (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     rw [hq_lc] at hslot
     rw [hlc_slot] at hslot
     cases hslot
+
+theorem rowLin_refVal_of_slot (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (hk : KeyShape vk F)
+    (rd : Reads (Fr p) G₁) (qs : Array (VerifierQuery (Fr p) G₁))
+    (hadv : ∀ e ∈ vk.cs.adviceQueries, e.1.index < vk.cs.numAdviceColumns)
+    (hfix : ∀ e ∈ vk.cs.fixedQueries, vk.cs.hasSimpleSelectorCol e.1.index = false →
+      e.1.index < vk.fixedCommitments.size)
+    (hlin : linearizeAt E F vk inst (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd)
+      (algebraOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk inst rd) = .ok qs) :
+    ∀ q ∈ qs.toList, ∀ slot, slotOf q.commitment = some slot →
+      Midfall.Security.Opening.refVal q.commitment = rowLin_slotPoint vk F rd slot := by
+  exact rowLin_refVal_of_slot_via E F vk inst (rustPartials (p := p)) hk rd qs hadv hfix
+    (by simpa [Midfall.Proofs.ZeroSafe.linearizeAtVia_rust] using hlin)
+
 
 end Midfall.Security.Abstract

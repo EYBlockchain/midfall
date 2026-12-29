@@ -5298,15 +5298,15 @@ private theorem c_tm_pure_ok {A : Type} {x a : A} {t t' : Transcript}
 
 /-- **The number of point-set evaluations of `phaseA` is the key's `pointSetCount`** whenever the
     first half (with shapes) and `linearizeAt` succeeded. -/
-theorem phaseA_qEvalSets_size (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+theorem phaseA_qEvalSets_size_via (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (H : Hash)
     (ms : List (Msg (Fr p) G₁))
     (hE : EnvOk E F) (hk : KeyShape vk F)
     (tr : VerifierTrace (Fr p) G₁) (alg : Verifier.AlgebraRead (Fr p) G₁)
     (t₁ : Transcript)
     (hrun : runUpToAlgebra E H F vk inst (msgsWire E ms) = .ok ((tr, alg), t₁))
-    (qs : Array (VerifierQuery (Fr p) G₁))
-    (hlin : linearizeAt E F vk inst tr alg = .ok qs)
+    (qs : Array (VerifierQuery (Fr p) G₁)) (cp : ChunkPartials p)
+    (hlin : Midfall.Proofs.ZeroSafe.linearizeAtVia cp E F vk inst tr alg = .ok qs)
     (a : MultiPrepare.PhaseA (Fr p) G₁) (t₂ : Transcript)
     (hA : (phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F false qs).run t₁ =
       .ok (a, t₂)) :
@@ -5321,16 +5321,15 @@ theorem phaseA_qEvalSets_size (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (reads_firstHalf (p := p) (G₁ := G₁) E.g1 F vk inst)
       (Transcript.initWithHash H (msgsWire E ms)) t₁ (tr, alg) hfirst
   obtain ⟨htrShape, halgShape⟩ := hshape
-  have hlinVia : linearizeVia (rustPartials (p := p)) E.delta vk tr.adviceCommitments
+  have hlinVia : linearizeVia cp E.delta vk tr.adviceCommitments
       solCommitted tr.y tr.beta tr.gamma tr.theta tr.trashChallenge tr.challenges alg =
         .ok qs := by
-    rw [Midfall.Proofs.ZeroSafe.linearizeVia_rust]
     have h := hlin
-    unfold linearizeAt at h
+    unfold Midfall.Proofs.ZeroSafe.linearizeAtVia at h
     rw [hE.committed] at h
     simpa only [ite_true] using h
   obtain ⟨hs, front, lin, hfl, hfront⟩ :=
-    linearizeVia_queries (chunkPartials := rustPartials (p := p)) (p := p)
+    linearizeVia_queries (chunkPartials := cp) (p := p)
       htrShape halgShape (committed := solCommitted) rfl hlinVia
   -- extract the grouping and buildQ from phaseA's success
   unfold phaseA at hA
@@ -5347,6 +5346,31 @@ theorem phaseA_qEvalSets_size (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
   have hqe := buildQ_size (G₂ := G₂) (Gₜ := Gₜ) (F := F) (fc := E.field)
     (x1 := x1) (cm := cm) (pointSets := ps) (r := (qc, qe, pts)) hbuild
   simpa [hqe, hcount]
+
+theorem phaseA_qEvalSets_size (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (H : Hash)
+    (ms : List (Msg (Fr p) G₁))
+    (hE : EnvOk E F) (hk : KeyShape vk F)
+    (tr : VerifierTrace (Fr p) G₁) (alg : Verifier.AlgebraRead (Fr p) G₁)
+    (t₁ : Transcript)
+    (hrun : runUpToAlgebra E H F vk inst (msgsWire E ms) = .ok ((tr, alg), t₁))
+    (qs : Array (VerifierQuery (Fr p) G₁))
+    (hlin : linearizeAt E F vk inst tr alg = .ok qs)
+    (a : MultiPrepare.PhaseA (Fr p) G₁) (t₂ : Transcript)
+    (hA : (phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F false qs).run t₁ =
+      .ok (a, t₂)) :
+    a.qEvalSets.size = pointSetCount vk F := by
+  exact phaseA_qEvalSets_size_via E F vk inst H ms hE hk tr alg t₁ hrun qs
+    (rustPartials (p := p)) (by
+      unfold Midfall.Proofs.ZeroSafe.linearizeAtVia
+      rw [hE.committed]
+      simp only [ite_true]
+      rw [Midfall.Proofs.ZeroSafe.linearizeVia_rust]
+      have h := hlin
+      unfold linearizeAt at h
+      rw [hE.committed] at h
+      simpa only [ite_true] using h) a t₂ hA
+
 
 /-- Running `prepareUpToAlgebra` on a successful `parseTrace` reduces to the `readAlgebra`
     outcome (the committed-instance check passes in the deployed shape). -/

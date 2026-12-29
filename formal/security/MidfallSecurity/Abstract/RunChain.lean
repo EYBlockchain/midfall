@@ -270,14 +270,15 @@ theorem tm_pure_ok2 {A : Type} {x a : A} {t t' : Transcript}
     the evaluation round; phase A squeezes twice, phase B reads one point, squeezes, reads one
     scalar per point set, phase C squeezes and reads one point; no byte is left, so the number of
     point sets read is the schedule's `pointSetCount`. -/
-theorem challenge_eq_open (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+theorem challenge_eq_open_via (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
     (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p))
     (ms : List (Msg (Fr p) G₁)) (hE : EnvOk E F) (hk : KeyShape vk F)
     (hms : ms.map Msg.slot = schedule vk F) (hni : inst.size < 2 ^ 31)
     (tr : VerifierTrace (Fr p) G₁) (alg : Verifier.AlgebraRead (Fr p) G₁)
-    (qs : Array (VerifierQuery (Fr p) G₁)) (a : MultiPrepare.PhaseA (Fr p) G₁)
+    (qs : Array (VerifierQuery (Fr p) G₁)) (cp : ChunkPartials p)
+    (a : MultiPrepare.PhaseA (Fr p) G₁)
     (b : MultiPrepare.PhaseB (Fr p) G₁) (c : MultiPrepare.PhaseC (Fr p) G₁ G₂ Gₜ)
-    (hrun : Abs.RunOk E H F params vk inst ms tr alg qs a b c) :
+    (hrun : Abs.RunOkVia cp E H F params vk inst ms tr alg qs a b c) :
     a.x1 = (Abs.challenges H E F vk inst ms).x1 ∧ a.x2 = (Abs.challenges H E F vk inst ms).x2 ∧
       b.x3 = (Abs.challenges H E F vk inst ms).x3 ∧ c.x4 = (Abs.challenges H E F vk inst ms).x4 ∧
       b.fCom = (Abs.parse vk F ms).fCom ∧ b.qEvalsOnX3 = (Abs.parse vk F ms).qEvals ∧
@@ -427,7 +428,7 @@ theorem challenge_eq_open (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Fea
   have hax2 : a.x2 = rd.x2 := by
     rw [← hrecA]; exact hx2eq
   have hqsize : a.qEvalSets.size = pointSetCount vk F :=
-    phaseA_qEvalSets_size E F vk inst H ms hE hk tr alg t₁ hrun1 qs hrun.lin a t₂ hA'
+    phaseA_qEvalSets_size_via E F vk inst H ms hE hk tr alg t₁ hrun1 qs cp hrun.lin a t₂ hA'
   have hrdF : rd.ptNamed P0 .fCom = fCom0 := by
     have h := congrArg (fun o : OpenReads (Fr p) G₁ => o.fCom) hopen
     simpa [Reads.opening, bOpen] using h
@@ -599,6 +600,22 @@ theorem challenge_eq_open (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Fea
   · exact hbfCom.trans hparseFCom.symm
   · exact hbq.trans hparseQ.symm
   · exact hcpi.trans hparsePi.symm
+
+
+theorem challenge_eq_open (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p))
+    (ms : List (Msg (Fr p) G₁)) (hE : EnvOk E F) (hk : KeyShape vk F)
+    (hms : ms.map Msg.slot = schedule vk F) (hni : inst.size < 2 ^ 31)
+    (tr : VerifierTrace (Fr p) G₁) (alg : Verifier.AlgebraRead (Fr p) G₁)
+    (qs : Array (VerifierQuery (Fr p) G₁)) (a : MultiPrepare.PhaseA (Fr p) G₁)
+    (b : MultiPrepare.PhaseB (Fr p) G₁) (c : MultiPrepare.PhaseC (Fr p) G₁ G₂ Gₜ)
+    (hrun : Abs.RunOk E H F params vk inst ms tr alg qs a b c) :
+    a.x1 = (Abs.challenges H E F vk inst ms).x1 ∧ a.x2 = (Abs.challenges H E F vk inst ms).x2 ∧
+      b.x3 = (Abs.challenges H E F vk inst ms).x3 ∧ c.x4 = (Abs.challenges H E F vk inst ms).x4 ∧
+      b.fCom = (Abs.parse vk F ms).fCom ∧ b.qEvalsOnX3 = (Abs.parse vk F ms).qEvals ∧
+      c.pi = (Abs.parse vk F ms).pi := by
+  exact challenge_eq_open_via E H F params vk inst ms hE hk hms hni tr alg qs
+    (rustPartials (p := p)) a b c ⟨hrun.runs, hrun.lin, hrun.check⟩
 
 
 end Midfall.Security.Abstract
