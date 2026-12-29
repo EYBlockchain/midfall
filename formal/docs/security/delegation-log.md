@@ -103,3 +103,17 @@ everything over its commit. Not merged; the worktrees are kept.
 - Step 1 statement changes applied: C12 definitions in `Abstract/Formulas.lean` (and `Abs.Proof` moved there), C17 (T12), C18 (`inst.size < 2^31`), C19 (`badSet`, `roundDegree`, `BadSetsSmall`), C20 (concrete T6), C21 (remove `Statements.All`); baseline recorded with `freeze.py record`.
 - W7.G2a: `Assembly/Game.lean` added; `refProtocol`, `init_size`, `init_prefix`, schedule-shaped `block_inj`, `digest_fibre_bound` proved; unconditional `block_inj` refuted (`not_block_inj_off_schedule`, `encode_one_eq_four_zeros`), proposal C25 written; commit 4c11b030.
 - W7.T2 stages: `honestMsgs_schedule` (S0) and `firstHalf_ok` (S2) proved in `Completeness/Stages.lean`; S4a `opening_run` and S3 `linearize_ok` found false (raw vs sorted point sets, weak `QueriesHonest`, missing fixed-query/phase bounds in `KeyOf`); proposal C26 written; `opening_stage_corrected` stated.
+
+## 2026-12-29, layer-A T1 completion (DeepSeek V4.1 Flash)
+
+- W7.A6/A7 (C12): `Abstract/RowLinearize.lean` now proves `rowLin_claimsOf_eq` (own `Formulas.claimsOf`
+  equals `Abs.claimsOf` on collected queries), `rowLin_refVal_of_slot`, the collect-values block
+  lemmas (`rowLin_perm_values`, `rowLin_lookup_values`, `rowLin_sigma_values`,
+  `rowLin_collect_values`), and prefix variants of the slot-commitment helpers; commits 47284db0.
+- `Abstract/RunChain.lean`: `run_reads` proved via `run_reads_strong`; `challenge_eq_open` proved by
+  connecting `openT_run_of_slots`, `OpenSteps`, and phases A/B/C; commit 4f9996f8.
+- `Abstract/Refinement.lean`: `verify_refines_abs` fully proved, no `sorry`; `#print axioms` gives
+  exactly `[propext, Classical.choice, Quot.sound]`.
+- Remaining root `sorry`: `Abstract/Chain.lean:verify_congr_of_queries` and the two false/blocked
+  `Completeness/Stages.lean` stages (C26). Unimported modules still have
+  `Assembly/Identities.lean:identities_values` and the two false `Code/NoPanic.lean` stages (C24).
