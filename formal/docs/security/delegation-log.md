@@ -239,3 +239,14 @@ everything over its commit. Not merged; the worktrees are kept.
   hypotheses, being proved in parallel).
 - Root `lake build` succeeds (20003 jobs) and `freeze.py check` is OK after these additions.
 
+- `Assembly/LookupBridge.lean` (parallel subagent, commit c9fe6d62): chunked LogUp row bridge;
+  `thetaBad_subset_badTheta_chunked`, `badTheta_chunked_subset_thetaBad` (under WidthUniform),
+  `chunked_helper_merge`, `badBeta_chunked_subset_logupBetaBad[_extractEnv]`, plus the
+  kernel-checked counterexample `not_logupBetaBad_subset_badBeta_chunked_at`.
+- `Assembly/OpeningExplain.lean` (parallel subagent, commit 15434bf7): `polyAtSlot_spec`,
+  `linPolyOf_commit`, `explainedAbs_opening`, `fCom_eq_commit_poly`,
+  `pi_eq_commit_pointPolyOf` (all take `hfixSize` and `hqLimbs` explicitly).
+- `Assembly/SoundCoreAux.lean`: `quotientLimbsC_eq_of_keyOf`, `x_pow_ne_one_of_not_badX`,
+  `outcome_of_mem_permBetaBad`, `outcome_of_mem_permGammaBad`,
+  `outcome_of_mem_chunked_badBeta`.
+
