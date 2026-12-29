@@ -4608,6 +4608,274 @@ theorem readAlgebra_stage (E : VerifierEnv p G₁ G₂ Gₜ) (H H' : Hash) (F : 
     exact hTailOut
   exact ⟨rdFull, sFull, hAlgH, hAlgH', hOut⟩
 
+/-- `wrapI32` always returns a value below `2^31`. -/
+theorem wrapI32_lt (x : Int) : Permutation.wrapI32 x < 2147483648 := by
+  unfold Permutation.wrapI32
+  dsimp only
+  split
+  · assumption
+  · have h : x % 4294967296 < 4294967296 := Int.emod_lt_of_pos x (by norm_num)
+    omega
+
+/-- Without the `i32` bound, the instance-evaluation window still has fewer than `2^31`
+    rotations (`wrapI32` keeps the low 31 bits). -/
+theorem window_rotations_len_lt (n : Nat) :
+    ((if Permutation.wrapI32 (Permutation.asI32 n + 0) > Permutation.negI32 0 then
+      (List.range ((Permutation.wrapI32 (Permutation.asI32 n + 0) -
+        Permutation.negI32 0).toNat)).map (fun i => Permutation.negI32 0 + (i : Int))
+      else [])).length < 2 ^ 31 := by
+  have h0 : Permutation.negI32 (0 : Int) = 0 := by decide
+  have hlt : Permutation.wrapI32 (Permutation.asI32 n + 0) < 2147483648 :=
+    wrapI32_lt _
+  by_cases hcond : Permutation.wrapI32 (Permutation.asI32 n + 0) > Permutation.negI32 0
+  · rw [ite_eq_left hcond]
+    simp only [List.pure_def, List.bind_eq_flatMap, List.length_map, List.length_flatMap,
+      List.length_cons, List.length_nil, zero_add, List.map_const', List.length_range,
+      List.sum_replicate, smul_eq_mul, mul_one, h0]
+    omega
+  · rw [ite_eq_right hcond]
+    simp
+
+/-- A successful map in the transcript monad has a successful run for every element of its
+    list (at some intermediate transcript). -/
+theorem tm_mapM_ok_mem {A B : Type} {f : A → TranscriptM B} :
+    ∀ {l : List A} {t t' : Transcript} {bs : List B},
+      (l.mapM f).run t = .ok (bs, t') → ∀ a ∈ l, ∃ ta b tb, (f a).run ta = .ok (b, tb)
+  | [], t, t', bs, h, a, ha => by simp at ha
+  | x :: l, t, t', bs, h, a, ha => by
+    rw [List.mapM_cons] at h
+    rw [StateT.run_bind] at h
+    cases hx : (f x).run t with
+    | error e => rw [hx] at h; cases h
+    | ok p =>
+      obtain ⟨b, t1⟩ := p
+      rw [hx] at h
+      change ((l.mapM f >>= fun ys => pure (b :: ys)).run t1) = .ok (bs, t') at h
+      rw [StateT.run_bind] at h
+      cases hl : (l.mapM f).run t1 with
+      | error e => rw [hl] at h; cases h
+      | ok q =>
+        obtain ⟨ys, t2⟩ := q
+        rw [hl] at h
+        simp only [StateT.run, StateT.pure, Pure.pure, Except.pure, Except.bind, bind,
+          Except.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        rcases List.mem_cons.mp ha with rfl | ha'
+        · exact ⟨t, b, t1, hx⟩
+        · exact tm_mapM_ok_mem hl a ha'
+
+/-- **A successful `readAlgebra` with a public-column instance query implies
+    `inst.size < 2^31`**: the slice check at `verifier.rs:370` requires the window to cover
+    all public inputs, and the window has fewer than `2^31` rotations. -/
+theorem readAlgebraTail_success_hni (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p))
+    (perms : Array (Permutation.Committed G₁))
+    (lookups : Array (Array (Logup.Committed G₁)))
+    (trash : Array (Array (Trash.Committed G₁)))
+    (limbs : Array G₁) (x : Fr p) (t t' : Transcript) (alg : Verifier.AlgebraRead (Fr p) G₁)
+    (hrot : ∀ e ∈ vk.cs.instanceQueries.toList, e.2.int = 0)
+    (hinst : ∀ e ∈ vk.cs.instanceQueries.toList, e.1.index < 2)
+    (e : Column × Rotation) (he : e ∈ vk.cs.instanceQueries.toList)
+    (hpub : ¬ e.1.index < 1)
+    (hrun : (readAlgebraTail (p := p) E.g1 F vk perms lookups trash 1 1
+      (solInstances inst) limbs x).run t = .ok (alg, t')) :
+    inst.size < 2 ^ 31 := by
+  unfold readAlgebraTail at hrun
+  simp only [rotBounds_zero _ hrot, solInstances_eq] at hrun
+  have hmax : List.foldl max 0 (List.flatMap (fun row : Array (Array (Fr p)) =>
+      List.map (fun col => col.size) row.toList) [#[inst]]) = inst.size := by simp
+  rw [hmax] at hrun
+  have habs : Verifier.i32Abs (0 : Int) "proofs/src/plonk/verifier.rs:348" = .ok 0 := by
+    unfold Verifier.i32Abs; norm_num
+  rw [habs] at hrun
+  simp only [StateT.run, StateT.bind, StateT.lift, StateT.pure, Bind.bind, Pure.pure,
+    Except.bind, Except.pure] at hrun
+  split at hrun
+  case h_1 err heq => cases hrun
+  case h_2 v heq =>
+    obtain ⟨t1, b1, t2, hrow⟩ := tm_mapM_ok_mem heq #[inst] (by simp)
+    obtain ⟨tq, bq, t3, hq⟩ := tm_mapM_ok_mem hrow e he
+    have hidx : e.1.index = 1 := by have := hinst e he; omega
+    have hrot0 : e.2.int = 0 := hrot e he
+    rw [hidx, hrot0] at hq
+    simp only [Nat.lt_irrefl, if_false, Nat.sub_self, Int.sub_zero, Int.toNat_zero,
+      List.drop_zero, Array.getElem?_eq_getElem (by simp : (0 : Nat) < #[inst].size),
+      Array.getElem_singleton] at hq
+    generalize hlis : (vk.domain.lIRange x (powVartime x (vk.n - 1) * x) _) = lIS at hq
+    have hlislen : lIS.size < 2 ^ 31 := by
+      rw [← hlis, lIRange_size]
+      exact window_rotations_len_lt inst.size
+    by_cases hcond : ((List.take inst.size lIS.toList).length == inst.size) = true
+    · have heq := beq_iff_eq.mp hcond
+      have htake : (List.take inst.size lIS.toList).length = min inst.size lIS.size := by
+        rw [List.length_take, Array.length_toList]
+      rw [htake] at heq
+      have hle : inst.size ≤ lIS.size := by
+        by_contra hnot
+        have hle' : lIS.size ≤ inst.size := by omega
+        rw [Nat.min_eq_right hle'] at heq
+        omega
+      omega
+    · rw [ite_eq_right hcond] at hq
+      simp only [StateT.run, StateT.bind, StateT.lift, StateT.pure, Bind.bind, Pure.pure,
+        Except.bind, Except.pure, MonadExcept.throw, throw] at hq
+      cases hq
+
+/-- **A successful `readAlgebra` with a public-column instance query implies
+    `inst.size < 2^31`** (the full action, whatever the transcript and the other arguments). -/
+theorem readAlgebra_success_hni_of_public (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p))
+    (perms : Array (Permutation.Committed G₁))
+    (lookups : Array (Array (Logup.Committed G₁)))
+    (trash : Array (Array (Trash.Committed G₁)))
+    (t t' : Transcript) (alg : Verifier.AlgebraRead (Fr p) G₁)
+    (hrot : ∀ e ∈ vk.cs.instanceQueries.toList, e.2.int = 0)
+    (hinst : ∀ e ∈ vk.cs.instanceQueries.toList, e.1.index < 2)
+    (e : Column × Rotation) (he : e ∈ vk.cs.instanceQueries.toList)
+    (hpub : ¬ e.1.index < 1)
+    (hrun : (Verifier.readAlgebra (p := p) E.g1 F vk perms lookups trash 1 1
+      (solInstances inst)).run t = .ok (alg, t')) :
+    inst.size < 2 ^ 31 := by
+  rw [readAlgebra_eq_prefix_tail] at hrun
+  rw [StateT.run_bind] at hrun
+  obtain ⟨⟨limbs, t1⟩, hlimbs, hrest⟩ := Midfall.Proofs.bind_ok hrun
+  rw [StateT.run_bind] at hrest
+  obtain ⟨⟨x, t2⟩, hx, htail⟩ := Midfall.Proofs.bind_ok hrest
+  exact readAlgebraTail_success_hni E F vk inst perms lookups trash limbs x t2 t' alg
+    hrot hinst e he hpub htail
+
+/-- **A successful `readAlgebra` either has no public-column instance query or has
+    `inst.size < 2^31`.** -/
+theorem readAlgebra_success_noPublic_or_hni (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p))
+    (perms : Array (Permutation.Committed G₁))
+    (lookups : Array (Array (Logup.Committed G₁)))
+    (trash : Array (Array (Trash.Committed G₁)))
+    (t t' : Transcript) (alg : Verifier.AlgebraRead (Fr p) G₁)
+    (hrot : ∀ e ∈ vk.cs.instanceQueries.toList, e.2.int = 0)
+    (hinst : ∀ e ∈ vk.cs.instanceQueries.toList, e.1.index < 2)
+    (hrun : (Verifier.readAlgebra (p := p) E.g1 F vk perms lookups trash 1 1
+      (solInstances inst)).run t = .ok (alg, t')) :
+    (∀ e ∈ vk.cs.instanceQueries.toList, e.1.index < 1) ∨ inst.size < 2 ^ 31 := by
+  by_cases hpub : ∀ e ∈ vk.cs.instanceQueries.toList, e.1.index < 1
+  · exact Or.inl hpub
+  · right
+    have hex : ∃ e, e ∈ vk.cs.instanceQueries.toList ∧ ¬ e.1.index < 1 := by
+      by_contra h
+      apply hpub
+      intro e he
+      by_contra he'
+      exact h ⟨e, he, he'⟩
+    obtain ⟨e, he, hnot⟩ := hex
+    exact readAlgebra_success_hni_of_public E F vk inst perms lookups trash t t' alg
+      hrot hinst e he hnot hrun
+
+/-- The typed action of the algebra walk: limbs, squeeze `x`, evaluations. -/
+private def tupleAction (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash)
+    (P : Midfall.Gen.ProtocolPlan) :
+    SpongeM (Fr p) G₁ (List G₁ × Fr p × List (Fr p)) := do
+  let limbs ← timesT (pointT E.g1) P.limbs
+  let x ← squeezeT H
+  let evals ← timesT scalarT P.evals.length
+  return (limbs, x, evals)
+
+/-- `algebraT` is the typed tuple action followed by returning the record. -/
+theorem algebraT_eq_tuple_bind (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash)
+    (P : Midfall.Gen.ProtocolPlan) (rdTrace : FirstReads (Fr p) G₁) :
+    algebraT (q := p) E.g1 H P rdTrace =
+      tupleAction E H P >>= fun r =>
+        pure { rdTrace with pts := rdTrace.pts ++ r.1, x := r.2.1, evals := r.2.2 } := by
+  simp [algebraT, tupleAction]
+
+/-- A successful `algebraT` run is also a successful run of the typed tuple action, ending in
+    the same sponge. -/
+theorem algebraT_run_tuple (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash)
+    (P : Midfall.Gen.ProtocolPlan)
+    (rdTrace rdFull : FirstReads (Fr p) G₁) (s sFull : Sponge (Fr p) G₁)
+    (h : (algebraT (q := p) E.g1 H P rdTrace).run s = some (rdFull, sFull)) :
+    ∃ tup, (tupleAction E H P).run s = some (tup, sFull) := by
+  rw [show algebraT (q := p) E.g1 H P rdTrace = tupleAction E H P >>= fun r =>
+      pure { rdTrace with pts := rdTrace.pts ++ r.1, x := r.2.1, evals := r.2.2 } from
+    algebraT_eq_tuple_bind E H P rdTrace] at h
+  rw [StateT.run_bind] at h
+  cases ht : (tupleAction E H P).run s with
+  | none => rw [ht] at h; cases h
+  | some q =>
+    obtain ⟨tup, s1⟩ := q
+    rw [ht] at h
+    simp only [StateT.run, StateT.pure, Pure.pure] at h
+    have hpair := Option.some.inj h
+    have hs : s1 = sFull := (Prod.mk.inj hpair).2
+    exact ⟨tup, congrArg (fun x => some (tup, x)) hs⟩
+
+/-- **A successful hash-free-reading `readAlgebra` without public-column instance queries
+    leaves the Reference transcript in the same typed sponge as the typed algebra walk.** -/
+theorem readAlgebra_sponge_noPublic (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p))
+    (hc : Midfall.Assumptions.G1CodecLaws E.g1) (hq : p ≤ 2 ^ 256)
+    (hk : KeyShape vk F)
+    (tr : VerifierTrace (Fr p) G₁) (alg : Verifier.AlgebraRead (Fr p) G₁)
+    (tP tAlg : Transcript) (rdTrace : FirstReads (Fr p) G₁) (sTrace : Sponge (Fr p) G₁)
+    (rdExt : Reads (Fr p) G₁) (rdFull : FirstReads (Fr p) G₁) (sFull : Sponge (Fr p) G₁)
+    (hRun : (Verifier.readAlgebra (p := p) E.g1 F vk tr.permutations tr.lookups tr.trashcans
+      1 1 (solInstances inst)).run tP = .ok (alg, tAlg))
+    (hSameP : SameSponge E H tP sTrace)
+    (hTr : tr = traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rdExt)
+    (hpub : ∀ e ∈ vk.cs.instanceQueries.toList, e.1.index < 1)
+    (hAlgT : (algebraT (q := p) E.g1 H (Midfall.Gen.ProtocolPlan.ofKey vk F) rdTrace).run
+      sTrace = some (rdFull, sFull)) :
+    SameSponge E H tAlg sFull := by
+  let P0 := Midfall.Gen.ProtocolPlan.ofKey vk F
+  let pc : Permutation.Committed G₁ := permComsOf P0 rdExt
+  let ls : List (Logup.Committed G₁) := P0.helpers.mapIdx (lookupComsOf P0 rdExt)
+  let ts : List (Trash.Committed G₁) := (List.range P0.trash).map fun i =>
+    ⟨rdExt.ptNamed P0 (.com (.trash 0 i))⟩
+  have hpc : pc.permutationProductCommitments.size = P0.permSets := by
+    simp [pc, permComsOf]
+  have hls : P0.helpers = ls.map (fun c => c.helperPolys.size) := by
+    refine List.ext_getElem (by simp [ls]) fun i h1 h2 => ?_
+    simp [ls, lookupComsOf]
+  have hts : ts.length = P0.trash := by simp [ts]
+  subst hTr
+  have hRun' : (Verifier.readAlgebra (p := p) E.g1 F vk #[pc] #[ls.toArray] #[ts.toArray]
+      1 1 (solInstances inst)).run tP = .ok (alg, tAlg) := by
+    simpa [traceOf, P0, pc, ls, ts] using hRun
+  have hFoll := readAlgebra_follows_noPublic (p := p) E H hc hq F vk P0 hk.trace inst hpub
+    pc ls ts hpc hls hts
+  obtain ⟨tup, hTuple⟩ := algebraT_run_tuple E H P0 rdTrace rdFull sTrace sFull hAlgT
+  obtain ⟨a, t', hAct, -, hSame⟩ := hFoll tP sTrace tup sFull hSameP hTuple
+  have ht' : t' = tAlg :=
+    (Prod.mk.inj (Except.ok.inj (hAct.symm.trans hRun'))).2
+  rw [ht'] at hSame
+  exact hSame
+
+/-- **A successful `readAlgebra` with `inst.size < 2^31` leaves the Reference transcript in the
+    same typed sponge as the typed algebra walk.** -/
+theorem readAlgebra_sponge_hni (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p))
+    (hc : Midfall.Assumptions.G1CodecLaws E.g1) (hq : p ≤ 2 ^ 256)
+    (hk : KeyShape vk F) (hni : inst.size < 2 ^ 31)
+    (tr : VerifierTrace (Fr p) G₁) (alg : Verifier.AlgebraRead (Fr p) G₁)
+    (tP tAlg : Transcript) (rdTrace rdFull : FirstReads (Fr p) G₁)
+    (sTrace sFull : Sponge (Fr p) G₁)
+    (hRun : (Verifier.readAlgebra (p := p) E.g1 F vk tr.permutations tr.lookups tr.trashcans
+      1 1 (solInstances inst)).run tP = .ok (alg, tAlg))
+    (hSameP : SameSponge E H tP sTrace)
+    (ha : rdTrace.pts.length =
+      (Midfall.Gen.ProtocolPlan.ofKey vk F).commitments.length)
+    (htr : ∀ rd : Reads (Fr p) G₁, Extends (Midfall.Gen.ProtocolPlan.ofKey vk F) rdTrace rd →
+      tr = traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd)
+    (hAlgT : (algebraT (q := p) E.g1 H (Midfall.Gen.ProtocolPlan.ofKey vk F) rdTrace).run
+      sTrace = some (rdFull, sFull)) :
+    SameSponge E H tAlg sFull := by
+  have hFoll := readAlgebra_follows' (q := p) (E := E) (H := H) hq hc hk.trace inst hni tr rdTrace
+    ha htr
+  obtain ⟨a, t', hAct, -, hSame⟩ := hFoll tP sTrace rdFull sFull hSameP hAlgT
+  have ht' : t' = tAlg :=
+    (Prod.mk.inj (Except.ok.inj (hAct.symm.trans hRun))).2
+  rw [ht'] at hSame
+  exact hSame
+
 /-- The Reference opening's transcript steps, with the typed values `rd` they read. Like
     `OpenWalk.Steps`, but for a protocol plan directly (no generator `Plan` needed) and without
     the cut field (the cut is checked from `x3raw` by `phaseB` itself). -/
@@ -5080,6 +5348,844 @@ theorem phaseA_qEvalSets_size (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (x1 := x1) (cm := cm) (pointSets := ps) (r := (qc, qe, pts)) hbuild
   simpa [hqe, hcount]
 
+/-- Running `prepareUpToAlgebra` on a successful `parseTrace` reduces to the `readAlgebra`
+    outcome (the committed-instance check passes in the deployed shape). -/
+theorem prepareUpToAlgebra_run_of_parse (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash)
+    (F : Features) (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p))
+    (ms : List (Msg (Fr p) G₁)) (hcomm : F.committedInstances = true)
+    (tr : VerifierTrace (Fr p) G₁) (tP : Transcript)
+    (hParse : (parseTrace E.g1 F vk solCommitted (solInstances inst)).run
+      (Transcript.initWithHash H (msgsWire E ms)) = .ok (tr, tP)) :
+    (prepareUpToAlgebra E.g1 F vk solCommitted (solInstances inst)).run
+      (Transcript.initWithHash H (msgsWire E ms)) =
+      match (Verifier.readAlgebra (p := p) E.g1 F vk tr.permutations tr.lookups
+        tr.trashcans 1 1 (solInstances inst)).run tP with
+      | .error e => .error e
+      | .ok (alg, tAlg) => .ok ((tr, alg), tAlg) := by
+  unfold prepareUpToAlgebra
+  rw [tm_run_ok hParse]
+  simp only [hcomm, ite_true]
+  have hempty : (solCommitted : Array (Array G₁)).isEmpty = false := by simp [solCommitted]
+  have hnb : ((solCommitted : Array (Array G₁))[0]?.map fun r => r.size).getD 0 = 1 := by
+    simp [solCommitted]
+  have hsz : (solInstances inst).size = 1 := by simp [solInstances]
+  rw [hempty, hnb, hsz]
+  simp only [Bool.false_eq_true, ite_false]
+  rw [StateT.run_bind]
+  cases hr : (Verifier.readAlgebra (p := p) E.g1 F vk tr.permutations tr.lookups
+      tr.trashcans 1 1 (solInstances inst)).run tP with
+  | error e => simp
+  | ok v =>
+    obtain ⟨alg, tAlg⟩ := v
+    simp
+
+/-- A successful first half built from `parseTrace` and `readAlgebra` is a successful
+    `runUpToAlgebra`. -/
+theorem runUpToAlgebra_ok_of_read (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash)
+    (F : Features) (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p))
+    (ms : List (Msg (Fr p) G₁)) (hcomm : F.committedInstances = true)
+    (tr : VerifierTrace (Fr p) G₁) (tP : Transcript)
+    (alg : Verifier.AlgebraRead (Fr p) G₁) (tAlg : Transcript)
+    (hParse : (parseTrace E.g1 F vk solCommitted (solInstances inst)).run
+      (Transcript.initWithHash H (msgsWire E ms)) = .ok (tr, tP))
+    (hRead : (Verifier.readAlgebra (p := p) E.g1 F vk tr.permutations tr.lookups
+      tr.trashcans 1 1 (solInstances inst)).run tP = .ok (alg, tAlg)) :
+    runUpToAlgebra E H F vk inst (msgsWire E ms) = .ok ((tr, alg), tAlg) := by
+  unfold runUpToAlgebra
+  rw [prepareUpToAlgebra_run_of_parse E H F vk inst ms hcomm tr tP hParse, hRead]
+
+/-- `Verifier.prepare` splits after a successful first half. -/
+theorem prepare_run_of_firstHalf (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash)
+    (F : Features) (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p))
+    (ms : List (Msg (Fr p) G₁))
+    (tr : VerifierTrace (Fr p) G₁) (alg : Verifier.AlgebraRead (Fr p) G₁)
+    (tAlg : Transcript)
+    (hFirst : (prepareUpToAlgebra (p := p) E.g1 F vk solCommitted (solInstances inst)).run
+      (Transcript.initWithHash H (msgsWire E ms)) = .ok ((tr, alg), tAlg)) :
+    (Verifier.prepare (p := p) E.g1 E.delta F
+        (Pcs.kzg (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F E.dummyQueries) vk
+        solCommitted (solInstances inst)).run (Transcript.initWithHash H (msgsWire E ms)) =
+      (prepareFromAlgebra (p := p) E.delta F
+        (Pcs.kzg (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F E.dummyQueries) vk
+        solCommitted (solInstances inst) tr alg).run tAlg := by
+  rw [prepare_split]
+  rw [tm_run_ok hFirst]
+
+/-- `prepareFromAlgebra` on a successful `linearizeAt` reduces to the `multiPrepare` outcome
+    with the `Error::Opening` collapse of the non-panic faults. -/
+theorem prepareFromAlgebra_run_of_linearize (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p))
+    (hcomm : F.committedInstances = true)
+    (tr : VerifierTrace (Fr p) G₁) (alg : Verifier.AlgebraRead (Fr p) G₁)
+    (qs : Array (VerifierQuery (Fr p) G₁)) (t : Transcript)
+    (hlin : linearizeAt E F vk inst tr alg = .ok qs) :
+    (prepareFromAlgebra (p := p) E.delta F
+        (Pcs.kzg (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F E.dummyQueries) vk
+        solCommitted (solInstances inst) tr alg).run t =
+      match (Midfall.Halo2.multiPrepare (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F
+        E.dummyQueries qs).run t with
+      | .ok (g, t2) => .ok (g, t2)
+      | .error (Fault.panic site) => .error (Fault.panic site)
+      | .error (Fault.error _) => .error (Fault.error Error.opening) := by
+  have hlin' := hlin
+  unfold linearizeAt at hlin'
+  rw [hcomm] at hlin'
+  simp only [ite_true] at hlin'
+  unfold prepareFromAlgebra
+  rw [hcomm]
+  simp only [ite_true]
+  dsimp only [Pcs.kzg]
+  simp only [StateT.run_bind, StateT.run_lift, hlin']
+  cases hm : (Midfall.Halo2.multiPrepare (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F
+      E.dummyQueries qs).run t with
+  | ok p =>
+    obtain ⟨g, t2⟩ := p
+    have hm' : (Midfall.Halo2.multiPrepare (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F
+        E.dummyQueries qs) t = Except.ok (g, t2) := hm
+    simp [hm', StateT.run_bind, StateT.run_get, StateT.run_set, StateT.run_pure,
+      StateT.run_lift, StateT.run_throw, StateT.run, StateT.bind, StateT.lift,
+      StateT.pure, StateT.get, StateT.set, Bind.bind, Pure.pure, Except.bind, Except.pure]
+  | error e =>
+    cases e with
+    | panic site =>
+      have hm' : (Midfall.Halo2.multiPrepare (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F
+          E.dummyQueries qs) t = Except.error (Fault.panic site) := hm
+      simp [hm', StateT.run_bind, StateT.run_get, StateT.run_set, StateT.run_pure,
+        StateT.run_lift, StateT.run_throw, StateT.run, StateT.bind, StateT.lift,
+        StateT.pure, StateT.get, StateT.set, Bind.bind, Pure.pure, Except.bind, Except.pure]
+      rfl
+    | error err =>
+      have hm' : (Midfall.Halo2.multiPrepare (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F
+          E.dummyQueries qs) t = Except.error (Fault.error err) := hm
+      simp [hm', StateT.run_bind, StateT.run_get, StateT.run_set, StateT.run_pure,
+        StateT.run_lift, StateT.run_throw, StateT.run, StateT.bind, StateT.lift,
+        StateT.pure, StateT.get, StateT.set, Bind.bind, Pure.pure, Except.bind, Except.pure]
+      rfl
+
+/-- A lift-then-pure action leaves the transcript unchanged. -/
+theorem tm_liftPure_ok_transcript {A B : Type} (e : Except Fault A) (g : A → B)
+    {t t' : Transcript} {b : B}
+    (h : (StateT.lift e >>= fun a => pure (g a) : TranscriptM B).run t = .ok (b, t')) :
+    t' = t := by
+  rw [lift_bind_run e (fun a => pure (g a)) t] at h
+  cases e with
+  | error err => cases h
+  | ok a =>
+    cases h
+    rfl
+
+/-- A two-lift-then-pure action leaves the transcript unchanged. -/
+theorem tm_lift2Pure_ok_transcript {A B C : Type} (e1 : Except Fault A)
+    (f : A → Except Fault B) (g : B → C)
+    {t t' : Transcript} {c : C}
+    (h : (StateT.lift e1 >>= fun a => StateT.lift (f a) >>= fun b =>
+      pure (g b) : TranscriptM C).run t = .ok (c, t')) :
+    t' = t := by
+  rw [lift_bind_run e1 (fun a => StateT.lift (f a) >>= fun b => pure (g b)) t] at h
+  cases e1 with
+  | error err => cases h
+  | ok a =>
+    have h2 : (StateT.lift (f a) >>= fun b => pure (g b) : TranscriptM C).run t =
+        .ok (c, t') := h
+    exact tm_liftPure_ok_transcript (f a) g h2
+
+/-- **Phase A outcome on related typed steps**: the phase-A run on `t₁` (with steps `S`) and on
+    `t₁'` (with steps `S'`) have the same outcome whenever `S.a2` and `S'.a2` differ only in the
+    hash. On success the phase-A record is the same. -/
+theorem phaseA_steps_outcome_same (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (Pplan : Midfall.Gen.ProtocolPlan)
+    (rd : Reads (Fr p) G₁) (t₁ t₁' : Transcript)
+    (S : OpenSteps E F vk Pplan rd t₁) (S' : OpenSteps E F vk Pplan rd t₁')
+    (qs : Array (VerifierQuery (Fr p) G₁))
+    (hSame2 : SameExceptHash S.a2 S'.a2) :
+    OutcomeSame
+      ((phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F false qs).run t₁)
+      ((phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F false qs).run t₁') := by
+  rw [phaseA_run_steps (p := p) E F vk Pplan rd t₁ S qs,
+    phaseA_run_steps (p := p) E F vk Pplan rd t₁' S' qs]
+  exact outcomeSame_lift2 (constructIntermediateSets (kzgCommitBeq (G₂ := G₂) (Gₜ := Gₜ)) qs)
+    (fun r => MultiPrepare.buildQ (G₂ := G₂) (Gₜ := Gₜ) F E.field rd.x1 r.1 r.2)
+    (fun r2 => ({ x1 := rd.x1, x2 := rd.x2, qComs := r2.1, qEvalSets := r2.2.1, pointSets := r2.2.2 } : MultiPrepare.PhaseA (Fr p) G₁)) hSame2
+
+/-- A successful phase-A run on `t₁` (with steps `S`) ends at `S.a2`: the phase-A lifts do not
+    change the transcript. -/
+theorem phaseA_run_ok_transcript (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (Pplan : Midfall.Gen.ProtocolPlan)
+    (rd : Reads (Fr p) G₁) (t₁ : Transcript)
+    (S : OpenSteps E F vk Pplan rd t₁)
+    (qs : Array (VerifierQuery (Fr p) G₁))
+    {a : MultiPrepare.PhaseA (Fr p) G₁} {t₂ : Transcript}
+    (hA : (phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F false qs).run t₁ =
+      .ok (a, t₂)) :
+    t₂ = S.a2 := by
+  rw [phaseA_run_steps (p := p) E F vk Pplan rd t₁ S qs] at hA
+  refine tm_lift2Pure_ok_transcript
+    (constructIntermediateSets (kzgCommitBeq (G₂ := G₂) (Gₜ := Gₜ)) qs)
+    (fun r => MultiPrepare.buildQ (G₂ := G₂) (Gₜ := Gₜ) F E.field rd.x1 r.1 r.2)
+    (fun r2 => ({ x1 := rd.x1, x2 := rd.x2, qComs := r2.1, qEvalSets := r2.2.1, pointSets := r2.2.2 } : MultiPrepare.PhaseA (Fr p) G₁)) hA
+
+/-- **Phase A depends on the hash only through its two response squeezes.** -/
+theorem phaseA_outcome_same (E : VerifierEnv p G₁ G₂ Gₜ) (H H' : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (qs : Array (VerifierQuery (Fr p) G₁))
+    (t t' : Transcript)
+    (hSame : SameExceptHash t t')
+    (hth : t.hash = H) (ht'h : t'.hash = H')
+    (h1 : H t.state = H' t'.state)
+    (h2 : H (wordToBytesBE (H t.state)) = H' (wordToBytesBE (H' t'.state)))
+    (hd : E.dummyQueries = false) :
+    OutcomeSame
+      ((phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F E.dummyQueries qs).run t)
+      ((phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F E.dummyQueries qs).run t') := by
+  obtain ⟨x1, t1, t1', hr1, hr1', hrel1⟩ :=
+    tmSqueeze_same (p := p) hSame hth ht'h h1
+  have hst1 : t1.state = wordToBytesBE (H t.state) := by
+    simpa [hth] using (tmSqueeze_run_props (p := p) hr1).1
+  have hst1' : t1'.state = wordToBytesBE (H' t'.state) := by
+    simpa [ht'h] using (tmSqueeze_run_props (p := p) hr1').1
+  have hh1 : t1.hash = H := (tmSqueeze_run_props (p := p) hr1).2.2.2.trans hth
+  have hh1' : t1'.hash = H' := (tmSqueeze_run_props (p := p) hr1').2.2.2.trans ht'h
+  have h1' : H t1.state = H' t1'.state := by
+    rw [hst1, hst1']
+    exact h2
+  obtain ⟨x2, t2, t2', hr2, hr2', hrel2⟩ :=
+    tmSqueeze_same (p := p) hrel1 hh1 hh1' h1'
+  have hleft : ((phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F E.dummyQueries qs).run t) =
+      ((StateT.lift (constructIntermediateSets (kzgCommitBeq (G₂ := G₂) (Gₜ := Gₜ)) qs) >>=
+        fun r => StateT.lift (MultiPrepare.buildQ (G₂ := G₂) (Gₜ := Gₜ) F E.field x1 r.1 r.2) >>=
+        fun r2 => pure ({ x1 := x1, x2 := x2, qComs := r2.1, qEvalSets := r2.2.1, pointSets := r2.2.2 } : MultiPrepare.PhaseA (Fr p) G₁) : TranscriptM _)).run t2 := by
+    unfold phaseA
+    rw [hd]
+    simp only [Bool.false_eq_true, ite_false, pure_bind]
+    rw [tm_run_ok hr1, tm_run_ok hr2]
+  have hright : ((phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F E.dummyQueries qs).run t') =
+      ((StateT.lift (constructIntermediateSets (kzgCommitBeq (G₂ := G₂) (Gₜ := Gₜ)) qs) >>=
+        fun r => StateT.lift (MultiPrepare.buildQ (G₂ := G₂) (Gₜ := Gₜ) F E.field x1 r.1 r.2) >>=
+        fun r2 => pure ({ x1 := x1, x2 := x2, qComs := r2.1, qEvalSets := r2.2.1, pointSets := r2.2.2 } : MultiPrepare.PhaseA (Fr p) G₁) : TranscriptM _)).run t2' := by
+    unfold phaseA
+    rw [hd]
+    simp only [Bool.false_eq_true, ite_false, pure_bind]
+    rw [tm_run_ok hr1', tm_run_ok hr2']
+  rw [hleft, hright]
+  exact outcomeSame_lift2 (constructIntermediateSets (kzgCommitBeq (G₂ := G₂) (Gₜ := Gₜ)) qs)
+    (fun r => MultiPrepare.buildQ (G₂ := G₂) (Gₜ := Gₜ) F E.field x1 r.1 r.2)
+    (fun r2 => ({ x1 := x1, x2 := x2, qComs := r2.1, qEvalSets := r2.2.1, pointSets := r2.2.2 } : MultiPrepare.PhaseA (Fr p) G₁)) hrel2
+
+/-- The phase-B run on the step `S.a2`: after `fCom`, the squeeze of `x3` and the evaluation
+    reads (steps of `S`), only the pure `fEval` lift remains. -/
+theorem phaseB_run_eq_lift (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (Pplan : Midfall.Gen.ProtocolPlan) (rd : Reads (Fr p) G₁)
+    (t : Transcript) (a : MultiPrepare.PhaseA (Fr p) G₁)
+    (S : OpenSteps E F vk Pplan rd t)
+    (hSize : a.qEvalSets.size = pointSetCount vk F) :
+    (phaseB E.g1 E.field F a).run S.a2 =
+      (StateT.lift (MultiPrepare.fEval a.pointSets a.qEvalSets rd.qEvals a.x2
+          (if F.truncatedChallenges then truncate E.field.numBits rd.x3 else rd.x3)) >>=
+        fun fEval => pure ({ fCom := rd.ptNamed Pplan .fCom, x3raw := rd.x3, x3 := if F.truncatedChallenges then truncate E.field.numBits rd.x3 else rd.x3, qEvalsOnX3 := rd.qEvals, fEval := fEval } : MultiPrepare.PhaseB (Fr p) G₁)).run S.a5 := by
+  have hQ : ((List.range a.qEvalSets.size).mapM fun _ => tmRead (hashableFr (p := p))).run
+      S.a4 = .ok (rd.qEvals, S.a5) := by
+    simpa [hSize] using S.qEvals
+  unfold phaseB
+  rw [tm_run_ok S.fCom, tm_run_ok S.x3, S.x3raw_eq, tm_run_ok hQ]
+
+/-- A successful phase-B run on `S.a2` ends at `S.a5`: the `fEval` lift does not change the
+    transcript. -/
+theorem phaseB_run_ok_transcript (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (Pplan : Midfall.Gen.ProtocolPlan) (rd : Reads (Fr p) G₁)
+    (t : Transcript) (a : MultiPrepare.PhaseA (Fr p) G₁)
+    (S : OpenSteps E F vk Pplan rd t)
+    (hSize : a.qEvalSets.size = pointSetCount vk F)
+    {b : MultiPrepare.PhaseB (Fr p) G₁} {t₂ : Transcript}
+    (hB : (phaseB E.g1 E.field F a).run S.a2 = .ok (b, t₂)) :
+    t₂ = S.a5 := by
+  rw [phaseB_run_eq_lift (p := p) E F vk Pplan rd t a S hSize] at hB
+  exact tm_liftPure_ok_transcript _ _ hB
+
+/-- **Phase B is the same under two hashes in related transcripts**, for the same phase-A record
+    and the same first-half opening reads. -/
+theorem phaseB_outcome_same (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (Pplan : Midfall.Gen.ProtocolPlan) (rd : Reads (Fr p) G₁)
+    (t t' : Transcript) (a : MultiPrepare.PhaseA (Fr p) G₁)
+    (S : OpenSteps E F vk Pplan rd t) (S' : OpenSteps E F vk Pplan rd t')
+    (hSize : a.qEvalSets.size = pointSetCount vk F)
+    (hSame5 : SameExceptHash S.a5 S'.a5) :
+    OutcomeSame ((phaseB E.g1 E.field F a).run S.a2)
+      ((phaseB E.g1 E.field F a).run S'.a2) := by
+  let x3 : Fr p := if F.truncatedChallenges then truncate E.field.numBits rd.x3 else rd.x3
+  let recT : Fr p → MultiPrepare.PhaseB (Fr p) G₁ := fun fEval =>
+    { fCom := rd.ptNamed Pplan .fCom, x3raw := rd.x3, x3 := x3,
+      qEvalsOnX3 := rd.qEvals, fEval := fEval }
+  have hQ : ((List.range a.qEvalSets.size).mapM fun _ => tmRead (hashableFr (p := p))).run
+      S.a4 = .ok (rd.qEvals, S.a5) := by
+    simpa [hSize] using S.qEvals
+  have hQ' : ((List.range a.qEvalSets.size).mapM fun _ => tmRead (hashableFr (p := p))).run
+      S'.a4 = .ok (rd.qEvals, S'.a5) := by
+    simpa [hSize] using S'.qEvals
+  have hleft : (phaseB E.g1 E.field F a).run S.a2 =
+      (StateT.lift (MultiPrepare.fEval a.pointSets a.qEvalSets rd.qEvals a.x2 x3) >>=
+        fun fEval => pure (recT fEval)).run S.a5 := by
+    unfold phaseB
+    rw [tm_run_ok S.fCom, tm_run_ok S.x3, S.x3raw_eq, tm_run_ok hQ]
+  have hright : (phaseB E.g1 E.field F a).run S'.a2 =
+      (StateT.lift (MultiPrepare.fEval a.pointSets a.qEvalSets rd.qEvals a.x2 x3) >>=
+        fun fEval => pure (recT fEval)).run S'.a5 := by
+    unfold phaseB
+    rw [tm_run_ok S'.fCom, tm_run_ok S'.x3, S'.x3raw_eq, tm_run_ok hQ']
+  rw [hleft, hright]
+  exact outcomeSame_liftPure
+    (MultiPrepare.fEval a.pointSets a.qEvalSets rd.qEvals a.x2 x3) recT hSame5
+
+/-- **Phase C is the same under two hashes in related transcripts**, for the same phase-A and
+    phase-B records and the same first-half opening reads. -/
+theorem phaseC_outcome_same (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (Pplan : Midfall.Gen.ProtocolPlan) (rd : Reads (Fr p) G₁)
+    (t t' : Transcript) (a : MultiPrepare.PhaseA (Fr p) G₁) (b : MultiPrepare.PhaseB (Fr p) G₁)
+    (S : OpenSteps E F vk Pplan rd t) (S' : OpenSteps E F vk Pplan rd t')
+    (hSame7 : SameExceptHash S.a7 S'.a7) :
+    OutcomeSame ((phaseC (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F a b).run S.a5)
+      ((phaseC (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F a b).run S'.a5) := by
+  let eC : Except Fault (MSMKZG (Fr p) G₁) :=
+    MultiPrepare.finalCom F E.field a.qComs b.fCom rd.x4
+  let eV : Except Fault (Fr p) := MultiPrepare.vCalc F E.field b.qEvalsOnX3 b.fEval rd.x4
+  let recC : MSMKZG (Fr p) G₁ → Fr p → G₁ → MultiPrepare.PhaseC (Fr p) G₁ G₂ Gₜ :=
+    fun finalCom v pi =>
+      let piMsm := MSMKZG.appendTerm MSMKZG.init 1 pi (.custom "π")
+      let scaledPi : MSMKZG (Fr p) G₁ :=
+        { scalars := #[b.x3, v], bases := #[pi, P.g₁⁻¹],
+          labels := #[.custom "π", .custom "-G"] }
+      let acc : DualMSM (Fr p) G₁ G₂ Gₜ := { left := piMsm, right := finalCom }
+      { x4 := rd.x4, finalCom := finalCom, v := v, pi := pi,
+        dual := { acc with right := acc.right.addMsm scaledPi } }
+  have hleft : (phaseC (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F a b).run S.a5 =
+      ((StateT.lift eC >>= fun finalCom =>
+        StateT.lift eV >>= fun v =>
+          tmRead (hashableG1 E.g1) >>= fun pi =>
+            pure (recC finalCom v pi))).run S.a6 := by
+    unfold phaseC
+    rw [tm_run_ok S.x4]
+  have hright : (phaseC (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F a b).run S'.a5 =
+      ((StateT.lift eC >>= fun finalCom =>
+        StateT.lift eV >>= fun v =>
+          tmRead (hashableG1 E.g1) >>= fun pi =>
+            pure (recC finalCom v pi))).run S'.a6 := by
+    unfold phaseC
+    rw [tm_run_ok S'.x4]
+  rw [hleft, hright]
+  rw [lift_bind_run eC (fun finalCom => StateT.lift eV >>= fun v =>
+    tmRead (hashableG1 E.g1) >>= fun pi => pure (recC finalCom v pi)) S.a6,
+    lift_bind_run eC (fun finalCom => StateT.lift eV >>= fun v =>
+      tmRead (hashableG1 E.g1) >>= fun pi => pure (recC finalCom v pi)) S'.a6]
+  cases eC with
+  | error e => exact outcomeSame_error
+  | ok finalCom =>
+    dsimp only
+    rw [lift_bind_run eV (fun v => tmRead (hashableG1 E.g1) >>= fun pi =>
+        pure (recC finalCom v pi)) S.a6,
+      lift_bind_run eV (fun v => tmRead (hashableG1 E.g1) >>= fun pi =>
+        pure (recC finalCom v pi)) S'.a6]
+    cases eV with
+    | error e => exact outcomeSame_error
+    | ok v =>
+      dsimp only
+      have hP : (tmRead (hashableG1 E.g1)).run S.a6 = .ok (rd.ptNamed Pplan .pi, S.a7) := S.pi
+      have hP' : (tmRead (hashableG1 E.g1)).run S'.a6 = .ok (rd.ptNamed Pplan .pi, S'.a7) :=
+        S'.pi
+      rw [tm_run_ok hP, tm_run_ok hP']
+      rw [stateT_pure_run (recC finalCom v (rd.ptNamed Pplan .pi)),
+        stateT_pure_run (recC finalCom v (rd.ptNamed Pplan .pi))]
+      exact outcomeSame_ok hSame7
+
+theorem multiPrepare_outcome_same_of_steps (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (H H' : Hash)
+    (ms : List (Msg (Fr p) G₁)) (tr : VerifierTrace (Fr p) G₁)
+    (alg : Verifier.AlgebraRead (Fr p) G₁) (tAlgH tAlgH' : Transcript)
+    (rd : Reads (Fr p) G₁)
+    (S : OpenSteps E F vk (Midfall.Gen.ProtocolPlan.ofKey vk F) rd tAlgH)
+    (S' : OpenSteps E F vk (Midfall.Gen.ProtocolPlan.ofKey vk F) rd tAlgH')
+    (hE : EnvOk E F) (hk : KeyShape vk F) (hms : ms.map Msg.slot = schedule vk F)
+    (hRunUpH : runUpToAlgebra E H F vk inst (msgsWire E ms) = .ok ((tr, alg), tAlgH))
+    (qs : Array (VerifierQuery (Fr p) G₁))
+    (hlin : linearizeAt E F vk inst tr alg = .ok qs)
+    (hRel : SameExceptHash S.a1 S'.a1 ∧ SameExceptHash S.a2 S'.a2 ∧
+      SameExceptHash S.a3 S'.a3 ∧ SameExceptHash S.a4 S'.a4 ∧
+      SameExceptHash S.a5 S'.a5 ∧ SameExceptHash S.a6 S'.a6 ∧
+      SameExceptHash S.a7 S'.a7) :
+    OutcomeSame
+      ((Midfall.Halo2.multiPrepare (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F
+        E.dummyQueries qs).run tAlgH)
+      ((Midfall.Halo2.multiPrepare (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F
+        E.dummyQueries qs).run tAlgH') := by
+  obtain ⟨-, hSame2, -, -, hSame5, -, hSame7⟩ := hRel
+  have hd := hE.dummy
+  have hAOut : OutcomeSame
+      ((phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F false qs).run tAlgH)
+      ((phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F false qs).run tAlgH') :=
+    phaseA_steps_outcome_same E F vk (Midfall.Gen.ProtocolPlan.ofKey vk F) rd tAlgH tAlgH' S S' qs hSame2
+  have hMP_eq : ∀ (H0 : Hash) (t0 : Transcript),
+      (Midfall.Halo2.multiPrepare (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F E.dummyQueries qs).run t0 =
+      (do
+        let a ← (phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F false qs).run t0
+        let b ← (phaseB E.g1 E.field F a.1).run a.2
+        let c ← (phaseC (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F a.1 b.1).run b.2
+        pure (c.1.dual, c.2)) := by
+    intro H0 t0
+    unfold Midfall.Halo2.multiPrepare
+    rw [hd]
+    simp only [StateT.run_bind, StateT.run_pure, Bind.bind, Pure.pure, Except.bind, Except.pure]
+    rfl
+  rw [hMP_eq H tAlgH, hMP_eq H' tAlgH']
+  cases hA : (phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F false qs).run tAlgH with
+  | error e =>
+    have hA' := hAOut.1 e hA
+    simp only [hA, hA', bind, Except.bind, Pure.pure]
+    exact outcomeSame_error
+  | ok pa =>
+    obtain ⟨a, t2⟩ := pa
+    obtain ⟨t2', hA', hSameT2⟩ := hAOut.2 a t2 hA
+    have ht2 : t2 = S.a2 := phaseA_run_ok_transcript E F vk _ rd tAlgH S qs hA
+    have ht2' : t2' = S'.a2 :=
+      phaseA_run_ok_transcript E F vk _ rd tAlgH' S' qs hA'
+    have hSize : a.qEvalSets.size = pointSetCount vk F :=
+      phaseA_qEvalSets_size E F vk inst H ms hE hk tr alg tAlgH hRunUpH qs hlin a t2 hA
+    have hBOut : OutcomeSame
+        ((phaseB E.g1 E.field F a).run S.a2)
+        ((phaseB E.g1 E.field F a).run S'.a2) :=
+      phaseB_outcome_same E F vk (Midfall.Gen.ProtocolPlan.ofKey vk F) rd tAlgH tAlgH' a S S'
+        hSize hSame5
+    simp only [hA, hA', bind, Except.bind, Pure.pure]
+    rw [ht2, ht2']
+    cases hB : (phaseB E.g1 E.field F a).run S.a2 with
+    | error e =>
+      have hB' := hBOut.1 e hB
+      simp only [hB, hB', bind, Except.bind, Pure.pure]
+      exact outcomeSame_error
+    | ok pb =>
+      obtain ⟨b, t3⟩ := pb
+      obtain ⟨t3', hB', hSameT3⟩ := hBOut.2 b t3 hB
+      have ht3 : t3 = S.a5 := phaseB_run_ok_transcript E F vk _ rd tAlgH a S hSize hB
+      have ht3' : t3' = S'.a5 := phaseB_run_ok_transcript E F vk _ rd tAlgH' a S' hSize hB'
+      have hCOut : OutcomeSame
+          ((phaseC (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F a b).run S.a5)
+          ((phaseC (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F a b).run S'.a5) :=
+        phaseC_outcome_same E F vk (Midfall.Gen.ProtocolPlan.ofKey vk F) rd tAlgH tAlgH' a b S S'
+          hSame7
+      simp only [hB, hB', bind, Except.bind, Pure.pure]
+      rw [ht3, ht3']
+      cases hC : (phaseC (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F a b).run S.a5 with
+      | error e =>
+        have hC' := hCOut.1 e hC
+        simp only [hC, hC', bind, Except.bind, Pure.pure]
+        exact outcomeSame_error
+      | ok pc =>
+        obtain ⟨c, t4⟩ := pc
+        obtain ⟨t4', hC', hSameT4⟩ := hCOut.2 c t4 hC
+        simp only [hC, hC', bind, Except.bind, Pure.pure, Functor.map, Except.map]
+        exact outcomeSame_ok hSameT4
+
+
+private theorem opening_ofParts_p {G : Type} [One G] (P : Midfall.Gen.ProtocolPlan)
+    (a : FirstReads (Fr p) G) (b : OpenReads (Fr p) G)
+    (h : a.pts.length + 2 = P.points.length) :
+    (Reads.ofParts a b).opening P = b := by
+  have hl : P.points = (P.commitments.map .com ++ (List.range P.limbs).map .limb) ++
+      [.fCom, .pi] := rfl
+  have hn : a.pts.length =
+      (P.commitments.map Midfall.Gen.ProofPoint.com ++
+        (List.range P.limbs).map Midfall.Gen.ProofPoint.limb).length := by
+    rw [hl, List.length_append] at h
+    exact Nat.add_right_cancel h
+  have hf : P.points.idxOf .fCom = a.pts.length := by
+    rw [hl, List.idxOf_append_of_notMem (by simp), hn]
+    rfl
+  have hp : P.points.idxOf .pi = a.pts.length + 1 := by
+    rw [hl, List.idxOf_append_of_notMem (by simp), hn]
+    rfl
+  simp [Reads.opening, Reads.ptNamed, Reads.ofParts, hf, hp, List.getD_eq_getElem?_getD]
+
+theorem prepareFromAlgebra_run_of_linearize_error (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p))
+    (hcomm : F.committedInstances = true)
+    (tr : VerifierTrace (Fr p) G₁) (alg : Verifier.AlgebraRead (Fr p) G₁)
+    (e : Fault) (t : Transcript)
+    (hlin : linearizeAt E F vk inst tr alg = .error e) :
+    (prepareFromAlgebra (p := p) E.delta F
+        (Pcs.kzg (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F E.dummyQueries) vk
+        solCommitted (solInstances inst) tr alg).run t = .error e := by
+  have hlin' := hlin
+  unfold linearizeAt at hlin'
+  rw [hcomm] at hlin'
+  simp only [ite_true] at hlin'
+  unfold prepareFromAlgebra
+  rw [hcomm]
+  simp only [ite_true]
+  dsimp only [Pcs.kzg]
+  simp only [StateT.run_bind, StateT.run_lift, hlin']
+  simp only [bind, Except.bind]
+
+theorem prepareMsgs_eq_of_prepare_outcome (E : VerifierEnv p G₁ G₂ Gₜ) (H H' : Hash)
+    (F : Features) (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p))
+    (ms : List (Msg (Fr p) G₁))
+    (hOut : OutcomeSame
+      ((Verifier.prepare (p := p) E.g1 E.delta F
+        (Pcs.kzg (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F E.dummyQueries) vk
+        solCommitted (solInstances inst)).run (Transcript.initWithHash H (msgsWire E ms)))
+      ((Verifier.prepare (p := p) E.g1 E.delta F
+        (Pcs.kzg (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F E.dummyQueries) vk
+        solCommitted (solInstances inst)).run (Transcript.initWithHash H' (msgsWire E ms)))) :
+    prepareMsgs (Gₜ := Gₜ) E H F vk inst ms =
+      prepareMsgs (Gₜ := Gₜ) E H' F vk inst ms := by
+  rw [prepareMsgs_eq_run (Gₜ := Gₜ) E H F vk inst ms,
+    prepareMsgs_eq_run (Gₜ := Gₜ) E H' F vk inst ms]
+  cases hPH : (Verifier.prepare (p := p) E.g1 E.delta F
+      (Pcs.kzg (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F E.dummyQueries) vk
+      solCommitted (solInstances inst)).run (Transcript.initWithHash H (msgsWire E ms)) with
+  | error e =>
+    have hPH' := hOut.1 e hPH
+    simp only [hPH, hPH', bind, Except.bind]
+  | ok p =>
+    obtain ⟨g, t⟩ := p
+    obtain ⟨t', hPH', hSame⟩ := hOut.2 g t hPH
+    have hAE : t.assertEmpty = t'.assertEmpty := by
+      unfold Transcript.assertEmpty
+      rw [hSame.buffer, hSame.pos]
+    cases hae : t.assertEmpty with
+    | error e =>
+      have hae' : t'.assertEmpty = .error e := by rw [← hAE]; exact hae
+      simp only [hPH, hPH', hae, hae', bind, Except.bind]
+    | ok u =>
+      have hae' : t'.assertEmpty = .ok u := by rw [← hAE]; exact hae
+      simp only [hPH, hPH', hae, hae', bind, Except.bind, Pure.pure]
+
+
+set_option maxHeartbeats 1600000 in
+theorem prepareMsgs_congr_of_queries (E : VerifierEnv p G₁ G₂ Gₜ) (H H' : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p))
+    (ms : List (Msg (Fr p) G₁)) (hE : EnvOk E F) (hk : KeyShape vk F)
+    (hms : ms.map Msg.slot = schedule vk F)
+    (h : ∀ q ∈ queriesOf H E vk F inst ms, H q = H' q) :
+    prepareMsgs (Gₜ := Gₜ) E H F vk inst ms =
+      prepareMsgs (Gₜ := Gₜ) E H' F vk inst ms := by
+  let P0 := Midfall.Gen.ProtocolPlan.ofKey vk F
+  have hpre : ∀ q ∈ chainQueries H (head E vk inst)
+      (blocks.go E (traceRounds vk F ++ algebraRounds vk F) ms), H q = H' q := by
+    intro q hq
+    apply h
+    rw [queriesOf, chainQueries_blocks_split]
+    exact List.mem_append_left _ hq
+  have hop : ∀ q ∈ chainQueries H
+      (chainEnd H (head E vk inst)
+        (blocks.go E (traceRounds vk F ++ algebraRounds vk F) ms))
+      (blocks.go E (openingRounds vk F)
+        (ms.drop ((traceRounds vk F ++ algebraRounds vk F).map Prod.fst).sum)), H q = H' q := by
+    intro q hq
+    apply h
+    rw [queriesOf, chainQueries_blocks_split]
+    exact List.mem_append_right _ hq
+  obtain ⟨rdTrace, sTrace, tr, tH, tH', pc, mult, perm, trash, limb, evalMsgs, openMsgs,
+      hExecT, hExecT', hParseH, hParseH', hSameH, hSameH', hSameTP, hPtsLen, hTraceVal,
+      hmsEq, hTraceRest, hTraceState, hDropTrace, hLimbLen, hEvalLen, hOpenSlots,
+      hLimbG1, hEvalFr⟩ :=
+    parseTrace_eq_of_queries E H H' F vk inst ms hE.codec hk hms hpre
+  let limbPts : List G₁ := msgPoints limb
+  let evalVals : List (Fr p) := msgFrs evalMsgs
+  let xstate : Bytes := sTrace.state ++ encodeContractProof (p := p) E.g1 limb
+  let rdFull : FirstReads (Fr p) G₁ :=
+    { rdTrace with pts := rdTrace.pts ++ limbPts, x := frOfDigest (H xstate), evals := evalVals }
+  let sFull : Sponge (Fr p) G₁ :=
+    ⟨wordToBytesBE (H xstate) ++ encodeContractProof (p := p) E.g1 evalMsgs, openMsgs⟩
+  have hlimbPtsLen : limbPts.length = P0.limbs := by
+    have hmap := map_g1_msgPoints limb hLimbG1
+    have hlen : limbPts.length = limb.length := by
+      calc limbPts.length = (limbPts.map Msg.g1).length := (List.length_map _).symm
+        _ = limb.length := by rw [hmap]
+    exact hlen.trans hLimbLen
+  have hlimbQL : limb.length = quotientLimbs vk F := by
+    simpa only [P0, Midfall.Gen.ProtocolPlan.ofKey] using hLimbLen
+  have hMemX0 := algebra_x_query_mem E H F vk inst ms hk limb evalMsgs openMsgs
+    hDropTrace hlimbQL
+  have hMemX : xstate ∈ chainQueries H (head E vk inst)
+      (blocks.go E (traceRounds vk F ++ algebraRounds vk F) ms) := by
+    dsimp only [xstate]
+    rw [hTraceState]
+    exact hMemX0
+  have hHx : H xstate = H' xstate := hpre xstate hMemX
+  have hStart : sTrace = ⟨sTrace.state, limb ++ (evalMsgs ++ openMsgs)⟩ := by
+    cases sTrace with | mk st rst =>
+      simp only at hTraceRest ⊢
+      rw [hTraceRest]
+  have hAlgT_H : (algebraT (q := p) E.g1 H P0 rdTrace).run sTrace =
+      some (rdFull, sFull) := by
+    have h := algebraT_run_of_chunks (E := E) (H := H) P0 rdTrace sTrace.state
+      limb evalMsgs openMsgs hLimbLen hEvalLen hLimbG1 hEvalFr
+    dsimp only at h
+    rw [hStart]
+    simpa [xstate, rdFull, sFull, limbPts, evalVals] using h
+  have hAlgT_H' : (algebraT (q := p) E.g1 H' P0 rdTrace).run sTrace =
+      some (rdFull, sFull) := by
+    have h := algebraT_run_of_chunks (E := E) (H := H') P0 rdTrace sTrace.state
+      limb evalMsgs openMsgs hLimbLen hEvalLen hLimbG1 hEvalFr
+    dsimp only at h
+    rw [hStart]
+    have hHx' : H' (sTrace.state ++ encodeContractProof (p := p) E.g1 limb) =
+        H (sTrace.state ++ encodeContractProof (p := p) E.g1 limb) := hHx.symm
+    rw [hHx'] at h
+    simpa [xstate, rdFull, sFull, limbPts, evalVals] using h
+  obtain ⟨_, _, hAlgStageH, hAlgStageH', hOutRA⟩ :=
+    readAlgebra_stage E H H' F vk inst ms tr tH tH' rdTrace sTrace pc mult perm trash limb
+      evalMsgs openMsgs hE.codec hk hParseH hParseH' hSameH hSameH' hSameTP hTraceState
+      hTraceRest hDropTrace hLimbLen hEvalLen hLimbG1 hEvalFr hpre
+  let algAct : TranscriptM (Verifier.AlgebraRead (Fr p) G₁) :=
+    Verifier.readAlgebra (p := p) E.g1 F vk tr.permutations tr.lookups tr.trashcans
+      1 1 (solInstances inst)
+  have hPrepOut : OutcomeSame
+      ((Verifier.prepare (p := p) E.g1 E.delta F
+        (Pcs.kzg (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F E.dummyQueries) vk
+        solCommitted (solInstances inst)).run (Transcript.initWithHash H (msgsWire E ms)))
+      ((Verifier.prepare (p := p) E.g1 E.delta F
+        (Pcs.kzg (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F E.dummyQueries) vk
+        solCommitted (solInstances inst)).run (Transcript.initWithHash H' (msgsWire E ms))) := by
+    have hOutRA' : OutcomeSame (algAct.run tH) (algAct.run tH') := by
+      simpa only [algAct] using hOutRA
+    cases hRA : algAct.run tH with
+    | error e =>
+      have hRA' := hOutRA'.1 e hRA
+      have hUpH : (prepareUpToAlgebra (p := p) E.g1 F vk solCommitted (solInstances inst)).run
+          (Transcript.initWithHash H (msgsWire E ms)) = .error e := by
+        have hh := prepareUpToAlgebra_run_of_parse E H F vk inst ms hE.committed tr tH hParseH
+        rw [hh]
+        change (match algAct.run tH with
+          | Except.error e => Except.error e
+          | Except.ok (alg, tAlg) => Except.ok ((tr, alg), tAlg)) = .error e
+        rw [hRA]
+      have hUpH' : (prepareUpToAlgebra (p := p) E.g1 F vk solCommitted (solInstances inst)).run
+          (Transcript.initWithHash H' (msgsWire E ms)) = .error e := by
+        have hh := prepareUpToAlgebra_run_of_parse E H' F vk inst ms hE.committed tr tH' hParseH'
+        rw [hh]
+        change (match algAct.run tH' with
+          | Except.error e => Except.error e
+          | Except.ok (alg, tAlg) => Except.ok ((tr, alg), tAlg)) = .error e
+        rw [hRA']
+      have hpH : (Verifier.prepare (p := p) E.g1 E.delta F
+          (Pcs.kzg (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F E.dummyQueries) vk
+          solCommitted (solInstances inst)).run (Transcript.initWithHash H (msgsWire E ms)) =
+          .error e := by
+        rw [prepare_split]
+        rw [StateT.run_bind, hUpH]
+        rfl
+      have hpH' : (Verifier.prepare (p := p) E.g1 E.delta F
+          (Pcs.kzg (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F E.dummyQueries) vk
+          solCommitted (solInstances inst)).run (Transcript.initWithHash H' (msgsWire E ms)) =
+          .error e := by
+        rw [prepare_split]
+        rw [StateT.run_bind, hUpH']
+        rfl
+      rw [hpH, hpH']
+      exact outcomeSame_error
+    | ok p =>
+      obtain ⟨alg, tAlgH⟩ := p
+      obtain ⟨tAlgH', hRA', hSameTA⟩ := hOutRA'.2 alg tAlgH hRA
+      have hUpH : (prepareUpToAlgebra (p := p) E.g1 F vk solCommitted (solInstances inst)).run
+          (Transcript.initWithHash H (msgsWire E ms)) = .ok ((tr, alg), tAlgH) := by
+        have hh := prepareUpToAlgebra_run_of_parse E H F vk inst ms hE.committed tr tH hParseH
+        rw [hh]
+        change (match algAct.run tH with
+          | Except.error e => Except.error e
+          | Except.ok (alg, tAlg) => Except.ok ((tr, alg), tAlg)) = .ok ((tr, alg), tAlgH)
+        rw [hRA]
+      have hUpH' : (prepareUpToAlgebra (p := p) E.g1 F vk solCommitted (solInstances inst)).run
+          (Transcript.initWithHash H' (msgsWire E ms)) = .ok ((tr, alg), tAlgH') := by
+        have hh := prepareUpToAlgebra_run_of_parse E H' F vk inst ms hE.committed tr tH' hParseH'
+        rw [hh]
+        change (match algAct.run tH' with
+          | Except.error e => Except.error e
+          | Except.ok (alg, tAlg) => Except.ok ((tr, alg), tAlg)) = .ok ((tr, alg), tAlgH')
+        rw [hRA']
+      have hpH := prepare_run_of_firstHalf E H F vk inst ms tr alg tAlgH hUpH
+      have hpH' := prepare_run_of_firstHalf E H' F vk inst ms tr alg tAlgH' hUpH'
+      cases hlin : linearizeAt E F vk inst tr alg with
+      | error e =>
+        have hpfH := prepareFromAlgebra_run_of_linearize_error E F vk inst hE.committed tr alg e tAlgH hlin
+        have hpfH' := prepareFromAlgebra_run_of_linearize_error E F vk inst hE.committed tr alg e tAlgH' hlin
+        rw [hpH, hpH', hpfH, hpfH']
+        exact outcomeSame_error
+      | ok qs =>
+        -- construct same sponge and opening steps
+        let o0 : OpenReads (Fr p) G₁ := ⟨0, 0, 1, 0, [], 0, 1⟩
+        let rdExt : Reads (Fr p) G₁ :=
+          { (Reads.ofParts rdTrace o0) with pts := rdTrace.pts ++ List.replicate (P0.limbs + 2) 1 }
+        have hExt : Extends P0 rdTrace rdExt := by
+          refine ⟨List.prefix_append _ _, ?_, rfl, rfl⟩
+          dsimp only [rdExt, Reads.ofParts]
+          have hpoints : P0.points = (P0.commitments.map .com ++
+              (List.range P0.limbs).map .limb) ++ [.fCom, .pi] := rfl
+          have hpointsLen : P0.points.length = P0.commitments.length + P0.limbs + 2 := by
+            rw [hpoints]; simp [Nat.add_assoc]
+          rw [List.length_append, List.length_replicate, hPtsLen, hpointsLen]
+          dsimp only [P0]
+          omega
+        have hTrEq : tr = traceOf P0 vk rdExt := hTraceVal rdExt hExt
+        have hSpongeH : SameSponge E H tAlgH sFull := by
+          by_cases hni : inst.size < 2 ^ 31
+          · exact readAlgebra_sponge_hni E H F vk inst hE.codec hE.small hk hni tr alg
+              tH tAlgH rdTrace rdFull sTrace sFull hRA hSameH hPtsLen hTraceVal hAlgT_H
+          · have hor := readAlgebra_success_noPublic_or_hni E F vk inst tr.permutations
+              tr.lookups tr.trashcans tH tAlgH alg hk.trace.rotations hk.trace.instances hRA
+            have hpub : ∀ e ∈ vk.cs.instanceQueries.toList, e.1.index < 1 := hor.resolve_right hni
+            exact readAlgebra_sponge_noPublic E H F vk inst hE.codec hE.small hk tr alg
+              tH tAlgH rdTrace sTrace rdExt rdFull sFull hRA hSameH hTrEq hpub hAlgT_H
+        have hSpongeH' : SameSponge E H' tAlgH' sFull := by
+          by_cases hni : inst.size < 2 ^ 31
+          · exact readAlgebra_sponge_hni E H' F vk inst hE.codec hE.small hk hni tr alg
+              tH' tAlgH' rdTrace rdFull sTrace sFull hRA' hSameH' hPtsLen hTraceVal hAlgT_H'
+          · have hor := readAlgebra_success_noPublic_or_hni E F vk inst tr.permutations
+              tr.lookups tr.trashcans tH' tAlgH' alg hk.trace.rotations hk.trace.instances hRA'
+            have hpub : ∀ e ∈ vk.cs.instanceQueries.toList, e.1.index < 1 := hor.resolve_right hni
+            exact readAlgebra_sponge_noPublic E H' F vk inst hE.codec hE.small hk tr alg
+              tH' tAlgH' rdTrace sTrace rdExt rdFull sFull hRA' hSameH' hTrEq hpub hAlgT_H'
+        obtain ⟨fCom, qEvals, pi, hopenMsg, hqLen⟩ :=
+          split_openMsgs (p := p) (G := G₁) (pointSetCount vk F) openMsgs hOpenSlots
+        have hevalLen' : evalMsgs.length = (evalReads vk F).length := by
+          rw [hEvalLen, evals_length_ofKey vk F hk.trace.counts]
+        let stH : Bytes := chainEnd H (head E vk inst)
+          (blocks.go E (traceRounds vk F ++ algebraRounds vk F) ms)
+        have hstH : stH = wordToBytesBE (H xstate) := by
+          dsimp only [stH, xstate]
+          rw [blocks_go_append, chainEnd_append, ← hTraceState, hDropTrace]
+          have halg : blocks.go E (algebraRounds vk F) (limb ++ (evalMsgs ++ openMsgs)) =
+              [(encodeContractProof (p := p) E.g1 limb, 1)] := by
+            have hh := blocks_go_alg_eq (E := E) (vk := vk) (F := F) (limbMsgs := limb)
+              (evalMsgs := evalMsgs) (openMsgs := openMsgs)
+              (by simpa only [P0, Midfall.Gen.ProtocolPlan.ofKey] using hLimbLen)
+            simpa [blocksOfChunks] using hh
+          rw [halg]
+          simp [chainEnd, squeezes]
+        have hsFullState : sFull.state = stH ++ encodeContractProof (p := p) E.g1 evalMsgs := by
+          dsimp only [sFull]
+          rw [hstH]
+        have hsFullRest : sFull.rest = openMsgs := rfl
+        have hDropOpen : ms.drop
+            ((traceRounds vk F ++ algebraRounds vk F).map Prod.fst).sum =
+            evalMsgs ++ openMsgs := by
+          rw [List.map_append, List.sum_append]
+          calc ms.drop (((traceRounds vk F).map Prod.fst).sum +
+                ((algebraRounds vk F).map Prod.fst).sum)
+              = List.drop ((algebraRounds vk F).map Prod.fst).sum
+                  (List.drop ((traceRounds vk F).map Prod.fst).sum ms) := by
+                    rw [List.drop_drop]
+            _ = List.drop (quotientLimbs vk F) (limb ++ (evalMsgs ++ openMsgs)) := by
+                  rw [hDropTrace]; simp [algebraRounds]
+            _ = evalMsgs ++ openMsgs := by
+                  have hlimbQ : limb.length = quotientLimbs vk F := hlimbQL
+                  rw [← hlimbQ, List.drop_left]
+        let blocksOpen : List (Bytes × Nat) :=
+          blocks.go E (openingRounds vk F) (evalMsgs ++ openMsgs)
+        have hopenAgree : ∀ q ∈ chainQueries H stH blocksOpen, H q = H' q := by
+          intro q hq
+          apply hop
+          rw [hDropOpen]
+          exact hq
+        have hfieldsOpen : chainFields (p := p) H stH blocksOpen =
+            chainFields (p := p) H' stH blocksOpen :=
+          chainFields_congr H H' stH blocksOpen hopenAgree
+        have hendOpen : chainEnd H stH blocksOpen = chainEnd H' stH blocksOpen :=
+          chainEnd_congr H H' stH blocksOpen hopenAgree
+        let fieldsH : List (Fr p) := chainFields (p := p) H stH blocksOpen
+        let bExplicit : OpenReads (Fr p) G₁ :=
+          { x1 := fieldsH.getD 0 0, x2 := fieldsH.getD 1 0, fCom := fCom,
+            x3 := cutX3 false (fieldsH.getD 2 0), qEvals := qEvals,
+            x4 := fieldsH.getD 3 0, pi := pi }
+        let sFinal : Sponge (Fr p) G₁ := ⟨chainEnd H stH blocksOpen, []⟩
+        have hOpenH : (openT (q := p) E.g1 H false (pointSetCount vk F)).run sFull =
+            some (bExplicit, sFinal) := by
+          have hh := openT_run_of_slots E H false vk F stH evalMsgs fCom qEvals pi
+            hevalLen' hqLen
+          dsimp only at hh
+          have hsb : sFull = ⟨stH ++ encodeContractProof (p := p) E.g1 evalMsgs, openMsgs⟩ := by
+            dsimp only [sFull]
+            rw [← hstH]
+          rw [hsb]
+          simpa [bExplicit, sFinal, blocksOpen, fieldsH, hopenMsg] using hh
+        have hOpenH' : (openT (q := p) E.g1 H' false (pointSetCount vk F)).run sFull =
+            some (bExplicit, sFinal) := by
+          have hh := openT_run_of_slots E H' false vk F stH evalMsgs fCom qEvals pi
+            hevalLen' hqLen
+          dsimp only at hh
+          rw [← hopenMsg] at hh
+          rw [← hfieldsOpen, ← hendOpen] at hh
+          have hsb : sFull = ⟨stH ++ encodeContractProof (p := p) E.g1 evalMsgs, openMsgs⟩ := by
+            dsimp only [sFull]
+            rw [← hstH]
+          rw [hsb]
+          simpa [bExplicit, sFinal, blocksOpen, fieldsH, hopenMsg] using hh
+        let rd : Reads (Fr p) G₁ := Reads.ofParts rdFull bExplicit
+        have hptsFull : rdFull.pts.length + 2 = P0.points.length := by
+          have hpts0 : rdFull.pts.length = P0.commitments.length + P0.limbs := by
+            dsimp only [rdFull]
+            rw [List.length_append, hPtsLen, hlimbPtsLen]
+          have hpoints : P0.points = (P0.commitments.map .com ++
+              (List.range P0.limbs).map .limb) ++ [.fCom, .pi] := rfl
+          have hpointsLen : P0.points.length = P0.commitments.length + P0.limbs + 2 := by
+            rw [hpoints]; simp [Nat.add_assoc]
+          omega
+        have hopen : rd.opening P0 = bExplicit := opening_ofParts_p P0 rdFull bExplicit hptsFull
+        have hptsRd : rd.pts.length = P0.points.length := by
+          simpa [rd, Reads.ofParts] using hptsFull
+        obtain ⟨S⟩ := openSteps_of_openT E H F vk P0 rd tAlgH sFull sFinal bExplicit
+          hE.codec hE.small hSpongeH hOpenH rfl hopen hptsRd
+        obtain ⟨S'⟩ := openSteps_of_openT E H' F vk P0 rd tAlgH' sFull sFinal bExplicit
+          hE.codec hE.small hSpongeH' hOpenH' rfl hopen hptsRd
+        have hrdF : rd.ptNamed P0 .fCom = fCom := by
+          have hc := congrArg (fun o : OpenReads (Fr p) G₁ => o.fCom) hopen
+          simpa [Reads.opening, bExplicit] using hc
+        have hrdQ : rd.qEvals = qEvals := rfl
+        let q1 : Bytes := stH ++ encodeContractProof (p := p) E.g1 evalMsgs
+        let q2 : Bytes := wordToBytesBE (H q1)
+        let q3 : Bytes := wordToBytesBE (H q2) ++ E.g1.toEip fCom
+        let q4 : Bytes := wordToBytesBE (H q3) ++
+          encodeContractProof (p := p) E.g1 (qEvals.map Msg.fr)
+        have hq1 : sFull.state = q1 := hsFullState
+        have hq3 : q3 = wordToBytesBE (H q2) ++ E.g1.toEip (rd.ptNamed P0 .fCom) := by
+          rw [hrdF]
+        have hq4 : q4 = wordToBytesBE (H q3) ++
+            encodeContractProof (p := p) E.g1 (rd.qEvals.map Msg.fr) := by
+          rw [hrdQ]
+        have hqlist := chainQueries_opening E H F vk stH evalMsgs fCom qEvals pi
+          hevalLen' hqLen
+        dsimp only at hqlist
+        rw [← hopenMsg] at hqlist
+        have hmemList : chainQueries H stH blocksOpen = [q1, q2, q3, q4] := by
+          simpa only [q1, q2, q3, q4, blocksOpen] using hqlist
+        have hH1 : H q1 = H' q1 := hopenAgree q1 (by rw [hmemList]; simp)
+        have hH2 : H q2 = H' q2 := hopenAgree q2 (by rw [hmemList]; simp)
+        have hH3 : H q3 = H' q3 := hopenAgree q3 (by rw [hmemList]; simp)
+        have hH4 : H q4 = H' q4 := hopenAgree q4 (by rw [hmemList]; simp)
+        have hRel := openSteps_related E H H' F vk P0 rd tAlgH tAlgH' sFull S S'
+          hSpongeH hSpongeH' hSameTA q1 q2 q3 q4 hq1 rfl hq3 hq4 hH1 hH2 hH3 hH4
+        have hMP := multiPrepare_outcome_same_of_steps E F vk inst H H' ms tr alg tAlgH tAlgH'
+          rd S S' hE hk hms
+          (runUpToAlgebra_ok_of_read E H F vk inst ms hE.committed tr tH alg tAlgH hParseH hRA)
+          qs hlin hRel
+        have hpfH := prepareFromAlgebra_run_of_linearize E F vk inst hE.committed tr alg qs
+          tAlgH hlin
+        have hpfH' := prepareFromAlgebra_run_of_linearize E F vk inst hE.committed tr alg qs
+          tAlgH' hlin
+        rw [hpH, hpH', hpfH, hpfH']
+        cases hMPrun : (Midfall.Halo2.multiPrepare (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F
+            E.dummyQueries qs).run tAlgH with
+        | error e =>
+          have hMPrun' := hMP.1 e hMPrun
+          rw [hMPrun']
+          cases e with
+          | panic site => exact outcomeSame_error
+          | error err => exact outcomeSame_error
+        | ok pm =>
+          obtain ⟨g, tg⟩ := pm
+          obtain ⟨tg', hMPrun', hSameTG⟩ := hMP.2 g tg hMPrun
+          rw [hMPrun']
+          exact outcomeSame_ok hSameTG
+  exact prepareMsgs_eq_of_prepare_outcome E H H' F vk inst ms hPrepOut
+
+
+
 /-- **In words.** The Reference verdict depends on the hash only through the chain's queries.
     **Hypotheses.** `h`: `H` and `H'` agree on `queriesOf H … ms` for the messages read from `π`.
     **Does not say** which messages are read (`verify_iff_abs`). **Proof.** The only read of
@@ -5092,7 +6198,9 @@ theorem verify_congr_of_queries (E : VerifierEnv p G₁ G₂ Gₜ) (H H' : Hash)
     verifyMsgs (Gₜ := Gₜ) E H F params vk inst ms
       = verifyMsgs (Gₜ := Gₜ) E H' F params vk inst ms := by
   -- Strategy: as stated above; the run on `msgsWire E ms` squeezes exactly at `queriesOf`.
-  sorry
+  have hprep := prepareMsgs_congr_of_queries E H H' F vk inst ms hE hk hms h
+  unfold verifyMsgs
+  rw [hprep]
 
 /-! ### Injectivity of the blocks -/
 
