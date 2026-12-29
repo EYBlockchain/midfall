@@ -428,3 +428,76 @@ any edit to `FullLit.lean` rebuilds the six heavy witness modules.
   fields of `KeyOf`, then confirming by a compiled run and the kernel (`Code/Refute.lean`);
   chapter `docs/security/J-code.md` §3.
 - **Status:** proposed; waits for the owner (rule S3). Not applied.
+
+
+## C25. `ChainProtocol.Laws.block_inj` is false off the schedule (proposed 2026-12-29)
+
+- **File and declaration:** `security/MidfallSecurity/Game/Protocol.lean`, structure
+  `ChainProtocol` and field `ChainProtocol.Laws.block_inj` (used by `Game/Experiment.lean:ks_count`
+  and by W7.G2/W7.G3 for the Reference instance `Assembly/Game.lean:refProtocol`).
+- **Now:** `block_inj : ∀ j s s' m m', P.block j s m = P.block j s' m' → m = m' ∧ (j = 0 → s = s')`,
+  where `P.M = List (Msg (Fr p) G₁)` for the Reference instance `refProtocol` and `P.block` is the
+  verifier's absorbed block (`encodeContractProof` of the round's messages).
+- **Counterexample (kernel-checked in `Assembly/Game.lean`):**
+  `not_block_inj_off_schedule` proves the unconditional law false for every `EnvOk E F`,
+  `s ≤ 2^256`, key `vk` and codec laws `hc`: at `j = 1`, `s = s' = #[]`,
+  `m = [.g1 1]` and `m' = [.fr 0, .fr 0, .fr 0, .fr 0]` have different lengths (1 and 4) but
+  `encodeContractProof E.g1 m = encodeContractProof E.g1 m'` (`encode_one_eq_four_zeros`:
+  `toEip 1` is 128 zero bytes, the four scalar encodings are 4 × 32 zero bytes), so
+  `block 1 #[] m = block 1 #[] m'` while `m ≠ m'`. The same shape mismatch is the one warned of
+  in `SECURITY-PLAN.md` §7a.4 and `DELEGATION.md` W7.G2a ("If `block_inj` is false off the
+  schedule, propose a shape predicate in `ChainProtocol` and stop").
+- **Proposed:** add a slot-shape predicate to `ChainProtocol` — e.g. a field
+  `slotShape : P.M → List WireSlot` (or `shape : ℕ → List WireSlot` and
+  `slots : P.M → List WireSlot`) — and state `block_inj` only for messages of one shape:
+  `∀ j s s' m m', P.slots m = P.slots m' → P.block j s m = P.block j s' m' → m = m' ∧ (j = 0 → s = s')`.
+  For the Reference instance `refProtocol`, `P.slots m = m.map Msg.slot` and the proof is
+  `Assembly/Game.lean:block_inj`, which is already proved under exactly that hypothesis; the
+  T4 experiment's `infoOf`/`ks_count` then uses the law only on the schedule produced by the
+  verifier (T1's `ms.map Msg.slot = schedule vk F`).
+- **Affects:** T4 (`Statements.KnowledgeSound`, `KnowledgeSoundPlain`) through `ChainProtocol.Laws`
+  and `refLaws` (W7.G2b/W7.G3); no headline statement in `Statements.lean` changes. `Game/Protocol.lean`'s
+  `trivialProtocol` needs the new field (constant) and the empty-protocol `Laws` example is
+  restated with the shape premise.
+- **Found by:** W7.G2a while proving `Laws.block_inj` for `refProtocol` (`Assembly/Game.lean`:
+  `encode_one_eq_four_zeros`, `not_block_inj_off_schedule`); predicted in F-assembly §3.4 and
+  PLAN §7a.4.
+- **Status:** proposed; waits for the owner (rule S3). Not applied: `refProtocol` currently proves
+  the schedule-shaped `Assembly/Game.lean:block_inj` and leaves `refLaws` open.
+
+
+## C26. T2's honest definitions and T2 at `Layers.ofLayers` are false as stated (proposed 2026-12-29)
+
+- **File and declaration:** `security/MidfallSecurity/Completeness/Defs.lean` (`honestSets`,
+  `groupedOf`, `OpeningHonest`, `IdentitiesHold`), `Completeness/Stages.lean` (`QueriesHonest`,
+  `linearize_ok`, `opening_run`), and `Core/Key.lean` (`KeyOf`).
+- **Defect 1 (opening order).** `honestSets` returns the raw `pointSets` of
+  `constructIntermediateSets`, in first-commitment order, and `groupedOf`/`OpeningHonest` build
+  `fPoly`, `qEvals`, `piPoly` from that raw order. The verifier's `buildQ` sorts the point sets by
+  ascending cardinality (`sortById`). With slot A opened at `x` and `ω·x` and slot B opened at `x`
+  only, raw `S.2 = [[x, ωx], [x]]` while the run uses `[[x], [x, ωx]]`, swapping the `x2` powers,
+  the `x4` weights and the `qEvals` order; an honest `h` built in the raw order does not make the
+  verifier accept, so `Statements.VerifierComplete` at `Layers.ofLayers` is false.
+- **Defect 2 (weak `QueriesHonest`).** `QueriesHonest` does not enforce well-formed linear
+  commitments (`points.size = scalars.size`, labels ≥ points): replacing the linear query's
+  commitment by `.linear #[g₁, g₁] #[linPoly.eval τ] #[]` keeps `QueriesHonest` (its `comValue`
+  is still `commit τ linPoly`) but `buildQ` panics in `asTerms` (`points.size = 2 ≠ 1 =
+  scalars.size`, `query.rs:154`), so `openRun` fails.
+- **Defect 3 (`linearize_ok` / `KeyOf`).** Take a circuit with `numFixedColumns = 1`,
+  `fixedQueries` containing column `5`, no gates/lookups and `vk.fixedCommitments.size = 1`. Every
+  field of `KeyOf` holds, but `collectQueries` hits `atIndex vk.fixedCommitments 5`
+  (`verifier.rs:640`) and `linearizeAt` errors. This is the same planner-condition gap as F3 of
+  J-code (§3) and C24 (fixed/advice/perm query bounds).
+- **Proposed:** replace `honestSets`/`OpeningHonest` by the `Formulas.setsOf`/sorted `buildQ`
+  order; strengthen `QueriesHonest` with `QueryCommitmentWF` (`∀ q ∈ qs, points.size =
+  scalars.size` and labels cover points); add the planner's fixed-query/advice-phase bounds to
+  `KeyOf` (the fixed-query part of C24); state `opening_stage_corrected` as in
+  `Completeness/Stages.lean` (with explicit phase runs, `DescribesRun`, and `hu`).
+  `honestMsgs_schedule`, `firstHalf_ok` are proved and unaffected; `linearize_ok` and
+  `opening_run` are the two statements to replace.
+- **Affects:** T2 `Statements.VerifierComplete` at `Layers.ofLayers`, `HonestAccepted`,
+  `verifierComplete'`; `Completeness/Defs.lean`, `Completeness/Stages.lean`, `Core/Key.lean`.
+- **Found by:** the T2 agent during W7.T2 while proving the four stages; counterexamples as
+  above (kernel-checked computations where finite).
+- **Status:** proposed; waits for the owner (rule S3). Not applied. `honestMsgs_schedule` and
+  `firstHalf_ok` are proved in `Completeness/Stages.lean`.

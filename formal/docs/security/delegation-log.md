@@ -101,3 +101,5 @@ everything over its commit. Not merged; the worktrees are kept.
 - E.own was already merged (no diff). Core.own salvaged (C15, `extract` by schedule; `Gates.lean` has one `sorry`).
 - F.own salvaged (C13, C14, C16); I.own and T1112.own already merged (no diff).
 - Step 1 statement changes applied: C12 definitions in `Abstract/Formulas.lean` (and `Abs.Proof` moved there), C17 (T12), C18 (`inst.size < 2^31`), C19 (`badSet`, `roundDegree`, `BadSetsSmall`), C20 (concrete T6), C21 (remove `Statements.All`); baseline recorded with `freeze.py record`.
+- W7.G2a: `Assembly/Game.lean` added; `refProtocol`, `init_size`, `init_prefix`, schedule-shaped `block_inj`, `digest_fibre_bound` proved; unconditional `block_inj` refuted (`not_block_inj_off_schedule`, `encode_one_eq_four_zeros`), proposal C25 written; commit 4c11b030.
+- W7.T2 stages: `honestMsgs_schedule` (S0) and `firstHalf_ok` (S2) proved in `Completeness/Stages.lean`; S4a `opening_run` and S3 `linearize_ok` found false (raw vs sorted point sets, weak `QueriesHonest`, missing fixed-query/phase bounds in `KeyOf`); proposal C26 written; `opening_stage_corrected` stated.
