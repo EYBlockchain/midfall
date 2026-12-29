@@ -204,3 +204,26 @@ everything over its commit. Not merged; the worktrees are kept.
   `permSets_le_columns`, `permShape_length_le`, `lookupPart_length_le`, `sum_map_const_nat`.
   This bounds the number of opening claims by `qBound C`, the input to the opening guard bounds.
 
+## 2026-12-29, W7.S6 opening guards, prefix congruence and roundtrip (DeepSeek V4.1 Flash)
+
+- `Opening/Abs.lean`: `setsOf_card_bounds` (number of sets, points and members per set bounded by
+  the number of claims; points belong to the claim list).
+- `Assembly/AbsSound.lean`: `groupedOfSets_allPts_card_le`,
+  `emptyGrouped_openingGuard1`, `groupedOfSets_openingGuard1`,
+  `openingGuard1_openingGrouped`, `openingGrouped_m_le_qBound`,
+  `openingGrouped_allPts_card_le`.
+- `Assembly/OpeningDeg.lean` (from the parallel degree-bound subagent, commit cherry-picked):
+  `linPolyOf_natDegree_lt`, `polyAtSlot_natDegree_lt`, `queryPoly_natDegree_lt`,
+  `groupedOfSets_poly_natDegree_lt`, `repsPoly_natDegree_lt`, `openingGrouped_x3Guard`.
+- `Assembly/X3Idem.lean`: `truncate_truncate`, `x3Of_x3Of`, `mem_bad3_x3Of`.
+- `Assembly/OpeningCongr.lean`: `openingGrouped_congr` (depends only on challenge fields up to
+  `x`), `openingGrouped_take_eq`, and `x1Bad_take_eq`/`x2Bad_take_eq`/`x3Bad_take_eq`/
+  `x4Bad_take_eq` (opening bad sets are unchanged by truncating the challenge prefix at the
+  round).
+- `Assembly/OpeningMsCongr.lean`: `openingGrouped_congr_ms`, `openingGrouped_take_ms_eq`
+  (opening grouping unchanged by truncating messages after `commitReads ++ evalReads`).
+- `Assembly/ChallengesRoundtrip.lean`: `abs_challenges_eq_chOfPrefix`,
+  `chOfPrefix_challengeList_of_abs` (reconstructing the abstract challenges from
+  `challengeList`).
+- All listed public theorems build with only `[propext, Classical.choice, Quot.sound]`.
+
