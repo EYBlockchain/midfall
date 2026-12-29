@@ -350,3 +350,9 @@ everything over its commit. Not merged; the worktrees are kept.
   only the allowed axioms; added the module to the root `MidfallSecurity.lean` (it was not
   imported by anything). Updated the stale headline docstring to list T1 and the C24-C31
   blockers.
+
+- W7.G2b: added `Assembly/GameLaws.refProtocol_diff_root` (the `diff_root` law for `refProtocol`
+  from `ValidCoeffs`/`coeffDiff`, with degree `≤ D` when `N ≤ D + 1`) and
+  `refProtocol_bad_count` (the `bad_count` law for the Reference protocol of `soundPending base`
+  from `badSets_small`). Both build with only the allowed axioms; freeze OK. `block_inj` still
+  waits on C25 and `core`/`pairing`/`errDeg` on the remaining assembly/C28-C31 decisions.

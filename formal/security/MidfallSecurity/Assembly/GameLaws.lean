@@ -336,4 +336,49 @@ theorem pointPolyOf_natDegree_lt {N : ℕ} (ms : List (Msg (Fr p) G₁))
   · exact hdeg _
   · simpa using hN
 
+
+/-! ## The `diff_root` and `bad_count` laws of `refProtocol` -/
+
+/-- **`diff_root` for the Reference protocol**: two valid explanations of one bundle differ by a
+    non-zero polynomial vanishing at `τ`, of degree below `N`; for `D` with `N ≤ D + 1` its
+    degree is at most `D`. -/
+theorem refProtocol_diff_root (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
+    (L : Layers p G₁ G₂ Gₜ)
+    (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    {D : ℕ} (hN : 0 < N) (hD : N ≤ D + 1) :
+    ∀ (τ : Fr p) (m : RefBundle p G₁) (e e' : RefCoeffs p),
+      (refProtocol E F vk C N L accepts).valid τ m e →
+      (refProtocol E F vk C N L accepts).valid τ m e' → e ≠ e' →
+      (refProtocol E F vk C N L accepts).diff m e e' ≠ 0 ∧
+        ((refProtocol E F vk C N L accepts).diff m e e').eval τ = 0 ∧
+        ((refProtocol E F vk C N L accepts).diff m e e').natDegree ≤ D := by
+  intro τ m e e' h1 h2 hne
+  change ValidCoeffs (G₂ := G₂) (Gₜ := Gₜ) (P := P) N τ m e at h1
+  change ValidCoeffs (G₂ := G₂) (Gₜ := Gₜ) (P := P) N τ m e' at h2
+  have hdiff : (refProtocol E F vk C N L accepts).diff m e e' = coeffDiff e e' := rfl
+  rw [hdiff]
+  refine ⟨coeffDiff_ne_zero h1 h2 hne, coeffDiff_eval_eq_zero h1 h2, ?_⟩
+  have hlt := coeffDiff_natDegree_lt (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
+    (P := P) h1 h2 hN
+  omega
+
+/-- **`bad_count` for the Reference protocol of a concrete pending record**: with `L` built from
+    `soundPending base`, the `j`-th bad set is `Assembly.badSet` on the flattened bundles, so its
+    count is at most `roundDegree E C F N j`. -/
+theorem refProtocol_bad_count (base : Pending p G₁ G₂ Gₜ)
+    (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : VerifyingKey (Fr p) G₁)
+    (C : Circuit (Fr p)) (N : ℕ)
+    (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    (j : ℕ) (s : Array (Fr p)) (ms : List (RefBundle p G₁))
+    (es : List (RefCoeffs p)) (ch : List (Fr p)) :
+    AtMost
+      ((refProtocol E F vk C N
+        (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P)
+          base)) accepts).bad j s ms es ch)
+      (roundDegree (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F N j) := by
+  simpa only [refProtocol, Layers.ofLayers, soundPending] using
+    (badSets_small (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P)
+      E C F vk N s j (flatBundles ms) (polyEnv es) ch)
+
 end Midfall.Security.Assembly
