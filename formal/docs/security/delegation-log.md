@@ -272,3 +272,9 @@ everything over its commit. Not merged; the worktrees are kept.
     OK.
 - Added proposals C29-C32 in `statement-changes.md`; none applied to frozen statements.
 
+- `Assembly/GameLaws.lean` (commit 1fbca995): W7.G2b independent laws:
+  `validCoeffs_length_eq`, `validCoeffs_getD_eval_eq`, `validCoeffs_getD_natDegree_lt`,
+  `coeffDiff_ne_zero`, `coeffDiff_eval_eq_zero`, `coeffDiff_natDegree_lt`,
+  `refProtocol_diff_root` (given `hN` and `N ≤ D + 1`), and
+  `refProtocol_bad_count_badPending`/`_soundPending` from `badSets_small`.
+
