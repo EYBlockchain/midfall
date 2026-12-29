@@ -1,4 +1,5 @@
 import MidfallSecurity.Assembly.AbsSound
+import MidfallSecurity.Assembly.OpeningDeg
 
 /-!
 # Congruence of the opening grouping in its challenge prefix
@@ -167,5 +168,28 @@ theorem x4Bad_take_eq (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F
   unfold x4Bad
   dsimp only
   rw [dif_pos hg1, dif_pos hg2, hΓ, hx1, hx2, hx3]
+
+/-- **The `x3` bad set is unchanged by truncating the prefix after `x2`**, provided the degree
+    bound `hdeg` holds (the `x3Bad` guard). -/
+theorem x3Bad_take_eq (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (N : ℕ) (inst : Array (Fr p))
+    (ms : List (Msg (Fr p) G₁)) (polys : ℕ → Polynomial (Fr p)) (l : List (Fr p)) (j : ℕ)
+    (hK : KeyOf (P := P) C F τ N vk) (hdeg : ∀ i, (polys i).natDegree < N)
+    (hj : uLenOf C.cs + 8 ≤ j) :
+    x3Bad (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F vk N inst ms polys
+        (l.take j) =
+      x3Bad (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F vk N inst ms polys l := by
+  have hg1 := openingGrouped_x3Guard E C F vk τ N inst ms polys (l.take j) hK hdeg
+  have hg2 := openingGrouped_x3Guard E C F vk τ N inst ms polys l hK hdeg
+  have hΓ := openingGrouped_take_eq E C F vk inst ms polys l j (by omega)
+  have hx1 : (chOfPrefix C.cs (l.take j)).x1 = (chOfPrefix C.cs l).x1 := by
+    show (l.take j).getD (uLenOf C.cs + 6) 0 = l.getD (uLenOf C.cs + 6) 0
+    exact getD_take_of_lt (by omega)
+  have hx2 : (chOfPrefix C.cs (l.take j)).x2 = (chOfPrefix C.cs l).x2 := by
+    show (l.take j).getD (uLenOf C.cs + 7) 0 = l.getD (uLenOf C.cs + 7) 0
+    exact getD_take_of_lt (by omega)
+  unfold x3Bad
+  dsimp only
+  rw [dif_pos hg1, dif_pos hg2, hΓ, hx1, hx2]
 
 end Midfall.Security.Assembly
