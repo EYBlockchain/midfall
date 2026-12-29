@@ -296,3 +296,15 @@ everything over its commit. Not merged; the worktrees are kept.
 - Four `kimi-k3.1-pro` subagents launched on separate worktrees to attack C24 (T10), C25 (T4),
   C26 (T2) and C28-C32 (T3/T7).
 
+- C32 resolved without a frozen statement change (from the Kimi C28-C32 worktree, completed and
+  fixed locally): `ClaimInconsistent`/`claimCollisionDiff` in `Assembly/AbsSound.lean`,
+  `queryPoly_spec` in `Assembly/OpeningExplain.lean`, `outcome_of_claimCollision` in
+  `Assembly/OpeningOutcome.lean`, and `claimPoly_linCom_of_congr` in `Assembly/ClaimsLin.lean`
+  route equal-commitment/different-polynomial collisions to the existing `Outcome` root branch.
+  `Assembly/SoundCore.soundCore_of_pieces` now takes only C28-C31 parameters (no `hCongr`/`huniq`);
+  `#print axioms` = `[propext, Classical.choice, Quot.sound]`; `lake build
+  MidfallSecurity.Assembly.SoundCore` succeeds. Added kernel-checked obstructions in
+  `Assembly/BlockerExamples.lean` for C29, C30 and C31 (via `decide +kernel`; axioms only
+  allowed), and proposal patches in `formal/docs/security/patches/` (C27, C29, C31) plus the
+  `LookupWidthUniform`/`widthUniform_lookupRows` adapter in `Assembly/LookupBridge.lean`.
+

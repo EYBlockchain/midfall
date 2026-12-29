@@ -1070,6 +1070,78 @@ private theorem queryShape_length_pos (vk : VerifyingKey (Fr p) G₁) (F : Featu
   unfold queryShape
   simp
 
+/-- Equal commitments with equal assigned polynomials suffice to select the linearisation
+    polynomial.  In particular, commitment uniqueness (`huniq` in the former C32 proposal) is not
+    needed: an earlier claim may share the commitment, provided its polynomial is the same. -/
+theorem claimPoly_linCom_of_congr
+    {E : VerifierEnv p G₁ G₂ Gₜ} {F : Features} {τ : Fr p} {vk : VerifyingKey (Fr p) G₁}
+    {C : Circuit (Fr p)} {ch : Challenges (Fr p)} {inst : Array (Fr p)}
+    {pr : Abs.Proof (Fr p) G₁} {V : Abs.Values (Fr p) G₁}
+    {N : ℕ} {ms : List (Msg (Fr p) G₁)} (ρ : Reps (P := P) τ N ms)
+    (hA : Abs.AcceptsZS E F vk τ ch inst pr V)
+    (hCongr : ∀ (k k' : ℕ) (c c' : Fr p × G₁ × Fr p),
+      V.queries[k]? = some c → V.queries[k']? = some c' →
+      c.2.1 = c'.2.1 →
+      queryPoly C F vk ch ρ.poly V.ids.toList k =
+        queryPoly C F vk ch ρ.poly V.ids.toList k') :
+    claimPoly V.queries
+      (fun k => queryPoly C F vk ch ρ.poly V.ids.toList k) V.linCom =
+      linPolyOf C F vk ch ρ.poly V.ids.toList := by
+  classical
+  obtain ⟨hlenQ, hfacts⟩ := claimsOf_facts hA.queries
+  have hqpos : 0 < V.queries.length := by
+    rw [← hlenQ]
+    exact queryShape_length_pos vk F
+  let last : ℕ := V.queries.length - 1
+  have hlastlt : last < V.queries.length := by
+    dsimp [last]; omega
+  have hlastQlt : last < (queryShape vk F).length := by
+    rw [hlenQ]; exact hlastlt
+  have hshapeLast : (queryShape vk F)[last]'hlastQlt = (none, Rotation.cur) := by
+    have hgetD := queryShape_getD_last vk F
+    have hlen : (queryShape vk F).length - 1 = last := by
+      dsimp [last]; omega
+    rw [hlen, getD_eq_getElem_list' hlastQlt] at hgetD
+    exact hgetD
+  let cLast : Fr p × G₁ × Fr p := V.queries[last]'hlastlt
+  have hcLast? : V.queries[last]? = some cLast := List.getElem?_eq_getElem hlastlt
+  have hsLast? : (queryShape vk F)[last]? = some (none, Rotation.cur) := by
+    rw [List.getElem?_eq_getElem hlastQlt, hshapeLast]
+  have hfactLast := hfacts last (none, Rotation.cur) cLast hsLast? hcLast?
+  have hlastClaim : cLast = (ch.x, V.linCom, V.linEval) := by
+    have htmp : cLast = (vk.domain.rotateOmega ch.x Rotation.cur, V.linCom, V.linEval) := by
+      simpa using hfactLast
+    rw [htmp, Midfall.Reference.Schedule.rotateOmega_cur]
+  have hlastCom : (V.queries[last]'hlastlt).2.1 = V.linCom := by
+    have := congrArg (fun t : Fr p × G₁ × Fr p => t.2.1) hlastClaim
+    simpa [cLast] using this
+  have hqLast : queryPoly C F vk ch ρ.poly V.ids.toList last =
+      linPolyOf C F vk ch ρ.poly V.ids.toList := by
+    unfold queryPoly
+    have hlen : (queryShape vk F).length - 1 = last := by
+      dsimp [last]; omega
+    have hgetD : (queryShape vk F).getD last (none, Rotation.cur) = (none, Rotation.cur) := by
+      have := queryShape_getD_last vk F
+      rwa [hlen] at this
+    rw [hgetD]
+  cases hfind : V.queries.findIdx? (fun c => decide (c.2.1 = V.linCom)) with
+  | none =>
+      have hmem : cLast ∈ V.queries := by
+        simpa only [cLast] using List.getElem_mem hlastlt
+      have hfalse := List.findIdx?_eq_none_iff.mp hfind cLast hmem
+      rw [decide_eq_false_iff_not] at hfalse
+      exact absurd (by simpa [cLast] using hlastCom) hfalse
+  | some k =>
+      obtain ⟨hk, hpred, -⟩ := List.findIdx?_eq_some_iff_getElem.mp hfind
+      have hkCom : (V.queries[k]'hk).2.1 = V.linCom := by simpa using hpred
+      have hkLast : queryPoly C F vk ch ρ.poly V.ids.toList k =
+          queryPoly C F vk ch ρ.poly V.ids.toList last := by
+        exact hCongr k last (V.queries[k]'hk) cLast (List.getElem?_eq_getElem hk) hcLast?
+          (hkCom.trans hlastCom.symm)
+      unfold claimPoly
+      rw [hfind]
+      exact hkLast.trans hqLast
+
 /-- **`ClaimsTrue` determines the linearisation valuation under uniqueness of the linearisation
     commitment among the opening claims.** -/
 theorem claimsTrue_linEval_of_no_earlier

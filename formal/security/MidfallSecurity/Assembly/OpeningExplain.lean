@@ -637,6 +637,72 @@ private theorem claimPoly_eq_qpoly {claims : List (Fr p × G₁ × Fr p)}
   unfold claimPoly
   rw [hfind]
 
+/-- Every indexed opening query is explained by its own assigned polynomial, not merely by the
+    polynomial selected for its commitment value.  This indexed form is what turns an unequal
+    polynomial pair with equal commitments into a root at `τ`. -/
+theorem queryPoly_spec
+    {E : VerifierEnv p G₁ G₂ Gₜ} {C : Circuit (Fr p)} {F : Features}
+    {τ : Fr p} {N : ℕ} {vk : VerifyingKey (Fr p) G₁}
+    {ch : Challenges (Fr p)} {inst : Array (Fr p)}
+    {pr : Abs.Proof (Fr p) G₁} {V : Abs.Values (Fr p) G₁}
+    (hK : KeyOf (P := P) C F τ N vk)
+    (hfixSize : vk.fixedCommitments.size ≤ C.cs.numFixedColumns)
+    (hqLimbs : quotientLimbsC C F = quotientLimbs vk F)
+    (hA : Abs.AcceptsZS E F vk τ ch inst pr V)
+    {ms : List (Msg (Fr p) G₁)} (ρ : Reps (P := P) τ N ms)
+    (hms : ms.map Msg.slot = schedule vk F)
+    (hpr : pr = Abs.parse vk F ms)
+    (k : ℕ) (hk : k < V.queries.length) :
+    (queryPoly C F vk ch ρ.poly V.ids.toList k).natDegree < N ∧
+      V.queries[k].2.1 = commit (P := P) τ
+        (queryPoly C F vk ch ρ.poly V.ids.toList k) := by
+  have hN : 0 < N := lt_of_lt_of_le (Nat.two_pow_pos C.k) hK.fits
+  have hdegReps : ∀ i, (ρ.poly i).natDegree < N := fun i =>
+    repsPoly_natDegree_lt (P := P) hK ρ i
+  obtain ⟨hlen, hfacts⟩ := claimsOf_facts hA.queries
+  have hkQ : k < (queryShape vk F).length := by omega
+  let s : QueryShape := (queryShape vk F)[k]'hkQ
+  let c : Fr p × G₁ × Fr p := V.queries[k]'hk
+  have hs : (queryShape vk F)[k]? = some s := by
+    rw [List.getElem?_eq_getElem hkQ]
+  have hc : V.queries[k]? = some c := by
+    rw [List.getElem?_eq_getElem hk]
+  have hfact := hfacts k s c hs hc
+  have hgetD : (queryShape vk F).getD k (none, Rotation.cur) = s := by
+    rw [List.getD_eq_getElem?_getD, hs]
+    rfl
+  have hQ : queryPoly C F vk ch ρ.poly V.ids.toList k =
+      match s.1 with
+      | some slot => polyAtSlot C vk ρ.poly slot
+      | none => linPolyOf C F vk ch ρ.poly V.ids.toList := by
+    unfold queryPoly
+    rw [hgetD]
+    rcases s with ⟨opt, rot⟩
+    cases opt <;> rfl
+  constructor
+  · rw [hQ]
+    cases hss : s.1 with
+    | some slot =>
+        exact (polyAtSlot_spec (P := P) hK hfixSize hqLimbs ρ hms hpr c.2.1 slot
+          (by simpa [hss] using hfact)).1
+    | none =>
+        exact linPolyOf_natDegree_lt C F vk hK ch ρ.poly V.ids.toList hN hdegReps
+  · rw [hQ]
+    cases hss : s.1 with
+    | some slot =>
+        have hcom := (polyAtSlot_spec (P := P) hK hfixSize hqLimbs ρ hms hpr c.2.1 slot
+          (by simpa [hss] using hfact)).2
+        simpa [c] using hcom
+    | none =>
+        have hcEq : c = (vk.domain.rotateOmega ch.x s.2, V.linCom, V.linEval) := by
+          simpa [hss] using hfact
+        have hqLin : V.queries[k].2.1 = V.linCom := by
+          have := congrArg (fun t : Fr p × G₁ × Fr p => t.2.1) hcEq
+          simpa [c] using this
+        rw [hqLin]
+        rw [show V.linCom = Abs.linComOf vk ch.x ch.y pr.limbs V.ids from hA.linCom]
+        exact (linPolyOf_commit (P := P) hK hfixSize hqLimbs ρ hms hpr ch V.ids).symm
+
 theorem explainedAbs_opening
     {E : VerifierEnv p G₁ G₂ Gₜ} {C : Circuit (Fr p)} {F : Features}
     {τ : Fr p} {N : ℕ} {vk : VerifyingKey (Fr p) G₁}

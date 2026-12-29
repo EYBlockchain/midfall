@@ -16,12 +16,14 @@ adapters and the concrete bad-set record into `Statements.Outcome` for
 `Layers.ofLayers (soundPending base)`.
 
 The frozen T3 statement does not carry several facts that the assembly needs from the key, the
-circuit degree and the opening commitments (proposals C28-C32): the schedule of the proof
-messages, the fixed-commitment array size, the `circDeg` bound of `residualBound`, lookup width
-uniformity, and the equal-commitment/same-polynomial and linearisation-commitment uniqueness
-conditions.  They are explicit parameters of `soundCore_of_pieces` below; once the owner decides
-on the proposals, `Statements.SoundCore` can be obtained by discharging them from `KeyOf` (or
-their proposed strengthened versions).
+circuit degree and the opening commitments (proposals C28-C31): the schedule of the proof
+messages, the fixed-commitment array size, the `circDeg` bound of `residualBound`, and lookup
+width uniformity.  They are explicit parameters of `soundCore_of_pieces` below; once the owner
+decides on the proposals, `Statements.SoundCore` can be obtained by discharging them from
+`KeyOf` (or their proposed strengthened versions).  The former C32 side conditions are no longer
+needed: equal commitments with unequal assigned polynomials are routed to the existing root
+outcome (`outcome_of_claimCollision`), and otherwise `claimPoly_linCom_of_congr` identifies the
+linearisation polynomial.
 -/
 
 set_option autoImplicit false
@@ -60,17 +62,6 @@ theorem soundCore_of_pieces
         (Midfall.Security.Assembly.lookupRows
           (extractEnv (P := P) C τ N ms ρ ch.user inst)
           (C.cs.lookups[l.1]'l.2)))
-    (hCongr : ∀ (V : Abs.Values (Fr p) G₁),
-      Abs.AcceptsZS E F vk τ ch inst pr V →
-      ∀ (k k' : ℕ) (c c' : Fr p × G₁ × Fr p),
-        V.queries[k]? = some c → V.queries[k']? = some c' →
-        c.2.1 = c'.2.1 →
-        queryPoly C F vk ch ρ.poly V.ids.toList k =
-          queryPoly C F vk ch ρ.poly V.ids.toList k')
-    (huniq : ∀ (V : Abs.Values (Fr p) G₁),
-      Abs.AcceptsZS E F vk τ ch inst pr V →
-      ∀ (k : ℕ) (hk : k < V.queries.length),
-        k ≠ V.queries.length - 1 → (V.queries[k]'hk).2.1 ≠ V.linCom)
     (hv : verifyVia (Gₜ := Gₜ) zeroSafePartials E H F params vk inst
       (msgsWire E ms) = .ok ()) :
     Outcome (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
@@ -168,16 +159,40 @@ theorem soundCore_of_pieces
       have hvn : vk.n = C.n := by
         rw [VerifyingKey.n, hK.domain.rows, Circuit.n]
       simpa [hvn] using hxC
-    -- Apply the opening outcome; in the true-claims branch derive `FormsEnv` and `hlinEval`.
-    refine outcome_of_opening base E C F vk τ N ch inst ms pr ρ V chPrefix ρ.poly
-      (claimPoly V.queries (fun k => queryPoly C F vk ch ρ.poly V.ids.toList k))
-      (ρ.poly (idxFCom vk F)) (pointPolyOf ms ρ.poly pr.pi) x3raw
-      hK hK.cs hA hpr hch hprefix rfl rfl hExp hfc hpi rfl rfl hqlen hx3 ?_
-    intro hTrue
-    have hForms := formsEnv_of_absClaimsTrue E C F vk τ N inst ms ρ pr V ch chPrefix
-      hch hK hfixSize hms hpr hA (hCongr V hA) hinst hxPower hTrue
-    have hlinEval := claimsTrue_linEval_of_no_earlier (P := P) ρ hA hTrue (huniq V hA)
-    exact satisfied_of_abs C ch inst ms ρ pr V env hK hD hA hfixSize hms hpr rfl hqLimbs
-      hForms hxPower htag hlinEval htr hy hx hβP hγ cl hcl hθC hβC
+    -- Apply the opening outcome.  Equal commitments with unequal assigned polynomials are the
+    -- root event; otherwise their consistency follows and no C32 side condition is needed.
+    by_cases hCollision : ClaimInconsistent V.queries
+        (fun k => queryPoly C F vk ch ρ.poly V.ids.toList k)
+    · exact outcome_of_claimCollision base E C F vk τ N ch inst ms pr ρ V chPrefix ρ.poly
+        (claimPoly V.queries (fun k => queryPoly C F vk ch ρ.poly V.ids.toList k))
+        hK hfixSize hqLimbs hA hpr hch hprefix rfl rfl hms hCollision
+    · have hCongr : ∀ (k k' : ℕ) (c c' : Fr p × G₁ × Fr p),
+          V.queries[k]? = some c → V.queries[k']? = some c' →
+          c.2.1 = c'.2.1 →
+          queryPoly C F vk ch ρ.poly V.ids.toList k =
+            queryPoly C F vk ch ρ.poly V.ids.toList k' := by
+        intro k k' c c' hk hk' hcom
+        by_contra hne
+        obtain ⟨hklt, hck⟩ := List.getElem?_eq_some_iff.mp hk
+        obtain ⟨hk'lt, hck'⟩ := List.getElem?_eq_some_iff.mp hk'
+        apply hCollision
+        exact ⟨{
+          k := k
+          k' := k'
+          hk := hklt
+          hk' := hk'lt
+          com := by simpa [hck, hck'] using hcom
+          polyNe := hne }⟩
+      refine outcome_of_opening base E C F vk τ N ch inst ms pr ρ V chPrefix ρ.poly
+        (claimPoly V.queries (fun k => queryPoly C F vk ch ρ.poly V.ids.toList k))
+        (ρ.poly (idxFCom vk F)) (pointPolyOf ms ρ.poly pr.pi) x3raw
+        hK hK.cs hA hpr hch hprefix rfl rfl hCollision hExp hfc hpi rfl rfl hqlen hx3 ?_
+      intro hTrue
+      have hForms := formsEnv_of_absClaimsTrue E C F vk τ N inst ms ρ pr V ch chPrefix
+        hch hK hfixSize hms hpr hA hCongr hinst hxPower hTrue
+      have hPolyEq := claimPoly_linCom_of_congr (P := P) ρ hA hCongr
+      have hlinEval := claimsTrue_linEval_of_polyEq (P := P) ρ hA hTrue hPolyEq
+      exact satisfied_of_abs C ch inst ms ρ pr V env hK hD hA hfixSize hms hpr rfl hqLimbs
+        hForms hxPower htag hlinEval htr hy hx hβP hγ cl hcl hθC hβC
 
 end Midfall.Security.Assembly

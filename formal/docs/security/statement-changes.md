@@ -628,7 +628,7 @@ any edit to `FullLit.lean` rebuilds the six heavy witness modules.
   premise of the reverse one.
 - **Status:** proposed; waits for the owner (rule S3). Not applied.
 
-## C32. T3 assembly needs equal-commitment polynomial consistency and linearisation uniqueness (proposed 2026-12-29)
+## C32. T3 assembly needs equal-commitment polynomial consistency and linearisation uniqueness (resolved without statement change, 2026-12-29)
 
 - **File and declarations:** `security/MidfallSecurity/Statements.lean` (`SoundCore`,
   `SoundCoreReference`, `ContractSoundCore`); consumers in `Assembly/OpeningForms.lean`
@@ -658,7 +658,13 @@ any edit to `FullLit.lean` rebuilds the six heavy witness modules.
   the linearisation slot is the only source of `V.linCom`, e.g. add them to `Layers.AbsAccepts`
   / `Abs.AcceptsZS` as rows, or to the hypotheses of `SoundCore`). They are true for honest runs;
   the question is which object the owner wants to carry them.
-- **Status:** proposed; waits for the owner (rule S3). Not applied. The full conditional assembly
-  is `Assembly.SoundCore.soundCore_of_pieces` (commit 77368867), with C28-C32 as explicit
-  parameters.
+- **Status:** resolved in the assembly without changing any frozen statement. A collision
+  (`ClaimInconsistent`: two equal commitments with unequal assigned query polynomials) is routed
+  to the existing `Outcome` root branch via `outcome_of_claimCollision` and `queryPoly_spec`; on
+  the non-collision branch `claimPoly_linCom_of_congr` yields the linearisation polynomial and
+  `claimsTrue_linEval_of_polyEq` supplies its evaluation. Therefore `hCongr` and `huniq` are no
+  longer parameters of `Assembly.SoundCore.soundCore_of_pieces`. The counterexample
+  `ClaimsLin.obstruction_7681` remains valid as an explanation of why the old direct route needed
+  them, but no T3 hypothesis change is needed. The conditional assembly is
+  `Assembly.SoundCore.soundCore_of_pieces`, with C28-C31 as explicit parameters.
 

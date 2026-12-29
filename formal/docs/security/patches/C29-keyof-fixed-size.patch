@@ -1,0 +1,52 @@
+--- a/formal/security/MidfallSecurity/Core/Key.lean
++++ b/formal/security/MidfallSecurity/Core/Key.lean
+@@ -188,6 +188,8 @@
+   /-- Fixed commitment `c` commits to the interpolation of fixed column `c`. -/
+   fixed : ∀ c < C.cs.numFixedColumns,
+     vk.fixedCommitments[c]? = some (commit (P := P) τ (C.fixedPoly c))
++  /-- The fixed commitments are exactly the fixed columns (no unconstrained extra entries). -/
++  fixedSize : vk.fixedCommitments.size = C.cs.numFixedColumns
+   /-- Sigma commitment `j` commits to the sigma polynomial of column `j`. -/
+   sigma : ∀ j < C.cs.permutation.columns.size,
+     vk.permutation.commitments[j]? = some (commit (P := P) τ (C.sigmaPoly j))
+
+--- a/formal/security/MidfallSecurity/Witness/CoreToy.lean
++++ b/formal/security/MidfallSecurity/Witness/CoreToy.lean
+@@ -317,6 +317,7 @@
+     subst hc0
+     show some (com tau qPoly) = some (commit tau (gateCircuit.fixedPoly 0))
+     rw [gate_fixedPoly, commit_toPoly]
++  fixedSize := by decide +kernel
+   sigma := by
+     intro j hj
+     have h0 : gateCircuit.cs.permutation.columns.size = 0 := rfl
+
+--- a/formal/security/MidfallSecurity/Witness/FullCore.lean
++++ b/formal/security/MidfallSecurity/Witness/FullCore.lean
+@@ -354,6 +354,7 @@
+       (Poly.interp dom.omegaInv dom.n)).map (com tau))[c]? = _
+     rw [Array.getElem?_map, Array.getElem?_map, full_fixedPoly c hc3, commit_toPoly]
+     interval_cases c <;> rfl
++  fixedSize := by decide +kernel
+   sigma := by
+     -- as `fixed`, with the two sigma lists
+     intro j hj
+@@ -538,6 +539,7 @@
+              com τ (Poly.interp dom.omegaInv dom.n qtVals)])[c]? = _
+     rw [full_fixedPoly c hc3, commit_toPoly]
+     interval_cases c <;> rfl
++  fixedSize := by decide +kernel
+   sigma := by
+     intro j hj
+     have hj2 : j < 2 := hj
+
+--- a/formal/security/MidfallSecurity/Code/Refute.lean
++++ b/formal/security/MidfallSecurity/Code/Refute.lean
+@@ -127,6 +127,7 @@
+     have h : com tau qPoly = Multiplicative.ofAdd 5105 := by decide +kernel
+     show some (Multiplicative.ofAdd 5105) = some (commit tau (gateCircuit.fixedPoly 0))
+     rw [gate_fixedPoly, commit_toPoly, h]
++  fixedSize := by decide +kernel
+   sigma := by
+     intro j hj
+     have h0 : circA.cs.permutation.columns.size = 0 := rfl

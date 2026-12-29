@@ -364,9 +364,29 @@ noncomputable def pointPolyOf (ms : List (Msg (Fr p) G₁))
   classical
   exact if h : ∃ j : Fin ms.length, ms.get j = Msg.g1 Q then polys (Classical.choose h).1 else 0
 
-/-- **The opening residual of a run**, as the `errPoly` field of the record: the residual of the
-    opening grouping on the challenge list of `ch`, (`Γ.fin − v − (X − x3)·π`). -/
-noncomputable def openingErrPoly (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p))
+/-- A pair of opening claims with the same commitment but different assigned polynomials.
+    The indices and bounds are data so that classical choice yields a usable pair directly. -/
+structure ClaimCollision (claims : List (Fr p × G₁ × Fr p))
+    (qpoly : ℕ → Polynomial (Fr p)) where
+  k : ℕ
+  k' : ℕ
+  hk : k < claims.length
+  hk' : k' < claims.length
+  com : claims[k].2.1 = claims[k'].2.1
+  polyNe : qpoly k ≠ qpoly k'
+
+/-- The opening claims are inconsistent precisely when such a pair exists. -/
+def ClaimInconsistent (claims : List (Fr p × G₁ × Fr p))
+    (qpoly : ℕ → Polynomial (Fr p)) : Prop := Nonempty (ClaimCollision claims qpoly)
+
+/-- The nonzero polynomial selected by an opening-claim collision. -/
+noncomputable def claimCollisionDiff (claims : List (Fr p × G₁ × Fr p))
+    (qpoly : ℕ → Polynomial (Fr p)) (h : ClaimInconsistent claims qpoly) : Polynomial (Fr p) :=
+  qpoly (Classical.choice h).k - qpoly (Classical.choice h).k'
+
+/-- **The opening residual of a run**: the residual of the opening grouping on the challenge
+    list of `ch`, (`Γ.fin − v − (X − x3)·π`). -/
+noncomputable def openingResidual (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p))
     (F : Features) (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (N : ℕ)
     (ms : List (Msg (Fr p) G₁)) (polys : ℕ → Polynomial (Fr p)) (ch : Challenges (Fr p)) :
     Polynomial (Fr p) :=
@@ -377,6 +397,30 @@ noncomputable def openingErrPoly (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit
   Γ.residual (weight F E.field chC.x1) (weight F E.field chC.x4) chC.x2 chC.x3
     (fun i => pr.qEvals.getD i.1 0) (polys (idxFCom vk F))
     (pointPolyOf ms polys pr.pi)
+
+/-- **The error polynomial of a run.**  On consistent opening claims this is exactly the opening
+    residual.  If equal commitments have different assigned query polynomials, it is instead the
+    difference at one such pair.  That difference is fixed before `τ`, is nonzero, and vanishes at
+    `τ` because the two commitments are equal.  Thus the existing root outcome also covers the
+    algebraic-commitment obstruction isolated in C32, without an extra hypothesis on T3. -/
+noncomputable def openingErrPoly (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p))
+    (F : Features) (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (N : ℕ)
+    (ms : List (Msg (Fr p) G₁)) (polys : ℕ → Polynomial (Fr p)) (ch : Challenges (Fr p)) :
+    Polynomial (Fr p) :=
+  let chC := chOfPrefix C.cs (challengeList vk ch)
+  let pr := Abstract.Abs.parse vk F ms
+  match Formulas.identitiesOf E.delta vk F inst chC pr.evals with
+  | none => openingResidual E C F vk inst N ms polys ch
+  | some ids =>
+      let linE := linEvalOf chC ids
+      let linC := linComOf vk chC pr ids
+      match Formulas.claimsOf vk F chC.x pr linC linE with
+      | none => openingResidual E C F vk inst N ms polys ch
+      | some claims =>
+          letI := Classical.propDecidable
+          let qpoly := fun k => queryPoly C F vk chC polys ids k
+          if h : ClaimInconsistent claims qpoly then claimCollisionDiff claims qpoly h
+          else openingResidual E C F vk inst N ms polys ch
 
 /-- **The record with the concrete bad sets and opening residual**; the game fields are inherited
     from `base`, so this does not invent vacuous values for T4. -/

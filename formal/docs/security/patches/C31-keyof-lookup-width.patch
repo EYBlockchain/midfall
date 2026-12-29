@@ -1,0 +1,53 @@
+--- a/formal/security/MidfallSecurity/Core/Key.lean
++++ b/formal/security/MidfallSecurity/Core/Key.lean
+@@ -201,6 +201,9 @@
+   queries : QueriesConsistent C.cs
+   /-- Lookup selectors are boolean (SPEC §10.4). -/
+   boolean : LookupSelectorsBoolean C
++  /-- Every lookup input tuple has the table width. -/
++  lookupWidth : ∀ L ∈ C.cs.lookups, ∀ ins ∈ L.inputExpressions,
++    ins.size = L.tableExpressions.size
+   /-- The permutation conditions. -/
+   perm : PermutationOk C
+   /-- LogUp's characteristic bound. -/
+
+--- a/formal/security/MidfallSecurity/Witness/CoreToy.lean
++++ b/formal/security/MidfallSecurity/Witness/CoreToy.lean
+@@ -371,6 +371,7 @@
+     have h0 : gateCircuit.cs.lookups = #[] := rfl
+     rw [h0] at hL
+     exact absurd hL (by simp)
++  lookupWidth := by decide +kernel
+   perm :=
+     { bij := by
+         have : gateCircuit.permCells = ∅ := by
+
+--- a/formal/security/MidfallSecurity/Witness/FullCore.lean
++++ b/formal/security/MidfallSecurity/Witness/FullCore.lean
+@@ -386,6 +386,7 @@
+     unfold QueriesConsistent
+     decide +kernel
+   boolean := full_lookupSelectorsBoolean
++  lookupWidth := by decide +kernel
+   perm := full_permutationOk
+   char := by decide +kernel
+ 
+@@ -558,6 +559,7 @@
+     unfold QueriesConsistent
+     decide +kernel
+   boolean := full_lookupSelectorsBoolean
++  lookupWidth := by decide +kernel
+   perm := full_permutationOk
+   char := by decide +kernel
+ 
+
+--- a/formal/security/MidfallSecurity/Code/Refute.lean
++++ b/formal/security/MidfallSecurity/Code/Refute.lean
+@@ -180,6 +180,7 @@
+     have h0 : circA.cs.lookups = #[] := rfl
+     rw [h0] at hL
+     exact absurd hL (by simp)
++  lookupWidth := by decide +kernel
+   perm :=
+     { bij := by
+         have : circA.permCells = ∅ := by

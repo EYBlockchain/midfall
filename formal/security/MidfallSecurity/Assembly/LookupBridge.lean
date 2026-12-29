@@ -313,6 +313,25 @@ theorem widthUniform_concrete_iff_chunked {q : ℕ} [Fact (Nat.Prime q)]
 
 /-! ## 3. `thetaBad` ↔ chunked `badTheta` -/
 
+/-- The syntactic form of lookup width uniformity, suitable as a possible `KeyOf` field. -/
+def LookupWidthUniform (C : Circuit (Fr p)) : Prop :=
+  ∀ L ∈ C.cs.lookups, ∀ ins ∈ L.inputExpressions, ins.size = L.tableExpressions.size
+
+/-- The standalone predicate gives exactly the row-level guard used by `thetaBad`.  This is the
+    adapter needed if C31 is adopted as a key condition rather than an extra T3 hypothesis. -/
+theorem widthUniform_lookupRows (C : Circuit (Fr p)) (env : PolyEnv (Fr p))
+    (hW : LookupWidthUniform C) (l : Fin C.cs.lookups.size) :
+    WidthUniform C.usable (C.cs.lookups[l.1]'l.2).tableExpressions.size
+      (Midfall.Security.Assembly.lookupRows env (C.cs.lookups[l.1]'l.2)) := by
+  let L := C.cs.lookups[l.1]'l.2
+  constructor
+  · intro i hi j
+    have h := hW L (Array.getElem_mem l.2) (L.inputExpressions[j.1]'j.2)
+      (Array.getElem_mem j.2)
+    simpa [Midfall.Security.Assembly.lookupRows, L] using h
+  · intro i hi
+    simpa [Midfall.Security.Assembly.lookupRows, L]
+
 /-- A membership in `badTheta` of a concrete lookup with its width guard gives `thetaBad`. -/
 theorem mem_thetaBad_of_width
     (C : Circuit (Fr p)) (env : PolyEnv (Fr p))

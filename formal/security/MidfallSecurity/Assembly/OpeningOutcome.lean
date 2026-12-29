@@ -1,6 +1,7 @@
 import MidfallSecurity.Assembly.AbsSound
 import MidfallSecurity.Assembly.OpeningCongr
 import MidfallSecurity.Assembly.X3Idem
+import MidfallSecurity.Assembly.OpeningExplain
 
 /-!
 # Assembly.OpeningOutcome: from the opening dichotomy to `Statements.Outcome`
@@ -37,6 +38,8 @@ variable {p : ℕ} [Fact (Nat.Prime p)] {G₁ G₂ Gₜ : Type}
   [PrimeOrderWith G₁ p] [PrimeOrderWith G₂ p] [PrimeOrderWith Gₜ p]
   [Module (ZMod p) (Additive G₁)] [Module (ZMod p) (Additive G₂)]
   [Module (ZMod p) (Additive Gₜ)] [P : AdmissiblePairing G₁ G₂ Gₜ]
+
+attribute [local instance] Classical.propDecidable
 
 /-! ## Prefix lengths of the hash chain at the opening challenges -/
 
@@ -584,7 +587,63 @@ private theorem challengeList_getElem_x4 (vk : VerifyingKey (Fr p) G₁)
 
 /-! ## Matching `openingErrPoly` with the residual of `opening_abs` -/
 
-/-! ## Matching `openingErrPoly` with the residual of `opening_abs` -/
+private theorem openingErrPoly_eq_residualOrCollision
+    (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (N : ℕ) (inst : Array (Fr p))
+    (ms : List (Msg (Fr p) G₁)) (pr : Abstract.Abs.Proof (Fr p) G₁)
+    (V : Abs.Values (Fr p) G₁) (ch : Challenges (Fr p)) (chPrefix : List (Fr p))
+    (polys : ℕ → Polynomial (Fr p)) (polyOf : G₁ → Polynomial (Fr p))
+    (hA : Abs.AcceptsZS E F vk τ ch inst pr V)
+    (hpr : pr = Abstract.Abs.parse vk F ms)
+    (hch : ch = chOfPrefix C.cs chPrefix)
+    (hprefix : chPrefix = challengeList vk ch)
+    (hPolyOf : polyOf = claimPoly V.queries
+      (fun k => queryPoly C F vk ch polys V.ids.toList k)) :
+    openingErrPoly E C F vk inst N ms polys ch =
+      if h : ClaimInconsistent V.queries
+          (fun k => queryPoly C F vk ch polys V.ids.toList k) then
+        claimCollisionDiff V.queries
+          (fun k => queryPoly C F vk ch polys V.ids.toList k) h
+      else
+        (Grouped.ofAbs V polyOf).residual
+          (weight F E.field ch.x1) (weight F E.field ch.x4) ch.x2 ch.x3
+          (fun i => pr.qEvals.getD i.1 0) (polys (idxFCom vk F))
+          (pointPolyOf ms polys pr.pi) := by
+  have hΓeq : Grouped.ofAbs V polyOf =
+      openingGrouped E C F vk inst ms polys chPrefix := by
+    rw [hPolyOf]
+    exact groupedOfAbs_eq_openingGrouped E C F vk τ inst ms pr V ch chPrefix polys hA hpr hch
+  rw [hch, hpr] at hA
+  rw [hch] at hprefix
+  let chC := chOfPrefix C.cs chPrefix
+  have hA' : Abs.AcceptsZS E F vk τ chC inst (Abstract.Abs.parse vk F ms) V := hA
+  have hlinCom : linComOf vk chC (Abstract.Abs.parse vk F ms) V.ids.toList = V.linCom := by
+    rw [linComOf_eq_absLinComOf vk chC (Abstract.Abs.parse vk F ms) V.ids]
+    exact hA'.linCom.symm
+  have hlinEval : linEvalOf chC V.ids.toList = V.linEval := by
+    rw [linEvalOf_toList]
+    unfold Abs.linEvalOf
+    exact hA'.linEval.symm
+  have hclaims : Formulas.claimsOf vk F chC.x (Abstract.Abs.parse vk F ms) V.linCom V.linEval =
+      some V.queries := hA'.queries
+  have hclaims' : Formulas.claimsOf vk F chC.x (Abstract.Abs.parse vk F ms)
+      (linComOf vk chC (Abstract.Abs.parse vk F ms) V.ids.toList)
+      (linEvalOf chC V.ids.toList) = some V.queries := by
+    rw [hlinCom, hlinEval]
+    exact hclaims
+  rw [hch, hpr]
+  unfold openingErrPoly openingResidual
+  dsimp only
+  rw [← hprefix]
+  have hids : Formulas.identitiesOf E.delta vk F inst (chOfPrefix C.cs chPrefix)
+      (Abstract.Abs.parse vk F ms).evals = some V.ids.toList := by
+    simpa [chC] using hA'.identities
+  have hclaims'' : Formulas.claimsOf vk F (chOfPrefix C.cs chPrefix).x (Abstract.Abs.parse vk F ms)
+      (linComOf vk (chOfPrefix C.cs chPrefix) (Abstract.Abs.parse vk F ms) V.ids.toList)
+      (linEvalOf (chOfPrefix C.cs chPrefix) V.ids.toList) = some V.queries := by
+    simpa [chC] using hclaims'
+  simp only [hids, hclaims'']
+  rw [← hΓeq]
 
 private theorem openingErrPoly_eq_residual
     (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features)
@@ -599,6 +658,8 @@ private theorem openingErrPoly_eq_residual
     (hprefix : chPrefix = challengeList vk ch)
     (hPolyOf : polyOf = claimPoly V.queries
       (fun k => queryPoly C F vk ch polys V.ids.toList k))
+    (hNoCollision : ¬ ClaimInconsistent V.queries
+      (fun k => queryPoly C F vk ch polys V.ids.toList k))
     (hfp : fp = polys (idxFCom vk F))
     (hwp : wp = pointPolyOf ms polys pr.pi)
     (hx3 : ch.x3 = x3Of F E.field x3raw) :
@@ -606,14 +667,8 @@ private theorem openingErrPoly_eq_residual
       (Grouped.ofAbs V polyOf).residual
         (weight F E.field ch.x1) (weight F E.field ch.x4) ch.x2
         (x3Of F E.field x3raw) (fun i => pr.qEvals.getD i.1 0) fp wp := by
-  have hΓeq : Grouped.ofAbs V polyOf =
-      openingGrouped E C F vk inst ms polys chPrefix := by
-    rw [hPolyOf]
-    exact groupedOfAbs_eq_openingGrouped E C F vk τ inst ms pr V ch chPrefix polys hA hpr hch
-  rw [hΓeq]
-  unfold openingErrPoly
-  simp only [hprefix.symm, hch.symm, hpr.symm, hfp.symm, hwp.symm, hx3]
-  rw [hprefix.symm]
+  rw [openingErrPoly_eq_residualOrCollision E C F vk τ N inst ms pr V ch chPrefix polys polyOf
+    hA hpr hch hprefix hPolyOf, dif_neg hNoCollision, hfp, hwp, hx3]
 
 /-! ## Isolating the `pi` polynomial identification -/
 
@@ -667,6 +722,8 @@ theorem outcome_of_opening
     (hprefix : chPrefix = challengeList vk ch)
     (hpolys : polys = ρ.poly)
     (hPolyOf : polyOf = claimPoly V.queries
+      (fun k => queryPoly C F vk ch polys V.ids.toList k))
+    (hNoCollision : ¬ ClaimInconsistent V.queries
       (fun k => queryPoly C F vk ch polys V.ids.toList k))
     (hExp : ExplainedAbs (P := P) τ N V.queries polyOf)
     (hf : pr.fCom = commit (P := P) τ fp)
@@ -809,7 +866,7 @@ theorem outcome_of_opening
   · -- residual
     dsimp only at hres
     have hErrEq := openingErrPoly_eq_residual E C F vk τ N inst ms pr V ch chPrefix
-      polys polyOf fp wp x3raw hA hpr hch hprefix hPolyOf hfp hwp hx3
+      polys polyOf fp wp x3raw hA hpr hch hprefix hPolyOf hNoCollision hfp hwp hx3
     have hErrPoly : openingErrPoly E C F vk inst N ms ρ.poly ch =
         (Grouped.ofAbs V polyOf).residual
           (weight F E.field ch.x1) (weight F E.field ch.x4) ch.x2
@@ -825,5 +882,52 @@ theorem outcome_of_opening
     · simp only [Layers.ofLayers, soundPending]
       rw [hErrPoly]
       exact hres.2
+
+/-- **The C32 collision branch.**  If two claims with one commitment have different assigned
+    polynomials, their difference is a nonzero polynomial, independent of `τ`, with root `τ`.
+    Hence the existing third disjunct of `Outcome` needs no polynomial-consistency hypothesis. -/
+theorem outcome_of_claimCollision
+    (base : Pending p G₁ G₂ Gₜ)
+    (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (N : ℕ) (ch : Challenges (Fr p))
+    (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) (pr : Abstract.Abs.Proof (Fr p) G₁)
+    (ρ : Reps (P := P) τ N ms) (V : Abs.Values (Fr p) G₁) (chPrefix : List (Fr p))
+    (polys : ℕ → Polynomial (Fr p)) (polyOf : G₁ → Polynomial (Fr p))
+    (hK : KeyOf (P := P) C F τ N vk)
+    (hfixSize : vk.fixedCommitments.size ≤ C.cs.numFixedColumns)
+    (hqLimbs : quotientLimbsC C F = quotientLimbs vk F)
+    (hA : Abs.AcceptsZS E F vk τ ch inst pr V)
+    (hpr : pr = Abstract.Abs.parse vk F ms)
+    (hch : ch = chOfPrefix C.cs chPrefix)
+    (hprefix : chPrefix = challengeList vk ch)
+    (hpolys : polys = ρ.poly)
+    (hPolyOf : polyOf = claimPoly V.queries
+      (fun k => queryPoly C F vk ch polys V.ids.toList k))
+    (hms : ms.map Msg.slot = schedule vk F)
+    (hCollision : ClaimInconsistent V.queries
+      (fun k => queryPoly C F vk ch polys V.ids.toList k)) :
+    Outcome (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
+        (P := P) base)) E C F vk τ N inst ms ρ ch := by
+  classical
+  subst polys
+  let c := Classical.choice hCollision
+  have hk := (queryPoly_spec (P := P) hK hfixSize hqLimbs hA ρ hms hpr c.k c.hk).2
+  have hk' := (queryPoly_spec (P := P) hK hfixSize hqLimbs hA ρ hms hpr c.k' c.hk').2
+  have hcom : commit (P := P) τ
+      (queryPoly C F vk ch ρ.poly V.ids.toList c.k) =
+      commit (P := P) τ (queryPoly C F vk ch ρ.poly V.ids.toList c.k') := by
+    rw [← hk, ← hk']
+    exact c.com
+  have heval := (Opening.commit_eq_iff (P := P) τ _ _).1 hcom
+  have hErrEq := openingErrPoly_eq_residualOrCollision E C F vk τ N inst ms pr V ch chPrefix
+    ρ.poly polyOf hA hpr hch hprefix hPolyOf
+  refine outcome_of_root (Layers.ofLayers (soundPending base)) E C F vk τ N inst ms ρ ch ?_
+  constructor
+  · simp only [Layers.ofLayers, soundPending]
+    rw [hErrEq, dif_pos hCollision]
+    simpa only [claimCollisionDiff, c] using sub_ne_zero.mpr c.polyNe
+  · simp only [Layers.ofLayers, soundPending]
+    rw [hErrEq, dif_pos hCollision]
+    simpa only [claimCollisionDiff, c, Polynomial.eval_sub] using sub_eq_zero.mpr heval
 
 end Midfall.Security.Assembly
