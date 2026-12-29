@@ -18,7 +18,7 @@ namespace Midfall.Security.Assembly
 
 open Midfall Midfall.Halo2 Midfall.Lowering Midfall.Reference Midfall.Reference.Schedule
 open Midfall.Security Midfall.Security.Abstract Midfall.Security.Vanishing
-open Midfall.Security.Permutation Midfall.Security.Logup
+open Midfall.Security.Opening Midfall.Security.Permutation Midfall.Security.Logup
 
 variable {p : ℕ} [Fact (Nat.Prime p)] {G₁ G₂ Gₜ : Type}
   [Group G₁] [Group G₂] [Group Gₜ]
@@ -351,5 +351,223 @@ theorem satisfied_of_abs
   exact satisfied_of_layer_sound C ch inst (extract (P := P) C τ N ms ρ) ms ρ
     (extractEnv (P := P) C τ N ms ρ ch.user inst) ρ.poly hK rfl hI hlin hcheck hr hy hx
     hβP hγ cl hcl hθ hβL
+
+
+/-! ## Concrete pending wiring: bad sets and the opening residual -/
+
+/-- The polynomial of a point message `Q` in a list `ms`, read from the message-indexed
+    coefficient polynomials, or `0` if no message carries `Q`. -/
+noncomputable def pointPolyOf (ms : List (Msg (Fr p) G₁))
+    (polys : ℕ → Polynomial (Fr p)) (Q : G₁) : Polynomial (Fr p) := by
+  classical
+  exact if h : ∃ j : Fin ms.length, ms.get j = Msg.g1 Q then polys (Classical.choose h).1 else 0
+
+/-- **The opening residual of a run**, as the `errPoly` field of the record: the residual of the
+    opening grouping on the challenge list of `ch`, (`Γ.fin − v − (X − x3)·π`). -/
+noncomputable def openingErrPoly (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p))
+    (F : Features) (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (N : ℕ)
+    (ms : List (Msg (Fr p) G₁)) (polys : ℕ → Polynomial (Fr p)) (ch : Challenges (Fr p)) :
+    Polynomial (Fr p) :=
+  let chL := challengeList vk ch
+  let chC := chOfPrefix C.cs chL
+  let Γ := openingGrouped E C F vk inst ms polys chL
+  let pr := Abstract.Abs.parse vk F ms
+  Γ.residual (weight F E.field chC.x1) (weight F E.field chC.x4) chC.x2 chC.x3
+    (fun i => pr.qEvals.getD i.1 0) (polys (idxFCom vk F))
+    (pointPolyOf ms polys pr.pi)
+
+/-- **The record with the concrete bad sets and opening residual**; the game fields are inherited
+    from `base`, so this does not invent vacuous values for T4. -/
+noncomputable def soundPending (base : Pending p G₁ G₂ Gₜ) : Pending p G₁ G₂ Gₜ where
+  badSet := fun E C F vk N inst j ms polys chPrefix =>
+    badSet (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F vk N inst j ms polys
+      chPrefix
+  roundDegree := fun E C F N j =>
+    roundDegree (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F N j
+  errPoly := fun E C F vk inst N ms polys ch =>
+    openingErrPoly (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F vk inst N ms
+      polys ch
+  Prover := base.Prover
+  ksExperiment := base.ksExperiment
+  rootAdvantage := base.rootAdvantage
+  rounds := fun C => roundsC (p := p) C
+  roundError := base.roundError
+
+@[simp] theorem soundPending_badSet (base : Pending p G₁ G₂ Gₜ) (E : VerifierEnv p G₁ G₂ Gₜ)
+    (C : Circuit (Fr p)) (F : Features) (vk : VerifyingKey (Fr p) G₁) (N : ℕ)
+    (inst : Array (Fr p)) (j : ℕ) (ms : List (Msg (Fr p) G₁))
+    (polys : ℕ → Polynomial (Fr p)) (chPrefix : List (Fr p)) :
+    (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) base).badSet
+      E C F vk N inst j ms polys chPrefix =
+    badSet (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F vk N inst j ms polys
+      chPrefix := rfl
+
+@[simp] theorem soundPending_roundDegree (base : Pending p G₁ G₂ Gₜ)
+    (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features) (N : ℕ) (j : ℕ) :
+    (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) base).roundDegree
+      E C F N j =
+    roundDegree (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F N j := rfl
+
+@[simp] theorem soundPending_errPoly (base : Pending p G₁ G₂ Gₜ)
+    (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (N : ℕ)
+    (ms : List (Msg (Fr p) G₁)) (polys : ℕ → Polynomial (Fr p)) (ch : Challenges (Fr p)) :
+    (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) base).errPoly
+      E C F vk inst N ms polys ch =
+    openingErrPoly (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F vk inst N ms
+      polys ch := rfl
+
+@[simp] theorem soundPending_rounds (base : Pending p G₁ G₂ Gₜ) (C : Circuit (Fr p)) :
+    (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) base).rounds C =
+    roundsC (p := p) C := rfl
+
+/-- **`Layers.BadChallenge` for the concrete record**: a membership in `badSet` at round `j` of
+    the prefix `(challengeList vk ch).take j` gives the bad-challenge disjunct. -/
+theorem badChallenge_of_mem_badSet_sound (base : Pending p G₁ G₂ Gₜ)
+    (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (N : ℕ) (inst : Array (Fr p))
+    (ms : List (Msg (Fr p) G₁)) (ρ : Reps (P := P) τ N ms) (ch : Challenges (Fr p))
+    (j : ℕ) (v : Fr p) (hj : j < roundsC (p := p) C)
+    (hv : (Midfall.Security.challengeList vk ch)[j]? = some v)
+    (hval : v ∈ badSet (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F vk N inst j
+      (squeezeMsgPrefix vk F j ms) ρ.poly ((Midfall.Security.challengeList vk ch).take j)) :
+    (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) base))
+      |>.BadChallenge E C F vk τ N inst ms ρ ch := by
+  refine ⟨j, ?_, v, hv, ?_⟩
+  · simpa only [Layers.ofLayers, soundPending] using hj
+  · simpa only [Layers.ofLayers, soundPending, squeezeMsgPrefix] using hval
+
+/-- A membership in a layer bad set of a named round lifts to `badSet` at its offset.  The
+    opening rounds are stated for the `x1` branch; the others are the same unfolding. -/
+theorem mem_badSet_x1_iff (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (N : ℕ) (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁))
+    (polys : ℕ → Polynomial (Fr p)) (chPrefix : List (Fr p)) (v : Fr p)
+    (hcs : vk.cs = C.cs) :
+    v ∈ badSet (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F vk N inst
+        (uLenOf C.cs + 6) ms polys chPrefix ↔
+      v ∈ x1Bad (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F vk inst ms polys
+        chPrefix := by
+  have h0 : uLenOf C.cs + 6 ≠ uLenOf C.cs := by omega
+  have h1 : uLenOf C.cs + 6 ≠ uLenOf C.cs + 1 := by omega
+  have h2 : uLenOf C.cs + 6 ≠ uLenOf C.cs + 2 := by omega
+  have h3 : uLenOf C.cs + 6 ≠ uLenOf C.cs + 3 := by omega
+  have h4 : uLenOf C.cs + 6 ≠ uLenOf C.cs + 4 := by omega
+  have h5 : uLenOf C.cs + 6 ≠ uLenOf C.cs + 5 := by omega
+  simp only [badSet, x1Bad, hcs, if_true, h0, h1, h2, h3, h4, h5, if_false]
+
+
+theorem mem_badSet_x2_iff (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (N : ℕ) (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁))
+    (polys : ℕ → Polynomial (Fr p)) (chPrefix : List (Fr p)) (v : Fr p)
+    (hcs : vk.cs = C.cs) :
+    v ∈ badSet (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F vk N inst
+        (uLenOf C.cs + 7) ms polys chPrefix ↔
+      v ∈ x2Bad (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F vk inst ms polys
+        chPrefix := by
+  have h0 : uLenOf C.cs + 7 ≠ uLenOf C.cs := by omega
+  have h1 : uLenOf C.cs + 7 ≠ uLenOf C.cs + 1 := by omega
+  have h2 : uLenOf C.cs + 7 ≠ uLenOf C.cs + 2 := by omega
+  have h3 : uLenOf C.cs + 7 ≠ uLenOf C.cs + 3 := by omega
+  have h4 : uLenOf C.cs + 7 ≠ uLenOf C.cs + 4 := by omega
+  have h5 : uLenOf C.cs + 7 ≠ uLenOf C.cs + 5 := by omega
+  have h6 : uLenOf C.cs + 7 ≠ uLenOf C.cs + 6 := by omega
+  simp only [badSet, x2Bad, hcs, if_true, h0, h1, h2, h3, h4, h5, h6, if_false]
+
+theorem mem_badSet_x3_iff (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (N : ℕ) (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁))
+    (polys : ℕ → Polynomial (Fr p)) (chPrefix : List (Fr p)) (v : Fr p)
+    (hcs : vk.cs = C.cs) :
+    v ∈ badSet (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F vk N inst
+        (uLenOf C.cs + 8) ms polys chPrefix ↔
+      v ∈ x3Bad (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F vk N inst ms polys
+        chPrefix := by
+  have h0 : uLenOf C.cs + 8 ≠ uLenOf C.cs := by omega
+  have h1 : uLenOf C.cs + 8 ≠ uLenOf C.cs + 1 := by omega
+  have h2 : uLenOf C.cs + 8 ≠ uLenOf C.cs + 2 := by omega
+  have h3 : uLenOf C.cs + 8 ≠ uLenOf C.cs + 3 := by omega
+  have h4 : uLenOf C.cs + 8 ≠ uLenOf C.cs + 4 := by omega
+  have h5 : uLenOf C.cs + 8 ≠ uLenOf C.cs + 5 := by omega
+  have h6 : uLenOf C.cs + 8 ≠ uLenOf C.cs + 6 := by omega
+  have h7 : uLenOf C.cs + 8 ≠ uLenOf C.cs + 7 := by omega
+  simp only [badSet, x3Bad, hcs, if_true, h0, h1, h2, h3, h4, h5, h6, h7, if_false]
+
+theorem mem_badSet_x4_iff (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (N : ℕ) (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁))
+    (polys : ℕ → Polynomial (Fr p)) (chPrefix : List (Fr p)) (v : Fr p)
+    (hcs : vk.cs = C.cs) :
+    v ∈ badSet (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F vk N inst
+        (uLenOf C.cs + 9) ms polys chPrefix ↔
+      v ∈ x4Bad (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F vk inst ms polys
+        chPrefix := by
+  have h0 : uLenOf C.cs + 9 ≠ uLenOf C.cs := by omega
+  have h1 : uLenOf C.cs + 9 ≠ uLenOf C.cs + 1 := by omega
+  have h2 : uLenOf C.cs + 9 ≠ uLenOf C.cs + 2 := by omega
+  have h3 : uLenOf C.cs + 9 ≠ uLenOf C.cs + 3 := by omega
+  have h4 : uLenOf C.cs + 9 ≠ uLenOf C.cs + 4 := by omega
+  have h5 : uLenOf C.cs + 9 ≠ uLenOf C.cs + 5 := by omega
+  have h6 : uLenOf C.cs + 9 ≠ uLenOf C.cs + 6 := by omega
+  have h7 : uLenOf C.cs + 9 ≠ uLenOf C.cs + 7 := by omega
+  have h8 : uLenOf C.cs + 9 ≠ uLenOf C.cs + 8 := by omega
+  simp only [badSet, x4Bad, hcs, if_true, h0, h1, h2, h3, h4, h5, h6, h7, h8, if_false]
+
+
+/-! ### Named-round branch equalities for `badSet` -/
+
+theorem badSet_theta_eq (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (N : ℕ) (inst : Array (Fr p))
+    (ms : List (Msg (Fr p) G₁)) (polys : ℕ → Polynomial (Fr p)) (chPrefix : List (Fr p))
+    (hcs : vk.cs = C.cs) :
+    badSet (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F vk N inst
+        (uLenOf C.cs) ms polys chPrefix =
+      thetaBad (envOf C inst polys chPrefix) C := by
+  simp only [badSet, hcs, if_true]
+
+theorem badSet_beta_eq (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (N : ℕ) (inst : Array (Fr p))
+    (ms : List (Msg (Fr p) G₁)) (polys : ℕ → Polynomial (Fr p)) (chPrefix : List (Fr p))
+    (hcs : vk.cs = C.cs) :
+    badSet (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F vk N inst
+        (uLenOf C.cs + 1) ms polys chPrefix =
+      betaBad (envOf C inst polys chPrefix) C (chOfPrefix C.cs chPrefix).θ polys := by
+  have h0 : uLenOf C.cs + 1 ≠ uLenOf C.cs := by omega
+  simp only [badSet, hcs, if_true, if_false, h0, show uLenOf C.cs + 1 = uLenOf C.cs + 1 from rfl]
+
+theorem badSet_gamma_eq (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (N : ℕ) (inst : Array (Fr p))
+    (ms : List (Msg (Fr p) G₁)) (polys : ℕ → Polynomial (Fr p)) (chPrefix : List (Fr p))
+    (hcs : vk.cs = C.cs) :
+    badSet (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F vk N inst
+        (uLenOf C.cs + 2) ms polys chPrefix =
+      gammaBad (envOf C inst polys chPrefix) C (chOfPrefix C.cs chPrefix).β := by
+  have h0 : uLenOf C.cs + 2 ≠ uLenOf C.cs := by omega
+  have h1 : uLenOf C.cs + 2 ≠ uLenOf C.cs + 1 := by omega
+  simp only [badSet, hcs, if_true, if_false, h0, h1]
+
+theorem badSet_y_eq (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (N : ℕ) (inst : Array (Fr p))
+    (ms : List (Msg (Fr p) G₁)) (polys : ℕ → Polynomial (Fr p)) (chPrefix : List (Fr p))
+    (hcs : vk.cs = C.cs) :
+    badSet (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F vk N inst
+        (uLenOf C.cs + 4) ms polys chPrefix =
+      yBad (envOf C inst polys chPrefix) C polys (chOfPrefix C.cs chPrefix) := by
+  have h0 : uLenOf C.cs + 4 ≠ uLenOf C.cs := by omega
+  have h1 : uLenOf C.cs + 4 ≠ uLenOf C.cs + 1 := by omega
+  have h2 : uLenOf C.cs + 4 ≠ uLenOf C.cs + 2 := by omega
+  have h3 : uLenOf C.cs + 4 ≠ uLenOf C.cs + 3 := by omega
+  simp only [badSet, hcs, if_true, if_false, h0, h1, h2, h3]
+
+theorem badSet_x_eq (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (N : ℕ) (inst : Array (Fr p))
+    (ms : List (Msg (Fr p) G₁)) (polys : ℕ → Polynomial (Fr p)) (chPrefix : List (Fr p))
+    (hcs : vk.cs = C.cs) :
+    badSet (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F vk N inst
+        (uLenOf C.cs + 5) ms polys chPrefix =
+      xBad (envOf C inst polys chPrefix) C F N polys (chOfPrefix C.cs chPrefix) := by
+  have h0 : uLenOf C.cs + 5 ≠ uLenOf C.cs := by omega
+  have h1 : uLenOf C.cs + 5 ≠ uLenOf C.cs + 1 := by omega
+  have h2 : uLenOf C.cs + 5 ≠ uLenOf C.cs + 2 := by omega
+  have h3 : uLenOf C.cs + 5 ≠ uLenOf C.cs + 3 := by omega
+  have h4 : uLenOf C.cs + 5 ≠ uLenOf C.cs + 4 := by omega
+  simp only [badSet, hcs, if_true, if_false, h0, h1, h2, h3, h4]
 
 end Midfall.Security.Assembly

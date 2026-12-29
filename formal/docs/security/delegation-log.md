@@ -184,3 +184,13 @@ everything over its commit. Not merged; the worktrees are kept.
   `SoundCore`/`SoundCoreReference`/`ContractSoundCore` need the schedule conjunct on `ms`;
   `contractSoundCore_of_soundCore` already has it from `readMsgsVia_scheduled` and discards it.
 
+## 2026-12-29, W7.S6 concrete Pending and bad-set branch wiring (DeepSeek V4.1 Flash)
+
+- Added in `Assembly/AbsSound.lean`: `pointPolyOf`, `openingErrPoly` (the opening residual for
+  `Layers.errPoly`), `soundPending` (concrete `badSet`, `roundDegree`, `errPoly`; game fields
+  inherited from a base `Pending` so T4 is not made vacuous), the simp lemmas for its fields,
+  `badChallenge_of_mem_badSet_sound`, and the named-round branch equalities
+  `badSet_{theta,beta,gamma,y,x}_eq` plus membership bridges `mem_badSet_{x1,x2,x3,x4}_iff`.
+- Still open in W7.S6: the guard bounds (`openingGuard1`, degree/all-points/x3 guards) and the
+  `Grouped.ofAbs` / `openingGrouped` equality; then the opening `ClaimsTrue -> FormsEnv` adapter.
+
