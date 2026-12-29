@@ -154,9 +154,10 @@ everything over its commit. Not merged; the worktrees are kept.
   and the three `outcome_of_*` introductions, plus the S7 row adapters
   `chunk_selector`, `chunk_table`, `chunk_inputTuples`, `core_lookup_of_lookupSatisfied`,
   `core_copies_of_perm`, `core_trash_of_trashHoldsOn`, `core_lookup_of_chunks`,
-  `core_satisfied_of_layers` and `satisfied_of_layer_sound` (packages
+  `core_satisfied_of_layers`, `satisfied_of_layer_sound` (packages
   `vanishing_layer_sound`, `perm_sound_of_vanishes`, `lookup_sound_of_vanishes` into
-  `Circuit.Satisfied` once the named challenges are outside their unguarded bad sets).
+  `Circuit.Satisfied` once the named challenges are outside their unguarded bad sets), and
+  `satisfied_of_abs` (wires `identities_abs_of_delta` plus `FormsEnv` into those layers).
 - `lake build MidfallSecurity.Assembly.AbsSound` succeeds (the imported frozen
   `Assembly/Identities.lean:identities_values` still reports its C27 `sorry` warning).
 - Next W7.S6 pieces: remaining S1 zero-safe refinement, S8 guarded bad-set/errPoly wiring on a

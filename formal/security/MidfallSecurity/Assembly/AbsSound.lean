@@ -16,7 +16,7 @@ set_option autoImplicit false
 
 namespace Midfall.Security.Assembly
 
-open Midfall Midfall.Halo2 Midfall.Lowering Midfall.Reference
+open Midfall Midfall.Halo2 Midfall.Lowering Midfall.Reference Midfall.Reference.Schedule
 open Midfall.Security Midfall.Security.Abstract Midfall.Security.Vanishing
 open Midfall.Security.Permutation Midfall.Security.Logup
 
@@ -303,5 +303,53 @@ theorem satisfied_of_layer_sound
     · exact absurd h hθ
     · exact absurd h hβL
   exact core_satisfied_of_layers C ch inst w env polys hK hωenv hI hG hT hcopy cl hcl hLook
+
+/-- **S6/S7: from an accepted abstract state (`Abs.AcceptsZS`) and the evaluation data, the
+    layer hypotheses and `Circuit.Satisfied` follow** once the named challenges avoid their
+    unguarded layer bad sets.  This wires `identities_abs_of_delta` into the layer theorems. -/
+theorem satisfied_of_abs
+    {E : VerifierEnv p G₁ G₂ Gₜ} {F : Features} {τ : Fr p} {N : ℕ}
+    {vk : VerifyingKey (Fr p) G₁}
+    (C : Circuit (Fr p)) (ch : Challenges (Fr p)) (inst : Array (Fr p))
+    (ms : List (Msg (Fr p) G₁)) (ρ : Reps (P := P) τ N ms)
+    (pr : Abs.Proof (Fr p) G₁) (V : Abs.Values (Fr p) G₁) (env : PolyEnv (Fr p))
+    (hK : KeyOf (P := P) C F τ N vk) (hD : DeltaOf E C)
+    (hA : Abs.AcceptsZS E F vk τ ch inst pr V)
+    (hfixSize : vk.fixedCommitments.size ≤ C.cs.numFixedColumns)
+    (hms : ms.map Msg.slot = schedule vk F)
+    (hpr : pr = Abs.parse vk F ms)
+    (henv : env = extractEnv (P := P) C τ N ms ρ ch.user inst)
+    (hqLimbs : quotientLimbsC C F = quotientLimbs vk F)
+    (hForms : FormsEnv C vk F inst ch pr env ρ.poly)
+    (hxPower : ch.x ^ vk.n ≠ 1)
+    (htag : ∀ g ∈ C.cs.gates.toList, ∀ P ∈ g.polys.toList, ∀ s,
+      Midfall.Spec.firstSimple g = some s → s.index < vk.fixedCommitments.size)
+    (hlinEval : (linPolyOf C F vk ch ρ.poly V.ids.toList).eval ch.x = V.linEval)
+    (hr : ch.trash ∉ badTrashAll env C.cs C.n)
+    (hy : ch.y ∉ badY env.ω C.n (flatIdentities env C ρ.poly ch))
+    (hx : ch.x ∉ badX env.ω C.n (combine (flatIdentities env C ρ.poly ch) ch.y)
+      (limbPolys C F ρ.poly))
+    (hβP : ch.β ∉ permBetaBad env C)
+    (hγ : ch.γ ∉ permGammaBad env C ch.β)
+    (cl : (l : Fin C.cs.lookups.size) → LogupChunkedArgument (Fr p))
+    (hcl : ∀ l : Fin C.cs.lookups.size,
+      (C.cs.lookups[l.1]'l.2).chunkByDegree (circDeg C) = .ok (cl l))
+    (hθ : ch.θ ∉ ⋃ l : Fin C.cs.lookups.size,
+      Midfall.Security.Logup.badTheta C.usable
+        (Midfall.Security.Logup.lookupRows C ch.user inst (extract (P := P) C τ N ms ρ) (cl l)))
+    (hβL : ch.β ∉ ⋃ l : Fin C.cs.lookups.size,
+      Midfall.Security.Logup.badBeta C.usable C.n
+        (Midfall.Security.Logup.LookupChunks.chunkOf (cl l))
+        (Midfall.Security.Logup.lookupRows C ch.user inst (extract (P := P) C τ N ms ρ) (cl l))
+        ch.θ (fun i => (ρ.poly (idxLookupMC C l.1)).eval (C.ω ^ i))) :
+    C.Satisfied ch.user inst (extract (P := P) C τ N ms ρ) := by
+  have hids := identities_abs_of_delta E F vk τ ch inst pr V C N ms ρ env hA hK hD hfixSize hms
+    hpr henv hqLimbs hForms hxPower htag hlinEval
+  obtain ⟨hlin, hcheck, -⟩ := hids
+  subst henv
+  have hI := interpolates_extractEnv_of_keyOf (P := P) hK ms ρ ch.user inst
+  exact satisfied_of_layer_sound C ch inst (extract (P := P) C τ N ms ρ) ms ρ
+    (extractEnv (P := P) C τ N ms ρ ch.user inst) ρ.poly hK rfl hI hlin hcheck hr hy hx
+    hβP hγ cl hcl hθ hβL
 
 end Midfall.Security.Assembly
