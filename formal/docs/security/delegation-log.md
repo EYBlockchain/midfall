@@ -334,3 +334,14 @@ everything over its commit. Not merged; the worktrees are kept.
   `validCoeffs_length`, `validCoeffs_append`, `validCoeffs_flatten`, `validCoeffs_getD_rep`
   (flattening valid bundles to `Core.Reps`-style coefficient lists) and
   `pointPolyOf_natDegree_lt`; module builds cleanly.
+
+- Axiom check for T1 headline added to `Checks.lean`; `lake env lean MidfallSecurity/Checks.lean`
+  lists only `propext`, `Classical.choice`, `Quot.sound` for every present headline
+  (T1, T5, T6, T8 both, T9 both, T11, T12, BadSetsSmall).
+- Saved the four Kimi subagent transcripts under `formal/docs/security/subagent-traces/`.
+- Full `lake build` completes (20043 jobs); the only remaining `sorry`s are the frozen
+  statements blocked on owner decisions: `Completeness/Stages.lean` `linearize_ok` and
+  `opening_run` (C26), and `Assembly/Identities.lean` `identities_values` (C27).
+- Remaining headlines T2 (C26), T3/T3'/T7 (C28-C31), T4/T4' (C25), T10 (C24) wait for the
+  owner's decisions on the proposals in `statement-changes.md`; no further statement-changing
+  work was applied. `freeze.py check` reports `freeze: OK`.
