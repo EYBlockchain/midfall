@@ -902,4 +902,27 @@ theorem queryShape_length_le_qBound {C : Circuit (Fr p)} {F : Features} {τ : Fr
   have hlook' := hlookC'
   omega
 
+/-- The union of the points of `groupedOfSets` has at most as many points as there are claims. -/
+theorem groupedOfSets_allPts_card_le (sets : List (List (Fr p) × List (G₁ × List (Fr p))))
+    (claims : List (Fr p × G₁ × Fr p)) (slots : List (Option CommitSlot))
+    (qpoly : ℕ → Polynomial (Fr p))
+    (h : Formulas.setsOf slots claims = some sets) :
+    (groupedOfSets sets claims qpoly).allPts.card ≤ claims.length := by
+  have hb := setsOf_card_bounds slots claims sets h
+  have hsub : (groupedOfSets sets claims qpoly).allPts ⊆
+      (claims.map (fun c => c.1)).toFinset := by
+    intro z hz
+    rw [Grouped.allPts, Finset.mem_biUnion] at hz
+    obtain ⟨i, -, hi⟩ := hz
+    rw [List.mem_toFinset]
+    have hzi : z ∈ (sets.getD i.1 ([], [])).1 := by
+      simpa [groupedOfSets, List.mem_toFinset] using hi
+    have hi' : i.1 < sets.length := by simpa [groupedOfSets] using i.2
+    have hS : sets.getD i.1 ([], []) ∈ sets := by
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi', Option.getD_some]
+      exact List.getElem_mem hi'
+    exact hb.2 _ hS |>.2.2 z hzi
+  exact le_trans (Finset.card_le_card hsub)
+    (by simpa using List.toFinset_card_le (claims.map (fun c => c.1)))
+
 end Midfall.Security.Assembly

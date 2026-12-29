@@ -539,6 +539,422 @@ theorem setsOf_member_comm (slots : List (Option CommitSlot))
   exact ⟨q, hq, he⟩
 
 
+/-! ## Cardinal bounds for `Formulas.setsOf` (opening guards) -/
+
+private theorem foldl_pts_len_le (claims : List (Fr p × G₁ × Fr p)) :
+    (claims.foldl (fun acc c => if c.1 ∈ acc then acc else acc ++ [c.1]) []).length ≤
+      claims.length := by
+  have h : ∀ (l : List (Fr p × G₁ × Fr p)) (acc : List (Fr p)),
+      (l.foldl (fun acc c => if c.1 ∈ acc then acc else acc ++ [c.1]) acc).length ≤
+        acc.length + l.length := by
+    intro l
+    induction l with
+    | nil => intro acc; simp
+    | cons c cs ih =>
+      intro acc
+      simp only [List.foldl_cons]
+      by_cases hc : c.1 ∈ acc
+      · rw [if_pos hc]
+        have := ih acc
+        simp only [List.length_cons]
+        omega
+      · rw [if_neg hc]
+        have := ih (acc ++ [c.1])
+        simp only [List.length_append, List.length_cons, List.length_nil] at this ⊢
+        omega
+  simpa using h claims []
+
+private theorem foldl_pts_mem_claims (claims : List (Fr p × G₁ × Fr p)) :
+    ∀ (l : List (Fr p × G₁ × Fr p)) (acc : List (Fr p)) (q : Fr p),
+      q ∈ l.foldl (fun acc c => if c.1 ∈ acc then acc else acc ++ [c.1]) acc →
+        q ∈ acc ∨ q ∈ l.map (fun c => c.1) := by
+  intro l
+  induction l with
+  | nil => intro acc q hq; exact Or.inl hq
+  | cons c cs ih =>
+    intro acc q hq
+    simp only [List.foldl_cons] at hq
+    have hmemmap : c.1 ∈ (c :: cs).map (fun c => c.1) :=
+      List.mem_map_of_mem List.mem_cons_self
+    by_cases hc : c.1 ∈ acc
+    · rw [if_pos hc] at hq
+      rcases ih acc q hq with h | h
+      · exact Or.inl h
+      · exact Or.inr (List.mem_cons_of_mem _ h)
+    · rw [if_neg hc] at hq
+      rcases ih (acc ++ [c.1]) q hq with h | h
+      · rw [List.mem_append] at h
+        rcases h with h | h
+        · exact Or.inl h
+        · rw [List.mem_singleton] at h
+          subst h
+          exact Or.inr hmemmap
+      · exact Or.inr (List.mem_cons_of_mem _ h)
+
+private theorem soc_slotGroupInsert_len_le (s : Option CommitSlot)
+    (item : Formulas.SlotItem (Fr p) G₁)
+    (gs gs' : List (Formulas.SlotGroup (Fr p) G₁))
+    (hins : Formulas.slotGroupInsert s item gs = some gs') :
+    gs'.length ≤ gs.length + 1 := by
+  unfold Formulas.slotGroupInsert at hins
+  cases hf : gs.findIdx? (fun g => g.1 == s) with
+  | none =>
+    rw [hf] at hins
+    simp only [Option.some.injEq] at hins
+    subst hins
+    simp
+  | some i =>
+    rw [hf] at hins
+    dsimp only at hins
+    cases hany : (gs.getD i (none, [])).2.any (fun t => t.1 == item.1) with
+    | true =>
+      rw [hany] at hins
+      cases hins
+    | false =>
+      rw [hany] at hins
+      simp only [Bool.false_eq_true, ite_false, Option.some.injEq] at hins
+      subst hins
+      simp
+
+private theorem slotGroups_go_len_le (slots : List (Option CommitSlot))
+    (claims : List (Fr p × G₁ × Fr p)) (pids : List ℕ)
+    (gs res : List (Formulas.SlotGroup (Fr p) G₁))
+    (h : Formulas.slotGroups.go slots claims pids gs = some res) :
+    res.length ≤ gs.length + claims.length := by
+  induction slots generalizing claims pids gs res with
+  | nil =>
+    match claims, pids with
+    | [], [] =>
+      simp only [Formulas.slotGroups.go] at h
+      rw [Option.some.injEq] at h
+      subst h
+      simp
+    | [], _ :: _ => simp [Formulas.slotGroups.go] at h
+    | _ :: _, [] => simp [Formulas.slotGroups.go] at h
+    | _ :: _, _ :: _ => simp [Formulas.slotGroups.go] at h
+  | cons s ss ih =>
+    match claims, pids with
+    | [], _ => simp [Formulas.slotGroups.go] at h
+    | _ :: _, [] => simp [Formulas.slotGroups.go] at h
+    | c :: cs, i :: is =>
+      simp only [Formulas.slotGroups.go] at h
+      cases hins : Formulas.slotGroupInsert s (i, c.2.1, c.2.2) gs with
+      | none => rw [hins] at h; cases h
+      | some gs' =>
+        rw [hins] at h
+        simp only [bind, Option.bind, pure] at h
+        have hlen := ih cs is gs' res h
+        have hinslen := soc_slotGroupInsert_len_le s (i, c.2.1, c.2.2) gs gs' hins
+        simp only [List.length_cons]
+        omega
+
+private theorem soc_GroupGood_len {C0 : List G₁} {P0 : List ℕ} {pts : List (Fr p)}
+    (g : Formulas.SlotGroup (Fr p) G₁)
+    (hgood : SlotGroupGood C0 P0 g) (hP0 : P0 = List.range pts.length) :
+    g.2.length ≤ pts.length := by
+  have hsub : (g.2.map (·.1)).toFinset ⊆ Finset.range pts.length := by
+    intro i hi
+    rw [List.mem_toFinset] at hi
+    obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hi
+    have hadn := (hgood.2 t ht).2
+    rw [hP0, List.mem_range] at hadn
+    exact Finset.mem_range.mpr hadn
+  have hcard := Finset.card_le_card hsub
+  rw [List.toFinset_card_of_nodup hgood.1, Finset.card_range] at hcard
+  simpa using hcard
+
+private theorem soc_setTableInsert_len_le (set : List ℕ) (vals : List (Fr p)) (com : G₁)
+    (tab : List (List ℕ × List (G₁ × List (Fr p)))) :
+    (Formulas.setTableInsert set vals com tab).length ≤ tab.length + 1 := by
+  unfold Formulas.setTableInsert
+  cases hf : tab.findIdx? (fun t => t.1 == set) with
+  | none => simp
+  | some i => simp
+
+private theorem soc_setTableInsert_memlen_le (set : List ℕ) (vals : List (Fr p)) (com : G₁)
+    (tab : List (List ℕ × List (G₁ × List (Fr p)))) (k : ℕ)
+    (h : ∀ t ∈ tab, t.2.length ≤ k) :
+    ∀ t ∈ Formulas.setTableInsert set vals com tab, t.2.length ≤ k + 1 := by
+  unfold Formulas.setTableInsert at *
+  cases hf : tab.findIdx? (fun t => t.1 == set) with
+  | none =>
+    simp only [hf]
+    intro t ht
+    rcases List.mem_append.mp ht with ht | ht
+    · exact le_trans (h t ht) (Nat.le_succ k)
+    · rw [List.mem_singleton] at ht
+      subst ht
+      simp
+  | some i =>
+    have hi : i < tab.length := (List.findIdx?_eq_some_iff_getElem.mp hf).1
+    simp only [hf]
+    have hget : tab.getD i ([], []) = tab[i] := by
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]; rfl
+    have hnew : (tab.getD i ([], [])).2.length ≤ k := by
+      rw [hget]; exact h _ (List.getElem_mem hi)
+    have hpropnew : ((tab.getD i ([], [])).2 ++ [(com, vals)]).length ≤ k + 1 := by
+      simp only [List.length_append, List.length_cons, List.length_nil]
+      omega
+    exact all_mem_set (fun t ht => Nat.le_succ_of_le (h t ht)) hpropnew
+
+/-- **Cardinality facts about `Formulas.setsOf`**: the number of sets, the number of points per
+    set, the number of members per set, and the membership of points in the claim list are all
+    bounded by the number of claims. -/
+theorem setsOf_card_bounds (slots : List (Option CommitSlot))
+    (claims : List (Fr p × G₁ × Fr p))
+    (sets : List (List (Fr p) × List (G₁ × List (Fr p))))
+    (h : Formulas.setsOf slots claims = some sets) :
+    sets.length ≤ claims.length ∧
+      ∀ S ∈ sets, S.1.length ≤ claims.length ∧ S.2.length ≤ claims.length ∧
+        ∀ q ∈ S.1, q ∈ claims.map (fun c => c.1) := by
+  let pts : List (Fr p) := claims.foldl
+    (fun acc c => if c.1 ∈ acc then acc else acc ++ [c.1]) []
+  let C0 : List G₁ := claims.map (fun c => c.2.1)
+  let P0 : List ℕ := List.range pts.length
+  unfold Formulas.setsOf at h
+  dsimp only at h
+  simp only [List.contains_iff_mem] at h
+  by_cases hlen : slots.length = claims.length
+  swap
+  · rw [if_neg hlen] at h
+    simp at h
+  rw [if_pos hlen] at h
+  have hpts_nd : pts.Nodup := foldl_pts_nodup claims
+  have hpts_len : pts.length ≤ claims.length := foldl_pts_len_le claims
+  cases hpids : List.mapM (fun c => List.findIdx? (fun q => q == c.1) pts) claims with
+  | none =>
+    rw [hpids] at h; simp only [bind, Option.bind, pure] at h; simp at h
+  | some pids =>
+    rw [hpids] at h
+    simp only [bind, Option.bind, pure] at h
+    obtain ⟨hpids_len, hpids_lt⟩ := mapM_findIdx?_spec pts claims pids hpids
+    cases hgs : Formulas.slotGroups slots claims pids with
+    | none =>
+      rw [hgs] at h; simp only [bind, Option.bind, pure] at h; simp at h
+    | some gs =>
+      rw [hgs] at h
+      simp only [bind, Option.bind, pure] at h
+      simp only [List.getD_eq_getElem?_getD] at h
+      let step : List (List ℕ × List (G₁ × List (Fr p))) →
+          Formulas.SlotGroup (Fr p) G₁ → Option (List (List ℕ × List (G₁ × List (Fr p)))) :=
+        fun tab g =>
+          match Formulas.groupValues g.2 (natSort (List.map (fun x => x.1) g.2)),
+              fun vals =>
+                match g.2 with
+                | t :: tail => some (Formulas.setTableInsert
+                    (natSort (List.map (fun x => x.1) g.2)) vals t.2.1 tab)
+                | [] => none with
+          | none, x => none
+          | some a, f => f a
+      split at h
+      · cases h
+      · rename_i tabval htab
+        have hsets_eq : sets = List.map (fun t =>
+            (List.filterMap (fun i =>
+              (List.foldl (fun acc c => if c.1 ∈ acc then acc else acc ++ [c.1]) [] claims)[i]?)
+              t.1, t.2))
+            (List.filterMap (fun i => tabval[i]?)
+              (MultiPrepare.sortById (fun i => ((tabval.getD i ([], [])).1.length, i))
+                (List.range tabval.length))) := by
+          have h' := h
+          simp only at h'
+          exact (Option.some.inj h').symm
+        have hgsgood : ∀ g ∈ gs, SlotGroupGood C0 P0 g :=
+          slotGroups_go_good slots claims pids [] gs hgs (by simp)
+            (fun c hc => List.mem_map_of_mem hc)
+            (fun i hi => List.mem_range.mpr (hpids_lt i hi))
+        have htab_step : List.foldlM step [] gs = some tabval := by
+          convert htab using 3
+          funext g
+          unfold step
+          cases hv : Formulas.groupValues g.2 (natSort (List.map (fun x => x.1) g.2)) with
+          | none => rfl
+          | some vals => cases g.2 <;> rfl
+        have hstep_good : ∀ (b : List (List ℕ × List (G₁ × List (Fr p))))
+            (g : Formulas.SlotGroup (Fr p) G₁)
+            (b' : List (List ℕ × List (G₁ × List (Fr p)))),
+            step b g = some b' →
+            (∀ t ∈ b, SetEntryGood C0 P0 t) → SlotGroupGood C0 P0 g →
+            ∀ t ∈ b', SetEntryGood C0 P0 t := by
+          intro b g b' hstep hbb hg
+          unfold step at hstep
+          cases hvals : Formulas.groupValues g.2 (natSort (List.map (fun x => x.1) g.2)) with
+          | none => simp [hvals, Option.bind] at hstep
+          | some vals =>
+            rw [hvals] at hstep
+            simp only [bind, Option.bind, pure] at hstep
+            cases hg2 : g.2 with
+            | nil => simp [hg2] at hstep
+            | cons item rest =>
+              simp only [hg2, Option.bind, pure, Option.some.injEq] at hstep
+              have hsetnd : (natSort (List.map (fun x => x.1) (item :: rest))).Nodup :=
+                (Midfall.Proofs.natSort_perm _).nodup_iff.mpr (by simpa [hg2] using hg.1)
+              have hsetP : ∀ i ∈ natSort (List.map (fun x => x.1) (item :: rest)), i ∈ P0 := by
+                intro i hi
+                have hmem := (Midfall.Proofs.natSort_perm
+                  (List.map (fun x => x.1) (item :: rest))).mem_iff.mp hi
+                obtain ⟨t, ht, hti⟩ := List.mem_map.mp hmem
+                rw [← hti]
+                exact (hg.2 t (by simpa [hg2] using ht)).2
+              have hcom : item.2.1 ∈ C0 := (hg.2 item (by simp [hg2])).1
+              subst hstep
+              exact setTableInsert_good (natSort (List.map (fun x => x.1) (item :: rest)))
+                vals item.2.1 b C0 P0 hsetnd hsetP hcom hbb
+        have htabgood : ∀ t ∈ tabval, SetEntryGood C0 P0 t :=
+          foldlM_table_good step (fun b => ∀ t ∈ b, SetEntryGood C0 P0 t)
+            (SlotGroupGood C0 P0) hstep_good gs [] tabval htab_step (by simp) hgsgood
+        have hgs_len : gs.length ≤ claims.length := by
+          have := slotGroups_go_len_le slots claims pids [] gs hgs
+          simpa using this
+        -- helper induction for table length and member-count bounds
+        have hstep_memlen : ∀ (b : List (List ℕ × List (G₁ × List (Fr p))))
+            (g : Formulas.SlotGroup (Fr p) G₁) (b' : List (List ℕ × List (G₁ × List (Fr p))))
+            (k : ℕ), step b g = some b' → (∀ t ∈ b, t.2.length ≤ k) →
+              ∀ t ∈ b', t.2.length ≤ k + 1 := by
+          intro b g b' k hstep hb
+          unfold step at hstep
+          cases hvals : Formulas.groupValues g.2 (natSort (List.map (fun x => x.1) g.2)) with
+          | none => simp [hvals, Option.bind] at hstep
+          | some vals =>
+            rw [hvals] at hstep
+            simp only [bind, Option.bind, pure] at hstep
+            cases hg2 : g.2 with
+            | nil => simp [hg2] at hstep
+            | cons item rest =>
+              simp only [hg2, Option.bind, pure, Option.some.injEq] at hstep
+              subst hstep
+              exact soc_setTableInsert_memlen_le (natSort (List.map (fun x => x.1) (item :: rest))) vals item.2.1 b k hb
+        have htab_memlen_aux : ∀ (rest : List (Formulas.SlotGroup (Fr p) G₁))
+            (tab : List (List ℕ × List (G₁ × List (Fr p)))) (k : ℕ),
+            gs.length = k + rest.length →
+            (∀ t ∈ tab, t.2.length ≤ k) →
+            ∀ tab', rest.foldlM step tab = some tab' →
+              ∀ t ∈ tab', t.2.length ≤ k + rest.length := by
+          intro rest
+          induction rest with
+          | nil =>
+            intro tab k hk hb tab' hfold
+            simp only [List.foldlM_nil, pure, Option.some.injEq] at hfold
+            subst hfold
+            simpa using hb
+          | cons g rest ih =>
+            intro tab k hk hb tab' hfold
+            rw [List.foldlM_cons] at hfold
+            cases hs : step tab g with
+            | none => simp [hs] at hfold
+            | some tab1 =>
+              simp only [hs] at hfold
+              have hb1 : ∀ t ∈ tab1, t.2.length ≤ k + 1 :=
+                hstep_memlen tab g tab1 k hs hb
+              have hk' : gs.length = (k + 1) + rest.length := by
+                simp only [List.length_cons] at hk; omega
+              have h := ih tab1 (k + 1) hk' hb1 tab' hfold
+              intro t ht
+              have := h t ht
+              simp only [List.length_cons] at this ⊢
+              omega
+        have htab_memlen : ∀ t ∈ tabval, t.2.length ≤ gs.length := by
+          intro t ht
+          have := htab_memlen_aux gs [] 0 (by simp) (by simp) tabval htab_step t ht
+          simpa using this
+        have hstep_len : ∀ (b : List (List ℕ × List (G₁ × List (Fr p))))
+            (g : Formulas.SlotGroup (Fr p) G₁) (b' : List (List ℕ × List (G₁ × List (Fr p))))
+            (k : ℕ), step b g = some b' → b.length ≤ k → b'.length ≤ k + 1 := by
+          intro b g b' k hstep hb
+          unfold step at hstep
+          cases hvals : Formulas.groupValues g.2 (natSort (List.map (fun x => x.1) g.2)) with
+          | none => simp [hvals, Option.bind] at hstep
+          | some vals =>
+            rw [hvals] at hstep
+            simp only [bind, Option.bind, pure] at hstep
+            cases hg2 : g.2 with
+            | nil => simp [hg2] at hstep
+            | cons item rest =>
+              simp only [hg2, Option.bind, pure, Option.some.injEq] at hstep
+              subst hstep
+              have := soc_setTableInsert_len_le (natSort (List.map (fun x => x.1) (item :: rest))) vals item.2.1 b
+              omega
+        have htab_len_aux : ∀ (rest : List (Formulas.SlotGroup (Fr p) G₁))
+            (tab : List (List ℕ × List (G₁ × List (Fr p)))) (k : ℕ),
+            gs.length = k + rest.length → tab.length ≤ k →
+            ∀ tab', rest.foldlM step tab = some tab' → tab'.length ≤ k + rest.length := by
+          intro rest
+          induction rest with
+          | nil =>
+            intro tab k hk hb tab' hfold
+            simp only [List.foldlM_nil, pure, Option.some.injEq] at hfold
+            subst hfold
+            simpa using hb
+          | cons g rest ih =>
+            intro tab k hk hb tab' hfold
+            rw [List.foldlM_cons] at hfold
+            cases hs : step tab g with
+            | none => simp [hs] at hfold
+            | some tab1 =>
+              simp only [hs] at hfold
+              have hb1 : tab1.length ≤ k + 1 := hstep_len tab g tab1 k hs hb
+              have hk' : gs.length = (k + 1) + rest.length := by
+                simp only [List.length_cons] at hk; omega
+              have h := ih tab1 (k + 1) hk' hb1 tab' hfold
+              simp only [List.length_cons] at h ⊢
+              omega
+        have htab_len : tabval.length ≤ gs.length := by
+          have := htab_len_aux gs [] 0 (by simp) (by simp) tabval htab_step
+          simpa using this
+        -- final bounds for each S
+        constructor
+        · rw [hsets_eq]
+          have hfilter := List.length_filterMap_le
+            (fun i => tabval[i]?) (MultiPrepare.sortById
+              (fun i => ((tabval.getD i ([], [])).1.length, i)) (List.range tabval.length))
+          have hmap : (List.map (fun t =>
+              (List.filterMap (fun i =>
+                (List.foldl (fun acc c => if c.1 ∈ acc then acc else acc ++ [c.1]) [] claims)[i]?)
+                t.1, t.2))
+              (List.filterMap (fun i => tabval[i]?)
+                (MultiPrepare.sortById (fun i => ((tabval.getD i ([], [])).1.length, i))
+                  (List.range tabval.length)))).length =
+              (List.filterMap (fun i => tabval[i]?)
+                (MultiPrepare.sortById (fun i => ((tabval.getD i ([], [])).1.length, i))
+                  (List.range tabval.length))).length := by simp
+          rw [hmap]
+          have hordlen : (MultiPrepare.sortById
+              (fun i => ((tabval.getD i ([], [])).1.length, i))
+              (List.range tabval.length)).length = tabval.length := by
+            rw [(Midfall.Proofs.sortById_perm _ _).length_eq, List.length_range]
+          exact le_trans hfilter (le_trans (le_of_eq hordlen) (le_trans htab_len hgs_len))
+        · intro S hS
+          rw [hsets_eq] at hS
+          obtain ⟨t, ht_ord, rfl⟩ := List.mem_map.mp hS
+          have ht_tab : t ∈ tabval := by
+            obtain ⟨i, -, hti⟩ := List.mem_filterMap.mp ht_ord
+            obtain ⟨hlt, htabi⟩ := List.getElem?_eq_some_iff.mp hti
+            rw [← htabi]
+            exact List.getElem_mem hlt
+          have htgood := htabgood t ht_tab
+          have ht1 : t.1.length ≤ claims.length := by
+            have hsub : t.1.toFinset ⊆ Finset.range pts.length := by
+              intro i hi
+              rw [List.mem_toFinset] at hi
+              exact Finset.mem_range.mpr (List.mem_range.mp (htgood.2.1 i hi))
+            have hcard := Finset.card_le_card hsub
+            rw [List.toFinset_card_of_nodup htgood.1, Finset.card_range] at hcard
+            exact le_trans hcard hpts_len
+          have ht2 : t.2.length ≤ claims.length :=
+            le_trans (htab_memlen t ht_tab) hgs_len
+          refine ⟨?_, ?_, ?_⟩
+          · exact le_trans (List.length_filterMap_le _ t.1) ht1
+          · exact ht2
+          · intro q hq
+            obtain ⟨i, hi, hqi⟩ := List.mem_filterMap.mp hq
+            obtain ⟨hlt, hget⟩ := List.getElem?_eq_some_iff.mp hqi
+            have hqpt : q ∈ pts := by
+              rw [← hget]
+              exact List.getElem_mem hlt
+            rcases foldl_pts_mem_claims claims claims [] q hqpt with h | h
+            · simp at h
+            · exact h
+
 /-! ## Small helpers of the abstract weights and MSMs (not imported from `OpeningWalk`) -/
 
 /-- The batching weights of `Abs.AcceptsZS` are `weight` on `List.range`. Used by `opening_abs`. -/
