@@ -1283,6 +1283,78 @@ private theorem finalCom_eq_ofAbs (E : VerifierEnv p G₁ G₂ Gₜ) (F : Featur
 private theorem inv_gsmul_eq (a : Fr p) (Q : G₁) : (gsmul a Q)⁻¹ = gsmul (-a) Q := by
   rw [eq_comm, eq_inv_iff_mul_eq_one, ← gsmul_add, neg_add_cancel, gsmul_zero]
 
+/-- **The residual root equation of an accepted abstract opening.**  This is the pairing part of
+    `opening_abs`, exposed separately for the chained-protocol `pairing` law. -/
+theorem opening_abs_residual_eval (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (ch : Challenges (Fr p))
+    (inst : Array (Fr p)) (pr : Abs.Proof (Fr p) G₁) (V : Abs.Values (Fr p) G₁)
+    (hA : Abs.AcceptsZS E F vk τ ch inst pr V)
+    (x3raw : Fr p) (hx3 : ch.x3 = x3Of F E.field x3raw)
+    (N : ℕ) (polyOf : G₁ → (Fr p)[X])
+    (hExp : ExplainedAbs (P := P) τ N V.queries polyOf)
+    (fp wp : (Fr p)[X])
+    (hf : pr.fCom = commit (P := P) τ fp)
+    (hpi : pr.pi = commit (P := P) τ wp)
+    (hqlen : pr.qEvals.length = V.sets.length) :
+    let Γ := Grouped.ofAbs V polyOf
+    let w1 := weight F E.field ch.x1
+    let w4 := weight F E.field ch.x4
+    let x3 := x3Of F E.field x3raw
+    let u : Fin Γ.m → Fr p := fun i => pr.qEvals.getD i.1 0
+    (Γ.residual w1 w4 ch.x2 x3 u fp wp).eval τ = 0 := by
+  classical
+  let Γ := Grouped.ofAbs V polyOf
+  let w1 := weight F E.field ch.x1
+  let w4 := weight F E.field ch.x4
+  let x3 := x3Of F E.field x3raw
+  let u : Fin Γ.m → Fr p := fun i => pr.qEvals.getD i.1 0
+  have hndAll : ∀ S ∈ V.sets, S.1.Nodup :=
+    setsOf_points_nodup _ _ _ hA.grouped
+  have hMemEq : ∀ S ∈ V.sets, ∀ m ∈ S.2, m.1 = commit (P := P) τ (polyOf m.1) := by
+    intro S hS m hm
+    obtain ⟨q, hq, hqeq⟩ := setsOf_member_comm _ _ _ hA.grouped S hS m hm
+    rw [← hqeq]
+    exact hExp.eq q hq
+  have hFEq : Γ.fEval w1 ch.x2 x3 u = V.fEval :=
+    fEval_eq_ofAbs E F ch pr V polyOf x3raw hA.fEval hndAll hx3
+  have hVEq : V.v = Γ.v w1 w4 ch.x2 x3 u :=
+    v_eq_ofAbs E F ch pr V polyOf x3raw hA.v hFEq hqlen
+  have hFin : V.finalCom = commit (P := P) τ (Γ.fin w1 w4 fp) :=
+    finalCom_eq_ofAbs E F ch τ pr V polyOf fp hA.finalCom hf hMemEq
+  have hpair := hA.pairing
+  rw [hFin, hVEq, hpi, hx3] at hpair
+  have hpp : gsmul τ (commit (P := P) τ wp) =
+      commit (P := P) τ (Γ.fin w1 w4 fp) *
+        gsmul x3 (commit (P := P) τ wp) *
+        (gsmul (Γ.v w1 w4 ch.x2 x3 u) P.g₁)⁻¹ := by
+    simpa [u, Γ, w1, w4] using hpair
+  have hcom : commit (P := P) τ (C τ * wp) =
+      commit (P := P) τ
+        (Γ.fin w1 w4 fp + C x3 * wp - C (Γ.v w1 w4 ch.x2 x3 u)) := by
+    have hleft : gsmul τ (commit (P := P) τ wp) =
+        commit (P := P) τ (C τ * wp) := by
+      rw [commit_C_mul]
+    have hright1 : gsmul x3 (commit (P := P) τ wp) =
+        commit (P := P) τ (C x3 * wp) := by
+      rw [commit_C_mul]
+    have hright2 : (gsmul (Γ.v w1 w4 ch.x2 x3 u) P.g₁)⁻¹ =
+        commit (P := P) τ (C (-(Γ.v w1 w4 ch.x2 x3 u))) := by
+      rw [inv_gsmul_eq]
+      rw [commit]
+      simp
+    rw [← hleft, hpp, hright1, hright2, ← commit_add, ← commit_add]
+    congr 1
+    rw [map_neg]
+    ring
+  have hscalar : τ * wp.eval τ =
+      (Γ.fin w1 w4 fp).eval τ + x3 * (wp.eval τ) -
+        Γ.v w1 w4 ch.x2 x3 u := by
+    have hroot := (commit_eq_iff (P := P) τ _ _).1 hcom
+    simpa [eval_mul, eval_C, eval_add, eval_sub] using hroot
+  simp only [Grouped.residual, eval_sub, eval_mul, eval_X, eval_C]
+  rw [sub_mul, hscalar]
+  ring
+
 /-- **The deterministic opening soundness on the abstract verifier's point sets.**
 
     * In words: let `V` satisfy the opening rows of `Abs.AcceptsZS` (the claims, the grouped sets,

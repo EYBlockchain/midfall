@@ -83,6 +83,23 @@ theorem natDegree_right_le (Γ : Grouped p) (w1 w4 : ℕ → Fr p) (x3 v : Fr p)
   · rw [natDegree_C]
     exact Nat.zero_le _
 
+/-- **Degree of the opening residual.**  The residual is `Rp - X·wp`, where
+    `Rp = fin + x3·wp - v`; both terms have degree at most `N` under the same hypotheses as
+    `natDegree_right_le`. -/
+theorem natDegree_residual_le (Γ : Grouped p) (w1 w4 : ℕ → Fr p) (x2 x3 : Fr p)
+    (u : Fin Γ.m → Fr p) (fp wp : (Fr p)[X]) (N : ℕ)
+    (hP : ∀ i j, (Γ.poly i j).natDegree < N) (hfd : fp.natDegree < N)
+    (hwd : wp.natDegree < N) :
+    (Γ.residual w1 w4 x2 x3 u fp wp).natDegree ≤ N := by
+  let Rp := Γ.fin w1 w4 fp + C x3 * wp - C (Γ.v w1 w4 x2 x3 u)
+  have hRd : Rp.natDegree ≤ N := natDegree_right_le Γ w1 w4 x3 _ fp wp N hP hfd hwd
+  have hres : Γ.residual w1 w4 x2 x3 u fp wp = -(X * wp - Rp) := by
+    simp only [Rp, Grouped.residual]
+    ring
+  rw [hres, natDegree_neg]
+  refine (natDegree_sub_le _ _).trans (max_le ?_ hRd)
+  exact natDegree_mul_le.trans (by have := natDegree_X_le (R := Fr p); omega)
+
 /-- The values `u_i = q_i(x3)` the run reads before `x4` (`MultiOpen.lean:461-467`), as a vector of
     length `m`: entry `i` of `b.qEvalsOnX3`, `0` out of range. -/
 def runU (b : MultiPrepare.PhaseB (Fr p) G₁) (m : ℕ) : Fin m → Fr p :=
