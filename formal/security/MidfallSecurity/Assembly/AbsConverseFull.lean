@@ -103,7 +103,7 @@ private theorem evalE_some_exists_of_except_ok
 
 /-! ## Destructing the own identity formulas -/
 
-private theorem identitiesOf_parts (δ : Fr p) (vk : VerifyingKey (Fr p) G₁) (F : Features)
+theorem identitiesOf_parts (δ : Fr p) (vk : VerifyingKey (Fr p) G₁) (F : Features)
     (inst : Array (Fr p)) (ch : Challenges (Fr p)) (evals : List (Fr p))
     {vals : List (Option Nat × Fr p)}
     (h : Formulas.identitiesOf δ vk F inst ch evals = some vals) :
@@ -884,7 +884,7 @@ private theorem lookup_expressions_ok_of_lookupValues
     exact absurd hlr.2 hnotzero
 
 
-private theorem denominatorsOf_parts (vk : VerifyingKey (Fr p) G₁) (F : Features)
+theorem denominatorsOf_parts (vk : VerifyingKey (Fr p) G₁) (F : Features)
     (inst : Array (Fr p)) (ch : Challenges (Fr p)) (evals : List (Fr p)) {ds : List (Fr p)}
     (h : Formulas.denominatorsOf vk F inst ch evals = some ds) :
     ∃ (ie : Array (Fr p)) (chunked : List (LogupChunkedArgument (Fr p)))
@@ -1885,14 +1885,20 @@ private theorem setsOf_zip_claims_nodup (slots : List (Option CommitSlot))
       exact Prod.ext hfst hid
 
 
-private theorem linearizeAt_ok_of_accepts
+theorem linearizeAt_ok_of_rows
     (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (C : Circuit (Fr p)) (N : ℕ) (τ : Fr p)
     (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p))
     (rd : Reads (Fr p) G₁) (ch : Challenges (Fr p))
     (pr : Abs.Proof (Fr p) G₁) (V : Abs.Values (Fr p) G₁)
     (hE : EnvOk E F) (hK : KeyOf (P := P) C F τ N vk)
-    (hacc : Abs.Accepts E F vk τ ch inst pr V)
+    (hidentities : Formulas.identitiesOf E.delta vk F inst ch pr.evals = some V.ids.toList)
+    (hden : ∃ ds, Formulas.denominatorsOf vk F inst ch pr.evals = some ds ∧ ∀ d ∈ ds, d ≠ 0)
+    (hadv : ∀ e ∈ vk.cs.adviceQueries, e.1.index < vk.cs.numAdviceColumns)
+    (hfix' : ∀ e ∈ vk.cs.fixedQueries, vk.cs.hasSimpleSelectorCol e.1.index = false →
+      e.1.index < vk.fixedCommitments.size)
+    (hlinComRow : V.linCom = Abs.linComOf vk ch.x ch.y pr.limbs V.ids)
+    (hlinEvalRow : V.linEval = Abs.linEvalOf ch.y V.ids)
     (hrev : rd.evals = pr.evals)
     (hevlen : rd.evals.length = (Midfall.Gen.ProtocolPlan.ofKey vk F).evals.length)
     (hx : ch.x = rd.x)
@@ -1909,8 +1915,12 @@ private theorem linearizeAt_ok_of_accepts
       linearizeAt E F vk inst (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd)
         (algebraOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk inst rd) = .ok qs ∧
       Formulas.claimsOf vk F ch.x pr V.linCom V.linEval = some (Abs.claimsOf qs) ∧
+      qs.toList.map (fun q => (Midfall.Reference.Schedule.slotOf q.commitment, q.point)) =
+        (queryShape vk F).map (fun s => (s.1, vk.domain.rotateOmega rd.x s.2)) ∧
       qs.toList.map (fun q => Midfall.Reference.Schedule.slotOf q.commitment) =
         (queryShape vk F).map (fun s => s.1) ∧
+      qs.toList.map (fun q => q.point) =
+        (queryShape vk F).map (fun s => vk.domain.rotateOmega rd.x s.2) ∧
       (∀ q1 ∈ qs.toList, ∀ q2 ∈ qs.toList,
         kzgCommitBeq (G₂ := G₂) (Gₜ := Gₜ) q1.commitment q2.commitment =
           decide (Midfall.Reference.Schedule.slotOf q1.commitment = Midfall.Reference.Schedule.slotOf q2.commitment)) ∧
@@ -1918,7 +1928,6 @@ private theorem linearizeAt_ok_of_accepts
         Midfall.Reference.Schedule.slotOf q1.commitment = Midfall.Reference.Schedule.slotOf q2.commitment →
         Opening.refVal q1.commitment = Opening.refVal q2.commitment) ∧
       (∀ q ∈ qs.toList, Opening.LabelsCover q.commitment) ∧
-      (Midfall.Proofs.Grouping.names Midfall.Reference.Schedule.slotOf qs.toList).Nodup ∧
       (∀ q ∈ qs.toList, ∃ terms, q.commitment.asTerms = .ok terms) := by
   classical
   let P : Midfall.Gen.ProtocolPlan := Midfall.Gen.ProtocolPlan.ofKey vk F
@@ -1942,11 +1951,9 @@ private theorem linearizeAt_ok_of_accepts
     simpa [e] using h
   have hidentRd : Formulas.identitiesOf E.delta vk F inst ch rd.evals = some V.ids.toList := by
     rw [hrev]
-    exact hacc.identities
-  obtain ⟨dsDen, hdenPr, hnzPr⟩ := hacc.denominators
+    exact hidentities
   have hdenRd : ∃ ds, Formulas.denominatorsOf vk F inst ch rd.evals = some ds ∧
       ∀ d ∈ ds, d ≠ 0 := by
-    refine ⟨dsDen, ?_, hnzPr⟩
     rwa [hrev]
   obtain ⟨ids, hidsPartCh⟩ := partiallyEvaluateIdentities_ok_of_identitiesOf
     (E := E) (F := F) (vk := vk) (inst := inst) (ch := ch) (evals := rd.evals)
@@ -1967,9 +1974,6 @@ private theorem linearizeAt_ok_of_accepts
     identitiesOf_tags_lt E.delta hK hidsForm
   obtain ⟨lq, lqTerms, hlq, hlqTerms⟩ := computeLinearizationCommitment_ok vk ids alg.x tr.y alg.xn
     alg.splittingFactor alg.quotientLimbComs htagIds
-  have hbounds := advice_fixed_bounds_of_claims vk F ch.x pr V.linCom V.linEval hacc.queries
-  have hadv := hbounds.1
-  have hfix' := hbounds.2
   obtain ⟨qs, hqs, front, hqsList, hfront⟩ :=
     rowLin_collect_values E F vk inst hK.shape rd lq hadv hfix'
   -- assemble the phase-1 and phase-2 successes into `linearizeAt`
@@ -2021,15 +2025,13 @@ private theorem linearizeAt_ok_of_accepts
       have h := hlastRaw'
       rw [hlLimbs', hx', hyTr] at h
       exact h
-    have hlinComEq : V.linCom = Abs.linComOf vk ch.x ch.y pr.limbs V.ids := hacc.linCom
-    have hlinEvalEq : V.linEval = Abs.linEvalOf ch.y V.ids := hacc.linEval
+    have hlinComEq : V.linCom = Abs.linComOf vk ch.x ch.y pr.limbs V.ids := hlinComRow
+    have hlinEvalEq : V.linEval = Abs.linEvalOf ch.y V.ids := hlinEvalRow
     rw [← hlinComEq, ← hlinEvalEq] at h1
     exact h1
   have hclaims : Formulas.claimsOf vk F ch.x pr V.linCom V.linEval = some (Abs.claimsOf qs) :=
     rowLin_claimsOf_eq E F vk inst hK.shape rd pr qs ch.x V.linCom V.linEval V.linCom
       hx hcomPre hevlen hrev.symm hadv hfix' hlin hlastV rfl
-  have hAbsQueries : Abs.claimsOf qs = V.queries :=
-    Option.some.inj (hclaims.symm.trans hacc.queries)
   -- shapes of the query list
   have ht := rowLin_traceShape vk F rd
   have ha := rowLin_algebraShape vk F inst rd hK.shape.trace
@@ -2057,29 +2059,6 @@ private theorem linearizeAt_ok_of_accepts
       (queryShape vk F).map (fun s => vk.domain.rotateOmega rd.x s.2) := by
     have h := congrArg (List.map Prod.snd) hseenPair
     simpa [List.map_map, Function.comp_def] using h
-  -- distinct names from the abstract grouping
-  have hzipV := setsOf_zip_claims_nodup ((queryShape vk F).map (fun s => s.1))
-    V.queries V.sets hacc.grouped
-  have hVpoints : V.queries.map (fun c => c.1) =
-      (queryShape vk F).map (fun s => vk.domain.rotateOmega rd.x s.2) := by
-    rw [← hAbsQueries]
-    simpa [Abs.claimsOf, hpoints]
-  have hzip_shape : ((queryShape vk F).map (fun s => s.1)).zip
-      ((queryShape vk F).map (fun s => vk.domain.rotateOmega rd.x s.2)) =
-      (queryShape vk F).map (fun s => (s.1, vk.domain.rotateOmega rd.x s.2)) := by
-    apply List.ext_getElem
-    · simp
-    · intro i h1 h2
-      rw [List.getElem_zip]
-      simp
-  have hnames_eq : Midfall.Proofs.Grouping.names Schedule.slotOf qs.toList =
-      (queryShape vk F).map (fun s => (s.1, vk.domain.rotateOmega rd.x s.2)) := by
-    unfold Midfall.Proofs.Grouping.names
-    exact hseenPair
-  have hnd_names : (Midfall.Proofs.Grouping.names Schedule.slotOf qs.toList).Nodup := by
-    rw [hVpoints, hzip_shape] at hzipV
-    rw [hnames_eq]
-    exact hzipV
   -- uniqueness of the linear query and the comparison by slot
   have hlin_unique : ∀ q1 ∈ qs.toList, ∀ q2 ∈ qs.toList,
       Midfall.Reference.Schedule.slotOf q1.commitment = none → Midfall.Reference.Schedule.slotOf q2.commitment = none → q1 = q2 := by
@@ -2157,7 +2136,76 @@ private theorem linearizeAt_ok_of_accepts
     · have hqeq : q = lq := by simpa using hql
       subst hqeq
       exact ⟨lqTerms, hlqTerms⟩
-  refine ⟨qs, hlin, hclaims, hslots, hbeq, hcom, hlab, hnd_names, htot⟩
+  refine ⟨qs, hlin, hclaims, hseenPair, hslots, hpoints, hbeq, hcom, hlab, htot⟩
+
+
+private theorem linearizeAt_ok_of_accepts
+    (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (C : Circuit (Fr p)) (N : ℕ) (τ : Fr p)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p))
+    (rd : Reads (Fr p) G₁) (ch : Challenges (Fr p))
+    (pr : Abs.Proof (Fr p) G₁) (V : Abs.Values (Fr p) G₁)
+    (hE : EnvOk E F) (hK : KeyOf (P := P) C F τ N vk)
+    (hacc : Abs.Accepts E F vk τ ch inst pr V)
+    (hrev : rd.evals = pr.evals)
+    (hevlen : rd.evals.length = (Midfall.Gen.ProtocolPlan.ofKey vk F).evals.length)
+    (hx : ch.x = rd.x)
+    (hy : rd.y = ch.y)
+    (hβ : rd.beta = ch.β) (hγ : rd.gamma = ch.γ) (hθ : rd.theta = ch.θ)
+    (htrash : rd.trash = ch.trash)
+    (huser : (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd).challenges = ch.user)
+    (hlLimbs : (algebraOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk inst rd).quotientLimbComs.toList =
+      pr.limbs)
+    (hcomPre : pr.coms.take (Midfall.Gen.ProtocolPlan.ofKey vk F).commitments.length =
+      (Midfall.Gen.ProtocolPlan.ofKey vk F).commitments.map (fun s =>
+        rd.ptNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) (.com s))) :
+    ∃ qs,
+      linearizeAt E F vk inst (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd)
+        (algebraOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk inst rd) = .ok qs ∧
+      Formulas.claimsOf vk F ch.x pr V.linCom V.linEval = some (Abs.claimsOf qs) ∧
+      qs.toList.map (fun q => Midfall.Reference.Schedule.slotOf q.commitment) =
+        (queryShape vk F).map (fun s => s.1) ∧
+      (∀ q1 ∈ qs.toList, ∀ q2 ∈ qs.toList,
+        kzgCommitBeq (G₂ := G₂) (Gₜ := Gₜ) q1.commitment q2.commitment =
+          decide (Midfall.Reference.Schedule.slotOf q1.commitment =
+            Midfall.Reference.Schedule.slotOf q2.commitment)) ∧
+      (∀ q1 ∈ qs.toList, ∀ q2 ∈ qs.toList,
+        Midfall.Reference.Schedule.slotOf q1.commitment =
+          Midfall.Reference.Schedule.slotOf q2.commitment →
+        Opening.refVal q1.commitment = Opening.refVal q2.commitment) ∧
+      (∀ q ∈ qs.toList, Opening.LabelsCover q.commitment) ∧
+      (Midfall.Proofs.Grouping.names Midfall.Reference.Schedule.slotOf qs.toList).Nodup ∧
+      (∀ q ∈ qs.toList, ∃ terms, q.commitment.asTerms = .ok terms) := by
+  have hbounds := advice_fixed_bounds_of_claims vk F ch.x pr V.linCom V.linEval hacc.queries
+  obtain ⟨qs, hlin, hclaims, hseenPair, hslots, hpoints, hbeq, hcom, hlab, htot⟩ :=
+    linearizeAt_ok_of_rows E F C N τ vk inst rd ch pr V hE hK hacc.identities
+      hacc.denominators hbounds.1 hbounds.2 hacc.linCom hacc.linEval hrev hevlen hx hy hβ hγ hθ
+      htrash huser hlLimbs hcomPre
+  have hAbsQueries : Abs.claimsOf qs = V.queries :=
+    Option.some.inj (hclaims.symm.trans hacc.queries)
+  have hzipV := setsOf_zip_claims_nodup ((queryShape vk F).map (fun s => s.1))
+    V.queries V.sets hacc.grouped
+  have hVpoints : V.queries.map (fun c => c.1) =
+      (queryShape vk F).map (fun s => vk.domain.rotateOmega rd.x s.2) := by
+    rw [← hAbsQueries]
+    simpa [Abs.claimsOf, hpoints]
+  have hzip_shape : ((queryShape vk F).map (fun s => s.1)).zip
+      ((queryShape vk F).map (fun s => vk.domain.rotateOmega rd.x s.2)) =
+      (queryShape vk F).map (fun s => (s.1, vk.domain.rotateOmega rd.x s.2)) := by
+    apply List.ext_getElem
+    · simp
+    · intro i h1 h2
+      rw [List.getElem_zip]
+      simp
+  have hnames_eq : Midfall.Proofs.Grouping.names Schedule.slotOf qs.toList =
+      (queryShape vk F).map (fun s => (s.1, vk.domain.rotateOmega rd.x s.2)) := by
+    unfold Midfall.Proofs.Grouping.names
+    exact hseenPair
+  have hnd_names : (Midfall.Proofs.Grouping.names Schedule.slotOf qs.toList).Nodup := by
+    rw [hVpoints, hzip_shape] at hzipV
+    rw [hnames_eq]
+    exact hzipV
+  exact ⟨qs, hlin, hclaims, hslots, hbeq, hcom, hlab, hnd_names, htot⟩
 
 
 private theorem evalsInnerProduct_go_ok
@@ -2829,7 +2877,7 @@ private theorem abs_comValue_eq_refVal (com : CommitmentReference (Fr p) G₁) :
       rfl
 
 set_option maxHeartbeats 2000000 in
-private theorem opening_ok_of_accepts
+theorem opening_ok_of_rows
     (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (C : Circuit (Fr p)) (N : ℕ) (τ : Fr p)
     (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p))
@@ -2837,7 +2885,10 @@ private theorem opening_ok_of_accepts
     (pr : Abs.Proof (Fr p) G₁) (V : Abs.Values (Fr p) G₁)
     (qs : Array (VerifierQuery (Fr p) G₁)) (t₁ : Transcript)
     (hE : EnvOk E F) (hK : KeyOf (P := P) C F τ N vk)
-    (hacc : Abs.Accepts E F vk τ ch inst pr V)
+    (hqueries : Formulas.claimsOf vk F ch.x pr V.linCom V.linEval = some V.queries)
+    (hlinComRow : V.linCom = Abs.linComOf vk ch.x ch.y pr.limbs V.ids)
+    (hgrouped : Formulas.setsOf ((queryShape vk F).map (·.1)) V.queries = some V.sets)
+    (hx3Fresh : ∀ S ∈ V.sets, ∀ s ∈ S.1, ch.x3 ≠ s)
     (hclaims : Formulas.claimsOf vk F ch.x pr V.linCom V.linEval = some (Abs.claimsOf qs))
     (hslots : qs.toList.map (fun q => Midfall.Reference.Schedule.slotOf q.commitment) =
       (queryShape vk F).map (fun s => s.1))
@@ -2886,7 +2937,7 @@ private theorem opening_ok_of_accepts
     simpa [hget] using hwf
   -- point set count and abstract sets
   have hAbsV : Abs.claimsOf qs = V.queries :=
-    Option.some.inj (hclaims.symm.trans hacc.queries)
+    Option.some.inj (hclaims.symm.trans hqueries)
   have hAbsQueries : (qs.toList.map fun q =>
       (q.point, Opening.refVal q.commitment, q.eval)) = Abs.claimsOf qs := by
     simp [Abs.claimsOf, abs_comValue_eq_refVal]
@@ -2902,12 +2953,12 @@ private theorem opening_ok_of_accepts
   have hVgrp : Formulas.setsOf ((queryShape vk F).map fun s => s.1)
       (Abs.claimsOf qs) = some V.sets := by
     rw [hAbsV]
-    exact hacc.grouped
+    exact hgrouped
   have hVsets : V.sets = Opening.groupingSets cm ps :=
     Option.some.inj (hVgrp.symm.trans hsets_abs)
   have hVlen := setsOf_length_eq_pointSetCount (G₂ := G₂) (Gₜ := Gₜ) (P := P)
     vk F ch.x ch.y pr.limbs V.ids pr V.linCom V.linEval V.queries V.sets
-    hacc.queries hacc.linCom hacc.grouped hK.shape.pointSets
+    hqueries hlinComRow hgrouped hK.shape.pointSets
   have hpsSize : ps.size = pointSetCount vk F := by
     rw [← hVlen, hVsets]
     simp [Opening.groupingSets]
@@ -2960,7 +3011,7 @@ private theorem opening_ok_of_accepts
         Midfall.Proofs.Grouping.getD_idxOf (d := 0) hs_mem
       dsimp only
       rw [hgetD]
-    have hnot := hacc.x3Fresh _ hS_in
+    have hnot := hx3Fresh _ hS_in
     intro hmem
     rw [hrel.1] at hmem
     rw [hx3eq] at hmem
@@ -3061,7 +3112,38 @@ private theorem opening_ok_of_accepts
 
 
 set_option maxHeartbeats 2000000 in
-private theorem openSteps_and_x3cut
+private theorem opening_ok_of_accepts
+    (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (C : Circuit (Fr p)) (N : ℕ) (τ : Fr p)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p))
+    (rd : Reads (Fr p) G₁) (ch : Challenges (Fr p))
+    (pr : Abs.Proof (Fr p) G₁) (V : Abs.Values (Fr p) G₁)
+    (qs : Array (VerifierQuery (Fr p) G₁)) (t₁ : Transcript)
+    (hE : EnvOk E F) (hK : KeyOf (P := P) C F τ N vk)
+    (hacc : Abs.Accepts E F vk τ ch inst pr V)
+    (hclaims : Formulas.claimsOf vk F ch.x pr V.linCom V.linEval = some (Abs.claimsOf qs))
+    (hslots : qs.toList.map (fun q => Midfall.Reference.Schedule.slotOf q.commitment) =
+      (queryShape vk F).map (fun s => s.1))
+    (hbeq : ∀ q1 ∈ qs.toList, ∀ q2 ∈ qs.toList,
+      kzgCommitBeq (G₂ := G₂) (Gₜ := Gₜ) q1.commitment q2.commitment =
+        decide (Midfall.Reference.Schedule.slotOf q1.commitment =
+          Midfall.Reference.Schedule.slotOf q2.commitment))
+    (hcom : ∀ q1 ∈ qs.toList, ∀ q2 ∈ qs.toList,
+      Midfall.Reference.Schedule.slotOf q1.commitment =
+        Midfall.Reference.Schedule.slotOf q2.commitment →
+      Opening.refVal q1.commitment = Opening.refVal q2.commitment)
+    (hlab : ∀ q ∈ qs.toList, Opening.LabelsCover q.commitment)
+    (hnd : (Midfall.Proofs.Grouping.names Midfall.Reference.Schedule.slotOf qs.toList).Nodup)
+    (htot : ∀ q ∈ qs.toList, ∃ terms, q.commitment.asTerms = .ok terms)
+    (S : OpenSteps E F vk (Midfall.Gen.ProtocolPlan.ofKey vk F) rd t₁)
+    (hx3cut : (if F.truncatedChallenges then truncate E.field.numBits rd.x3 else rd.x3) = ch.x3) :
+    ∃ g t₂, openRun E F qs t₁ = .ok (g, t₂) ∧ t₂.assertEmpty = .ok () := by
+  exact opening_ok_of_rows E F C N τ vk inst rd ch pr V qs t₁ hE hK hacc.queries hacc.linCom
+    hacc.grouped hacc.x3Fresh hclaims hslots hbeq hcom hlab hnd htot S hx3cut
+
+
+set_option maxHeartbeats 2000000 in
+theorem openSteps_and_x3cut
     (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p))
     (ms : List (Msg (Fr p) G₁)) (tr : VerifierTrace (Fr p) G₁)

@@ -380,3 +380,11 @@ everything over its commit. Not merged; the worktrees are kept.
   `Assembly.OpeningOutcome.openingErrPoly_eq_residualOrCollision` and
   `openingErrPoly_eq_residual` (removed `private`) for reuse. All `#print axioms` list only
   `propext`, `Classical.choice`, `Quot.sound`; `freeze.py check` = OK.
+
+- W7.T2 salvage from the `kimi-c26-t2` worktree: generalised the T1 converse internals in
+  `Assembly/AbsConverseFull.lean` into `identitiesOf_parts`, `denominatorsOf_parts`,
+  `linearizeAt_ok_of_rows` (linearization from the individual `Abs.Accepts` rows, returning the
+  observed query shape/points) and `opening_ok_of_rows` (opening from the individual rows), and
+  exposed `openSteps_and_x3cut`.  These depend on no C26 statement change; the old private
+  wrappers still derive the existing results.  Module builds; all public closures use only
+  `propext`, `Classical.choice`, `Quot.sound`; freeze OK.
