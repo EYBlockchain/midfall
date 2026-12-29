@@ -1,5 +1,7 @@
 import MidfallSecurity.Witness.CoreToy
 import MidfallSecurity.Witness.FullAccept
+import MidfallSecurity.Witness.ForgeAccept
+import MidfallSecurity.Assembly.Layers
 import Midfall.Proofs.Algebra.Schedule.Facts
 
 /-!
@@ -30,6 +32,12 @@ bound, the sigma commitments) are met together with acceptance (SPEC §8 V1, V2)
 * `full_verify_accepts`: the byte-level `Reference.verify` accepts the wire bytes of `fullLit`.
 * `full_satisfied`: the witness satisfies `fullCircuit` for the public inputs `[4, 9, 25]`
   (gates, the copy constraint, the lookup and the trash argument).
+* `fullCircuit_challengeFree`: the joint circuit reads no challenge.
+* `full_no_satisfied_false`: the false public inputs `instFalse = [4, 9, 17]` have no satisfying
+  assignment (gate row 2 from `not_square_17_core`).
+* `vkAt`, `full_keyOfAt`, `full_keyOf_all`: the joint key as a family over every `τ`.
+* `full_forge_verify_accepts`: the byte-level verifier accepts `forgedLit` for `instFalse`.
+* `full_knownSecretForgery`: **T8's forgery** at `Layers.ofLayers` for every `pend`.
 * `jointWitness`: **T8**, `Statements.JointWitness` at `p = 7681` on the toy group.
 
 ## Proof strategy
@@ -91,6 +99,22 @@ def fullAssignment : Assignment F :=
 /-- The joint key. -/
 abbrev vkFull : VerifyingKey F G := (setupOf true true true).vk
 
+/-- The joint key family: the same key shape and polynomials as `vkFull`, with the fixed and
+    sigma commitments taken under the setup secret `τ` (written as explicit arrays so the sizes
+    are definitionally those of `vkFull`). -/
+def vkAt (τ : F) : VerifyingKey F G :=
+  { domain := dom,
+    fixedCommitments :=
+      #[com τ (Poly.interp dom.omegaInv dom.n (qValsOf (csWith true true true))),
+        com τ (Poly.interp dom.omegaInv dom.n tVals),
+        com τ (Poly.interp dom.omegaInv dom.n qtVals)],
+    permutation :=
+      ⟨#[com τ (Poly.interp dom.omegaInv dom.n (sigmaVals.getD 0 [])),
+        com τ (Poly.interp dom.omegaInv dom.n (sigmaVals.getD 1 []))]⟩,
+    cs := csWith true true true,
+    csDegree := 3,
+    transcriptRepr := 4242 }
+
 /-- The lookup of the joint circuit, `a ∈ T` with the constant selector 1. -/
 def lookupAT : LogupBatchedArgument F :=
   { name := "a in T", selector := .constant 1, inputExpressions := #[#[aQ]],
@@ -111,6 +135,46 @@ theorem fullCircuit_arrays :
 /-- The joint circuit has seven usable rows: its blinding factor is 8 (the gate-only key's is
     6), so `16 - (8 + 1) = 7`. -/
 theorem fullCircuit_usable : fullCircuit.usable = 7 := by decide +kernel
+
+/-- **The joint circuit is challenge-free.** None of its gate, lookup or trash expressions
+    reads a challenge. -/
+theorem fullCircuit_challengeFree : fullCircuit.ChallengeFree := by
+  -- each array is a literal; every expression node of the query is fixed, advice, instance or
+  -- constant, so `Expression.noChallenge` is `true`
+  obtain ⟨hg, hl, ht, -⟩ := fullCircuit_arrays
+  refine ⟨?_, ?_, ?_⟩
+  · intro g hg' P hP
+    rw [hg, Array.mem_singleton] at hg'
+    subst hg'
+    have h1 : gate.polys = #[.product qQ (.sum (.product aQ aQ) (.negated iQ))] := rfl
+    rw [h1, Array.mem_singleton] at hP
+    subst hP
+    rfl
+  · intro L hL
+    rw [hl, Array.mem_singleton] at hL
+    subst hL
+    refine ⟨rfl, ?_, ?_⟩
+    · intro ins hins e he
+      have h1 : lookupAT.inputExpressions = #[#[aQ]] := rfl
+      rw [h1, Array.mem_singleton] at hins
+      subst hins
+      rw [Array.mem_singleton] at he
+      subst he
+      rfl
+    · intro e he
+      have h1 : lookupAT.tableExpressions = #[tQ] := rfl
+      rw [h1, Array.mem_singleton] at he
+      subst he
+      rfl
+  · intro T hT
+    rw [ht, Array.mem_singleton] at hT
+    subst hT
+    refine ⟨rfl, ?_⟩
+    intro e he
+    have h1 : trashB.constraintExpressions = #[.product bQ (.sum bQ (.constant (-3)))] := rfl
+    rw [h1, Array.mem_singleton] at he
+    subst he
+    rfl
 
 /-- `swapCells` undoes itself. -/
 theorem swapCells_swapCells (c : ℕ × ℕ) : swapCells (swapCells c) = c := by
@@ -273,7 +337,7 @@ theorem full_chunks : ∀ l ∈ vkFull.cs.lookups.toList, isOk (l.chunkByDegree 
     **Hypotheses.** None.
     **Does not say** anything about keys with two lookups, two chunks, simple selectors, user
     challenges or several phases (chapter I §5), nor about BLS12-381.
-    **Used by** `jointWitness`. -/
+    **Used by** `jointWitness`, `full_keyOfAt` (for the shape). -/
 theorem full_keyOf : KeyOf (G₂ := G) (Gₜ := G) fullCircuit Features.solidity tau 16 vkFull where
   -- strategy: field by field. The domain is the gate-only key's (`gate_keyOf.domain`); the
   -- commitments by interpolation (`full_fixedPoly`, `full_sigmaPoly`); the shape and the
@@ -325,6 +389,184 @@ theorem full_keyOf : KeyOf (G₂ := G) (Gₜ := G) fullCircuit Features.solidity
   perm := full_permutationOk
   char := by decide +kernel
 
+/-! ### Congruence of the key obligations under equal key data
+
+`KeyShape`, `CountsAgree` and `PointSetsFixed` read only `vk.cs`, `vk.domain`, `vk.csDegree`
+and the *sizes* of the commitment arrays, never the commitment values. These lemmas let the
+key family `vkAt τ` inherit them from `vkFull`. -/
+
+section KeyCongr
+variable {vk vk' : VerifyingKey F G} {feat : Features}
+
+/-- `permSets` depends only on the constraint system and the recorded degree. -/
+theorem key_permSets_eq (hcs : vk.cs = vk'.cs) (hdeg : vk.csDegree = vk'.csDegree) :
+    Midfall.Reference.Schedule.permSets vk = Midfall.Reference.Schedule.permSets vk' := by
+  simp only [Midfall.Reference.Schedule.permSets, hcs, hdeg]
+
+/-- `quotientLimbs` depends only on the domain. -/
+theorem key_quotientLimbs_eq (hdom : vk.domain = vk'.domain) :
+    Midfall.Reference.Schedule.quotientLimbs vk feat =
+      Midfall.Reference.Schedule.quotientLimbs vk' feat := by
+  simp only [Midfall.Reference.Schedule.quotientLimbs, hdom]
+
+/-- `Schedule.blinding` depends only on the constraint system. -/
+theorem key_blindingSched_eq (hcs : vk.cs = vk'.cs) :
+    Midfall.Reference.Schedule.blinding vk = Midfall.Reference.Schedule.blinding vk' := by
+  simp only [Midfall.Reference.Schedule.blinding, hcs]
+
+/-- `helperCounts` depends only on the constraint system and the recorded degree. -/
+theorem key_helperCounts_eq (hcs : vk.cs = vk'.cs) (hdeg : vk.csDegree = vk'.csDegree) :
+    Midfall.Reference.Schedule.helperCounts vk =
+      Midfall.Reference.Schedule.helperCounts vk' := by
+  simp only [Midfall.Reference.Schedule.helperCounts, hcs, hdeg]
+
+/-- `queryShape` depends only on the constraint system, domain, degree and commitment sizes. -/
+theorem key_queryShape_eq (hcs : vk.cs = vk'.cs) (hdeg : vk.csDegree = vk'.csDegree)
+    (hdom : vk.domain = vk'.domain)
+    (hperm : vk.permutation.commitments.size = vk'.permutation.commitments.size) :
+    Midfall.Reference.Schedule.queryShape vk feat =
+      Midfall.Reference.Schedule.queryShape vk' feat := by
+  simp only [Midfall.Reference.Schedule.queryShape,
+    key_permSets_eq hcs hdeg, key_blindingSched_eq hcs, key_helperCounts_eq hcs hdeg,
+    hcs, hdeg, hdom, hperm]
+
+/-- `ProtocolPlan.ofKey` depends only on the constraint system, domain, degree and commitment
+    sizes. -/
+theorem key_ofKey_eq (hcs : vk.cs = vk'.cs) (hdeg : vk.csDegree = vk'.csDegree)
+    (hdom : vk.domain = vk'.domain)
+    (hperm : vk.permutation.commitments.size = vk'.permutation.commitments.size) :
+    Midfall.Gen.ProtocolPlan.ofKey vk feat =
+      Midfall.Gen.ProtocolPlan.ofKey vk' feat := by
+  have hq := key_queryShape_eq (feat := feat) hcs hdeg hdom hperm
+  simp only [Midfall.Gen.ProtocolPlan.ofKey, Midfall.Reference.Schedule.permSets,
+    Midfall.Reference.Schedule.quotientLimbs, Midfall.Reference.Schedule.blinding,
+    Midfall.Reference.Schedule.helperCounts, hcs, hdeg, hdom, hperm, hq]
+
+/-- `pointSetsAt` depends only on the domain and the query shape. -/
+theorem key_pointSetsAt_eq (hdom : vk.domain = vk'.domain)
+    (hq : Midfall.Reference.Schedule.queryShape vk feat =
+      Midfall.Reference.Schedule.queryShape vk' feat) (x : F) :
+    Midfall.Reference.Schedule.pointSetsAt vk feat x =
+      Midfall.Reference.Schedule.pointSetsAt vk' feat x := by
+  have hm : Midfall.Reference.Schedule.modelQuery vk x =
+      Midfall.Reference.Schedule.modelQuery vk' x := by
+    funext s
+    simp only [Midfall.Reference.Schedule.modelQuery, hdom]
+  simp only [Midfall.Reference.Schedule.pointSetsAt, hq, hm]
+
+/-- `PointSetsFixed` depends only on the domain and the query shape. -/
+theorem key_pointSetsFixed_iff (hdom : vk.domain = vk'.domain)
+    (hq : Midfall.Reference.Schedule.queryShape vk feat =
+      Midfall.Reference.Schedule.queryShape vk' feat) :
+    Reference.PointSetsFixed vk feat ↔ Reference.PointSetsFixed vk' feat := by
+  have h0 := key_pointSetsAt_eq (feat := feat) hdom hq 0
+  have h1 := key_pointSetsAt_eq (feat := feat) hdom hq 1
+  simp only [Reference.PointSetsFixed, Midfall.Reference.Schedule.pointSetCount, h0, h1]
+
+/-- `CountsAgree` depends only on the constraint system, domain, degree and commitment sizes. -/
+theorem key_countsAgree_iff (hcs : vk.cs = vk'.cs) (hdeg : vk.csDegree = vk'.csDegree)
+    (hdom : vk.domain = vk'.domain)
+    (hperm : vk.permutation.commitments.size = vk'.permutation.commitments.size) :
+    Reference.CountsAgree vk feat ↔ Reference.CountsAgree vk' feat := by
+  simp only [Reference.CountsAgree, Midfall.Reference.Schedule.fixedEvals,
+    Midfall.Reference.Schedule.openedFixedQueries, Midfall.Reference.Schedule.quotientLimbs,
+    hcs, hdeg, hdom, hperm]
+
+/-- **Key shape is invariant under changing commitment values** when the circuit, domain,
+    degree and commitment-array sizes are unchanged. -/
+theorem key_shape_of_key_eq (hcs : vk.cs = vk'.cs) (hdeg : vk.csDegree = vk'.csDegree)
+    (hdom : vk.domain = vk'.domain)
+    (hperm : vk.permutation.commitments.size = vk'.permutation.commitments.size)
+    (h : KeyShape vk feat) : KeyShape vk' feat := by
+  have hq := key_queryShape_eq (feat := feat) hcs hdeg hdom hperm
+  refine
+    { trace :=
+        { plan := rfl
+          committed := h.trace.committed
+          columns := by rw [← hcs]; exact h.trace.columns
+          rotations := by rw [← hcs]; exact h.trace.rotations
+          instances := by rw [← hcs]; exact h.trace.instances
+          rows := by
+            show vk'.domain.n = 2 ^ vk'.domain.k
+            rw [← hdom]; exact h.trace.rows
+          adviceSize := by rw [← hcs]; exact h.trace.adviceSize
+          challengeSize := by rw [← hcs]; exact h.trace.challengeSize
+          challenges := by rw [← hcs]; exact h.trace.challenges
+          degree := by rw [← hdeg]; exact h.trace.degree
+          chunks := by rw [← hcs, ← hdeg]; exact h.trace.chunks
+          selectors := by rw [← hcs]; exact h.trace.selectors
+          counts := (key_countsAgree_iff (feat := feat) hcs hdeg hdom hperm).mp h.trace.counts
+          evals := by
+            rw [← key_ofKey_eq (feat := feat) hcs hdeg hdom hperm]
+            exact h.trace.evals }
+      pointSets := (key_pointSetsFixed_iff (feat := feat) hdom hq).mp h.pointSets
+      blinding := by
+        rcases h.blinding with ⟨b, hb, hlt⟩
+        refine ⟨b, ?_, ?_⟩
+        · rw [← hcs]; exact hb
+        · show b + 1 < vk'.domain.n
+          rw [← hdom]; exact hlt }
+
+end KeyCongr
+
+/-- The joint key has two permutation commitments. -/
+theorem vkFull_permSize : vkFull.permutation.commitments.size = 2 := by decide +kernel
+
+/-- **The key family is the circuit's.** In words: for every setup secret `τ`, `vkAt τ` is the key
+    of `fullCircuit` for the Solidity profile under `τ`, with 16 powers: same constraint system,
+    domain, degree and shape as `vkFull`, with the three fixed and two sigma commitments taken
+    under `τ`. This is the key family that T4's hypothesis `∀ τ, KeyOf …` asks for.
+    **Hypotheses.** None (`τ` arbitrary).
+    **Does not say** anything about keys with two lookups, two chunks, simple selectors, user
+    challenges or several phases, nor about BLS12-381.
+    **Used by** `full_keyOf_all` (T4's hypothesis). -/
+theorem full_keyOfAt (τ : F) :
+    KeyOf (G₂ := G) (Gₜ := G) fullCircuit Features.solidity τ 16 (vkAt τ) where
+  -- strategy: as `full_keyOf`; the shape transfers by `key_shape_of_key_eq` since the
+  -- commitment arrays of `vkAt τ` have the same sizes and the other key data is identical.
+  cs := rfl
+  domain := gate_keyOf.domain
+  degree := eq_ok_of_okIs (by
+    show okIs (csWith true true true).degree 3 = true
+    decide +kernel)
+  fixed := by
+    -- the explicit array's entries are `com τ` of the interpolated columns
+    intro c hc
+    have hc3 : c < 3 := hc
+    show (#[com τ (Poly.interp dom.omegaInv dom.n (qValsOf (csWith true true true))),
+             com τ (Poly.interp dom.omegaInv dom.n tVals),
+             com τ (Poly.interp dom.omegaInv dom.n qtVals)])[c]? = _
+    rw [full_fixedPoly c hc3, commit_toPoly]
+    interval_cases c <;> rfl
+  sigma := by
+    intro j hj
+    have hj2 : j < 2 := hj
+    show (#[com τ (Poly.interp dom.omegaInv dom.n (sigmaVals.getD 0 [])),
+             com τ (Poly.interp dom.omegaInv dom.n (sigmaVals.getD 1 []))])[j]? = _
+    rw [full_sigmaPoly j hj2, commit_toPoly]
+    interval_cases j <;> rfl
+  fits := le_refl _
+  shape := by
+    have hperm : vkFull.permutation.commitments.size =
+        (vkAt τ).permutation.commitments.size := by
+      have h1 : (vkAt τ).permutation.commitments.size = 2 := rfl
+      rw [vkFull_permSize, h1]
+    exact key_shape_of_key_eq (feat := Features.solidity) (vk := vkFull) (vk' := vkAt τ)
+      rfl rfl rfl hperm full_keyOf.shape
+  selectors := full_selectorsLinear
+  queries := by
+    unfold QueriesConsistent
+    decide +kernel
+  boolean := full_lookupSelectorsBoolean
+  perm := full_permutationOk
+  char := by decide +kernel
+
+/-- **The key family satisfies T4's hypothesis.** For every `τ`, `vkAt τ` is a key of
+    `fullCircuit` with 16 powers under `τ`. -/
+theorem full_keyOf_all :
+    ∀ τ : F, KeyOf (G₂ := G) (Gₜ := G) fullCircuit Features.solidity τ 16 (vkAt τ) :=
+  full_keyOfAt
+
 /-- The environment's `δ` is the joint circuit's. Used by `jointWitness`. -/
 theorem full_deltaOf : DeltaOf env fullCircuit := rfl
 
@@ -332,7 +574,7 @@ theorem full_deltaOf : DeltaOf env fullCircuit := rfl
     wire bytes of `fullLit`, the joint key, the toy environment and hash, the parameters on
     `tau` and the public inputs `[4, 9, 25]`, returns `ok`.
     **Hypotheses.** None.
-    **Does not say** that `fullLit` is the fixture's output (`FullLit.msgsOf_full`, `sorry`);
+    **Does not say** that `fullLit` is the fixture's output (the former link was removed, C23);
     nothing about soundness.
     **Used by** `jointWitness`.
     **Proof.** Not a second kernel run of the verifier: the message-level verdict
@@ -350,14 +592,32 @@ theorem full_verify_accepts :
     ⟨fullLit, Reference.Schedule.schedWire_schedule gate_envOk.dummy gate_envOk.small
       gate_envOk.codec _ _ _ inst fullLit g hk hg, full_accepts_lit⟩
 
+/-- **The byte-level verifier accepts the forged proof.** In words: `Reference.verify`, on the
+    wire bytes of `forgedLit`, the joint key, the toy environment and hash, the parameters on
+    `tau` and the false inputs `instFalse = [4, 9, 17]`, returns `ok`.
+    **Hypotheses.** None.
+    **Does not say** anything when the setup secret is not known (`SrsOf` fails, `SrsForge`).
+    **Used by** `full_knownSecretForgery`.
+    **Proof.** As `full_verify_accepts`, from `forged_accepts_lit` and the message kinds. -/
+theorem full_forge_verify_accepts :
+    Reference.verify (Gₜ := G) env toyHash Features.solidity params vkFull instFalse
+      (Reference.msgsWire env forgedLit) = .ok () := by
+  obtain ⟨g, hg, -⟩ :=
+    Reference.prepareMsgs_of_verifyMsgs_ok _ _ _ _ _ _ _ forged_accepts_lit
+  have hk : forgedLit.map Lowering.Msg.slot = Reference.schedule vkFull Features.solidity := by
+    decide +kernel
+  exact (Reference.verify_iff_msgs _ _ _ _ _ _ _ gate_envOk.codec.compressedRoundtrip).mpr
+    ⟨forgedLit, Reference.Schedule.schedWire_schedule gate_envOk.dummy gate_envOk.small
+      gate_envOk.codec _ _ _ instFalse forgedLit g hk hg, forged_accepts_lit⟩
+
 /-- **The witness satisfies the joint circuit.** In words: with public inputs `[4, 9, 25]`, the
     assignment `(a, b)` of the joint run satisfies the gate `q·(a² − inst) = 0` on all sixteen
     rows, the copy constraint (`a₁ = b₀ = 3`, and every other usable cell equals itself), the
     lookup (each of `a₀ … a₆ ∈ {2, 3, 5, 0}` is a table value of a usable row) and the trash
     argument (`b ∈ {0, 3}` on rows 0 to 2, where `qt = 1`).
     **Hypotheses.** None. The challenge values `#[]` are irrelevant (no expression reads one).
-    **Does not say** that the accepted proof `fullLit` was made from this witness (that is the
-    link `msgsOf_full`, `sorry`); T8 does not ask for `Satisfied`.
+    **Does not say** that the accepted proof `fullLit` was made from this witness (that link was
+    removed, C23); T8 does not ask for `Satisfied`.
     **Used by** nothing yet (T3's first disjunct, T4). -/
 theorem full_satisfied : fullCircuit.Satisfied #[] inst fullAssignment where
   gates := by decide +kernel
@@ -373,6 +633,62 @@ theorem full_satisfied : fullCircuit.Satisfied #[] inst fullAssignment where
     exact h c.1 h1 c.2 h2
   lookup := by decide +kernel
   trash := by decide +kernel
+
+/-- `17` is not a square in `F = ZMod 7681`: the same kernel check as `Stated.not_square_17`,
+    stated here because `FullCore` is imported before `Stated`. -/
+theorem not_square_17_core : ∀ a : F, a * a ≠ 17 := by
+  -- the kernel runs through the 7681 elements; the list is deeper than the default limit
+  set_option maxRecDepth 100000 in decide +kernel
+
+/-- Row 2 of fixed column `q` is `1`: row 2 is a usable row of `fullCircuit`. -/
+theorem fullCircuit_fixed_row2 : fullCircuit.fixed 0 2 = 1 := by decide +kernel
+
+/-- Row 2 rotated by `cur` is row 2. -/
+theorem fullCircuit_rotRow_row2 : fullCircuit.rotRow 2 Rotation.cur = 2 := by decide +kernel
+
+/-- **The false inputs have no witness.** In words: no assignment satisfies `fullCircuit` at
+    public inputs `instFalse = [4, 9, 17]` and the empty challenge vector. On row 2 the gate
+    `q·(a² − inst)` is `a² − 17`, and `17` is not a square (`not_square_17_core`).
+    **Hypotheses.** None.
+    **Does not say** anything about other public inputs; `full_satisfied` gives a witness for
+    `[4, 9, 25]`.
+    **Used by** `full_knownSecretForgery`. -/
+theorem full_no_satisfied_false : ∀ w : Assignment F,
+    ¬ fullCircuit.Satisfied #[] instFalse w := by
+  intro w hs
+  have hmem : gate ∈ fullCircuit.cs.gates := by
+    rw [fullCircuit_arrays.1]
+    simp
+  have hp : (Expression.product qQ (.sum (.product aQ aQ) (.negated iQ))) ∈ gate.polys := by
+    rw [show gate.polys = #[.product qQ (.sum (.product aQ aQ) (.negated iQ))] from rfl]
+    simp
+  have hgate := hs.gates gate hmem _ hp 2 (by decide)
+  have hden : fullCircuit.denote #[] instFalse w 2
+      (.product qQ (.sum (.product aQ aQ) (.negated iQ))) =
+      w.advice 0 2 * w.advice 0 2 - 17 := by
+    simp [Circuit.denote, qQ, aQ, iQ, fullCircuit_rotRow_row2, fullCircuit_fixed_row2,
+      instCol, instFalse, sub_eq_add_neg]
+  rw [hden] at hgate
+  have h17 : w.advice 0 2 * w.advice 0 2 = 17 := sub_eq_zero.mp hgate
+  exact not_square_17_core (w.advice 0 2) h17
+
+/-- **T8's forgery with a known secret, for every record.** In words: at `Layers.ofLayers pend`,
+    for the toy joint circuit `fullCircuit` and the false inputs `instFalse = [4, 9, 17]`, the
+    hypotheses hold and the byte-level verifier accepts `forgedLit`, while no assignment
+    satisfies the circuit at the derived user challenges (`ChallengeFree` reduces them to `#[]`).
+    **Hypotheses.** None (`pend` arbitrary; the theorem reads only `L.challenges`, filled by
+    `Abs.challenges`).
+    **Does not say** anything about BLS12-381 or about a prover who does not know `tau`.
+    **Used by** nothing yet (headlines at `Layers.ofLayers`).
+    **Proof.** `knownSecretForgery_of_challengeFree` applied to `fullCircuit`, `forgedLit`,
+    `full_keyOf`, `full_forge_verify_accepts`, `full_no_satisfied_false` and
+    `fullCircuit_challengeFree`. -/
+theorem full_knownSecretForgery (pend : Midfall.Security.Assembly.Pending 7681 G G G) :
+    Statements.KnownSecretForgery (Layers.ofLayers pend) :=
+  Midfall.Security.Assembly.knownSecretForgery_of_challengeFree (Layers.ofLayers pend)
+    ⟨env, toyHash, Features.solidity, params, vkFull, tau, 16, fullCircuit, instFalse, forgedLit,
+      fullCircuit_challengeFree, gate_envOk, full_deltaOf, gate_srsOf, full_keyOf,
+      full_forge_verify_accepts, full_no_satisfied_false⟩
 
 /-- **T8, the joint witness.** In words: at `p = 7681`, on the toy group, there are an
     environment, a hash, a profile, parameters, a key, a secret, a setup length, a circuit with

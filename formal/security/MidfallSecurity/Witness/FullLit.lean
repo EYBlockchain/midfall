@@ -24,21 +24,23 @@ only.
 * `ne_ok_of_isOk_false`: a Boolean test `isOk r = false` gives `r ≠ .ok ()`.
 
 ## Main statements
-The link lemmas `msgsOf_perm` to `msgsForged_eq`: the fixture's output is the literal. They are
-**`sorry`**: the kernel cannot run `proveFull` within the budget (see "Proof strategy"). Each is
-checked by `#guard` (compiled evaluation, evidence, not a theorem) just above it.
+`ne_ok_of_isOk_false`: a Boolean test `isOk r = false` gives `r ≠ .ok ()`. The former link
+lemmas `msgsOf_perm` to `msgsForged_eq` were removed (statement change C23 / P12): the kernel
+cannot run `proveFull` within the budget. The equalities between the fixture's output and the
+literals below are checked by `#guard` (compiled evaluation, evidence, not a theorem).
 
 ## Proof strategy
-None for the links: their only proof would be the kernel running `proveFull`, which interpolates
-two polynomials on 64 points and runs the verifier's query assembly 64 times; the attempt with
-the copy constraint (`security-prototypes/I-nonvacuity/kfull.lean`) was killed at 400 s.
+None for the removed links: their only proof would be the kernel running `proveFull`, which
+interpolates two polynomials on 64 points and runs the verifier's query assembly 64 times; the
+attempt with the copy constraint (`security-prototypes/I-nonvacuity/kfull.lean`) was killed at
+400 s.
 
 ## Assumptions
-None. The links are `sorry`, so every theorem that uses one depends on `sorryAx`.
+None. No `sorry`: the `#guard` checks are compiled evaluation, not theorems.
 
 ## References
 SECURITY-SPEC §8 (V1, V3, V7); chapter `docs/security/I-nonvacuity.md`; `GateLit.lean` (the same
-pattern for the gate-only run).
+pattern for the gate-only run); `statement-changes.md` C23 (P12).
 -/
 
 set_option autoImplicit false
@@ -149,8 +151,8 @@ def srsForgedLit : List (Msg F G) :=
 
 /-! ## The literals are the fixture's output
 
-Each `#guard` is compiled evaluation: evidence, not a theorem. The link lemmas below state the
-same equalities and are `sorry` (module docstring, "Proof strategy"). -/
+Each `#guard` is compiled evaluation: evidence, not a theorem. The link lemmas that stated the
+same equalities as theorems were removed (C23 / P12). -/
 
 #guard msgsBeq (msgsOf true false false) permLit
 #guard msgsBeq (msgsOf false true false) lookupLit
@@ -162,49 +164,5 @@ same equalities and are `sorry` (module docstring, "Proof strategy"). -/
 #guard msgsBeq (msgsOf true true true 6) fullBadLit
 #guard msgsBeq msgsForged forgedLit
 #guard msgsBeq msgsSrsForged srsForgedLit
-
-/-- The fixture's honest proof for the copy-constraint configuration is `permLit`.
-    `sorry`: the kernel cannot run `proveFull` in budget; checked by `#guard` above. -/
-theorem msgsOf_perm : msgsOf true false false = permLit := by
-  sorry
-
-/-- The fixture's honest proof for the lookup configuration is `lookupLit`. `sorry`, as
-    `msgsOf_perm`. -/
-theorem msgsOf_lookup : msgsOf false true false = lookupLit := by
-  sorry
-
-/-- The fixture's honest proof for the trash configuration is `trashLit`. `sorry`, as
-    `msgsOf_perm`. -/
-theorem msgsOf_trash : msgsOf false false true = trashLit := by
-  sorry
-
-/-- The fixture's honest proof for the joint configuration is `fullLit`. `sorry`, as
-    `msgsOf_perm`. -/
-theorem msgsOf_full : msgsOf true true true = fullLit := by
-  sorry
-
-/-- The fixture's output on the bad witness, copy-constraint configuration, is `permBadLit`.
-    `sorry`, as `msgsOf_perm`. -/
-theorem msgsOf_perm_bad : msgsOf true false false 6 = permBadLit := by
-  sorry
-
-/-- The fixture's output on the bad witness, lookup configuration, is `lookupBadLit`. `sorry`,
-    as `msgsOf_perm`. -/
-theorem msgsOf_lookup_bad : msgsOf false true false 6 = lookupBadLit := by
-  sorry
-
-/-- The fixture's output on the bad witness, trash configuration, is `trashBadLit`. `sorry`, as
-    `msgsOf_perm`. -/
-theorem msgsOf_trash_bad : msgsOf false false true 6 = trashBadLit := by
-  sorry
-
-/-- The fixture's output on the bad witness, joint configuration, is `fullBadLit`. `sorry`, as
-    `msgsOf_perm`. -/
-theorem msgsOf_full_bad : msgsOf true true true 6 = fullBadLit := by
-  sorry
-
-/-- The fixture's forgery is `forgedLit`. `sorry`, as `msgsOf_perm`. -/
-theorem msgsForged_eq : msgsForged = forgedLit := by
-  sorry
 
 end Midfall.Security.Witness
