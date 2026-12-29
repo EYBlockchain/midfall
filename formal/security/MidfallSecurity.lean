@@ -8,6 +8,7 @@ import MidfallSecurity.Code.Canonical
 import MidfallSecurity.Code.InputsBound
 import MidfallSecurity.Completeness.Defs
 import MidfallSecurity.Completeness.Stages
+import MidfallSecurity.Completeness.C26
 import MidfallSecurity.Abstract.Chain
 import MidfallSecurity.Abstract.Formulas
 import MidfallSecurity.Abstract.Local

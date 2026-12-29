@@ -322,3 +322,10 @@ everything over its commit. Not merged; the worktrees are kept.
   `Code/NoPanic.lean` has no `sorry`, and `#print axioms noPanic_of_gaps` =
   `[propext, Classical.choice, Quot.sound]`. `freeze.py check` = OK. T10 still awaits owner
   decision C24 (the frozen statement is false as written).
+
+- Salvaged C25 opening helpers from the Kimi worktree without touching frozen statements:
+  `Opening/Abs.lean:opening_abs_residual_eval` and `Opening/Guard.lean:natDegree_residual_le`
+  (`lake build MidfallSecurity.Opening.Abs MidfallSecurity.Opening.Guard` succeeds, freeze OK).
+- Salvaged C26 `parse_honestMsgs` into `Completeness/C26.lean` (imported from root; build succeeds,
+  no `sorry`). C26 itself remains proposed: the frozen T2 stages `linearize_ok`/`opening_run`
+  are still `sorry`.

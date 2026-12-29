@@ -504,7 +504,10 @@ any edit to `FullLit.lean` rebuilds the six heavy witness modules.
 - **Found by:** the T2 agent during W7.T2 while proving the four stages; counterexamples as
   above (kernel-checked computations where finite).
 - **Status:** proposed; waits for the owner (rule S3). Not applied. `honestMsgs_schedule` and
-  `firstHalf_ok` are proved in `Completeness/Stages.lean`.
+  `firstHalf_ok` are proved in `Completeness/Stages.lean`. Earlier `assert` leaves unchanged.
+- **Partial progress (2026-12-29):** `Completeness/C26.lean` adds `parse_honestMsgs`, which
+  identifies `Abs.parse vk F (honestMsgs h τ)` with the honest commitments, limb tail, evaluations,
+  `fCom`, `qEvals` and `pi` under the read-length hypotheses (no `sorry`, allowed axioms).
 
 
 ## C27. `identities_values` and `identities_abs` omit `DeltaOf E C` (proposed 2026-12-29)
