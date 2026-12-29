@@ -286,3 +286,13 @@ everything over its commit. Not merged; the worktrees are kept.
   (denominators for linearize; opening rows/code for openRun); a follow-up subagent is working on
   it in `AbsConverseFull.lean`.
 
+- `Assembly/AbsConverseFull.lean` (parallel subagent, commit 23aa7e2f): `absRefinesVerify_full`
+  proves the full T1 converse from `Abs.Accepts` (no extra hypotheses); build succeeds and
+  `#print axioms` = `[propext, Classical.choice, Quot.sound]`.
+- `Assembly/Headline.lean` (commit 87680eaf): added `t1_headline` (T1 both directions at
+  `Layers.ofLayers` for every pending record), using `refinement_ofLayers_of` and
+  `absRefinesVerify_full`. `#print axioms t1_headline` =
+  `[propext, Classical.choice, Quot.sound]`.
+- Four `kimi-k3.1-pro` subagents launched on separate worktrees to attack C24 (T10), C25 (T4),
+  C26 (T2) and C28-C32 (T3/T7).
+
