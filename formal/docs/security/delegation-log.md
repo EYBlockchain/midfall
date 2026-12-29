@@ -117,3 +117,19 @@ everything over its commit. Not merged; the worktrees are kept.
 - Remaining root `sorry`: `Abstract/Chain.lean:verify_congr_of_queries` and the two false/blocked
   `Completeness/Stages.lean` stages (C26). Unimported modules still have
   `Assembly/Identities.lean:identities_values` and the two false `Code/NoPanic.lean` stages (C24).
+
+## 2026-12-29, W7.S5 identities completion and C27 (DeepSeek V4.1 Flash)
+
+- `Assembly/Identities.lean` builds standalone again (earlier `linEvalOf_eq_finset` /
+  `fixedBatch_eq_finset` length repairs committed in 6a4a997d).
+- Added and proved the family bridges from `Formulas.identitiesOf` to `identityEntries`:
+  `gateValues_eq_gateEntries_keyOf`, `columnEval_eq_of_evalsTrue`, `lagrangeOf_eq_lag_basis`,
+  `permValues_eq_permIdentitiesC` (plus `permValues_columns_ok`), `lookupValues_eq_lookupPolys`
+  and `lookupValues_eq_lookupIdentitiesC`, `trashValues_eq_trashIdentity` and
+  `trashValues_eq_trashIdentitiesC`, and the schedule length facts (`parse_evals_length`,
+  `splitEvals_trash_length`, `splitEvals_lookups_length`).
+- Proved `identities_values_of_delta` and `identities_abs_of_delta` (the frozen statements plus
+  `hD : DeltaOf E C`), commit a1e9b6dc. The frozen `identities_values` / `identities_abs` lack
+  `DeltaOf E C`; proposal C27 written. `identities_values` remains the only `sorry` in the file.
+- Verified `lake build MidfallSecurity.Assembly.Identities` succeeds (only that `sorry` warning)
+  and `python3 formal/security/tools/freeze.py check` says OK.
