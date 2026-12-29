@@ -147,3 +147,17 @@ everything over its commit. Not merged; the worktrees are kept.
 - Still open: T1 converse (W7.A8), T2 (false as frozen, C26), T3/T7 assembly (W7.S6, uses the
   C27-corrected identities lemmas), T4 (C25), T10 (false as frozen, C24), and the frozen
   `identities_values` / `identities_abs` C27 statements.
+
+## 2026-12-29, W7.S6 assembly adapters (DeepSeek V4.1 Flash)
+
+- `Assembly/AbsSound.lean` added (unimported by the root): `badChallenge_of_mem_badSet`
+  and the three `outcome_of_*` introductions, plus the S7 row adapters
+  `chunk_selector`, `chunk_table`, `chunk_inputTuples`, `core_lookup_of_lookupSatisfied`,
+  `core_copies_of_perm`, `core_trash_of_trashHoldsOn`, `core_lookup_of_chunks`,
+  `core_satisfied_of_layers` and `satisfied_of_layer_sound` (packages
+  `vanishing_layer_sound`, `perm_sound_of_vanishes`, `lookup_sound_of_vanishes` into
+  `Circuit.Satisfied` once the named challenges are outside their unguarded bad sets).
+- `lake build MidfallSecurity.Assembly.AbsSound` succeeds (the imported frozen
+  `Assembly/Identities.lean:identities_values` still reports its C27 `sorry` warning).
+- Next W7.S6 pieces: remaining S1 zero-safe refinement, S8 guarded bad-set/errPoly wiring on a
+  concrete `Pending`, and the opening-claims -> `FormsEnv` step.

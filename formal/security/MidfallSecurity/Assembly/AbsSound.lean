@@ -1,0 +1,307 @@
+import MidfallSecurity.Assembly.Bad
+import MidfallSecurity.Assembly.Identities
+import MidfallSecurity.Opening.Abs
+import MidfallSecurity.Core.Key
+
+/-!
+# Assembly.AbsSound: glue between the layer bad sets and `Layers.BadChallenge`
+
+This file begins the W7.S6 assembly.  It records the elementary bridges from the concrete bad
+sets of `Assembly.Bad` to the `Layers.BadChallenge` predicate of `Statements.lean`, the three
+trivial introductions into `Statements.Outcome`, and the row-level adapters needed to assemble
+Core's `Circuit.Satisfied` from the layer results (permutation, trash, lookup).
+-/
+
+set_option autoImplicit false
+
+namespace Midfall.Security.Assembly
+
+open Midfall Midfall.Halo2 Midfall.Lowering Midfall.Reference
+open Midfall.Security Midfall.Security.Abstract Midfall.Security.Vanishing
+open Midfall.Security.Permutation Midfall.Security.Logup
+
+variable {p : ℕ} [Fact (Nat.Prime p)] {G₁ G₂ Gₜ : Type}
+  [Group G₁] [Group G₂] [Group Gₜ]
+  [PrimeOrderWith G₁ p] [PrimeOrderWith G₂ p] [PrimeOrderWith Gₜ p]
+  [Module (ZMod p) (Additive G₁)] [Module (ZMod p) (Additive G₂)]
+  [Module (ZMod p) (Additive Gₜ)] [P : AdmissiblePairing G₁ G₂ Gₜ]
+
+/-- **From a concrete bad-set membership at round `j` to `Layers.BadChallenge`** at the
+    `badPending` record.  The prefix is the first `j` entries of `challengeList`, exactly as
+    `Layers.BadChallenge` reads it. -/
+theorem badChallenge_of_mem_badSet (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p))
+    (F : Features) (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (N : ℕ) (inst : Array (Fr p))
+    (ms : List (Msg (Fr p) G₁)) (ρ : Reps (P := P) τ N ms) (ch : Challenges (Fr p))
+    (j : ℕ) (v : Fr p) (hj : j < roundsC C)
+    (hv : (Midfall.Security.challengeList vk ch)[j]? = some v)
+    (hval : v ∈ badSet E C F vk N inst j (squeezeMsgPrefix vk F j ms) ρ.poly
+      ((Midfall.Security.challengeList vk ch).take j)) :
+    (Layers.ofLayers
+      (badPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P))).BadChallenge
+        E C F vk τ N inst ms ρ ch := by
+  refine ⟨j, ?_, v, hv, ?_⟩
+  · simpa only [Layers.ofLayers, badPending] using hj
+  · simpa only [Layers.ofLayers, badPending] using hval
+
+/-- A true `Satisfied` table gives the first disjunct of `Outcome`. -/
+theorem outcome_of_satisfied (L : Layers p G₁ G₂ Gₜ) (E : VerifierEnv p G₁ G₂ Gₜ)
+    (C : Circuit (Fr p)) (F : Features) (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (N : ℕ)
+    (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) (ρ : Reps (P := P) τ N ms)
+    (ch : Challenges (Fr p))
+    (h : C.Satisfied ch.user inst (extract (P := P) C τ N ms ρ)) :
+    Outcome L E C F vk τ N inst ms ρ ch :=
+  Or.inl h
+
+/-- A bad challenge gives the second disjunct of `Outcome`. -/
+theorem outcome_of_badChallenge (L : Layers p G₁ G₂ Gₜ) (E : VerifierEnv p G₁ G₂ Gₜ)
+    (C : Circuit (Fr p)) (F : Features) (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (N : ℕ)
+    (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) (ρ : Reps (P := P) τ N ms)
+    (ch : Challenges (Fr p))
+    (h : L.BadChallenge E C F vk τ N inst ms ρ ch) :
+    Outcome L E C F vk τ N inst ms ρ ch :=
+  Or.inr (Or.inl h)
+
+/-- A non-zero error polynomial vanishing at `τ` gives the third disjunct of `Outcome`. -/
+theorem outcome_of_root (L : Layers p G₁ G₂ Gₜ) (E : VerifierEnv p G₁ G₂ Gₜ)
+    (C : Circuit (Fr p)) (F : Features) (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (N : ℕ)
+    (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) (ρ : Reps (P := P) τ N ms)
+    (ch : Challenges (Fr p))
+    (h : L.errPoly E C F vk inst N ms ρ.poly ch ≠ 0 ∧
+      (L.errPoly E C F vk inst N ms ρ.poly ch).eval τ = 0) :
+    Outcome L E C F vk τ N inst ms ρ ch :=
+  Or.inr (Or.inr h)
+
+/-! ## S7: from layer results to Core's `Circuit.Satisfied` -/
+
+/-- A successful chunking preserves the lookup's selector. -/
+theorem chunk_selector {F : Type} {L : LogupBatchedArgument F} {deg : ℕ}
+    {cl : LogupChunkedArgument F} (h : L.chunkByDegree deg = .ok cl) :
+    cl.selector = L.selector := by
+  unfold LogupBatchedArgument.chunkByDegree at h
+  obtain ⟨nb, -, h⟩ := Midfall.Proofs.bind_ok h
+  obtain ⟨chunks, -, h⟩ := Midfall.Proofs.bind_ok h
+  cases h
+  rfl
+
+/-- A successful chunking preserves the lookup's table expressions. -/
+theorem chunk_table {F : Type} {L : LogupBatchedArgument F} {deg : ℕ}
+    {cl : LogupChunkedArgument F} (h : L.chunkByDegree deg = .ok cl) :
+    cl.tableExpressions = L.tableExpressions := by
+  unfold LogupBatchedArgument.chunkByDegree at h
+  obtain ⟨nb, -, h⟩ := Midfall.Proofs.bind_ok h
+  obtain ⟨chunks, -, h⟩ := Midfall.Proofs.bind_ok h
+  cases h
+  rfl
+
+/-- The flattened input tuples of a successful chunking are the lookup's input expressions. -/
+theorem chunk_inputTuples {q : ℕ} [Fact (Nat.Prime q)]
+    {L : LogupBatchedArgument (Fr q)} {deg : ℕ}
+    {cl : LogupChunkedArgument (Fr q)} (h : L.chunkByDegree deg = .ok cl) :
+    Midfall.Security.Logup.LookupChunks.lookupInputTuples cl = L.inputExpressions.toList := by
+  exact chunkByDegree_flatten h
+
+/-- **LogUp row relation to Core's lookup field.**  If the chunked lookup satisfies the LogUp
+    relation on `C.usable` rows (read by Core's `denote`), then the original batched lookup
+    satisfies Core's `Circuit.Satisfied.lookup` condition. -/
+theorem core_lookup_of_lookupSatisfied
+    (C : Circuit (Fr p)) (chal : Array (Fr p)) (inst : Array (Fr p)) (w : Assignment (Fr p))
+    (L : LogupBatchedArgument (Fr p)) (cl : LogupChunkedArgument (Fr p))
+    (hcl : L.chunkByDegree (circDeg C) = .ok cl)
+    (hR : Midfall.Security.Logup.LookupSatisfied C.usable (Midfall.Security.Logup.lookupRows C chal inst w cl)) :
+    ∀ i < C.usable, C.denote chal inst w i L.selector = 1 →
+      ∀ ins ∈ L.inputExpressions, ∃ j < C.usable,
+        ins.map (C.denote chal inst w i) = L.tableExpressions.map (C.denote chal inst w j) := by
+  intro i hi hsel ins hins
+  have hsel' : C.denote chal inst w i cl.selector = 1 := by
+    rwa [chunk_selector hcl]
+  have hinsL : ins ∈ L.inputExpressions.toList := by
+    simpa [Array.mem_toList_iff] using hins
+  have hinsFlat : ins ∈ Midfall.Security.Logup.LookupChunks.lookupInputTuples cl := by
+    rw [chunk_inputTuples hcl]
+    exact hinsL
+  obtain ⟨k, hk, hget⟩ := List.getElem_of_mem hinsFlat
+  have hk' : k < Midfall.Security.Logup.LookupChunks.numInputTuples cl := by simpa [Midfall.Security.Logup.LookupChunks.numInputTuples] using hk
+  let j : Fin (Midfall.Security.Logup.LookupChunks.numInputTuples cl) := ⟨k, hk'⟩
+  obtain ⟨j', hj'lt, heq⟩ := hR i hi hsel' j
+  refine ⟨j', hj'lt, ?_⟩
+  have hin : (Midfall.Security.Logup.lookupRows C chal inst w cl).input i j =
+      ins.toList.map (C.denote chal inst w i) := by
+    have hget' : (Midfall.Security.Logup.LookupChunks.lookupInputTuples cl).get ⟨k, hk'⟩ = ins := by
+      simpa using hget
+    change List.map (fun e => C.denote chal inst w i e)
+      ((Midfall.Security.Logup.LookupChunks.lookupInputTuples cl).get ⟨k, hk'⟩).toList =
+      ins.toList.map (C.denote chal inst w i)
+    rw [hget']
+  have htab : (Midfall.Security.Logup.lookupRows C chal inst w cl).table j' =
+      L.tableExpressions.toList.map (C.denote chal inst w j') := by
+    change cl.tableExpressions.toList.map (fun e => C.denote chal inst w j' e) = _
+    rw [chunk_table hcl]
+  rw [hin, htab] at heq
+  have hmap : (ins.map (C.denote chal inst w i)).toList =
+      (L.tableExpressions.map (C.denote chal inst w j')).toList := by
+    simpa [Array.toList_map] using heq
+  exact Array.toList_inj.mp hmap
+
+/-- The permutation columns of `env` are those of `env` at the circuit generator, so the
+    layer-C column values `permColVal` and `permColValC` coincide. -/
+theorem permColVal_eq_permColValC (env : PolyEnv (Fr p)) (C : Circuit (Fr p))
+    (polys : ℕ → Polynomial (Fr p)) (hωenv : env.ω = C.ω) :
+    permColVal env C = permColValC env C polys := by
+  funext c
+  simp only [permColVal, permColValC, permPolysC]
+  rw [hωenv]
+
+/-- **Permutation adapter.**  Copy constraints on the layer's cell edges give Core's copy field. -/
+theorem core_copies_of_perm
+    {F : Features} {τ : Fr p} {N : ℕ} {vk : VerifyingKey (Fr p) G₁}
+    (C : Circuit (Fr p)) (ch : Challenges (Fr p)) (inst : Array (Fr p)) (w : Assignment (Fr p))
+    (env : PolyEnv (Fr p)) (polys : ℕ → Polynomial (Fr p))
+    (hK : KeyOf (P := P) C F τ N vk)
+    (hωenv : env.ω = C.ω)
+    (hI : Interpolates env (C.tables ch.user inst w) C.n)
+    (hcopy : CopySatisfied (permEdges C) (permColVal env C)) :
+    ∀ c ∈ C.permCells, C.cell inst w (C.σ c) = C.cell inst w c := by
+  have hcopy' : CopySatisfied (permEdges C) (permColValC env C polys) := by
+    rwa [← permColVal_eq_permColValC env C polys hωenv]
+  exact copies_of_copySatisfied C hK.perm ch inst w env polys hωenv hI hcopy'
+
+/-- **Trash adapter.**  The layer-B relation on the polynomial environment is Core's trash
+    field when the environment interpolates the circuit's tables. -/
+theorem core_trash_of_trashHoldsOn
+    (C : Circuit (Fr p)) (ch : Challenges (Fr p)) (inst : Array (Fr p)) (w : Assignment (Fr p))
+    (env : PolyEnv (Fr p)) (hω : IsPrimitiveRoot env.ω C.n)
+    (hI : Interpolates env (C.tables ch.user inst w) C.n)
+    (hT : ∀ T ∈ C.cs.trashcans, TrashHoldsOn env T C.n) :
+    ∀ T ∈ C.cs.trashcans, ∀ i < C.n, C.denote ch.user inst w i T.selector = 1 →
+      ∀ e ∈ T.constraintExpressions, C.denote ch.user inst w i e = 0 := by
+  intro T hTmem i hi hsel e he
+  have hn : 0 < C.n := Nat.two_pow_pos C.k
+  have hselE : (denotePoly env T.selector).eval (env.ω ^ i) = 1 := by
+    rw [eval_denotePoly_pow env (C.tables ch.user inst w) hω hn hI i hi T.selector,
+      tables_eval_eq_denote]
+    exact hsel
+  have hres := hT T hTmem i hi hselE e he
+  rw [eval_denotePoly_pow env (C.tables ch.user inst w) hω hn hI i hi e,
+    tables_eval_eq_denote] at hres
+  exact hres
+
+/-- **Gates adapter.**  Layer B's `GatesHold` is Core's gate field. -/
+theorem core_gates_of_gatesHold
+    (C : Circuit (Fr p)) (ch : Challenges (Fr p)) (inst : Array (Fr p)) (w : Assignment (Fr p))
+    (hG : GatesHold C ch.user inst w) :
+    ∀ g ∈ C.cs.gates, ∀ P ∈ g.polys, ∀ i < C.n, C.denote ch.user inst w i P = 0 :=
+  fun g hg P hP i hi => hG g hg P hP i hi
+
+/-- **All lookups adapter.**  The chunked LogUp relation on every lookup implies Core's lookup
+    field. -/
+theorem core_lookup_of_chunks
+    (C : Circuit (Fr p)) (ch : Challenges (Fr p)) (inst : Array (Fr p)) (w : Assignment (Fr p))
+    (cl : (l : Fin C.cs.lookups.size) → LogupChunkedArgument (Fr p))
+    (hcl : ∀ l : Fin C.cs.lookups.size,
+      (C.cs.lookups[l.1]'l.2).chunkByDegree (circDeg C) = .ok (cl l))
+    (hLook : ∀ l : Fin C.cs.lookups.size,
+      Midfall.Security.Logup.LookupSatisfied C.usable (Midfall.Security.Logup.lookupRows C ch.user inst w (cl l))) :
+    ∀ L ∈ C.cs.lookups, ∀ i < C.usable, C.denote ch.user inst w i L.selector = 1 →
+      ∀ ins ∈ L.inputExpressions, ∃ j < C.usable,
+        ins.map (C.denote ch.user inst w i) =
+          L.tableExpressions.map (C.denote ch.user inst w j) := by
+  intro L hL i hi hsel ins hins
+  obtain ⟨n, hn, rfl⟩ := Array.mem_iff_getElem.1 hL
+  exact core_lookup_of_lookupSatisfied C ch.user inst w (C.cs.lookups[n]'hn) (cl ⟨n, hn⟩)
+    (hcl ⟨n, hn⟩) (hLook ⟨n, hn⟩) i hi hsel ins hins
+
+/-- **S7: Core's `Circuit.Satisfied` from the layer results.** -/
+theorem core_satisfied_of_layers
+    {F : Features} {τ : Fr p} {N : ℕ} {vk : VerifyingKey (Fr p) G₁}
+    (C : Circuit (Fr p)) (ch : Challenges (Fr p)) (inst : Array (Fr p)) (w : Assignment (Fr p))
+    (env : PolyEnv (Fr p)) (polys : ℕ → Polynomial (Fr p))
+    (hK : KeyOf (P := P) C F τ N vk)
+    (hωenv : env.ω = C.ω)
+    (hI : Interpolates env (C.tables ch.user inst w) C.n)
+    (hG : GatesHold C ch.user inst w)
+    (hT : ∀ T ∈ C.cs.trashcans, TrashHoldsOn env T C.n)
+    (hcopy : CopySatisfied (permEdges C) (permColVal env C))
+    (cl : (l : Fin C.cs.lookups.size) → LogupChunkedArgument (Fr p))
+    (hcl : ∀ l : Fin C.cs.lookups.size,
+      (C.cs.lookups[l.1]'l.2).chunkByDegree (circDeg C) = .ok (cl l))
+    (hLook : ∀ l : Fin C.cs.lookups.size,
+      Midfall.Security.Logup.LookupSatisfied C.usable (Midfall.Security.Logup.lookupRows C ch.user inst w (cl l))) :
+    C.Satisfied ch.user inst w where
+  gates := core_gates_of_gatesHold C ch inst w hG
+  copies := core_copies_of_perm C ch inst w env polys hK hωenv hI hcopy
+  lookup := core_lookup_of_chunks C ch inst w cl hcl hLook
+  trash := core_trash_of_trashHoldsOn C ch inst w env
+    (by rw [hωenv]; simpa [Circuit.n] using hK.domain.primitive) hI hT
+
+/-- **S7/S9: the layer results, with the named challenges outside their bad sets, give Core's
+    relation.**  This packages `vanishing_layer_sound`, `perm_sound_of_vanishes` and
+    `lookup_sound_of_vanishes` into `Circuit.Satisfied`. -/
+theorem satisfied_of_layer_sound
+    {F : Features} {τ : Fr p} {N : ℕ} {vk : VerifyingKey (Fr p) G₁}
+    (C : Circuit (Fr p)) (ch : Challenges (Fr p)) (inst : Array (Fr p)) (w : Assignment (Fr p))
+    (ms : List (Msg (Fr p) G₁)) (ρ : Reps (P := P) τ N ms)
+    (env : PolyEnv (Fr p)) (polys : ℕ → Polynomial (Fr p))
+    (hK : KeyOf (P := P) C F τ N vk)
+    (hωenv : env.ω = C.ω)
+    (hI : Interpolates env (C.tables ch.user inst w) C.n)
+    (hlin : Midfall.Security.Vanishing.SelectorsLinear C.cs)
+    (hcheck : QuotientCheck C.n (combine (flatIdentities env C polys ch) ch.y)
+      (limbPolys C F polys) ch.x)
+    (hr : ch.trash ∉ badTrashAll env C.cs C.n)
+    (hy : ch.y ∉ badY env.ω C.n (flatIdentities env C polys ch))
+    (hx : ch.x ∉ badX env.ω C.n (combine (flatIdentities env C polys ch) ch.y)
+      (limbPolys C F polys))
+    (hβP : ch.β ∉ permBetaBad env C)
+    (hγ : ch.γ ∉ permGammaBad env C ch.β)
+    (cl : (l : Fin C.cs.lookups.size) → LogupChunkedArgument (Fr p))
+    (hcl : ∀ l : Fin C.cs.lookups.size,
+      (C.cs.lookups[l.1]'l.2).chunkByDegree (circDeg C) = .ok (cl l))
+    (hθ : ch.θ ∉ ⋃ l : Fin C.cs.lookups.size,
+      Midfall.Security.Logup.badTheta C.usable
+        (Midfall.Security.Logup.lookupRows C ch.user inst w (cl l)))
+    (hβL : ch.β ∉ ⋃ l : Fin C.cs.lookups.size,
+      Midfall.Security.Logup.badBeta C.usable C.n
+        (Midfall.Security.Logup.LookupChunks.chunkOf (cl l))
+        (Midfall.Security.Logup.lookupRows C ch.user inst w (cl l)) ch.θ
+        (fun i => (polys (idxLookupMC C l.1)).eval (C.ω ^ i))) :
+    C.Satisfied ch.user inst w := by
+  have hω : IsPrimitiveRoot env.ω C.n := by
+    rw [hωenv]; simpa [Circuit.n] using hK.domain.primitive
+  have hpermList : permIdentitiesC env C polys ch =
+      Permutation.permIdentities C.ω C.δ C.n C.blinding (circDeg C - 2) (permSetsC C)
+        ch.β ch.γ (permPolysC env C polys) := rfl
+  have hflat : flatIdentities env C polys ch =
+      gateIdentities env C.cs ++ permIdentitiesC env C polys ch ++
+        lookupIdentitiesC env C polys ch ++
+        trashIdentities env C.cs ch.trash (fun i => polys (idxTrashC C i)) := by
+    simp [flatIdentities, trashIdentitiesC]
+  have hcheck' : QuotientCheck C.n
+      (combine (gateIdentities env C.cs ++ permIdentitiesC env C polys ch ++
+        lookupIdentitiesC env C polys ch ++
+        trashIdentities env C.cs ch.trash (fun i => polys (idxTrashC C i))) ch.y)
+      (limbPolys C F polys) ch.x := by
+    rwa [← hflat]
+  have hv := vanishing_layer_sound env C ch.user inst w hω hI hlin
+    (permIdentitiesC env C polys ch) (lookupIdentitiesC env C polys ch)
+    ch.trash (fun i => polys (idxTrashC C i)) (limbPolys C F polys) ch.y ch.x
+    hcheck' hr (by rw [← hflat]; exact hy) (by rw [← hflat]; exact hx)
+  obtain ⟨hG, hT, hpermVan, hlookupVan⟩ := hv
+  have hperm := perm_sound_of_vanishes C vk F ch env polys hK hωenv
+    (by simpa [hωenv] using hpermVan)
+  have hcopy : CopySatisfied (permEdges C) (permColVal env C) := by
+    rcases hperm with h | h | h
+    · exact h
+    · exact absurd h hβP
+    · exact absurd h hγ
+  have hlook := lookup_sound_of_vanishes C vk F ch inst ms ρ env polys w hK hωenv hI cl hcl
+    (by simpa [hωenv] using hlookupVan)
+  have hLook : ∀ l : Fin C.cs.lookups.size,
+      Midfall.Security.Logup.LookupSatisfied C.usable
+        (Midfall.Security.Logup.lookupRows C ch.user inst w (cl l)) := by
+    rcases hlook with h | h | h
+    · exact h
+    · exact absurd h hθ
+    · exact absurd h hβL
+  exact core_satisfied_of_layers C ch inst w env polys hK hωenv hI hG hT hcopy cl hcl hLook
+
+end Midfall.Security.Assembly
