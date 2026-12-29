@@ -361,3 +361,11 @@ everything over its commit. Not merged; the worktrees are kept.
   `openingErrPoly_natDegree_le` (degree bounds `≤ N` for the reference opening residual and error
   polynomial from `KeyOf` and coefficient degree `< N`), reusing `openingGrouped_x3Guard`,
   `pointPolyOf_natDegree_lt` and `Opening.natDegree_residual_le`. Allowed axioms only.
+
+- W7.G2b: salvaged and proved `Assembly/GameLaws.repsOfValidCoeffs`,
+  `repsOfValidCoeffs_poly`, `refExtract_eq_extract` (concrete `Reps` from `ValidCoeffs` and
+  equality of the Reference extractor with Core's `extract`), and `refProtocol_errDeg` (the
+  validity-bounded `errDeg` law for the concrete `soundPending` record, `D = N`). Filed proposal
+  C33 in `statement-changes.md` because frozen `ChainProtocol.Laws.errDeg` is unconditional over
+  arbitrary coefficient lists and is false for the Reference instance; `Game/Protocol.lean` and
+  `Game/Experiment.lean` were not modified. Allowed axioms only; freeze OK.

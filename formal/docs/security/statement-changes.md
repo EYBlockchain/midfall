@@ -675,3 +675,22 @@ any edit to `FullLit.lean` rebuilds the six heavy witness modules.
   them, but no T3 hypothesis change is needed. The conditional assembly is
   `Assembly.SoundCore.soundCore_of_pieces`, with C28-C31 as explicit parameters.
 
+## C33. `ChainProtocol.Laws.errDeg` must be restricted to valid explanations (proposed 2026-12-29)
+
+- **File and declaration:** `security/MidfallSecurity/Game/Protocol.lean`,
+  `ChainProtocol.Laws.errDeg` (used by `Game/Experiment.lean:win_cover`).
+- **Now:** `errDeg : ∀ s ms es ch, (P.errPoly s ms es ch).natDegree ≤ D`.
+- **Defect:** `es` is an arbitrary coefficient list, not assumed valid (`P.Valid τ ms es`). For the
+  Reference protocol `refProtocol`, `errPoly` is layer E's opening error polynomial on
+  `polyEnv es`; arbitrary coefficient lists may contain polynomials of any degree, so no fixed
+  `D : ℕ` can bound its degree for all `es`. T4 only uses `errDeg` on a winning outcome, where
+  `P.Valid τ ms es` holds (`win_cover` already has `hV`).
+- **Proposed:** add the validity premise:
+  `errDeg : ∀ τ s ms es ch, P.Valid τ ms es → (P.errPoly s ms es ch).natDegree ≤ D`.
+  No headline statement changes; `win_cover` passes the existing `hV`. The corrected law for the
+  Reference protocol is proved without changing the frozen field:
+  `Assembly/GameLaws.refProtocol_errDeg` (degree `≤ N` at the concrete `soundPending` record,
+  from `Valid` via `repsOfValidCoeffs` and `openingErrPoly_natDegree_le`).
+- **Found by:** salvage review of the T4 worktree (`kimi-c25-t4`); also needed together with C25
+  for `refLaws`.
+- **Status:** proposed; waits for the owner (rule S3). Not applied to the frozen declaration.

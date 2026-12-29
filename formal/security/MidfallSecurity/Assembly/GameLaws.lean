@@ -433,4 +433,110 @@ theorem openingErrPoly_natDegree_le (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circ
         exact (natDegree_sub_le _ _).trans (max_le (le_of_lt h1) (le_of_lt h2))
       · exact openingResidual_natDegree_le E C F vk τ N inst ms polys ch hK hdeg
 
+/-- Turn a flat valid coefficient list into Core's representation family. -/
+noncomputable def repsOfValidCoeffs {N : ℕ} {τ : Fr p} {m : RefBundle p G₁}
+    {e : RefCoeffs p} (h : ValidCoeffs (G₂ := G₂) (Gₜ := Gₜ) (P := P) N τ m e)
+    (hN : 0 < N) : Reps (P := P) τ N m :=
+  fun i =>
+    match hm : m.get i with
+    | .g1 Q =>
+      { poly := e.getD i 0
+        deg := validCoeffs_getD_natDegree_lt h hN (by rw [← validCoeffs_length h]; exact i.2)
+        eq := by
+          have hr := validCoeffs_getD_rep h i.2
+          rw [hm] at hr
+          exact hr }
+    | .fr _ => PUnit.unit
+
+/-- The constructed `Reps` reads exactly the supplied coefficient list. -/
+theorem repsOfValidCoeffs_poly {N : ℕ} {τ : Fr p} {m : RefBundle p G₁}
+    {e : RefCoeffs p} (h : ValidCoeffs (G₂ := G₂) (Gₜ := Gₜ) (P := P) N τ m e)
+    (hN : 0 < N) (i : ℕ) :
+    (repsOfValidCoeffs h hN).poly i = e.getD i 0 := by
+  induction m generalizing e i with
+  | nil =>
+    cases e with
+    | nil => simp [Reps.poly, repsOfValidCoeffs]
+    | cons a as => simp [ValidCoeffs] at h
+  | cons m ms ih =>
+    cases e with
+    | nil => simp [ValidCoeffs] at h
+    | cons a as =>
+      cases m with
+      | g1 Q =>
+        cases i with
+        | zero =>
+          simp only [Reps.poly, repsOfValidCoeffs, RepOf.poly?, List.get_eq_getElem,
+            List.getElem_cons_zero]
+          simp
+        | succ i =>
+          have ht := ih h.2.2 i
+          simpa [Reps.poly, repsOfValidCoeffs, RepOf.poly?, List.get_eq_getElem,
+            List.getElem_cons_succ] using ht
+      | fr x =>
+        cases i with
+        | zero =>
+          simp only [Reps.poly, repsOfValidCoeffs, RepOf.poly?, List.get_eq_getElem,
+            List.getElem_cons_zero]
+          simp [h.1]
+        | succ i =>
+          have ht := ih h.2 i
+          simpa [Reps.poly, repsOfValidCoeffs, RepOf.poly?, List.get_eq_getElem,
+            List.getElem_cons_succ] using ht
+
+/-- The Reference game extractor is Core's extractor on the flattened valid explanations. -/
+theorem refExtract_eq_extract {N : ℕ} {τ : Fr p} {m : RefBundle p G₁} {e : RefCoeffs p}
+    (h : ValidCoeffs (G₂ := G₂) (Gₜ := Gₜ) (P := P) N τ m e) (hN : 0 < N)
+    (C : Circuit (Fr p)) (s : Array (Fr p)) (mss : List (RefBundle p G₁))
+    (ess : List (RefCoeffs p)) (hm : m = flatBundles mss) (he : e = List.flatten ess) :
+    refExtract C s mss ess = extract (P := P) C τ N m (repsOfValidCoeffs h hN) := by
+  subst m
+  subst e
+  have had : (refExtract C s mss ess).advice =
+      (extract (P := P) C τ N (flatBundles mss) (repsOfValidCoeffs h hN)).advice := by
+    funext c i
+    simp only [refExtract, extract]
+    cases hpos : advicePos C.cs c with
+    | none => rfl
+    | some j =>
+      simp only [hpos]
+      congr 1
+      change flatPolyAt mss ess j = (repsOfValidCoeffs h hN).poly j
+      by_cases hj : j < (flatBundles mss).length
+      · rw [flatPolyAt, if_pos hj, repsOfValidCoeffs_poly]
+      · rw [flatPolyAt, if_neg hj, Reps.poly, dif_neg hj]
+  change Assignment.mk (refExtract C s mss ess).advice =
+    Assignment.mk (extract (P := P) C τ N (flatBundles mss)
+      (repsOfValidCoeffs h hN)).advice
+  rw [had]
+
+/-- **The validity-bounded `errDeg` law for `refProtocol` at `D = N`**: for modular coefficient
+    bundles valid under `τ`, the opening error polynomial has degree at most `N`.  This is the
+    corrected form of `ChainProtocol.Laws.errDeg` (proposal C33): the unconditional statement is
+    false for arbitrary coefficient lists. -/
+theorem refProtocol_errDeg (base : Pending p G₁ G₂ Gₜ)
+    (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
+    (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    (τ : Fr p) (hK : KeyOf (P := P) C F τ N vk) :
+    ∀ (s : Array (Fr p)) (ms : List (RefBundle p G₁)) (es : List (RefCoeffs p))
+      (ch : List (Fr p)),
+      (refProtocol E F vk C N
+        (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
+          (P := P) base)) accepts).Valid τ ms es →
+      ((refProtocol E F vk C N
+        (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
+          (P := P) base)) accepts).errPoly s ms es ch).natDegree ≤ N := by
+  intro s ms es ch hV
+  have hflat := refProtocol_valid_flat E F vk C N _ accepts τ ms es hV
+  have hN : 0 < N := lt_of_lt_of_le (Nat.two_pow_pos C.k) hK.fits
+  let ρ := repsOfValidCoeffs hflat hN
+  have hdeg : ∀ i, (polyEnv es i).natDegree < N := by
+    intro i
+    change ((List.flatten es).getD i 0).natDegree < N
+    rw [← repsOfValidCoeffs_poly hflat hN i]
+    exact repsPoly_natDegree_lt hK ρ i
+  exact openingErrPoly_natDegree_le E C F vk τ N s (flatBundles ms) (polyEnv es)
+    (challengesOfList E F vk ch) hK hdeg
+
 end Midfall.Security.Assembly
