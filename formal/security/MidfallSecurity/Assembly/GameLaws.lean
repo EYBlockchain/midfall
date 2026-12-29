@@ -2,6 +2,12 @@ import MidfallSecurity.Assembly.Game
 import MidfallSecurity.Assembly.AbsSound
 import MidfallSecurity.Opening.Pairing
 import MidfallSecurity.Assembly.OpeningDeg
+import MidfallSecurity.Assembly.OpeningOutcome
+import MidfallSecurity.Assembly.OpeningExplain
+import MidfallSecurity.Assembly.OpeningLength
+import MidfallSecurity.Assembly.ChallengesRoundtrip
+import MidfallSecurity.Assembly.SoundCoreAux
+import MidfallSecurity.Abstract.RefinementZeroSafe
 import MidfallSecurity.Opening.Guard
 
 /-!
@@ -21,7 +27,7 @@ set_option autoImplicit false
 namespace Midfall.Security.Assembly
 
 open Midfall Midfall.Halo2 Midfall.Lowering Midfall.Reference Midfall.Reference.Schedule
-open Midfall.Security Abstract Polynomial
+open Midfall.Security Abstract Polynomial Midfall.Security.Opening
 
 variable {p : ℕ} [Fact (Nat.Prime p)] {G₁ G₂ Gₜ : Type}
   [Group G₁] [Group G₂] [Group Gₜ]
@@ -538,5 +544,130 @@ theorem refProtocol_errDeg (base : Pending p G₁ G₂ Gₜ)
     exact repsPoly_natDegree_lt hK ρ i
   exact openingErrPoly_natDegree_le E C F vk τ N s (flatBundles ms) (polyEnv es)
     (challengesOfList E F vk ch) hK hdeg
+
+
+/-! ## The Reference acceptance predicate and the pairing law -/
+
+/-- **Acceptance of a Reference game run.**  `s` are the public inputs, `mss` the round bundles,
+    `ch` the raw chain challenges.  The chain challenges are the digest reductions of the blocks
+    and `challengesOfList` converts them to the abstract challenge record. -/
+structure RefAccepts (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p))
+    (s : Array (Fr p)) (mss : List (RefBundle p G₁)) (ch : List (Fr p)) : Prop where
+  inputs_le : s.size ≤ C.n
+  inputs_lt : s.size < 2 ^ 31
+  scheduled : (flatBundles mss).map Msg.slot = schedule vk F
+  challenges : ch = chainFields (p := p) H ByteArray.empty (blocks E vk F s (flatBundles mss))
+  verifies : verifyVia (Gₜ := Gₜ) zeroSafePartials E H F params vk s
+    (msgsWire E (flatBundles mss)) = .ok ()
+
+/-- The raw chain challenges reconstruct the abstract challenge record. -/
+theorem challengesOfList_chainFields (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (s : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) :
+    challengesOfList E F vk (chainFields (p := p) H ByteArray.empty (blocks E vk F s ms)) =
+      Abstract.Abs.challenges H E F vk s ms := by
+  rw [chainFields_eq_map_chainDigests]
+  rfl
+
+/-- **The `pairing` law for the Reference game acceptance predicate**, conditional on the
+    schedule and fixed-commitment size (C28/C29); no later C30-C32 condition is needed.  The
+    `ClaimInconsistent` branch is covered by the third disjunct of `Outcome` (C32): the chosen
+    difference of two query polynomials has equal commitments, hence vanishes at `τ`. -/
+theorem refProtocol_pairing
+    (base : Pending p G₁ G₂ Gₜ)
+    (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁)
+    (C : Circuit (Fr p)) (N : ℕ) (τ : Fr p)
+    (hE : EnvOk E F) (hs : SrsOf (P := P) τ params) (hK : KeyOf (P := P) C F τ N vk)
+    (hfixSize : vk.fixedCommitments.size ≤ C.cs.numFixedColumns) :
+    ∀ (s : Array (Fr p)) (ms : List (RefBundle p G₁)) (es : List (RefCoeffs p))
+      (ch : List (Fr p)),
+      (refProtocol E F vk C N
+        (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
+          (P := P) base)) (RefAccepts E H F params vk C)).Valid τ ms es →
+      RefAccepts E H F params vk C s ms ch →
+      ((refProtocol E F vk C N
+        (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
+          (P := P) base)) (RefAccepts E H F params vk C)).errPoly
+          s ms es ch).eval τ = 0 := by
+  classical
+  intro s mss ess ch hV hacc
+  have hflat := refProtocol_valid_flat E F vk C N _ (RefAccepts E H F params vk C)
+    τ mss ess hV
+  have hN : 0 < N := lt_of_lt_of_le (Nat.two_pow_pos C.k) hK.fits
+  let ρ : Reps (P := P) τ N (flatBundles mss) := repsOfValidCoeffs hflat hN
+  have hpoly : polyEnv ess = ρ.poly := by
+    funext i
+    exact (repsOfValidCoeffs_poly hflat hN i).symm
+  obtain ⟨V, hA0⟩ := verifyVia_zeroSafe_refines_abs E H F params vk τ hE hK.shape hs
+    s (flatBundles mss) hacc.inputs_lt hacc.scheduled hacc.verifies
+  let chA : Challenges (Fr p) := challengesOfList E F vk ch
+  have hchAbs : chA = Abstract.Abs.challenges H E F vk s (flatBundles mss) := by
+    dsimp only [chA]
+    rw [hacc.challenges]
+    exact challengesOfList_chainFields E H F vk s (flatBundles mss)
+  have hA : Abstract.Abs.AcceptsZS E F vk τ chA s
+      (Abstract.Abs.parse vk F (flatBundles mss)) V := by
+    rw [hchAbs]
+    exact hA0
+  let chPrefix : List (Fr p) := challengeList vk chA
+  have hch : chA = chOfPrefix C.cs chPrefix := by
+    dsimp only [chPrefix]
+    rw [hchAbs]
+    exact (chOfPrefix_challengeList_of_abs H E F vk s (flatBundles mss) hK.cs).symm
+  have hqLimbs := quotientLimbsC_eq_of_keyOf (P := P) hK
+  have hExp : ExplainedAbs (P := P) τ N V.queries
+      (claimPoly V.queries (fun k => queryPoly C F vk chA ρ.poly V.ids.toList k)) :=
+    explainedAbs_opening hK hfixSize hqLimbs hA ρ hacc.scheduled rfl
+  have hfc : (Abstract.Abs.parse vk F (flatBundles mss)).fCom =
+      commit (P := P) τ (ρ.poly (idxFCom vk F)) :=
+    fCom_eq_commit_poly hK ρ hacc.scheduled rfl
+  have hpi : (Abstract.Abs.parse vk F (flatBundles mss)).pi =
+      commit (P := P) τ (pointPolyOf (flatBundles mss) ρ.poly
+        (Abstract.Abs.parse vk F (flatBundles mss)).pi) :=
+    pi_eq_commit_pointPolyOf hK ρ hacc.scheduled rfl
+  have hqlen : (Abstract.Abs.parse vk F (flatBundles mss)).qEvals.length = V.sets.length :=
+    qEvals_length_eq_sets E vk chA s (flatBundles mss)
+      (Abstract.Abs.parse vk F (flatBundles mss)) V hA hacc.scheduled rfl hK
+  let nU : ℕ := (vk.cs.phases.map (phaseChallenges vk.cs)).sum
+  let x3raw : Fr p := (ch.drop nU).getD 8 0
+  have hx3 : chA.x3 = x3Of F E.field x3raw := by
+    rfl
+  let polyOf := claimPoly V.queries (fun k => queryPoly C F vk chA ρ.poly V.ids.toList k)
+  let fp := ρ.poly (idxFCom vk F)
+  let wp := pointPolyOf (flatBundles mss) ρ.poly
+    (Abstract.Abs.parse vk F (flatBundles mss)).pi
+  have hErr : openingErrPoly E C F vk s N (flatBundles mss) (polyEnv ess) chA =
+      openingErrPoly E C F vk s N (flatBundles mss) ρ.poly chA := by
+    rw [hpoly]
+  change (openingErrPoly E C F vk s N (flatBundles mss) (polyEnv ess) chA).eval τ = 0
+  rw [hErr]
+  by_cases hcol : ClaimInconsistent V.queries
+      (fun k => queryPoly C F vk chA ρ.poly V.ids.toList k)
+  · have hErrEq := openingErrPoly_eq_residualOrCollision E C F vk τ N s (flatBundles mss)
+      (Abstract.Abs.parse vk F (flatBundles mss)) V chA chPrefix ρ.poly polyOf
+      hA rfl hch rfl rfl
+    rw [hErrEq, dif_pos hcol]
+    let c := Classical.choice hcol
+    have hk := (queryPoly_spec (P := P) hK hfixSize hqLimbs hA ρ hacc.scheduled rfl
+      c.k c.hk).2
+    have hk' := (queryPoly_spec (P := P) hK hfixSize hqLimbs hA ρ hacc.scheduled rfl
+      c.k' c.hk').2
+    have hcom : commit (P := P) τ
+        (queryPoly C F vk chA ρ.poly V.ids.toList c.k) =
+        commit (P := P) τ (queryPoly C F vk chA ρ.poly V.ids.toList c.k') := by
+      rw [← hk, ← hk']
+      exact c.com
+    have heval := (Midfall.Security.Opening.commit_eq_iff (P := P) τ _ _).1 hcom
+    change (queryPoly C F vk chA ρ.poly V.ids.toList c.k -
+      queryPoly C F vk chA ρ.poly V.ids.toList c.k').eval τ = 0
+    rw [Polynomial.eval_sub, heval, sub_self]
+  · have hErrEq := openingErrPoly_eq_residual E C F vk τ N s (flatBundles mss)
+      (Abstract.Abs.parse vk F (flatBundles mss)) V chA chPrefix ρ.poly polyOf fp wp x3raw
+      hA rfl hch rfl rfl hcol rfl rfl hx3
+    rw [hErrEq]
+    exact Midfall.Security.Opening.opening_abs_residual_eval E F vk τ chA s
+      (Abstract.Abs.parse vk F (flatBundles mss)) V hA x3raw hx3 N polyOf hExp fp wp
+      hfc hpi hqlen
 
 end Midfall.Security.Assembly

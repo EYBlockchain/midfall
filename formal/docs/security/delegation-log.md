@@ -369,3 +369,14 @@ everything over its commit. Not merged; the worktrees are kept.
   C33 in `statement-changes.md` because frozen `ChainProtocol.Laws.errDeg` is unconditional over
   arbitrary coefficient lists and is false for the Reference instance; `Game/Protocol.lean` and
   `Game/Experiment.lean` were not modified. Allowed axioms only; freeze OK.
+
+- W7.G2b: added `Assembly.RefAccepts` (Reference acceptance predicate: bounded inputs, scheduled
+  bundles, chain challenges, zero-safe verification), `challengesOfList_chainFields` (the raw
+  chain digest list reconstructs `Abstract.Abs.challenges`), and `refProtocol_pairing` (the
+  `pairing` law for `refProtocol` at `soundPending base`: accepted valid runs have `errPoly.eval τ
+  = 0`, using `openingErrPoly_eq_residual` outside `ClaimInconsistent` and the C32 collision
+  difference root inside it). Conditional only on the explicit schedule field of `RefAccepts` and
+  the fixed-commitment-size hypothesis (C28/C29); no frozen protocol statement changed. Exposed
+  `Assembly.OpeningOutcome.openingErrPoly_eq_residualOrCollision` and
+  `openingErrPoly_eq_residual` (removed `private`) for reuse. All `#print axioms` list only
+  `propext`, `Classical.choice`, `Quot.sound`; `freeze.py check` = OK.

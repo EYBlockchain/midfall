@@ -587,7 +587,7 @@ private theorem challengeList_getElem_x4 (vk : VerifyingKey (Fr p) G₁)
 
 /-! ## Matching `openingErrPoly` with the residual of `opening_abs` -/
 
-private theorem openingErrPoly_eq_residualOrCollision
+theorem openingErrPoly_eq_residualOrCollision
     (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (N : ℕ) (inst : Array (Fr p))
     (ms : List (Msg (Fr p) G₁)) (pr : Abstract.Abs.Proof (Fr p) G₁)
@@ -645,7 +645,7 @@ private theorem openingErrPoly_eq_residualOrCollision
   simp only [hids, hclaims'']
   rw [← hΓeq]
 
-private theorem openingErrPoly_eq_residual
+theorem openingErrPoly_eq_residual
     (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (N : ℕ) (inst : Array (Fr p))
     (ms : List (Msg (Fr p) G₁)) (pr : Abstract.Abs.Proof (Fr p) G₁)
