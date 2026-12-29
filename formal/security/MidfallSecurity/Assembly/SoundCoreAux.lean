@@ -97,4 +97,76 @@ theorem outcome_of_mem_chunked_badBeta
     (badChallenge_of_mem_betaBad base E C F vk τ N inst ms ρ H ch hK hch
       (Or.inr (badBeta_chunked_subset_logupBetaBad_extractEnv C ch inst ms ρ cl hK hcl ch.θ ch.β hbad)))
 
+/-- Membership in `thetaBad` gives `Outcome` (bad challenge). -/
+theorem outcome_of_mem_thetaBad
+    (base : Pending p G₁ G₂ Gₜ)
+    (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (N : ℕ)
+    (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) (ρ : Reps (P := P) τ N ms)
+    (H : Hash) (ch : Challenges (Fr p))
+    (hK : KeyOf (P := P) C F τ N vk)
+    (hch : ch = Abs.challenges H E F vk inst ms)
+    (hbad : ch.θ ∈ thetaBad (extractEnv (P := P) C τ N ms ρ ch.user inst) C) :
+    Outcome (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
+      (P := P) base)) E C F vk τ N inst ms ρ ch :=
+  outcome_of_badChallenge _ E C F vk τ N inst ms ρ ch
+    (badChallenge_of_mem_thetaBad base E C F vk τ N inst ms ρ H ch hK hch hbad)
+
+/-- Membership in `badTrashAll` gives `Outcome` (bad challenge). -/
+theorem outcome_of_mem_badTrashAll
+    (base : Pending p G₁ G₂ Gₜ)
+    (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (N : ℕ)
+    (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) (ρ : Reps (P := P) τ N ms)
+    (H : Hash) (ch : Challenges (Fr p))
+    (hK : KeyOf (P := P) C F τ N vk)
+    (hch : ch = Abs.challenges H E F vk inst ms)
+    (hbad : ch.trash ∈ badTrashAll (extractEnv (P := P) C τ N ms ρ ch.user inst)
+      C.cs C.n) :
+    Outcome (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
+      (P := P) base)) E C F vk τ N inst ms ρ ch :=
+  outcome_of_badChallenge _ E C F vk τ N inst ms ρ ch
+    (badChallenge_of_mem_badTrashAll base E C F vk τ N inst ms ρ H ch hK hch hbad)
+
+/-- Membership in unguarded `badY` gives `Outcome` (bad challenge), with the `yBad` length
+    guard on the extracted environment. -/
+theorem outcome_of_mem_badY
+    (base : Pending p G₁ G₂ Gₜ)
+    (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (N : ℕ)
+    (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) (ρ : Reps (P := P) τ N ms)
+    (H : Hash) (ch : Challenges (Fr p))
+    (hK : KeyOf (P := P) C F τ N vk)
+    (hch : ch = Abs.challenges H E F vk inst ms)
+    (hguard : (flatIdentities (extractEnv (P := P) C τ N ms ρ ch.user inst)
+      C ρ.poly ch).length ≤ idBound C)
+    (hbad : ch.y ∈ badY (extractEnv (P := P) C τ N ms ρ ch.user inst).ω C.n
+      (flatIdentities (extractEnv (P := P) C τ N ms ρ ch.user inst) C ρ.poly ch)) :
+    Outcome (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
+      (P := P) base)) E C F vk τ N inst ms ρ ch :=
+  outcome_of_badChallenge _ E C F vk τ N inst ms ρ ch
+    (badChallenge_of_mem_badY base E C F vk τ N inst ms ρ H ch hK hch hguard hbad)
+
+/-- Membership in unguarded `badX` gives `Outcome` (bad challenge), with the `xBad` guard on
+    the extracted environment. -/
+theorem outcome_of_mem_badX
+    (base : Pending p G₁ G₂ Gₜ)
+    (E : VerifierEnv p G₁ G₂ Gₜ) (C : Circuit (Fr p)) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (N : ℕ)
+    (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) (ρ : Reps (P := P) τ N ms)
+    (H : Hash) (ch : Challenges (Fr p))
+    (hK : KeyOf (P := P) C F τ N vk)
+    (hch : ch = Abs.challenges H E F vk inst ms)
+    (hguard : IsPrimitiveRoot (extractEnv (P := P) C τ N ms ρ ch.user inst).ω C.n ∧
+      ((combine (flatIdentities (extractEnv (P := P) C τ N ms ρ ch.user inst)
+          C ρ.poly ch) ch.y - (X ^ C.n - 1) *
+        recombine C.n (limbPolys C F ρ.poly))).natDegree ≤ residualBound C F N)
+    (hbad : ch.x ∈ badX (extractEnv (P := P) C τ N ms ρ ch.user inst).ω C.n
+      (combine (flatIdentities (extractEnv (P := P) C τ N ms ρ ch.user inst)
+        C ρ.poly ch) ch.y) (limbPolys C F ρ.poly)) :
+    Outcome (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
+      (P := P) base)) E C F vk τ N inst ms ρ ch :=
+  outcome_of_badChallenge _ E C F vk τ N inst ms ρ ch
+    (badChallenge_of_mem_badX base E C F vk τ N inst ms ρ H ch hK hch hguard hbad)
+
 end Midfall.Security.Assembly
