@@ -2,6 +2,7 @@ import MidfallSecurity.Assembly.Bad
 import MidfallSecurity.Assembly.Identities
 import MidfallSecurity.Opening.Abs
 import MidfallSecurity.Core.Key
+import Midfall.Proofs.Quotient.Chunks
 
 /-!
 # Assembly.AbsSound: glue between the layer bad sets and `Layers.BadChallenge`
@@ -713,5 +714,192 @@ theorem groupedOfAbs_eq_openingGrouped (E : VerifierEnv p G₁ G₂ Gₜ)
     V.ids.toList V.queries V.sets hA'.identities hclaims' hA'.grouped]
   exact groupedOfSets_eq_ofAbs V V.sets V.queries
     (fun k => queryPoly C F vk chC polys V.ids.toList k) rfl rfl
+
+
+/-! ## Size bounds for the opening guards -/
+
+private theorem divCeil_le_self {a b : ℕ} (hb : 1 ≤ b) : divCeil a b ≤ a := by
+  unfold divCeil
+  rcases Nat.eq_zero_or_pos a with rfl | ha
+  · rw [Nat.zero_add, Nat.div_eq_of_lt (by omega)]
+  · refine Nat.div_le_of_le_mul ?_
+    have h1 := Nat.mul_le_mul ha hb
+    zify [show 1 ≤ a + b by omega] at *
+    nlinarith
+
+private theorem length_le_flatten_of_nonempty {α : Type} :
+    ∀ l : List (List α), (∀ x ∈ l, x.length ≠ 0) → l.length ≤ l.flatten.length
+  | [], _ => by simp
+  | x :: xs, h => by
+    have hx : x.length ≠ 0 := h x List.mem_cons_self
+    have hxs := length_le_flatten_of_nonempty xs (fun y hy => h y (List.mem_cons_of_mem x hy))
+    have hpos : 1 ≤ x.length := Nat.one_le_iff_ne_zero.mpr hx
+    simp only [List.flatten_cons, List.length_append, List.length_cons]
+    omega
+
+/-- The number of helper commitments of a lookup is at most its input count. -/
+theorem helperCount_le_input (vk : VerifyingKey (Fr p) G₁)
+    (L : LogupBatchedArgument (Fr p)) :
+    helperCount vk.csDegree L ≤ L.inputExpressions.size := by
+  unfold helperCount
+  cases hck : L.chunkByDegree vk.csDegree with
+  | error _ => exact Nat.zero_le _
+  | ok c =>
+    have hok := Midfall.Proofs.Quotient.chunkByDegree_ok hck
+    have hflat := chunkByDegree_flatten hck
+    have hne : ∀ xs ∈ c.inputExpressionChunks.toList.map Array.toList, xs.length ≠ 0 := by
+      intro xs hxs
+      obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp hxs
+      have hi' : i < c.inputExpressionChunks.toList.length := by simpa using hi
+      let x : Array (Array (Expression (Fr p))) := c.inputExpressionChunks.toList.get ⟨i, hi'⟩
+      have hxmem : x ∈ c.inputExpressionChunks.toList := List.get_mem _ _
+      have hxarr : x ∈ c.inputExpressionChunks := Array.mem_toList_iff.mp hxmem
+      have hne0 : x.size ≠ 0 := hok.2 x hxarr
+      have hxs_eq : xs = x.toList := by
+        rw [← hget]
+        simp only [List.getElem_map]
+        congr 1
+      intro hzero
+      apply hne0
+      have hxlen : xs.length = x.size := by rw [hxs_eq]; simp
+      omega
+    have hlen := length_le_flatten_of_nonempty
+      (c.inputExpressionChunks.toList.map Array.toList) hne
+    have hflat' : (c.inputExpressionChunks.toList.map Array.toList).flatten.length =
+        L.inputExpressions.size := by rw [hflat]; simp
+    have hlen' : c.inputExpressionChunks.toList.length ≤ L.inputExpressions.size := by
+      rw [← hflat']; simpa using hlen
+    simpa [LogupChunkedArgument.numChunks, Array.length_toList] using hlen'
+
+/-- The permutation chunk count is at most the number of permutation columns. -/
+theorem permSets_le_columns (vk : VerifyingKey (Fr p) G₁) (hdeg : 3 ≤ vk.csDegree) :
+    permSets vk ≤ vk.cs.permutation.columns.size := by
+  unfold permSets Permutation.numChunksOf
+  exact divCeil_le_self (by omega)
+
+private theorem sum_map_const_nat {α : Type} (l : List α) (c : ℕ) :
+    (l.map fun _ => c).sum = l.length * c := by
+  induction l with
+  | nil => simp
+  | cons a l ih =>
+      rw [List.map_cons, List.sum_cons, ih, List.length_cons, Nat.add_mul, one_mul]
+      exact Nat.add_comm _ _
+
+private theorem permShape_length_le (vk : VerifyingKey (Fr p) G₁) :
+    (permShape (permSets vk) (blinding vk)).length ≤ 3 * permSets vk := by
+  unfold permShape
+  simp only [List.length_append, List.length_flatMap, List.length_map, List.length_cons,
+    List.length_nil, List.length_range, List.length_drop, List.length_reverse]
+  have h1 : ((List.range (permSets vk)).map fun _ : ℕ => 2).sum = 2 * permSets vk := by
+    rw [sum_map_const_nat]; simp [Nat.mul_comm]
+  rw [h1]
+  have h2 : ((List.range (permSets vk)).reverse.drop 1).length ≤ permSets vk := by
+    simp
+  omega
+
+private theorem lookupPart_length_le (vk : VerifyingKey (Fr p) G₁) :
+    (((List.range vk.cs.lookups.size).zip (helperCounts vk)).flatMap
+      (fun e => lookupShape e.1 e.2)).length ≤
+      (vk.cs.lookups.toList.map fun L => L.inputExpressions.size + 3).sum := by
+  rw [List.length_flatMap]
+  have hlen : (helperCounts vk).length = vk.cs.lookups.size := by
+    simp [helperCounts]
+  have hzlen : ((List.range vk.cs.lookups.size).zip (helperCounts vk)).length =
+      vk.cs.lookups.size := by simp [List.length_zip, hlen]
+  have hsum : (((List.range vk.cs.lookups.size).zip (helperCounts vk)).map
+      (fun e => (lookupShape e.1 e.2).length)).sum =
+      (((List.range vk.cs.lookups.size).zip (helperCounts vk)).map
+        (fun e => e.2 + 3)).sum := by
+    congr 1
+    apply List.map_congr_left
+    intro e he
+    unfold lookupShape
+    simp only [List.length_append, List.length_map, List.length_cons, List.length_nil,
+      List.length_range]
+    ring
+  rw [hsum]
+  have hmap : ((List.range vk.cs.lookups.size).zip (helperCounts vk)).map Prod.snd =
+      helperCounts vk :=
+    Midfall.Security.Abstract.RowIds.map_snd_zip_eq_right (by simp [List.length_zip, hlen])
+  have h1 : (((List.range vk.cs.lookups.size).zip (helperCounts vk)).map
+        (fun e => e.2 + 3)).sum =
+      ((helperCounts vk).map (· + 3)).sum := by
+    calc (((List.range vk.cs.lookups.size).zip (helperCounts vk)).map
+          (fun e => e.2 + 3)).sum
+        = ((((List.range vk.cs.lookups.size).zip (helperCounts vk)).map Prod.snd).map
+            (fun x => x + 3)).sum := by
+          rw [List.map_map]
+          rfl
+      _ = ((helperCounts vk).map (· + 3)).sum := by rw [hmap]
+  rw [h1]
+  simp only [helperCounts, List.map_map, Function.comp_def]
+  -- termwise helperCount ≤ inputExpressions.size
+  have hterm : ∀ (L : LogupBatchedArgument (Fr p)) (n : ℕ),
+      helperCount vk.csDegree L = n → n + 3 ≤ L.inputExpressions.size + 3 := by
+    intro L n hn
+    have := helperCount_le_input vk L
+    omega
+  -- induction on lookups list
+  have aux : ∀ l : List (LogupBatchedArgument (Fr p)),
+      ((l.map (fun L => helperCount vk.csDegree L + 3)).sum) ≤
+        (l.map (fun L => L.inputExpressions.size + 3)).sum := by
+    intro l
+    induction l with
+    | nil => simp
+    | cons L l ih =>
+      simp only [List.map_cons, List.sum_cons]
+      have := helperCount_le_input vk L
+      omega
+  simpa [Function.comp_def] using aux vk.cs.lookups.toList
+
+/-- The number of opening query shapes is at most `qBound C` for the key of `C`. -/
+theorem queryShape_length_le_qBound {C : Circuit (Fr p)} {F : Features} {τ : Fr p} {N : ℕ}
+    {vk : VerifyingKey (Fr p) G₁} (hK : KeyOf (P := P) C F τ N vk) :
+    (queryShape vk F).length ≤ qBound C := by
+  classical
+  have hcs : vk.cs = C.cs := hK.cs
+  have hdeg3 : 3 ≤ vk.csDegree := hK.shape.trace.degree
+  have hsigma : vk.permutation.commitments.size = vk.cs.permutation.columns.size :=
+    hK.shape.trace.counts.2.1
+  have hperm := permShape_length_le vk
+  have hcols := permSets_le_columns vk hdeg3
+  have hlook := lookupPart_length_le vk
+  -- unfold queryShape and qBound, rewrite vk.cs to C.cs
+  rw [hcs] at hsigma
+  rw [hcs] at hlook
+  unfold queryShape qBound
+  simp only [hcs, List.length_append, List.length_map, List.length_flatMap,
+    List.length_cons, List.length_nil, List.length_range, Array.length_toList]
+  -- Need account for filtered instance/fixed length via length_filter_le.
+  have hinst : (List.filter (fun q : Column × Rotation => decide (q.1.index < committedColumns F))
+      (C.cs.instanceQueries.toList)).length ≤ C.cs.instanceQueries.size := by
+    simpa using List.length_filter_le
+      (fun q : Column × Rotation => decide (q.1.index < committedColumns F))
+      (C.cs.instanceQueries.toList)
+  have hfixf : (List.filter (fun q : Column × Rotation =>
+      !C.cs.hasSimpleSelectorCol q.1.index) C.cs.fixedQueries.toList).length ≤
+      C.cs.fixedQueries.size := by
+    simpa using List.length_filter_le
+      (fun q : Column × Rotation => !C.cs.hasSimpleSelectorCol q.1.index)
+      (C.cs.fixedQueries.toList)
+  have hsigma_eq : vk.permutation.commitments.size =
+      C.cs.permutation.columns.size := hsigma
+  have hpermC : (permShape (permSets vk) (blinding vk)).length ≤
+      3 * C.cs.permutation.columns.size := by
+    rw [hcs] at hcols
+    omega
+  have hlookC : (((List.range C.cs.lookups.size).zip (helperCounts vk)).flatMap
+      (fun e => lookupShape e.1 e.2)).length ≤
+      (C.cs.lookups.toList.map fun L => L.inputExpressions.size + 3).sum := hlook
+  have hlookC' : (((List.range C.cs.lookups.size).zip (helperCounts vk)).map
+      (fun e => (lookupShape e.1 e.2).length)).sum ≤
+      (C.cs.lookups.toList.map fun L => L.inputExpressions.size + 3).sum := by
+    simpa [List.length_flatMap] using hlookC
+  have htotal := hinst
+  have hselfix := hfixf
+  have hreg := hpermC
+  have hsig := hsigma_eq
+  have hlook' := hlookC'
+  omega
 
 end Midfall.Security.Assembly

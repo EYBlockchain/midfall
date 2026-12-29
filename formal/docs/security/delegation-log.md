@@ -199,3 +199,8 @@ everything over its commit. Not merged; the worktrees are kept.
   `linComOf_eq_absLinComOf`, `linEvalOf_toList`, and
   `groupedOfAbs_eq_openingGrouped` (turning an `Abs.AcceptsZS` value into `openingGrouped`).
 
+- Proved `queryShape_length_le_qBound` in `Assembly/AbsSound.lean`, with helpers
+  `divCeil_le_self`, `length_le_flatten_of_nonempty`, `helperCount_le_input`,
+  `permSets_le_columns`, `permShape_length_le`, `lookupPart_length_le`, `sum_map_const_nat`.
+  This bounds the number of opening claims by `qBound C`, the input to the opening guard bounds.
+
