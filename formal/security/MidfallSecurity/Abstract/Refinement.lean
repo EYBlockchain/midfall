@@ -171,12 +171,51 @@ theorem verify_refines_abs (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Fe
   have hlast := hlast rfl rfl
   have hqs := queries_row E F vk inst hE hk rd hpts hev qs hR.lin
   obtain ⟨hfx, ⟨ie, hie1, hie2⟩, hae, hpc, hpe, hle, hte⟩ := algebraOf_named vk F inst hk rd hev
-  obtain ⟨sets, hg, hfresh, hfe, hfc, hvv⟩ := opening_rows E F hE qs a b c t₁ t₂ t₃ t₄ hA hB hC
-  have hpair := pairing_row E F τ a b c t₃ t₄ hC ((pairing_iff τ params hs c.dual).1 hR.check)
   obtain ⟨bf, hbf, -⟩ := hk.blinding
   have hx' : rd.x = (Abs.challenges H E F vk inst ms).x := hx
   have huser : (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd).challenges =
       (Abs.challenges H E F vk inst ms).user := Array.toList_inj.1 hu
+  have ht := rowLin_traceShape vk F rd
+  have ha := rowLin_algebraShape vk F inst rd hk.trace
+  have hc : (if F.committedInstances then (solCommitted : Array (Array G₁))
+      else arrayReplicate (solInstances inst).size (#[] : Array G₁)).size = 1 := by
+    rw [hk.trace.committed]; rfl
+  have hclaims : Formulas.claimsOf vk F (Abs.challenges H E F vk inst ms).x
+      (Abs.parse vk F ms)
+      (Abs.linComOf vk (Abs.challenges H E F vk inst ms).x
+        (Abs.challenges H E F vk inst ms).y (Abs.parse vk F ms).limbs ids)
+      (Abs.linEvalOf (Abs.challenges H E F vk inst ms).y ids) = some (Abs.claimsOf qs) := by
+    sorry
+  have hslots : qs.toList.map (fun q => slotOf q.commitment) =
+      (queryShape vk F).map (·.1) := by
+    have hseen := (linearizeVia_queries (chunkPartials := rustPartials (p := p)) (F := F)
+      (tr := traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd)
+      (rowLin_traceShape vk F rd)
+      (rowLin_algebraShape vk F inst rd hk.trace) hc hR.lin).1
+    have h := congrArg (List.map Prod.fst) hseen
+    simpa [List.map_map, Function.comp_def, seen, shapeAt] using h
+  have hbeq : ∀ q1 ∈ qs.toList, ∀ q2 ∈ qs.toList,
+      kzgCommitBeq (G₂ := G₂) (Gₜ := Gₜ) q1.commitment q2.commitment =
+        decide (slotOf q1.commitment = slotOf q2.commitment) := by
+    sorry
+  have hcom : ∀ q1 ∈ qs.toList, ∀ q2 ∈ qs.toList,
+      slotOf q1.commitment = slotOf q2.commitment →
+      Opening.refVal q1.commitment = Opening.refVal q2.commitment := by
+    sorry
+  have hlab' : ∀ q ∈ qs.toList, Opening.LabelsCover q.commitment := by
+    intro q hq
+    obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hq
+    have hk' : k < qs.size := by simpa using hk
+    exact linearize_labelsCover E F vk inst (traceOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk rd)
+      (algebraOf (Midfall.Gen.ProtocolPlan.ofKey vk F) vk inst rd) qs ht ha hc hR.lin ⟨k, hk'⟩
+  obtain ⟨sets, hsets, hlen, hfresh, hfe, hfc, hvv, hwf⟩ :=
+    opening_rows E F hE vk (Abs.challenges H E F vk inst ms).x (Abs.parse vk F ms)
+      (Abs.linComOf vk (Abs.challenges H E F vk inst ms).x
+        (Abs.challenges H E F vk inst ms).y (Abs.parse vk F ms).limbs ids)
+      (Abs.linEvalOf (Abs.challenges H E F vk inst ms).y ids)
+      qs a b c t₁ t₂ t₃ t₄ hA hB hC hclaims hslots hbeq hcom hlab'
+  have hpair := pairing_row E F τ a b c t₃ t₄ hC hwf
+    ((pairing_iff τ params hs c.dual).1 hR.check)
   -- The identity values, in the form of `identities_eq`.
   have hids' := hids
   rw [hie1, hae, hpe, hle, hte, huser] at hids'
@@ -211,10 +250,10 @@ theorem verify_refines_abs (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Fe
       identities := hI.1
       linEval := rfl
       linCom := rfl
-      queries := by sorry
-      grouped := by sorry
+      queries := by simpa using hclaims
+      grouped := by simpa using hsets
       x3Fresh := by rw [← hx3]; exact hfresh
-      fEval := by sorry
+      fEval := by rw [← hx1, ← hx2, ← hx3, ← hq]; exact hfe
       finalCom := by rw [← hx4, ← hx1, ← hf]; exact hfc
       v := by rw [← hx4, ← hq]; exact hvv
       pairing := by rw [← hpi, ← hx3]; exact hpair
