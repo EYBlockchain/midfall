@@ -765,4 +765,36 @@ theorem refProtocol_core
     rw [hpoly]
     exact hroot.1
 
+
+/-! ## The game round counts -/
+
+/-- The user-challenge count of `Layers.Bad` equals the sum of per-phase challenge counts under
+    `KeyShape`'s challenge-size field. -/
+theorem uLenOf_eq_sum_phaseChallenges' {F : Type} (cs : ConstraintSystem F)
+    (hs : cs.challengePhase.size = cs.numChallenges) :
+    uLenOf cs = (cs.phases.map (fun ph => phaseChallenges cs ph)).sum := by
+  simp only [uLenOf, userIdxOf, List.length_flatMap]
+  refine congrArg List.sum (List.map_congr_left ?_)
+  intro ph _
+  exact (phaseChallenges_eq_gen_length cs hs ph).symm
+
+/-- The protocol's number of squeezes is the circuit's round count `roundsC` under `KeyOf`. -/
+theorem squeezeCount_eq_roundsC (C : Circuit (Fr p)) (vk : VerifyingKey (Fr p) G₁)
+    (F : Features) (hcs : vk.cs = C.cs)
+    (hs : vk.cs.challengePhase.size = vk.cs.numChallenges) :
+    squeezeCount vk F = roundsC (p := p) C := by
+  have hs' : C.cs.challengePhase.size = C.cs.numChallenges := by simpa [hcs] using hs
+  have hu : uLenOf C.cs = (C.cs.phases.map (fun ph => phaseChallenges C.cs ph)).sum :=
+    uLenOf_eq_sum_phaseChallenges' C.cs hs'
+  unfold squeezeCount Abstract.rounds roundsC
+  rw [hcs]
+  simp only [List.map_append, List.sum_append, List.map_map, Function.comp_def]
+  have hfix : (([(0, 1), (C.cs.lookups.size, 2),
+      (permSets vk + ((helperCounts vk).map (· + 1)).sum, 1),
+      (C.cs.trashcans.size, 1), (quotientLimbs vk F, 1),
+      ((evalReads vk F).length, 2), (1, 1), (pointSetCount vk F, 1), (1, 0)] :
+        List (ℕ × ℕ)).map Prod.snd).sum = 10 := by
+    simp [List.sum_cons]
+  rw [hfix, hu]
+
 end Midfall.Security.Assembly
