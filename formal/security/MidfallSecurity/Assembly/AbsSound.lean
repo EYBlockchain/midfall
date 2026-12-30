@@ -308,7 +308,7 @@ theorem satisfied_of_layer_sound
 
 /-- **S6/S7: from an accepted abstract state (`Abs.AcceptsZS`) and the evaluation data, the
     layer hypotheses and `Circuit.Satisfied` follow** once the named challenges avoid their
-    unguarded layer bad sets.  This wires `identities_abs_of_delta` into the layer theorems. -/
+    unguarded layer bad sets.  This wires `identities_abs` into the layer theorems. -/
 theorem satisfied_of_abs
     {E : VerifierEnv p G₁ G₂ Gₜ} {F : Features} {τ : Fr p} {N : ℕ}
     {vk : VerifyingKey (Fr p) G₁}
@@ -345,7 +345,7 @@ theorem satisfied_of_abs
         (Midfall.Security.Logup.lookupRows C ch.user inst (extract (P := P) C τ N ms ρ) (cl l))
         ch.θ (fun i => (ρ.poly (idxLookupMC C l.1)).eval (C.ω ^ i))) :
     C.Satisfied ch.user inst (extract (P := P) C τ N ms ρ) := by
-  have hids := identities_abs_of_delta E F vk τ ch inst pr V C N ms ρ env hA hK hD hfixSize hms
+  have hids := identities_abs E F vk τ ch inst pr V C N ms ρ env hA hK hD hfixSize hms
     hpr henv hqLimbs hForms hxPower htag hlinEval
   obtain ⟨hlin, hcheck, -⟩ := hids
   subst henv

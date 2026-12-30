@@ -1872,34 +1872,9 @@ theorem lookup_sound_of_vanishes
     · exact Or.inr (Or.inr (Set.mem_iUnion.mpr ⟨l, hβ⟩))
 
 /-- **The identity values of `Formulas.identitiesOf` are the flat list of
-`identityEntries`.**  (Helper for `identities_abs`: the formula-to-polynomial comparison of the
-four families, isolated so that the assembly can also replace it by a direct characterisation of
-`Formulas.identitiesOf`.)  The statement is the exact equality needed by
-`hcheck_of_identities`; its proof is the remaining piece reported by W7.S5. -/
-theorem identities_values
-    (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : VerifyingKey (Fr p) G₁)
-    (τ : Fr p) (ch : Challenges (Fr p)) (inst : Array (Fr p))
-    (pr : Abs.Proof (Fr p) G₁) (V : Abs.Values (Fr p) G₁)
-    (C : Circuit (Fr p)) (N : ℕ) (ms : List (Msg (Fr p) G₁))
-    (ρ : Reps (P := P) τ N ms) (env : PolyEnv (Fr p))
-    (hK : KeyOf (P := P) C F τ N vk)
-    (hfixSize : vk.fixedCommitments.size ≤ C.cs.numFixedColumns)
-    (hms : ms.map Msg.slot = schedule vk F)
-    (hpr : pr = Abs.parse vk F ms)
-    (henv : env = extractEnv (P := P) C τ N ms ρ ch.user inst)
-    (hqLimbs : quotientLimbsC C F = quotientLimbs vk F)
-    (hids : Formulas.identitiesOf E.delta vk F inst ch pr.evals = some V.ids.toList)
-    (hForms : FormsEnv C vk F inst ch pr env ρ.poly)
-    (hx : ch.x ^ vk.n ≠ 1) :
-    V.ids.toList = identityEntries env C.cs ch.x
-      (permIdentitiesC env C ρ.poly ch) (lookupIdentitiesC env C ρ.poly ch)
-      ch.trash (fun i => ρ.poly (idxTrashC C i)) := by
-  sorry
-
-/-- **The identity values of `Formulas.identitiesOf` are the flat list of
 `identityEntries`**, with the required `DeltaOf` hypothesis relating the environment's delta to
 the circuit's. -/
-theorem identities_values_of_delta
+theorem identities_values
     (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : VerifyingKey (Fr p) G₁)
     (τ : Fr p) (ch : Challenges (Fr p)) (inst : Array (Fr p))
     (pr : Abs.Proof (Fr p) G₁) (V : Abs.Values (Fr p) G₁)
@@ -2083,54 +2058,9 @@ theorem identities_abs_of_list
   ⟨hlin, hcheck_of_identities C vk F ch env polys arr linVal hfixed hids hVE hlinEval htag,
     hids⟩
 
-/-- **`identities_abs`: from an accepted abstract state and the evaluation data of the proof,
-the layer B quotient hypotheses and the identity list equality.**  The two conclusions are
-exactly what the S6 assembly hands to `vanishing_layer_sound` (`hlin` and `hcheck`) and to the
-permutation and lookup layers (which take the zero-on-rows consequences after `vanishing_layer_sound`
-and use `perm_sound_of_vanishes` / `lookup_sound_of_vanishes`).
-
-The hypothesis `hlinEval` is the truth of the linearisation claim: the own polynomial
-`linPolyOf` of the identities and limbs evaluates at `x` to `V.linEval` (the opening claim of the
-linearisation query).  `htag` bounds the gate tags by the key's fixed commitments. -/
-theorem identities_abs
-    (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : VerifyingKey (Fr p) G₁)
-    (τ : Fr p) (ch : Challenges (Fr p)) (inst : Array (Fr p))
-    (pr : Abs.Proof (Fr p) G₁) (V : Abs.Values (Fr p) G₁)
-    (C : Circuit (Fr p)) (N : ℕ) (ms : List (Msg (Fr p) G₁))
-    (ρ : Reps (P := P) τ N ms) (env : PolyEnv (Fr p))
-    (hA : Abs.AcceptsZS E F vk τ ch inst pr V)
-    (hK : KeyOf (P := P) C F τ N vk)
-    (hfixSize : vk.fixedCommitments.size ≤ C.cs.numFixedColumns)
-    (hms : ms.map Msg.slot = schedule vk F)
-    (hpr : pr = Abs.parse vk F ms)
-    (henv : env = extractEnv (P := P) C τ N ms ρ ch.user inst)
-    (hqLimbs : quotientLimbsC C F = quotientLimbs vk F)
-    (hForms : FormsEnv C vk F inst ch pr env ρ.poly)
-    (hx : ch.x ^ vk.n ≠ 1)
-    (htag : ∀ g ∈ C.cs.gates.toList, ∀ P ∈ g.polys.toList, ∀ s,
-      Midfall.Spec.firstSimple g = some s → s.index < vk.fixedCommitments.size)
-    (hlinEval : (linPolyOf C F vk ch ρ.poly V.ids.toList).eval ch.x = V.linEval) :
-    Vanishing.SelectorsLinear C.cs ∧
-      QuotientCheck C.n (combine (flatIdentities env C ρ.poly ch) ch.y)
-        (limbPolys C F ρ.poly) ch.x ∧
-      V.ids.toList = identityEntries env C.cs ch.x
-        (permIdentitiesC env C ρ.poly ch) (lookupIdentitiesC env C ρ.poly ch)
-        ch.trash (fun i => ρ.poly (idxTrashC C i)) := by
-  have hlin : Vanishing.SelectorsLinear C.cs := selectorsLinear_of_core C hK.selectors
-  have hVids := identities_values E F vk τ ch inst pr V C N ms ρ env hK hfixSize hms hpr henv
-    hqLimbs hA.identities hForms hx
-  have hVE : V.linEval = linEvalOf ch V.ids.toList := by
-    rw [linEvalOf_eq_linEvalFormula]
-    exact hA.linEval
-  have hfixed : env.fixed = C.fixedPoly := by
-    rw [henv]
-    rfl
-  exact identities_abs_of_list C vk F ch env ρ.poly V.ids V.linEval hlin hfixed hVids hVE
-    hlinEval htag
-
 /-- **`identities_abs`, with `DeltaOf E C`.**  Same as `identities_abs` with the missing relation
 between the environment's delta and the circuit's (proposal C27). -/
-theorem identities_abs_of_delta
+theorem identities_abs
     (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : VerifyingKey (Fr p) G₁)
     (τ : Fr p) (ch : Challenges (Fr p)) (inst : Array (Fr p))
     (pr : Abs.Proof (Fr p) G₁) (V : Abs.Values (Fr p) G₁)
@@ -2156,7 +2086,7 @@ theorem identities_abs_of_delta
         (permIdentitiesC env C ρ.poly ch) (lookupIdentitiesC env C ρ.poly ch)
         ch.trash (fun i => ρ.poly (idxTrashC C i)) := by
   have hlin : Vanishing.SelectorsLinear C.cs := selectorsLinear_of_core C hK.selectors
-  have hVids := identities_values_of_delta E F vk τ ch inst pr V C N ms ρ env hK hD hfixSize
+  have hVids := identities_values E F vk τ ch inst pr V C N ms ρ env hK hD hfixSize
     hms hpr henv hqLimbs hA.identities hForms hx
   have hVE : V.linEval = linEvalOf ch V.ids.toList := by
     rw [linEvalOf_eq_linEvalFormula]
