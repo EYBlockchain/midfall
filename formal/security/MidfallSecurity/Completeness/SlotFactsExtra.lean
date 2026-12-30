@@ -7,6 +7,7 @@ namespace Midfall.Security.Completeness
 open Midfall Midfall.Halo2 Midfall.Lowering Midfall.Reference Midfall.Reference.Schedule
 open Midfall.Security.Abstract Midfall.Security.Assembly
 open Polynomial
+open Midfall.Gen (ProtocolPlan)
 
 variable {p : ℕ} [Fact (Nat.Prime p)] {G₁ G₂ Gₜ : Type}
   [Group G₁] [Group G₂] [Group Gₜ]
@@ -535,5 +536,240 @@ theorem slotCommit_advice (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Fea
       rw [hget] at hcom
       have hf : f = h.advice col := Option.some.inj hcom
       rw [← hbind, hf]
+
+theorem rotateOmega_value_int (d : EvaluationDomain (Fr p)) (x : Fr p) (r : Rotation) :
+    d.rotateOmega x (.value r.int) = d.rotateOmega x r := by
+  rfl
+
+theorem mapIdx_flatten_eq_zip {α : Type} (g : ℕ → ℕ → List α) :
+    ∀ (ns : List ℕ) (k : ℕ),
+      ((ns.mapIdx fun i n => g (k + i) n).flatten =
+        ((List.range' k ns.length).zip ns).flatMap fun e => g e.1 e.2) := by
+  intro ns
+  induction ns with
+  | nil => intro k; simp
+  | cons a t ih =>
+    intro k
+    rw [List.mapIdx_cons, List.flatten_cons, List.length_cons, List.range'_succ]
+    rw [List.zip_cons_cons, List.flatMap_cons]
+    simp only [Nat.add_zero]
+    congr 1
+    have h2 : (t.mapIdx fun i n => g (k + (i + 1)) n) =
+        (t.mapIdx fun i n => g ((k + 1) + i) n) := by
+      apply List.mapIdx_eq_mapIdx_iff.mpr
+      intro i hi
+      have hidx : k + (i + 1) = (k + 1) + i := by omega
+      rw [hidx]
+    rw [h2, ih (k+1)]
+
+theorem rotateOmega_value_zero (d : EvaluationDomain (Fr p)) (x : Fr p) :
+    d.rotateOmega x (.value 0) = x := by
+  have h := rotateOmega_value_int d x Rotation.cur
+  simpa [Rotation.int, rotateOmega_cur] using h
+
+theorem evalsAt_eq_plan_eval (F : Features) (vk : VerifyingKey (Fr p) G₁)
+    (h : Honest C N) (inst : Array (Fr p)) (ch : Challenges (Fr p)) (τ : Fr p)
+    (hk : KeyOf (P := P) C F τ N vk) :
+    ((ProtocolPlan.ofKey vk F).evals.map (fun e : CommitSlot × Int =>
+      (slotPoly C h (linPoly F vk C h inst ch) (.onePiece e.1 (1 : G₁))).eval
+        (vk.domain.rotateOmega ch.x (.value e.2)))) = evalsAt F vk C h ch.x := by
+  let val : CommitSlot × Int → Fr p := fun e =>
+    (slotPoly C h (linPoly F vk C h inst ch) (.onePiece e.1 (1 : G₁))).eval
+      (vk.domain.rotateOmega ch.x (.value e.2))
+  let P : ProtocolPlan := ProtocolPlan.ofKey vk F
+  change P.evals.map val = evalsAt F vk C h ch.x
+  unfold evalsAt
+  rw [ProtocolPlan.evals]
+  simp only [List.map_append, List.map_map]
+  have hinst :
+      List.map (val ∘ fun q : ℕ × Int => (CommitSlot.instance_ 0 q.1, q.2))
+          P.instanceQueries =
+        List.map (fun x => 0)
+          (List.filter (fun q => decide (q.1.index < committedColumns F))
+            vk.cs.instanceQueries.toList) := by
+    simp [P, ProtocolPlan.ofKey, Gen.queryKeys, List.filter_map, List.map_map,
+      Function.comp_def, val, slotPoly]
+  have hadv :
+      List.map (val ∘ fun q : ℕ × Int => (CommitSlot.advice 0 q.1, q.2))
+          P.adviceQueries =
+        List.map (fun q => eval (vk.domain.rotateOmega ch.x q.2) (h.advice q.1.index))
+          vk.cs.adviceQueries.toList := by
+    simp [P, ProtocolPlan.ofKey, Gen.queryKeys, List.map_map, Function.comp_def, val,
+      slotPoly, rotateOmega_value_int]
+  have hfix :
+      List.map (val ∘ fun q : ℕ × Int => (CommitSlot.fixed q.1, q.2)) P.fixedQueries =
+        List.map (fun q => eval (vk.domain.rotateOmega ch.x q.2) (C.fixedPoly q.1.index))
+          (List.filter (fun q => !vk.cs.hasSimpleSelectorCol q.1.index)
+            vk.cs.fixedQueries.toList) := by
+    simp [P, ProtocolPlan.ofKey, Gen.queryKeys, List.filter_map, List.map_map,
+      Function.comp_def, val, slotPoly, rotateOmega_value_int]
+  have hcols : vk.permutation.commitments.size = vk.cs.permutation.columns.size := by
+    simpa [hk.cs] using hk.shape.trace.counts.2.1
+  have hsig :
+      List.map (val ∘ fun i => (CommitSlot.sigma i, 0)) (List.range P.permColumns) =
+        List.map (fun j => eval ch.x (C.sigmaPoly j))
+          (List.range vk.permutation.commitments.size) := by
+    simp only [P, ProtocolPlan.ofKey, List.map_map, Function.comp_def]
+    rw [← hcols]
+    simp [val, slotPoly, rotateOmega_value_zero]
+  have rot_next : vk.domain.rotateOmega ch.x (.value 1) =
+      vk.domain.rotateOmega ch.x Rotation.next := by
+    have h := rotateOmega_value_int vk.domain ch.x Rotation.next
+    simpa [Rotation.int] using h
+  have hlast_row : Permutation.negI32 (Permutation.asI32 (blinding vk + 1)) =
+      -((blinding vk + 1 : ℕ) : Int) :=
+    Midfall.Proofs.Algebra.Stages.lastRow_int (Midfall.Proofs.blinding_le vk)
+  have hperm :
+      List.map val (P.permEvals 0 P.permSets) =
+        List.flatMap
+          (fun i =>
+            [eval ch.x (h.prod i), eval (vk.domain.rotateOmega ch.x Rotation.next) (h.prod i)] ++
+              if i + 1 < permSets vk then
+                [eval
+                    (vk.domain.rotateOmega ch.x
+                      (Rotation.value (Permutation.negI32 (Permutation.asI32 (blinding vk + 1)))))
+                    (h.prod i)]
+              else [])
+          (List.range (permSets vk)) := by
+    have hPset : P.permSets = permSets vk := rfl
+    have hPlast : P.rotationLast = blinding vk + 1 := rfl
+    rw [hPset, Midfall.Proofs.Algebra.Stages.permEvals_eq P (permSets vk) 0]
+    simp only [Nat.zero_add, List.map_flatten]
+    rw [← List.flatMap_def, List.flatMap_map]
+    apply List.flatMap_congr
+    intro i hi
+    by_cases hlast : i + 1 < permSets vk
+    · simp [val, slotPoly, Midfall.Proofs.Algebra.Stages.permNames, hPlast, rotateOmega_value_zero,
+        rot_next, hlast_row, hlast]
+    · simp [val, slotPoly, Midfall.Proofs.Algebra.Stages.permNames, hPlast, rotateOmega_value_zero,
+        rot_next, hlast_row, hlast]
+  have htrash :
+      List.map (val ∘ fun i => (CommitSlot.trash 0 i, 0)) (List.range P.trash) =
+        List.map (fun i => eval ch.x (h.trash i)) (List.range vk.cs.trashcans.size) := by
+    simp [P, ProtocolPlan.ofKey, List.map_map, Function.comp_def, val, slotPoly, rotateOmega_value_zero]
+  have hlook :
+      List.map val (ProtocolPlan.lookupEvals 0 P.helpers) =
+        List.flatMap
+          (fun e : ℕ × ℕ =>
+            [eval ch.x (h.mult e.1)] ++
+              (List.range e.2).map (fun j => eval ch.x (h.helper e.1 j)) ++
+              [eval ch.x (h.acc e.1),
+                eval (vk.domain.rotateOmega ch.x Rotation.next) (h.acc e.1)])
+          ((List.range vk.cs.lookups.size).zip (helperCounts vk)) := by
+    have hPh : P.helpers = helperCounts vk := rfl
+    rw [hPh, Midfall.Proofs.Algebra.Stages.lookupEvals_eq]
+    simp only [Nat.zero_add]
+    rw [List.map_flatten]
+    have hmapidx : (List.map (List.map val)
+        ((helperCounts vk).mapIdx fun i n =>
+          Midfall.Proofs.Algebra.Stages.lookupEvalNames i n)) =
+        ((helperCounts vk).mapIdx fun i n =>
+          List.map val (Midfall.Proofs.Algebra.Stages.lookupEvalNames i n)) := by
+      apply List.ext_getElem
+      · simp
+      · intro k h1 h2
+        simp
+    rw [hmapidx]
+    have hzip := mapIdx_flatten_eq_zip (fun i n =>
+      List.map val (Midfall.Proofs.Algebra.Stages.lookupEvalNames i n))
+      (helperCounts vk) 0
+    simp only [Nat.zero_add] at hzip
+    rw [hzip]
+    have hlen : (helperCounts vk).length = vk.cs.lookups.size := by simp [helperCounts]
+    rw [hlen, ← List.range_eq_range']
+    apply List.flatMap_congr
+    intro e he
+    simp [val, slotPoly, Midfall.Proofs.Algebra.Stages.lookupEvalNames, rotateOmega_value_zero,
+      rot_next, List.map_map, Function.comp_def]
+  rw [hinst, hadv, hfix, hsig, hperm, hlook, htrash]
+
+
+theorem evalNamed_eq_val_of_map (P : ProtocolPlan) (rd : Midfall.Proofs.Algebra.Stages.Reads (Fr p) G₁)
+    (val : CommitSlot × Int → Fr p) (x : CommitSlot × Int)
+    (hmap : P.evals.map val = rd.evals) (hx : x ∈ P.evals) :
+    rd.evalNamed P x.1 x.2 = val x := by
+  unfold Midfall.Proofs.Algebra.Stages.Reads.evalNamed
+  rw [← hmap]
+  have hidx : P.evals.idxOf x < P.evals.length := List.idxOf_lt_length_of_mem hx
+  have hlen : P.evals.idxOf x < (P.evals.map val).length := by simpa using hidx
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlen, List.getElem_map]
+  simp only [Option.getD_some]
+  rw [List.getElem_idxOf hidx]
+
+theorem slotEval_honest (F : Features) (vk : VerifyingKey (Fr p) G₁)
+    (h : Honest C N) (inst : Array (Fr p)) (ch : Challenges (Fr p)) (τ : Fr p)
+    (hk : KeyOf (P := P) C F τ N vk)
+    (slot : CommitSlot) (rot : Rotation)
+    (hs : (some slot, rot) ∈ queryShape vk F) :
+    Formulas.slotEval vk F (evalsAt F vk C h ch.x) slot rot =
+      some ((slotPoly C h (linPoly F vk C h inst ch) (.onePiece slot (1 : G₁))).eval
+        (vk.domain.rotateOmega ch.x rot)) := by
+  let val : CommitSlot × Int → Fr p := fun e =>
+    (slotPoly C h (linPoly F vk C h inst ch) (.onePiece e.1 (1 : G₁))).eval
+      (vk.domain.rotateOmega ch.x (.value e.2))
+  let P : ProtocolPlan := ProtocolPlan.ofKey vk F
+  let rd : Midfall.Proofs.Algebra.Stages.Reads (Fr p) G₁ :=
+    { pts := [], evals := evalsAt F vk C h ch.x, qEvals := [], user := [],
+      theta := 0, beta := 0, gamma := 0, trash := 0, y := 0, x := 0,
+      x1 := 0, x2 := 0, x3 := 0, x4 := 0 }
+  have hmap : P.evals.map val = rd.evals := by
+    simpa [P, val, rd] using evalsAt_eq_plan_eval F vk h inst ch τ hk
+  have hlen : rd.evals.length = P.evals.length := by
+    rw [← hmap, List.length_map]
+  have hEV := rowLin_slotEval_of_mem vk F hk.shape rd hlen slot rot hs
+  rw [hEV]
+  have hmem : (slot, rot.int) ∈ P.evals := by
+    have hcols : vk.permutation.commitments.size = vk.cs.permutation.columns.size := by
+      simpa [hk.cs] using hk.shape.trace.counts.2.1
+    have hperm := Midfall.Proofs.Algebra.Stages.evals_perm vk F hcols
+      (Midfall.Proofs.blinding_le vk)
+    have hq_mem : (some slot, rot.int) ∈
+        ((queryShape vk F).map fun q : QueryShape => (q.1, q.2.int)) := by
+      apply List.mem_map.mpr
+      exact ⟨(some slot, rot), hs, rfl⟩
+    have hmem_perm := (hperm.mem_iff).mpr hq_mem
+    rw [List.mem_append] at hmem_perm
+    rcases hmem_perm with hm | hs0
+    · rw [List.mem_map] at hm
+      obtain ⟨e, he, hpair⟩ := hm
+      obtain ⟨h1, h2⟩ := Prod.mk.inj hpair
+      have he1 : e.1 = slot := Option.some.inj h1
+      rw [← he1, ← h2]
+      exact he
+    · simp at hs0
+  have hval := evalNamed_eq_val_of_map P rd val (slot, rot.int) hmap hmem
+  rw [hval]
+  simp [val, rotateOmega_value_int]
+
+
+/-- The slot evaluation of the parsed honest proof is the honest slot polynomial at the
+    rotated challenge. -/
+theorem slotEval_parse_honest (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (inst : Array (Fr p))
+    (h : Honest C N) (ch : Challenges (Fr p))
+    (hk : KeyOf (P := P) C F τ N vk) (hI : IdentitiesHold E F vk h ch inst)
+    (hN : NoFailurePoint E F vk h ch inst)
+    (slot : CommitSlot) (rot : Rotation)
+    (hs : (some slot, rot) ∈ queryShape vk F) :
+    Formulas.slotEval vk F (Abs.parse vk F (honestMsgs (P := P) h τ)).evals slot rot =
+      some ((slotPoly C h (linPoly F vk C h inst ch) (.onePiece slot (1 : G₁))).eval
+        (vk.domain.rotateOmega ch.x rot)) := by
+  have hparse := parse_honestMsgs_of_s E H F vk τ inst h ch hk hI hN
+  have hev : (Abs.parse vk F (honestMsgs (P := P) h τ)).evals = evalsAt F vk C h ch.x := by
+    rw [hparse, hI.evals]
+  rw [hev]
+  exact slotEval_honest F vk h inst ch τ hk slot rot hs
+
+/-- The same, with the key's `τ` and obligations available while only the key shape is needed. -/
+theorem slotEval_honest_evalsAt (F : Features) (vk : VerifyingKey (Fr p) G₁)
+    (h : Honest C N) (inst : Array (Fr p)) (ch : Challenges (Fr p)) (τ : Fr p)
+    (hk : KeyOf (P := P) C F τ N vk)
+    (slot : CommitSlot) (rot : Rotation)
+    (hs : (some slot, rot) ∈ queryShape vk F) :
+    Formulas.slotEval vk F (evalsAt F vk C h ch.x) slot rot =
+      some ((slotPoly C h (linPoly F vk C h inst ch) (.onePiece slot (1 : G₁))).eval
+        (vk.domain.rotateOmega ch.x rot)) :=
+  slotEval_honest F vk h inst ch τ hk slot rot hs
+
 
 end Midfall.Security.Completeness
