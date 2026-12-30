@@ -15,10 +15,9 @@ import MidfallSecurity.Witness.FullCore
 # Assembly.Headline: the headline theorems (T1 to T12, BadSetsSmall, KnownSecretForgery)
 
 This file lists the headline results with their own binders (proposal C21).  At the present
-state of the work it contains the headlines whose proofs are closed without an owner decision:
-T1, T5, T6, T8 (both), T9 (both), T11, T12 and `BadSetsSmall`.  The remaining headlines T2, T3,
-T3', T4, T4' and T10 wait for the statement decisions C24-C31; they are deliberately not stated
-here as axioms or sorries.
+state it contains T1, T3, T3', T5, T6, T7, T8 (both), T9 (both), T10, T11, T12 and
+`BadSetsSmall`.  The remaining headlines T2 and T4/T4' are deliberately not stated here as axioms
+or sorries while their proofs are completed.
 -/
 
 set_option autoImplicit false
