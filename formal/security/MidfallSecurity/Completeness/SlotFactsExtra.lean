@@ -884,4 +884,265 @@ theorem linPoly_commit_eq_linComOf (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash)
   congr 1
 
 
+noncomputable def rawUntagged (y : Fr p) (ids : List (Option ℕ × Fr p)) : List (Fr p) :=
+  (List.range ids.length).map fun j =>
+    match ids[j]? with
+    | some (none, e) => y ^ (ids.length - 1 - j) * e
+    | _ => 0
+
+noncomputable def rawTagged (C : Circuit (Fr p)) (x y : Fr p)
+    (ids : List (Option ℕ × Fr p)) : List (Fr p) :=
+  (List.range ids.length).map fun j =>
+    match ids[j]? with
+    | some (some c, e) => (C.fixedPoly c).eval x * (y ^ (ids.length - 1 - j) * e)
+    | _ => 0
+
+noncomputable def rawWeightList (y : Fr p) (ids : List (Option ℕ × Fr p)) (c : ℕ) : Fr p :=
+  ((List.range ids.length).map fun j =>
+    match ids[j]? with
+    | some (some c', e) => if c' = c then y ^ (ids.length - 1 - j) * e else 0
+    | _ => 0).sum
+
+theorem linEvalOf_toArray_eq (y : Fr p) (ids : List (Option ℕ × Fr p)) :
+    Abs.linEvalOf y ids.toArray = -(rawUntagged y ids).sum := by
+  unfold Abs.linEvalOf rawUntagged
+  simp
+  rfl
+
+theorem list_sum_range_eq_local (n : ℕ) (f : ℕ → Fr p) :
+    ((List.range n).map f).sum = ∑ i ∈ Finset.range n, f i := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    rw [List.range_succ, List.map_append, List.sum_append, ih, Finset.sum_range_succ]
+    simp
+
+theorem list_sum_map_add_local {α : Type} (l : List α) (f g : α → Fr p) :
+    (l.map fun a => f a + g a).sum = (l.map f).sum + (l.map g).sum := by
+  induction l with
+  | nil => simp
+  | cons a t ih => simp [ih, List.sum_cons]; ring
+
+theorem list_sum_map_mul_left_local {α : Type} (l : List α) (a : Fr p) (f : α → Fr p) :
+    (l.map fun x => a * f x).sum = a * (l.map f).sum := by
+  induction l with
+  | nil => simp
+  | cons x t ih => simp [ih, List.sum_cons, mul_add]
+
+theorem linPoly_eval_eq_linEvalOf (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p))
+    (h : Honest C N) (ch : Challenges (Fr p))
+    {ids : List (Option ℕ × Fr p)}
+    (hids : idsAt F vk C h inst ch ch.x = some ids)
+    (htag : ∀ t ∈ ids, ∀ c, t.1 = some c → c < vk.fixedCommitments.size)
+    (hquot : combined C ch.y ch.x ids = (ch.x ^ vk.n - 1) * quotEval vk.n h.limbs ch.x) :
+    (linPoly F vk C h inst ch).eval ch.x = Abs.linEvalOf ch.y ids.toArray := by
+  rw [linEvalOf_toArray_eq]
+  unfold linPoly
+  simp only [hids, Option.getD_some]
+  have hcomb_split : combined C ch.y ch.x ids =
+      (rawUntagged ch.y ids).sum + (rawTagged C ch.x ch.y ids).sum := by
+    unfold combined rawUntagged rawTagged
+    have hterm : ∀ j, (ch.y ^ (ids.length - 1 - j) *
+        (match ids[j]? with
+         | some (some c, e) => (C.fixedPoly c).eval ch.x * e
+         | some (none, e) => e
+         | none => 0)) =
+        (match ids[j]? with
+         | some (none, e) => ch.y ^ (ids.length - 1 - j) * e
+         | _ => 0) +
+        (match ids[j]? with
+         | some (some c, e) => (C.fixedPoly c).eval ch.x *
+             (ch.y ^ (ids.length - 1 - j) * e)
+         | _ => 0) := by
+      intro j
+      cases hj' : ids[j]? with
+      | none => simp [hj']
+      | some p =>
+        obtain ⟨tag, e⟩ := p
+        cases tag with
+        | none => simp [hj']
+        | some c =>
+          simp [hj']
+          ring
+    have hmm : (List.map (fun j => ch.y ^ (ids.length - 1 - j) *
+        (match ids[j]? with
+         | some (some c, e) => (C.fixedPoly c).eval ch.x * e
+         | some (none, e) => e
+         | none => 0)) (List.range ids.length)) =
+        (List.map (fun j =>
+          (match ids[j]? with
+           | some (none, e) => ch.y ^ (ids.length - 1 - j) * e
+           | _ => 0) +
+          (match ids[j]? with
+           | some (some c, e) => (C.fixedPoly c).eval ch.x *
+               (ch.y ^ (ids.length - 1 - j) * e)
+           | _ => 0)) (List.range ids.length)) := by
+      apply List.map_congr_left
+      intro j hj
+      exact hterm j
+    calc (List.map (fun j => ch.y ^ (ids.length - 1 - j) *
+        (match ids[j]? with
+         | some (some c, e) => (C.fixedPoly c).eval ch.x * e
+         | some (none, e) => e
+         | none => 0)) (List.range ids.length)).sum
+        = (List.map (fun j =>
+          (match ids[j]? with
+           | some (none, e) => ch.y ^ (ids.length - 1 - j) * e
+           | _ => 0) +
+          (match ids[j]? with
+           | some (some c, e) => (C.fixedPoly c).eval ch.x *
+               (ch.y ^ (ids.length - 1 - j) * e)
+           | _ => 0)) (List.range ids.length)).sum := congrArg List.sum hmm
+      _ = _ := list_sum_map_add_local (List.range ids.length) _ _
+  have hfixed_decomp : (rawTagged C ch.x ch.y ids).sum =
+      ((List.range vk.fixedCommitments.size).map fun c =>
+        (C.fixedPoly c).eval ch.x * rawWeightList ch.y ids c).sum := by
+    have hrow : ∀ j, (match ids[j]? with
+        | some (some c, e) => (C.fixedPoly c).eval ch.x *
+            (ch.y ^ (ids.length - 1 - j) * e)
+        | _ => 0) =
+        ∑ c ∈ Finset.range vk.fixedCommitments.size,
+          (C.fixedPoly c).eval ch.x *
+            (match ids[j]? with
+             | some (some c', e) => if c' = c then ch.y ^ (ids.length - 1 - j) * e else 0
+             | _ => 0) := by
+      intro j
+      cases hj : ids[j]? with
+      | none => simp [hj]
+      | some p =>
+        obtain ⟨tag, e⟩ := p
+        cases tag with
+        | none => simp [hj]
+        | some c =>
+          obtain ⟨hjlt, hget⟩ := List.getElem?_eq_some_iff.mp hj
+          have hmem : (some c, e) ∈ ids := by
+            rw [← hget]
+            exact List.getElem_mem hjlt
+          have hc : c < vk.fixedCommitments.size := htag (some c, e) hmem c rfl
+          rw [Finset.sum_eq_single c]
+          · simp [hj]
+          · intro b hb hbc
+            simp [Ne.symm hbc]
+          · intro hcnot
+            exact absurd (Finset.mem_range.mpr hc) hcnot
+    have hraw : ∀ c : ℕ, rawWeightList ch.y ids c =
+        ∑ j ∈ Finset.range ids.length,
+          (match ids[j]? with
+           | some (some c', e) => if c' = c then ch.y ^ (ids.length - 1 - j) * e else 0
+           | _ => 0) := by
+      intro c
+      unfold rawWeightList
+      exact list_sum_range_eq_local ids.length _
+    have htagged_eq : (rawTagged C ch.x ch.y ids).sum =
+        ∑ j ∈ Finset.range ids.length,
+          ∑ c ∈ Finset.range vk.fixedCommitments.size,
+            (C.fixedPoly c).eval ch.x *
+              (match ids[j]? with
+               | some (some c', e) => if c' = c then ch.y ^ (ids.length - 1 - j) * e else 0
+               | _ => 0) := by
+      unfold rawTagged
+      rw [list_sum_range_eq_local]
+      apply Finset.sum_congr rfl
+      intro j hj
+      exact hrow j
+    rw [htagged_eq, Finset.sum_comm]
+    rw [list_sum_range_eq_local]
+    apply Finset.sum_congr rfl
+    intro c hc
+    rw [hraw c, Finset.mul_sum]
+  have eval_list_sum : ∀ L : List (Polynomial (Fr p)),
+      (L.sum).eval ch.x = (L.map fun p => p.eval ch.x).sum := by
+    intro L
+    induction L with
+    | nil => simp
+    | cons a t ih => simp [ih, Polynomial.eval_add]
+  have hLHS :
+      eval ch.x
+        ((List.map (fun i => Polynomial.C ((1 - ch.x ^ vk.n) *
+            (ch.x ^ (vk.n - 1)) ^ i) * h.limbs.getD i 0)
+            (List.range h.limbs.length)).sum +
+          (List.map (fun c =>
+            Polynomial.C (((List.range ids.length).map fun j =>
+              match ids[j]? with
+              | some (some c', e) =>
+                  if c' = c then ch.y ^ (ids.length - 1 - j) * e else 0
+              | _ => 0).sum) * C.fixedPoly c)
+            (List.range vk.fixedCommitments.size)).sum) =
+        ((List.range h.limbs.length).map fun i =>
+          ((1 - ch.x ^ vk.n) * (ch.x ^ (vk.n - 1)) ^ i) *
+            (h.limbs.getD i 0).eval ch.x).sum +
+        ((List.range vk.fixedCommitments.size).map fun c =>
+          (C.fixedPoly c).eval ch.x * rawWeightList ch.y ids c).sum := by
+    rw [Polynomial.eval_add, eval_list_sum, eval_list_sum]
+    congr 1
+    · congr 1
+      rw [List.map_map]
+      apply List.map_congr_left
+      intro i hi
+      simp [Polynomial.eval_mul]
+    · congr 1
+      rw [List.map_map]
+      apply List.map_congr_left
+      intro c hc
+      simp only [Function.comp_def, Polynomial.eval_mul, Polynomial.eval_C]
+      unfold rawWeightList
+      rw [mul_comm]
+  have hlimb :
+      ((List.range h.limbs.length).map fun i =>
+        ((1 - ch.x ^ vk.n) * (ch.x ^ (vk.n - 1)) ^ i) *
+          (h.limbs.getD i 0).eval ch.x).sum =
+      (1 - ch.x ^ vk.n) * quotEval vk.n h.limbs ch.x := by
+    unfold quotEval
+    rw [← list_sum_map_mul_left_local (List.range h.limbs.length)
+      (1 - ch.x ^ vk.n)
+      (fun i => (ch.x ^ (vk.n - 1)) ^ i * (h.limbs.getD i 0).eval ch.x)]
+    congr 1
+    apply List.map_congr_left
+    intro i hi
+    ring
+  have hcombined : (ch.x ^ vk.n - 1) * quotEval vk.n h.limbs ch.x =
+      (rawUntagged ch.y ids).sum + (rawTagged C ch.x ch.y ids).sum := by
+    rw [← hquot, hcomb_split]
+  refine Eq.trans hLHS ?_
+  rw [hlimb, ← hfixed_decomp]
+  have hqneg : (1 - ch.x ^ vk.n) * quotEval vk.n h.limbs ch.x =
+      -(rawUntagged ch.y ids).sum - (rawTagged C ch.x ch.y ids).sum := by
+    rw [show (1 : Fr p) - ch.x ^ vk.n = -(ch.x ^ vk.n - 1) by ring]
+    rw [neg_mul, hcombined]
+    ring
+  rw [hqneg]
+  ring
+
+
+
+/-- The linearisation commitment of the parsed honest proof. -/
+theorem linPoly_commit_eq_linComOf_parse (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash)
+    (F : Features) (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (inst : Array (Fr p))
+    (h : Honest C N) (ch : Challenges (Fr p))
+    (hk : KeyOf (P := P) C F τ N vk) (hI : IdentitiesHold E F vk h ch inst)
+    (hN : NoFailurePoint E F vk h ch inst)
+    {ids : List (Option ℕ × Fr p)}
+    (hids : idsAt F vk C h inst ch ch.x = some ids) :
+    commit (P := P) τ (linPoly F vk C h inst ch) =
+      Abs.linComOf vk ch.x ch.y (Abs.parse vk F (honestMsgs (P := P) h τ)).limbs
+        ids.toArray := by
+  rw [parse_limbs_honest E H F vk τ inst h ch hk hI hN]
+  exact linPoly_commit_eq_linComOf E H F vk τ inst h ch hk hI hids
+
+/-- The linearisation value of the honest polynomial, from the quotient identity at `x`. -/
+theorem linPoly_eval_eq_linEvalOf_of_honest (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (inst : Array (Fr p))
+    (h : Honest C N) (ch : Challenges (Fr p))
+    (hk : KeyOf (P := P) C F τ N vk) (hI : IdentitiesHold E F vk h ch inst)
+    (hN : NoFailurePoint E F vk h ch inst)
+    {ids : List (Option ℕ × Fr p)}
+    (hids : idsAt F vk C h inst ch ch.x = some ids)
+    (htag : ∀ t ∈ ids, ∀ c, t.1 = some c → c < vk.fixedCommitments.size) :
+    (linPoly F vk C h inst ch).eval ch.x = Abs.linEvalOf ch.y ids.toArray := by
+  obtain ⟨ids', hids', hquot'⟩ := hI.quotient ch.x hN.xOff
+  have heq : ids' = ids := Option.some.inj (hids'.symm.trans hids)
+  subst heq
+  exact linPoly_eval_eq_linEvalOf F vk inst h ch hids htag hquot'
+
 end Midfall.Security.Completeness
