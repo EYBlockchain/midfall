@@ -4,6 +4,7 @@ import MidfallSecurity.Assembly.Headline
 `propext`, `Classical.choice` and `Quot.sound`. -/
 
 #print axioms Midfall.Security.Assembly.t1_headline
+#print axioms Midfall.Security.Assembly.t2_headline
 #print axioms Midfall.Security.Assembly.t3_headline
 #print axioms Midfall.Security.Assembly.t3prime_headline
 #print axioms Midfall.Security.Assembly.t7_headline

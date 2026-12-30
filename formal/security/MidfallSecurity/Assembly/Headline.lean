@@ -15,8 +15,8 @@ import MidfallSecurity.Witness.FullCore
 # Assembly.Headline: the headline theorems (T1 to T12, BadSetsSmall, KnownSecretForgery)
 
 This file lists the headline results with their own binders (proposal C21).  At the present
-state it contains T1, T3, T3', T5, T6, T7, T8 (both), T9 (both), T10, T11, T12 and
-`BadSetsSmall`.  The remaining headlines T2 and T4/T4' are deliberately not stated here as axioms
+state it contains T1, T2, T3, T3', T5, T6, T7, T8 (both), T9 (both), T10, T11, T12 and
+`BadSetsSmall`.  The remaining headlines T4/T4' are deliberately not stated here as axioms
 or sorries while their proofs are completed.
 -/
 
@@ -40,6 +40,11 @@ theorem t1_headline (pend : Pending p G₁ G₂ Gₜ) :
     Statements.Refinement (Layers.ofLayers pend) :=
   refinement_ofLayers_of (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P)
     absRefinesVerify_full pend
+
+/-- **T2** (verifier-side completeness), at `Layers.ofLayers`, for every pending record. -/
+theorem t2_headline (pend : Pending p G₁ G₂ Gₜ) :
+    Statements.VerifierComplete (Layers.ofLayers pend) :=
+  verifierComplete_ofLayers pend
 
 /-- **T3** (deterministic soundness core), with the approved C28 schedule hypothesis and
     C29–C31 conditions carried by `KeyOf`. -/
