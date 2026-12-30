@@ -64,18 +64,26 @@ noncomputable abbrev honestCh (H : Hash) (E : VerifierEnv p G₁ G₂ Gₜ) (F :
     Challenges (Fr p) :=
   Abstract.Abs.challenges H E F vk inst (honestMsgs (P := P) h τ)
 
+/-- **Corrected query well-formedness**: a linear commitment has one scalar per point and at
+    least one label per term, the two conditions `asTerms` and `buildQ` rely on. -/
+def QueryCommitmentWF (q : VerifierQuery (Fr p) G₁) : Prop :=
+  match q.commitment with
+  | .onePiece _ _ => True
+  | .linear pts scs labs => pts.size = scs.size ∧ pts.size ≤ labs.size
+
 /-- **The interface between S3 and S4**: the queries are at the key's query points around `x`,
     in the key's order, each commitment is `[f(τ)]₁` of the honest polynomial `f` of its slot
     (`slotPoly`, with the linearisation polynomial for the linear commitment), and each value is
-    `f` at the query's point. -/
+    `f` at the query's point.  Also requires every commitment to be well formed (C26). -/
 def QueriesHonest (F : Features) (vk : VerifyingKey (Fr p) G₁) (h : Honest C N)
     (inst : Array (Fr p)) (ch : Challenges (Fr p)) (τ : Fr p)
     (qs : Array (VerifierQuery (Fr p) G₁)) : Prop :=
   qs.toList.map (·.point) = (queryShape vk F).map (fun s => vk.domain.rotateOmega ch.x s.2) ∧
-  ∀ q ∈ qs.toList,
+  (∀ q ∈ qs.toList,
     Opening.comValue q.commitment =
       commit (P := P) τ (slotPoly C h (linPoly F vk C h inst ch) q.commitment) ∧
-    q.eval = (slotPoly C h (linPoly F vk C h inst ch) q.commitment).eval q.point
+    q.eval = (slotPoly C h (linPoly F vk C h inst ch) q.commitment).eval q.point) ∧
+  (∀ q ∈ qs.toList, QueryCommitmentWF (G₁ := G₁) q)
 
 /-! ### Auxiliary list, transcript and count lemmas -/
 
@@ -563,13 +571,6 @@ theorem opening_run (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
         Polynomial.C (Γ.v w1 w4 ch.x2 ch.x3 (fun i => h.qEvals.getD i 0))) := by
   -- Strategy: as in the docstring.
   sorry
-
-/-- **Corrected query well-formedness**: a linear commitment has one scalar per point and at
-    least one label per term, the two conditions `asTerms` and `buildQ` rely on. -/
-def QueryCommitmentWF (q : VerifierQuery (Fr p) G₁) : Prop :=
-  match q.commitment with
-  | .onePiece _ _ => True
-  | .linear pts scs labs => pts.size = scs.size ∧ pts.size ≤ labs.size
 
 /-- **Corrected opening-stage lemma** (proposal C25): with well-formed query commitments and the
     grouping and order of `buildQ` (`Grouped.ofRun`, sorted point sets), a successful run of the
