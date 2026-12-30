@@ -694,3 +694,38 @@ any edit to `FullLit.lean` rebuilds the six heavy witness modules.
 - **Found by:** salvage review of the T4 worktree (`kimi-c25-t4`); also needed together with C25
   for `refLaws`.
 - **Status:** proposed; waits for the owner (rule S3). Not applied to the frozen declaration.
+
+## Applied forms of C24–C33 (approved by the owner 2026-12-30)
+
+- **C24.** `Core/Key.lean` `KeyOf` gained `adviceQueriesBound`, `fixedQueriesBound` and
+  `permQueried` (the three `KeyGaps` checks).  Witnesses in `Witness/CoreToy.lean`,
+  `Witness/FullCore.lean` and `Code/Refute.lean` updated; `Code/Refute.lean`'s old `keyOfA` /
+  `not_noPanic` counterexample removed.  **T10 proved** as `Assembly/Headline.lean:t10_headline`
+  (`#print axioms` = `propext`, `Classical.choice`, `Quot.sound`).
+- **C25.** `Game/Protocol.lean` `ChainProtocol` gained `Shape`, `slots`, `shape`;
+  `Laws.block_inj` now takes `P.slots m = P.slots m'`, and `Laws` gained `accepts_shape`.
+  `ChainProtocol.Laws.errDeg` also carries C33's validity premise.  `Assembly/Game.lean`
+  `refProtocol` and `block_inj`/`init_*` are parameterized by `shape`; `Experiment.lean`
+  `infoOf`/`chain_info`/`badHit_of_bad`/`win_cover` updated.
+- **C26.** `Completeness/Defs.lean` `honestSets` sorts point sets by `buildQ`'s `sortById` order
+  (same grouping as `Formulas.setsOf`); `groupedOf` reads the sorted list.
+  `Completeness/Stages.lean` `QueriesHonest` includes `QueryCommitmentWF`.  `honestMsgs_schedule`
+  re-proved.  The two false stages (`linearize_ok`, `opening_run`) are still the remaining
+  `sorry`s in `Completeness/Stages.lean` (lines 534, 573) and T2 remains to be proved.
+- **C27.** `Assembly/Identities.lean`: `identities_values` and `identities_abs` now take
+  `DeltaOf E C`; old `_of_delta` declarations renamed into the frozen names and the old false
+  `sorry` declarations removed; `AbsSound.satisfied_of_abs` updated.
+- **C28.** `Statements.lean` `SoundCore`, `SoundCoreReference` gained
+  `ms.map Msg.slot = schedule vk F`; `ContractSoundCore` gained the schedule conjunct;
+  `Assembly/Layers.lean` links pass it.  **T3/T3′/T7 proved** as `t3_headline`,
+  `t3prime_headline`, `t7_headline` (allowed axioms only).
+- **C29.** `KeyOf.fixedSize : vk.fixedCommitments.size = C.cs.numFixedColumns`.
+- **C30.** `KeyOf.degreeBound` (key-local copies `keyCircDeg`, `keyMaxExprDeg`,
+  `keyQuotientLimbs` equal to `Assembly.Bad`'s `circDeg`, `maxExprDegC`, `quotientLimbsC`);
+  `Assembly/Bad.lean` proves the three equalities.  `soundCore_of_pieces` derives `hdegX`.
+- **C31.** `KeyOf.lookupWidth`; `soundCore_of_pieces` derives the `WidthUniform` premise via
+  `widthUniform_lookupRows`.
+- **C32.** Resolved earlier without statement change.
+- **C33.** `Laws.errDeg : ∀ τ s ms es ch, P.Valid τ ms es → …`; `Experiment.win_cover` passes
+  `hV`; `Assembly/GameLaws.refProtocol_errDeg` proves the corrected law.
+
