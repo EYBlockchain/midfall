@@ -388,3 +388,12 @@ everything over its commit. Not merged; the worktrees are kept.
   exposed `openSteps_and_x3cut`.  These depend on no C26 statement change; the old private
   wrappers still derive the existing results.  Module builds; all public closures use only
   `propext`, `Classical.choice`, `Quot.sound`; freeze OK.
+
+- W7.G2b: added `Assembly.GameLaws.refProtocol_core`, the `ChainProtocol.Laws.core` law for
+  `refProtocol` at `soundPending base`, conditional on C28-C31 and the explicit prefix adapter
+  `hbadAlign` (transporting `Layers.BadChallenge` on flat verifier prefixes to per-squeeze bundle
+  prefixes).  The proof uses `soundCore_of_pieces`, `repsOfValidCoeffs_poly`,
+  `refExtract_eq_extract`, and `challengesOfList_chainFields`; no frozen statement changed.  Module
+  builds; `#print axioms refProtocol_core` lists only `propext`, `Classical.choice`,
+  `Quot.sound`; `freeze.py check` = OK.  The remaining `refProtocol` `Laws` gaps are the frozen
+  `block_inj` shape (C25), `errDeg` validity restriction (C33), and this bundle-prefix adapter.

@@ -1,4 +1,5 @@
 import MidfallSecurity.Assembly.Game
+import MidfallSecurity.Assembly.SoundCore
 import MidfallSecurity.Assembly.AbsSound
 import MidfallSecurity.Opening.Pairing
 import MidfallSecurity.Assembly.OpeningDeg
@@ -669,5 +670,97 @@ theorem refProtocol_pairing
     exact Midfall.Security.Opening.opening_abs_residual_eval E F vk τ chA s
       (Abstract.Abs.parse vk F (flatBundles mss)) V hA x3raw hx3 N polyOf hExp fp wp
       hfc hpi hqlen
+
+
+/-! ## The `core` law of `refProtocol` modulo C28--C31 and a prefix adapter -/
+
+/-- **T3 for the Reference game (`ChainProtocol.Laws.core`), conditional on the missing
+    C28--C31 hypotheses and one explicit prefix adapter.**  The adapter `hbadAlign` is W7.G3's
+    remaining statement: it transports `Layers.BadChallenge` on flat verifier prefixes to the
+    per-squeeze bundle/coefficient prefixes used by `ChainProtocol`.  All other hypotheses are
+    either part of `RefAccepts` or the already exposed C29--C31 conditions; C32 is handled
+    internally by `soundCore_of_pieces`. -/
+theorem refProtocol_core
+    (base : Pending p G₁ G₂ Gₜ)
+    (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁)
+    (C : Circuit (Fr p)) (N : ℕ) (τ : Fr p)
+    (hE : EnvOk E F) (hD : DeltaOf E C) (hs : SrsOf (P := P) τ params)
+    (hK : KeyOf (P := P) C F τ N vk)
+    (hfixSize : vk.fixedCommitments.size ≤ C.cs.numFixedColumns)
+    (hdegX : circDeg C ≤ (maxExprDegC C + 2) * (quotientLimbsC C F + 1))
+    (hWidth : ∀ (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁))
+      (ρ : Reps (P := P) τ N ms) (ch : Challenges (Fr p)) (l : Fin C.cs.lookups.size),
+      Midfall.Security.Logup.WidthUniform C.usable (C.cs.lookups[l.1]'l.2).tableExpressions.size
+        (Midfall.Security.Assembly.lookupRows
+          (Midfall.Security.Vanishing.extractEnv (P := P) C τ N ms ρ ch.user inst)
+          (C.cs.lookups[l.1]'l.2)))
+    (hbadAlign : ∀ (s : Array (Fr p)) (mss : List (RefBundle p G₁))
+      (ess : List (RefCoeffs p)) (ch : List (Fr p))
+      (ρ : Reps (P := P) τ N (flatBundles mss)) (chA : Challenges (Fr p)),
+      chA = challengesOfList E F vk ch → ρ.poly = polyEnv ess →
+      (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
+        (P := P) base)).BadChallenge E C F vk τ N s (flatBundles mss) ρ chA →
+      ∃ (j : ℕ) (hj : j < ch.length), ch[j] ∈
+        (refProtocol E F vk C N
+          (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
+            (P := P) base)) (RefAccepts E H F params vk C)).bad
+          j s (mss.take (j + 1)) (ess.take (j + 1)) (ch.take j)) :
+    ∀ (s : Array (Fr p)) (ms : List (RefBundle p G₁)) (es : List (RefCoeffs p))
+      (ch : List (Fr p)),
+      ms.length = (refProtocol E F vk C N
+        (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
+          (P := P) base)) (RefAccepts E H F params vk C)).k + 1 →
+      ch.length = (refProtocol E F vk C N
+        (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
+          (P := P) base)) (RefAccepts E H F params vk C)).k →
+      (refProtocol E F vk C N
+        (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
+          (P := P) base)) (RefAccepts E H F params vk C)).Valid τ ms es →
+      RefAccepts E H F params vk C s ms ch →
+      (refProtocol E F vk C N
+        (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
+          (P := P) base)) (RefAccepts E H F params vk C)).rel s ch
+          ((refProtocol E F vk C N
+            (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
+              (P := P) base)) (RefAccepts E H F params vk C)).extract s ms es)
+      ∨ (∃ (j : ℕ) (hj : j < ch.length), ch[j] ∈
+        (refProtocol E F vk C N
+          (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
+            (P := P) base)) (RefAccepts E H F params vk C)).bad
+          j s (ms.take (j + 1)) (es.take (j + 1)) (ch.take j))
+      ∨ (refProtocol E F vk C N
+        (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
+          (P := P) base)) (RefAccepts E H F params vk C)).errPoly s ms es ch ≠ 0 := by
+  classical
+  intro s mss ess ch _ _ hV hacc
+  have hflat := refProtocol_valid_flat E F vk C N _ (RefAccepts E H F params vk C)
+    τ mss ess hV
+  have hN : 0 < N := lt_of_lt_of_le (Nat.two_pow_pos C.k) hK.fits
+  let ρ : Reps (P := P) τ N (flatBundles mss) := repsOfValidCoeffs hflat hN
+  have hpoly : polyEnv ess = ρ.poly := by
+    funext i
+    exact (repsOfValidCoeffs_poly hflat hN i).symm
+  let chA : Challenges (Fr p) := challengesOfList E F vk ch
+  have hchAbs : chA = Abstract.Abs.challenges H E F vk s (flatBundles mss) := by
+    dsimp only [chA]
+    rw [hacc.challenges]
+    exact challengesOfList_chainFields E H F vk s (flatBundles mss)
+  have hout := soundCore_of_pieces base E H F params vk τ N C hE hD hs hK
+    s (flatBundles mss) ρ chA (Abstract.Abs.parse vk F (flatBundles mss)) hchAbs rfl
+    hacc.inputs_le hacc.inputs_lt hacc.scheduled hfixSize hdegX
+    (hWidth s (flatBundles mss) ρ chA) hacc.verifies
+  rcases hout with hsat | hbad | hroot
+  · left
+    change C.Satisfied chA.user s (refExtract C s mss ess)
+    rw [refExtract_eq_extract hflat hN C s mss ess rfl rfl]
+    exact hsat
+  · right; left
+    exact hbadAlign s mss ess ch ρ chA rfl hpoly.symm hbad
+  · right; right
+    change openingErrPoly (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P)
+      E C F vk s N (flatBundles mss) (polyEnv ess) chA ≠ 0
+    rw [hpoly]
+    exact hroot.1
 
 end Midfall.Security.Assembly
