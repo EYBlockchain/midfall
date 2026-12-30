@@ -163,9 +163,10 @@ def Algebraic {Setup : Type} (mkSetup : F → Setup)
   ∀ (τ : F) (a : Fin T → H256), let o := outcome P toF (A (mkSetup τ)) a
     P.Valid τ o.ms o.es ∧ ∀ e ∈ o.st.log.take o.nAdv, P.QValid τ e.1 e.2
 
-/-- The adversary wins: the verifier accepts and the extracted witness fails the relation. -/
-def Win (o : Outcome P) : Prop :=
-  o.ms.length = P.k + 1 ∧ P.accepts o.s o.ms o.ch ∧ ¬ P.rel o.s o.ch (P.extract o.s o.ms o.es)
+/-- The adversary wins at setup secret `τ`: the verifier accepts and the extracted witness
+    fails the relation. Proposal C34: acceptance is evaluated at the sampled secret `τ`. -/
+def Win (τ : F) (o : Outcome P) : Prop :=
+  o.ms.length = P.k + 1 ∧ P.accepts τ o.s o.ms o.ch ∧ ¬ P.rel o.s o.ch (P.extract o.s o.ms o.es)
 
 /-- Some fresh answer fell in the bad set fixed before it. -/
 def BadHit (o : Outcome P) : Prop := o.st.hits ≠ []
@@ -202,10 +203,12 @@ def Mismatch (o : Outcome P) : Prop := ∃ t, MismatchAt P o t
 def RootEvent (o : Outcome P) : Prop :=
   P.errPoly o.s o.ms o.es o.ch ≠ 0 ∨ Mismatch P o
 
-/-- The reduction's output: the error polynomial if the run accepts and it is non-zero, else the
-    difference of the first mismatched explanations, else `0`. -/
+/-- The reduction's output: the error polynomial if it is non-zero, else the difference of the
+    first mismatched explanations, else `0`. It reads no setup secret and no acceptance bit: on
+    a winning outcome acceptance holds, so the branch agrees with the accepted-run candidate;
+    keeping the reduction independent of `τ` is needed since `rootWins` calls it on `mkSetup τ`. -/
 noncomputable def candidate (o : Outcome P) : F[X] :=
-  if P.accepts o.s o.ms o.ch ∧ P.errPoly o.s o.ms o.es o.ch ≠ 0 then P.errPoly o.s o.ms o.es o.ch
+  if P.errPoly o.s o.ms o.es o.ch ≠ 0 then P.errPoly o.s o.ms o.es o.ch
   else if h : Mismatch P o then
     P.diff h.choose.2.1 (h.choose.2.2.2 h.choose.1) h.choose.2.2.1
   else 0
@@ -1357,10 +1360,10 @@ theorem decomp_vq (A : Strat (Bytes × (ℕ → P.X)) (P.S × List P.M × List P
       `infoOf` extends it by `ms[j+1]` (`block_inj`), `es[j+1]` (no mismatch) and `ch[j]`. -/
 theorem chain_info {d : ℕ → ℕ} {D : ℕ} (hL : P.Laws d D)
     (A : Strat (Bytes × (ℕ → P.X)) (P.S × List P.M × List P.X)) {Q : ℕ} (hQ : A.Bounded Q)
-    (a : Fin (Q + P.k) → H256) (hms : (outcome P toF A a).ms.length = P.k + 1)
+    (a : Fin (Q + P.k) → H256) (τ : F) (hms : (outcome P toF A a).ms.length = P.k + 1)
     (hes : (outcome P toF A a).es.length = P.k + 1) (hC : ¬ Coll P a (outcome P toF A a))
     (hNM : ¬ Mismatch P (outcome P toF A a))
-    (hacc : P.accepts (outcome P toF A a).s (outcome P toF A a).ms (outcome P toF A a).ch) :
+    (hacc : P.accepts τ (outcome P toF A a).s (outcome P toF A a).ms (outcome P toF A a).ch) :
     ∀ j < P.k, ∃ t st₀ b qx K, t < Q + P.k ∧ ext a t = vAns P (outcome P toF A a) j ∧
       b = vQuery P (outcome P toF A a) j ∧
       DecompAt P toF (ext a) (fullStrat P toF A) t st₀ b qx K ∧
@@ -1405,7 +1408,7 @@ theorem chain_info {d : ℕ → ℕ} {D : ℕ} (hL : P.Laws d D)
       have hspec := hr.choose_spec.choose_spec
       have hm0eq := hm0
       rw [List.getElem?_eq_getElem (by omega), Option.some.injEq] at hm0eq
-      have hm0shape := hL.accepts_shape _ _ _ hacc 0 (by omega)
+      have hm0shape := hL.accepts_shape τ _ _ _ hacc 0 (by omega)
       rw [hm0eq] at hm0shape
       have hshape : P.slots hr.choose_spec.choose = P.slots m0 :=
         hspec.1.trans hm0shape.symm
@@ -1417,7 +1420,7 @@ theorem chain_info {d : ℕ → ℕ} {D : ℕ} (hL : P.Laws d D)
     · rename_i hr
       have hm0eq := hm0
       rw [List.getElem?_eq_getElem (by omega), Option.some.injEq] at hm0eq
-      have hm0shape := hL.accepts_shape _ _ _ hacc 0 (by omega)
+      have hm0shape := hL.accepts_shape τ _ _ _ hacc 0 (by omega)
       rw [hm0eq] at hm0shape
       exact absurd ⟨_, m0, hm0shape, hblk⟩ hr
   | succ j ih =>
@@ -1488,7 +1491,7 @@ theorem chain_info {d : ℕ → ℕ} {D : ℕ} (hL : P.Laws d D)
       simp only [ChainProtocol.query] at hspec
       have hm'eq := hm'
       rw [List.getElem?_eq_getElem (by omega), Option.some.injEq] at hm'eq
-      have hm'shape := hL.accepts_shape _ _ _ hacc (j + 1) (by omega)
+      have hm'shape := hL.accepts_shape τ _ _ _ hacc (j + 1) (by omega)
       rw [hm'eq] at hm'shape
       have hshape : P.slots m' = P.slots hm.choose := hm'shape.trans hm.choose_spec.1.symm
       have hmm := (hL.block_inj (j + 1) _ _ _ _ hshape
@@ -1503,7 +1506,7 @@ theorem chain_info {d : ℕ → ℕ} {D : ℕ} (hL : P.Laws d D)
     · rename_i hm
       have hm'eq := hm'
       rw [List.getElem?_eq_getElem (by omega), Option.some.injEq] at hm'eq
-      have hm'shape := hL.accepts_shape _ _ _ hacc (j + 1) (by omega)
+      have hm'shape := hL.accepts_shape τ _ _ _ hacc (j + 1) (by omega)
       rw [hm'eq] at hm'shape
       exact absurd ⟨m', hm'shape, by rw [hvq1]; rfl⟩ hm
 
@@ -1516,10 +1519,10 @@ theorem chain_info {d : ℕ → ℕ} {D : ℕ} (hL : P.Laws d D)
       `decomp_facts` turns the bad challenge, `toF (vAns o j0) = ch[j0]`, into the hit. -/
 theorem badHit_of_bad {d : ℕ → ℕ} {D : ℕ} (hL : P.Laws d D)
     (A : Strat (Bytes × (ℕ → P.X)) (P.S × List P.M × List P.X)) {Q : ℕ} (hQ : A.Bounded Q)
-    (a : Fin (Q + P.k) → H256) (hms : (outcome P toF A a).ms.length = P.k + 1)
+    (a : Fin (Q + P.k) → H256) (τ : F) (hms : (outcome P toF A a).ms.length = P.k + 1)
     (hes : (outcome P toF A a).es.length = P.k + 1) (hC : ¬ Coll P a (outcome P toF A a))
     (hNM : ¬ Mismatch P (outcome P toF A a))
-    (hacc : P.accepts (outcome P toF A a).s (outcome P toF A a).ms (outcome P toF A a).ch)
+    (hacc : P.accepts τ (outcome P toF A a).s (outcome P toF A a).ms (outcome P toF A a).ch)
     (j0 : ℕ) (hj0 : j0 < (outcome P toF A a).ch.length)
     (hbad : (outcome P toF A a).ch[j0] ∈ P.bad j0 (outcome P toF A a).s
       ((outcome P toF A a).ms.take (j0 + 1)) ((outcome P toF A a).es.take (j0 + 1))
@@ -1528,7 +1531,7 @@ theorem badHit_of_bad {d : ℕ → ℕ} {D : ℕ} (hL : P.Laws d D)
   -- Strategy: the draw of round `j0` is a hit by `decomp_facts`.
   obtain ⟨-, hch, hW⟩ := win_chain P toF A a hms hes
   obtain ⟨t, st₀, b, qx, K, -, hext, -, hd, hinfo⟩ :=
-    chain_info P toF hL A hQ a hms hes hC hNM hacc j0 (by omega)
+    chain_info P toF hL A hQ a τ hms hes hC hNM hacc j0 (by omega)
   obtain ⟨-, -, -, hhits, -⟩ := decomp_facts P toF hd
   obtain ⟨-, -, -, -, -, -, hchj, -⟩ := hW j0 (by omega)
   rw [List.getElem?_eq_getElem hj0, Option.some.injEq] at hchj
@@ -1550,7 +1553,7 @@ theorem badHit_of_bad {d : ℕ → ℕ} {D : ℕ} (hL : P.Laws d D)
 theorem win_cover {d : ℕ → ℕ} {D : ℕ} (hL : P.Laws d D) {Setup : Type} (mkSetup : F → Setup)
     (A : Setup → Strat (Bytes × (ℕ → P.X)) (P.S × List P.M × List P.X)) {Q : ℕ}
     (hA : Algebraic P toF mkSetup A (Q + P.k)) (hQ : ∀ x, (A x).Bounded Q) (τ : F)
-    (a : Fin (Q + P.k) → H256) (hW : Win P (outcome P toF (A (mkSetup τ)) a)) :
+    (a : Fin (Q + P.k) → H256) (hW : Win P τ (outcome P toF (A (mkSetup τ)) a)) :
     BadHit P (outcome P toF (A (mkSetup τ)) a) ∨ Coll P a (outcome P toF (A (mkSetup τ)) a) ∨
       rootWins mkSetup D (reduce P toF A) τ a := by
   -- Strategy: the three cases of `Laws.core` (see the docstring).
@@ -1568,12 +1571,12 @@ theorem win_cover {d : ℕ → ℕ} {D : ℕ} (hL : P.Laws d D) {Setup : Type} (
   rw [hred]
   by_cases he : P.errPoly (outcome P toF (A (mkSetup τ)) a).s (outcome P toF (A (mkSetup τ)) a).ms
       (outcome P toF (A (mkSetup τ)) a).es (outcome P toF (A (mkSetup τ)) a).ch ≠ 0
-  · rw [candidate, if_pos ⟨hacc, he⟩]
+  · rw [candidate, if_pos he]
     exact ⟨he, hL.errDeg τ _ _ _ _ hV, hL.pairing τ _ _ _ _ hV hacc⟩
   rcases hL.core τ _ _ _ _ hlen hch hV hacc with hr | ⟨j0, hj0, hbad⟩ | he'
   · exact absurd hr hrel
   · by_cases hM : Mismatch P (outcome P toF (A (mkSetup τ)) a)
-    · rw [candidate, if_neg (fun h => he h.2), dif_pos hM]
+    · rw [candidate, if_neg he, dif_pos hM]
       have ht : MismatchAt P (outcome P toF (A (mkSetup τ)) a) hM.choose := hM.choose_spec
       have hv1 := mismatch_valid P toF hL (A (mkSetup τ)) (hQ _) a τ hlen hes hC hqv _ ht
       obtain ⟨hj, hm, he2, -, hne⟩ := ht
@@ -1585,7 +1588,7 @@ theorem win_cover {d : ℕ → ℕ} {D : ℕ} (hL : P.Laws d D) {Setup : Type} (
       rw [hm, he2] at hv2
       obtain ⟨h1, h2, h3⟩ := hL.diff_root τ _ _ _ hv1 hv2 hne
       exact ⟨h1, h3, h2⟩
-    · exact absurd (badHit_of_bad P toF hL (A (mkSetup τ)) (hQ _) a hlen hes hC hM hacc j0 hj0 hbad) hB
+    · exact absurd (badHit_of_bad P toF hL (A (mkSetup τ)) (hQ _) a τ hlen hes hC hM hacc j0 hj0 hbad) hB
   · exact absurd he' he
 
 variable [Fintype F] [DecidableEq F]
@@ -1608,7 +1611,7 @@ theorem ks_count {d : ℕ → ℕ} {D Q : ℕ} (hL : P.Laws d D) {Setup : Type} 
     (A : Setup → Strat (Bytes × (ℕ → P.X)) (P.S × List P.M × List P.X))
     (hA : Algebraic P toF mkSetup A (Q + P.k)) (hQ : ∀ x, (A x).Bounded Q) :
     (Finset.univ.filter (fun ω : F × (Fin (Q + P.k) → H256) =>
-        Win P (outcome P toF (A (mkSetup ω.1)) ω.2))).card
+        Win P ω.1 (outcome P toF (A (mkSetup ω.1)) ω.2))).card
       ≤ (Finset.univ.filter (fun ω : F × (Fin (Q + P.k) → H256) =>
           BadHit P (outcome P toF (A (mkSetup ω.1)) ω.2))).card
         + (Finset.univ.filter (fun ω : F × (Fin (Q + P.k) → H256) =>
@@ -1618,7 +1621,7 @@ theorem ks_count {d : ℕ → ℕ} {D Q : ℕ} (hL : P.Laws d D) {Setup : Type} 
   -- Strategy: `win_cover` at every pair puts the win set inside the union of the three; then
   -- the union bound `Finset.card_union_le`, twice.
   have hsub : Finset.univ.filter (fun ω : F × (Fin (Q + P.k) → H256) =>
-        Win P (outcome P toF (A (mkSetup ω.1)) ω.2)) ⊆
+        Win P ω.1 (outcome P toF (A (mkSetup ω.1)) ω.2)) ⊆
       (Finset.univ.filter (fun ω : F × (Fin (Q + P.k) → H256) =>
           BadHit P (outcome P toF (A (mkSetup ω.1)) ω.2)) ∪
         Finset.univ.filter (fun ω : F × (Fin (Q + P.k) → H256) =>
@@ -1720,7 +1723,7 @@ theorem ks_bound {d : ℕ → ℕ} {D Q dmax mult : ℕ} (hL : P.Laws d D) {Setu
     (hb : ∀ j s ms es ch, AtMost (P.bad j s ms es ch) dmax)
     (hf : ∀ c : F, AtMost {h : H256 | toF h = c} mult) :
     (Finset.univ.filter (fun ω : F × (Fin (Q + P.k) → H256) =>
-        Win P (outcome P toF (A (mkSetup ω.1)) ω.2))).card
+        Win P ω.1 (outcome P toF (A (mkSetup ω.1)) ω.2))).card
       ≤ Fintype.card F * ((Q + P.k) * (dmax * mult) * 2 ^ (256 * (Q + P.k - 1)))
         + Fintype.card F * ((Q + P.k) * (Q + P.k) * 2 ^ (256 * (Q + P.k - 1)))
         + (Finset.univ.filter (fun ω : F × (Fin (Q + P.k) → H256) =>

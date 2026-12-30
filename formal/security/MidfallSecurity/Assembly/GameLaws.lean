@@ -297,7 +297,7 @@ theorem validCoeffs_flatten {N : ℕ} {τ : Fr p} (mss : List (RefBundle p G₁)
 theorem refProtocol_valid_flat (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
     (L : Layers p G₁ G₂ Gₜ)
-    (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    (accepts : Fr p → Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
     (shape : ℕ → List WireSlot := fun _ => [])
     (τ : Fr p) (mss : List (RefBundle p G₁))
     (ess : List (RefCoeffs p))
@@ -355,7 +355,7 @@ theorem pointPolyOf_natDegree_lt {N : ℕ} (ms : List (Msg (Fr p) G₁))
 theorem refProtocol_diff_root (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
     (L : Layers p G₁ G₂ Gₜ)
-    (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    (accepts : Fr p → Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
     (shape : ℕ → List WireSlot := fun _ => [])
     {D : ℕ} (hN : 0 < N) (hD : N ≤ D + 1) :
     ∀ (τ : Fr p) (m : RefBundle p G₁) (e e' : RefCoeffs p),
@@ -380,7 +380,7 @@ theorem refProtocol_diff_root (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
 theorem refProtocol_bad_count (base : Pending p G₁ G₂ Gₜ)
     (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : VerifyingKey (Fr p) G₁)
     (C : Circuit (Fr p)) (N : ℕ)
-    (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    (accepts : Fr p → Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
     (shape : ℕ → List WireSlot := fun _ => [])
     (j : ℕ) (s : Array (Fr p)) (ms : List (RefBundle p G₁))
     (es : List (RefCoeffs p)) (ch : List (Fr p)) :
@@ -527,7 +527,7 @@ theorem refExtract_eq_extract {N : ℕ} {τ : Fr p} {m : RefBundle p G₁} {e : 
 theorem refProtocol_errDeg (base : Pending p G₁ G₂ Gₜ)
     (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
-    (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    (accepts : Fr p → Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
     (shape : ℕ → List WireSlot := fun _ => [])
     (τ : Fr p) (hK : KeyOf (P := P) C F τ N vk) :
     ∀ (s : Array (Fr p)) (ms : List (RefBundle p G₁)) (es : List (RefCoeffs p))
@@ -570,6 +570,15 @@ structure RefAccepts (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features
   verifies : verifyVia (Gₜ := Gₜ) zeroSafePartials E H F params vk s
     (msgsWire E (flatBundles mss)) = .ok ()
 
+/-- The verifyVia acceptance predicate of `RefAccepts` packaged for the `ChainProtocol` field
+    (proposal C34): this version of the Reference laws reads the setup secret `τ` only through
+    `Valid`/`KeyOf`, so the predicate itself is independent of `τ`. -/
+def refAcceptsPred (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p))
+    (shape : ℕ → List WireSlot) :
+    Fr p → Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop :=
+  fun _ => RefAccepts E H F params vk C shape
+
 /-- The raw chain challenges reconstruct the abstract challenge record. -/
 theorem challengesOfList_chainFields (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (s : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) :
@@ -592,15 +601,15 @@ theorem refProtocol_pairing
       (ch : List (Fr p)),
       (refProtocol E F vk C N
         (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-          (P := P) base)) (RefAccepts E H F params vk C shape) shape).Valid τ ms es →
+          (P := P) base)) (refAcceptsPred E H F params vk C shape) shape).Valid τ ms es →
       RefAccepts E H F params vk C shape s ms ch →
       ((refProtocol E F vk C N
         (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-          (P := P) base)) (RefAccepts E H F params vk C shape) shape).errPoly
+          (P := P) base)) (refAcceptsPred E H F params vk C shape) shape).errPoly
           s ms es ch).eval τ = 0 := by
   classical
   intro s mss ess ch hV hacc
-  have hflat := refProtocol_valid_flat E F vk C N _ (RefAccepts E H F params vk C shape) shape
+  have hflat := refProtocol_valid_flat E F vk C N _ (refAcceptsPred E H F params vk C shape) shape
     τ mss ess hV
   have hN : 0 < N := lt_of_lt_of_le (Nat.two_pow_pos C.k) hK.fits
   let ρ : Reps (P := P) τ N (flatBundles mss) := repsOfValidCoeffs hflat hN
@@ -699,7 +708,7 @@ theorem refProtocol_core
       (ρ : Reps (P := P) τ N (flatBundles mss)) (chA : Challenges (Fr p)),
       (refProtocol E F vk C N
         (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-          (P := P) base)) (RefAccepts E H F params vk C shape) shape).Valid τ mss ess →
+          (P := P) base)) (refAcceptsPred E H F params vk C shape) shape).Valid τ mss ess →
       RefAccepts E H F params vk C shape s mss ch →
       chA = challengesOfList E F vk ch → ρ.poly = polyEnv ess →
       (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
@@ -707,37 +716,37 @@ theorem refProtocol_core
       ∃ (j : ℕ) (hj : j < ch.length), ch[j] ∈
         (refProtocol E F vk C N
           (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-            (P := P) base)) (RefAccepts E H F params vk C shape) shape).bad
+            (P := P) base)) (refAcceptsPred E H F params vk C shape) shape).bad
           j s (mss.take (j + 1)) (ess.take (j + 1)) (ch.take j)) :
     ∀ (s : Array (Fr p)) (ms : List (RefBundle p G₁)) (es : List (RefCoeffs p))
       (ch : List (Fr p)),
       ms.length = (refProtocol E F vk C N
         (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-          (P := P) base)) (RefAccepts E H F params vk C shape) shape).k + 1 →
+          (P := P) base)) (refAcceptsPred E H F params vk C shape) shape).k + 1 →
       ch.length = (refProtocol E F vk C N
         (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-          (P := P) base)) (RefAccepts E H F params vk C shape) shape).k →
+          (P := P) base)) (refAcceptsPred E H F params vk C shape) shape).k →
       (refProtocol E F vk C N
         (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-          (P := P) base)) (RefAccepts E H F params vk C shape) shape).Valid τ ms es →
+          (P := P) base)) (refAcceptsPred E H F params vk C shape) shape).Valid τ ms es →
       RefAccepts E H F params vk C shape s ms ch →
       (refProtocol E F vk C N
         (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-          (P := P) base)) (RefAccepts E H F params vk C shape) shape).rel s ch
+          (P := P) base)) (refAcceptsPred E H F params vk C shape) shape).rel s ch
           ((refProtocol E F vk C N
             (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-              (P := P) base)) (RefAccepts E H F params vk C shape) shape).extract s ms es)
+              (P := P) base)) (refAcceptsPred E H F params vk C shape) shape).extract s ms es)
       ∨ (∃ (j : ℕ) (hj : j < ch.length), ch[j] ∈
         (refProtocol E F vk C N
           (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-            (P := P) base)) (RefAccepts E H F params vk C shape) shape).bad
+            (P := P) base)) (refAcceptsPred E H F params vk C shape) shape).bad
           j s (ms.take (j + 1)) (es.take (j + 1)) (ch.take j))
       ∨ (refProtocol E F vk C N
         (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-          (P := P) base)) (RefAccepts E H F params vk C shape) shape).errPoly s ms es ch ≠ 0 := by
+          (P := P) base)) (refAcceptsPred E H F params vk C shape) shape).errPoly s ms es ch ≠ 0 := by
   classical
   intro s mss ess ch _ _ hV hacc
-  have hflat := refProtocol_valid_flat E F vk C N _ (RefAccepts E H F params vk C shape) shape
+  have hflat := refProtocol_valid_flat E F vk C N _ (refAcceptsPred E H F params vk C shape) shape
     τ mss ess hV
   have hN : 0 < N := lt_of_lt_of_le (Nat.two_pow_pos C.k) hK.fits
   let ρ : Reps (P := P) τ N (flatBundles mss) := repsOfValidCoeffs hflat hN

@@ -62,8 +62,10 @@ structure ChainProtocol (F : Type) [Field F] where
   block : ℕ → S → M → Bytes
   /-- The fixed 32 bytes every round-0 block starts with (the key digest `transcriptRepr`). -/
   init : Bytes
-  /-- The abstract verifier on messages and challenges (layer A's `Abs.Accepts`). -/
-  accepts : S → List M → List F → Prop
+  /-- The abstract verifier on the setup secret, messages and challenges (layer A's
+      `Abs.Accepts`). Setup secret `τ` first (proposal C34): acceptance and pairing may read
+      the key family and SRS of `τ`. -/
+  accepts : F → S → List M → List F → Prop
   /-- The named straight-line extractor (decision S7). -/
   extract : S → List M → List X → W
   /-- The relation, at the challenge values (U6). -/
@@ -103,7 +105,7 @@ structure Laws (d : ℕ → ℕ) (D : ℕ) : Prop where
   block_inj : ∀ j s s' m m', P.slots m = P.slots m' →
     P.block j s m = P.block j s' m' → m = m' ∧ (j = 0 → s = s')
   /-- Accepted message bundles have the shape prescribed for their rounds. -/
-  accepts_shape : ∀ s ms ch, P.accepts s ms ch →
+  accepts_shape : ∀ τ s ms ch, P.accepts τ s ms ch →
     ∀ (j : ℕ) (hj : j < ms.length), P.slots ms[j] = P.shape j
   /-- `init` has 32 bytes. -/
   init_size : P.init.size = 32
@@ -111,13 +113,13 @@ structure Laws (d : ℕ → ℕ) (D : ℕ) : Prop where
   init_prefix : ∀ s m, ∃ rest, P.block 0 s m = P.init ++ rest
   /-- T3 for the record (layer F). -/
   core : ∀ τ s ms es ch, ms.length = P.k + 1 → ch.length = P.k → P.Valid τ ms es →
-    P.accepts s ms ch →
+    P.accepts τ s ms ch →
       P.rel s ch (P.extract s ms es)
       ∨ (∃ (j : ℕ) (hj : j < ch.length),
           ch[j] ∈ P.bad j s (ms.take (j + 1)) (es.take (j + 1)) (ch.take j))
       ∨ P.errPoly s ms es ch ≠ 0
   /-- The pairing step (layer E): acceptance with valid explanations makes `τ` a root. -/
-  pairing : ∀ τ s ms es ch, P.Valid τ ms es → P.accepts s ms ch →
+  pairing : ∀ τ s ms es ch, P.Valid τ ms es → P.accepts τ s ms ch →
     (P.errPoly s ms es ch).eval τ = 0
   /-- Degree of the error polynomial for valid explanations.  Without the validity premise,
       arbitrary coefficient lists can contain polynomials of any degree. -/
@@ -142,7 +144,7 @@ noncomputable def trivialProtocol (F : Type) [Field F] : ChainProtocol F where
   k := 0
   block := fun _ _ _ => ByteArray.mk (Array.replicate 32 0)
   init := ByteArray.mk (Array.replicate 32 0)
-  accepts := fun _ _ _ => False
+  accepts := fun _ _ _ _ => False
   extract := fun _ _ _ => ()
   rel := fun _ _ _ => True
   bad := fun _ _ _ _ _ => ∅
@@ -155,7 +157,7 @@ example (F : Type) [Field F] : (trivialProtocol F).Laws (fun _ => 0) 0 := by
   -- Strategy: every field is trivial for the empty protocol; `init ++ empty` for the prefix.
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro j s s' m m' _ _; exact ⟨rfl, fun _ => rfl⟩
-  · intro s ms ch h; exact h.elim
+  · intro τ s ms ch h; exact h.elim
   · rfl
   · intro s m; exact ⟨ByteArray.empty, by simp [trivialProtocol]⟩
   · intro τ s ms es ch _ _ _ h; exact h.elim

@@ -1,4 +1,5 @@
 import MidfallSecurity.Assembly.OpeningCongr
+import MidfallSecurity.Assembly.Game
 
 /-!
 # Reconstruction of the challenge prefix from the challenge list
@@ -320,5 +321,103 @@ theorem chOfPrefix_challengeList_of_abs {C : Circuit (Fr p)}
       Abs.challenges H E F vk inst ms := by
   rw [← hcs]
   exact abs_challenges_eq_chOfPrefix H E F vk inst ms
+
+/-- **The raw challenge list round-trips through the abstract record.**  For any raw list
+    `ch` (not only a chain's digest reductions), reconstructing the record with
+    `challengesOfList` and reading its challenge list back gives the same record. -/
+theorem chOfPrefix_challengeList_challengesOfList
+    (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : VerifyingKey (Fr p) G₁)
+    (ch : List (Fr p)) :
+    chOfPrefix vk.cs (Midfall.Security.challengeList vk
+        (challengesOfList E F vk ch)) =
+      challengesOfList E F vk ch := by
+  let N := vk.cs.numChallenges
+  let idx : List ℕ := vk.cs.phases.flatMap fun ph =>
+    (List.range N).filter fun i =>
+      (vk.cs.challengePhase[i]?.map (·.val)) == some ph.val
+  let nU : ℕ := (vk.cs.phases.map (phaseChallenges vk.cs)).sum
+  let user0 : Array (Fr p) :=
+    scatterIndexed N (0 : Fr p) (idx.zip (ch.take nU))
+  let r : List (Fr p) := ch.drop nU
+  let chA : Challenges (Fr p) :=
+    { user := user0,
+      θ := r.getD 0 0, β := r.getD 1 0, γ := r.getD 2 0, trash := r.getD 3 0,
+      y := r.getD 4 0, x := r.getD 5 0, x1 := r.getD 6 0, x2 := r.getD 7 0,
+      x3 := if F.truncatedChallenges then truncate E.field.numBits (r.getD 8 0)
+        else r.getD 8 0,
+      x4 := r.getD 9 0 }
+  have hA : challengesOfList E F vk ch = chA := rfl
+  let f : ℕ → Fr p := fun i => chA.user.getD i 0
+  let named : List (Fr p) := [chA.θ, chA.β, chA.γ, chA.trash, chA.y, chA.x,
+    chA.x1, chA.x2, chA.x3, chA.x4]
+  have hlist : Midfall.Security.challengeList vk chA = idx.map f ++ named := rfl
+  have hidx : uLenOf vk.cs = idx.length := rfl
+  rw [hA]
+  unfold chOfPrefix userArrOf
+  rw [Challenges.mk.injEq]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · -- the user array
+    rw [hlist, hidx]
+    change scatterIndexed N (0 : Fr p)
+        (idx.zip ((idx.map f ++ named).take idx.length)) = user0
+    rw [scatter_zip_take_append]
+    have hf : idx.map f = idx.map (fun i => (scatterIndexed N (0 : Fr p)
+        (idx.zip (ch.take nU))).getD i 0) := rfl
+    rw [hf]
+    change scatterIndexed N (0 : Fr p)
+        (idx.zip (idx.map (fun i => (scatterIndexed N (0 : Fr p)
+          (idx.zip (ch.take nU))).getD i 0))) =
+      scatterIndexed N (0 : Fr p) (idx.zip (ch.take nU))
+    exact scatterIndexed_rescatter N (0 : Fr p) idx (ch.take nU)
+  · -- θ
+    rw [hlist, hidx]
+    change ((idx.map f ++ named)[idx.length + 0]?).getD 0 = chA.θ
+    rw [List.getElem?_append_right (by simp)]
+    simp [named]
+  · -- β
+    rw [hlist, hidx]
+    change ((idx.map f ++ named)[idx.length + 1]?).getD 0 = chA.β
+    rw [List.getElem?_append_right (by simp)]
+    simp [named]
+  · -- γ
+    rw [hlist, hidx]
+    change ((idx.map f ++ named)[idx.length + 2]?).getD 0 = chA.γ
+    rw [List.getElem?_append_right (by simp)]
+    simp [named]
+  · -- trash
+    rw [hlist, hidx]
+    change ((idx.map f ++ named)[idx.length + 3]?).getD 0 = chA.trash
+    rw [List.getElem?_append_right (by simp)]
+    simp [named]
+  · -- y
+    rw [hlist, hidx]
+    change ((idx.map f ++ named)[idx.length + 4]?).getD 0 = chA.y
+    rw [List.getElem?_append_right (by simp)]
+    simp [named]
+  · -- x
+    rw [hlist, hidx]
+    change ((idx.map f ++ named)[idx.length + 5]?).getD 0 = chA.x
+    rw [List.getElem?_append_right (by simp)]
+    simp [named]
+  · -- x1
+    rw [hlist, hidx]
+    change ((idx.map f ++ named)[idx.length + 6]?).getD 0 = chA.x1
+    rw [List.getElem?_append_right (by simp)]
+    simp [named]
+  · -- x2
+    rw [hlist, hidx]
+    change ((idx.map f ++ named)[idx.length + 7]?).getD 0 = chA.x2
+    rw [List.getElem?_append_right (by simp)]
+    simp [named]
+  · -- x3
+    rw [hlist, hidx]
+    change ((idx.map f ++ named)[idx.length + 8]?).getD 0 = chA.x3
+    rw [List.getElem?_append_right (by simp)]
+    simp [named]
+  · -- x4
+    rw [hlist, hidx]
+    change ((idx.map f ++ named)[idx.length + 9]?).getD 0 = chA.x4
+    rw [List.getElem?_append_right (by simp)]
+    simp [named]
 
 end Midfall.Security.Assembly

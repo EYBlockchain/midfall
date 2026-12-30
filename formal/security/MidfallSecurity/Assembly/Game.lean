@@ -167,9 +167,10 @@ def refBlock (E : VerifierEnv p G₁ G₂ Gₜ) (vk : VerifyingKey (Fr p) G₁) 
       coefficient list (`List (Fr p)[X]`); `W` is the extracted assignment.
     * `k` is `squeezeCount vk F` (the number of squeezes); `block` is `refBlock`; `init` is the
       32-byte key digest `frToInputBE vk.transcriptRepr`.
-    * `accepts` is a parameter: `Abs.Accepts` needs a secret `τ` and the key of `C` (`vk`, or a
-      family `vkOf`), neither of which is a `ChainProtocol` field. W7.G2b fills it (e.g. with
-      the record's `AbsAccepts`/T1 or `verify` on wire messages) together with `core`.
+    * `accepts` is a setup-parametrized parameter `τ → S → List M → List F → Prop` (proposal
+      C34): `Abs.Accepts` needs the secret `τ` and the key of `C` (`vk`, or a family `vkOf`), so
+      acceptance and pairing read `τ`. W7.G2b fills it with the abstract game acceptance (e.g.
+      `Abs.AcceptsZS` at the chain challenges) together with `core`.
     * `extract` is `refExtract` (`Core.extract` on the flattened bundles); `rel` is
       `Circuit.Satisfied` at the user challenges of `ch`; `bad` and `errPoly` read `L.badSet`
       and `L.errPoly` on the flattened prefix (`L` is the layer record, `Layers.ofLayers pend`
@@ -179,7 +180,7 @@ def refBlock (E : VerifierEnv p G₁ G₂ Gₜ) (vk : VerifyingKey (Fr p) G₁) 
 def refProtocol (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
     (L : Layers p G₁ G₂ Gₜ)
-    (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    (accepts : Fr p → Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
     (shape : ℕ → List WireSlot := fun _ => []) :
     Game.ChainProtocol (Fr p) where
   S := Array (Fr p)
@@ -206,7 +207,7 @@ def refProtocol (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
 @[simp] theorem refProtocol_block (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
     (L : Layers p G₁ G₂ Gₜ)
-    (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    (accepts : Fr p → Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
     (shape : ℕ → List WireSlot := fun _ => [])
     (j : ℕ) (s : Array (Fr p)) (m : RefBundle p G₁) :
     (refProtocol E F vk C N L accepts shape).block j s m = refBlock E vk j s m := rfl
@@ -214,7 +215,7 @@ def refProtocol (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
 @[simp] theorem refProtocol_init (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
     (L : Layers p G₁ G₂ Gₜ)
-    (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    (accepts : Fr p → Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
     (shape : ℕ → List WireSlot := fun _ => []) :
     (refProtocol E F vk C N L accepts shape).init = frToInputBE vk.transcriptRepr := rfl
 
@@ -281,7 +282,7 @@ theorem ref_head_inj (E : VerifierEnv p G₁ G₂ Gₜ)
 theorem init_size (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
     (L : Layers p G₁ G₂ Gₜ)
-    (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    (accepts : Fr p → Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
     (shape : ℕ → List WireSlot := fun _ => []) :
     (refProtocol E F vk C N L accepts shape).init.size = 32 := by
   -- `frToInputBE x = natToBytesBE x.val 32`, whose size is 32.
@@ -293,7 +294,7 @@ theorem init_size (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
 theorem init_prefix (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
     (L : Layers p G₁ G₂ Gₜ)
-    (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    (accepts : Fr p → Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
     (shape : ℕ → List WireSlot := fun _ => [])
     (s : Array (Fr p)) (m : RefBundle p G₁) :
     ∃ rest, (refProtocol E F vk C N L accepts shape).block 0 s m =
@@ -321,7 +322,7 @@ def OnSchedule (shape : ℕ → List WireSlot) (j : ℕ) (m : RefBundle p G₁) 
 theorem block_inj (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
     (L : Layers p G₁ G₂ Gₜ)
-    (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    (accepts : Fr p → Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
     (shape : ℕ → List WireSlot)
     (hc : Midfall.Assumptions.G1CodecLaws E.g1) (hp : p ≤ 2 ^ 256) :
     ∀ (j : ℕ) (s s' : Array (Fr p)) (m m' : RefBundle p G₁),
@@ -384,7 +385,7 @@ theorem encode_one_eq_four_zeros (E : VerifierEnv p G₁ G₂ Gₜ)
 theorem not_block_inj_off_schedule (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
     (L : Layers p G₁ G₂ Gₜ)
-    (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    (accepts : Fr p → Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
     (hc : Midfall.Assumptions.G1CodecLaws E.g1) :
     ¬ (∀ (j : ℕ) (s s' : Array (Fr p)) (m m' : RefBundle p G₁),
       (refProtocol E F vk C N L accepts).block j s m =
