@@ -74,13 +74,16 @@ def QueryCommitmentWF (q : VerifierQuery (Fr p) G₁) : Prop :=
   | .linear pts scs labs => pts.size = scs.size ∧ pts.size ≤ labs.size
 
 /-- **The interface between S3 and S4**: the queries are at the key's query points around `x`,
-    in the key's order, each commitment is `[f(τ)]₁` of the honest polynomial `f` of its slot
-    (`slotPoly`, with the linearisation polynomial for the linear commitment), and each value is
-    `f` at the query's point.  Also requires every commitment to be well formed (C26). -/
+    in the key's order and with the key's slots (C35), each commitment is `[f(τ)]₁` of the honest
+    polynomial `f` of its slot (`slotPoly`, with the linearisation polynomial for the linear
+    commitment), and each value is `f` at the query's point.  Also requires every commitment to
+    be well formed (C26). -/
 def QueriesHonest (F : Features) (vk : VerifyingKey (Fr p) G₁) (h : Honest C N)
     (inst : Array (Fr p)) (ch : Challenges (Fr p)) (τ : Fr p)
     (qs : Array (VerifierQuery (Fr p) G₁)) : Prop :=
   qs.toList.map (·.point) = (queryShape vk F).map (fun s => vk.domain.rotateOmega ch.x s.2) ∧
+  qs.toList.map (fun q => slotOf q.commitment) =
+    (queryShape vk F).map (fun s => s.1) ∧
   (∀ q ∈ qs.toList,
     Opening.comValue q.commitment =
       commit (P := P) τ (slotPoly C h (linPoly F vk C h inst ch) q.commitment) ∧
@@ -2375,9 +2378,10 @@ theorem linearize_ok (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features
   have hshape_len : qs.toList.length = (queryShape vk F).length := by
     have := congrArg List.length hseenPair
     simpa using this
-  refine ⟨qs, hlin', ?_, ?_, ?_⟩
+  refine ⟨qs, hlin', ?_, ?_, ?_, ?_⟩
   · rw [hx]
     exact hpoints
+  · exact hslots
   · intro q hq
     obtain ⟨k, hkq, rfl⟩ := List.getElem_of_mem hq
     have hks : k < (queryShape vk F).length := by
@@ -2498,6 +2502,346 @@ theorem linearize_ok (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features
 
 
 
+/-- The part of the key's query shape before the final linearisation query. -/
+private def queryShapeFront (vk : VerifyingKey (Fr p) G₁) (F : Features) : List QueryShape :=
+  vk.cs.adviceQueries.toList.map (fun q => (some (.advice 0 q.1.index), q.2)) ++
+  (vk.cs.instanceQueries.toList.filter fun q => decide (q.1.index < committedColumns F)).map
+    (fun q => (some (.instance_ 0 q.1.index), q.2)) ++
+  permShape (permSets vk) (blinding vk) ++
+  ((List.range vk.cs.lookups.size).zip (helperCounts vk)).flatMap
+    (fun e => lookupShape e.1 e.2) ++
+  (List.range vk.cs.trashcans.size).map (fun i => (some (.trash 0 i), .cur)) ++
+  (vk.cs.fixedQueries.toList.filter fun q => !vk.cs.hasSimpleSelectorCol q.1.index).map
+    (fun q => (some (.fixed q.1.index), q.2)) ++
+  (List.range vk.permutation.commitments.size).map (fun i => (some (.sigma i), .cur))
+
+private theorem queryShape_eq_front_append (vk : VerifyingKey (Fr p) G₁) (F : Features) :
+    queryShape vk F = queryShapeFront vk F ++ [(none, .cur)] := rfl
+
+private theorem queryShapeFront_slot_ne_none (vk : VerifyingKey (Fr p) G₁) (F : Features)
+    {s : QueryShape} (hs : s ∈ queryShapeFront vk F) : s.1 ≠ none := by
+  simp [queryShapeFront, permShape, lookupShape] at hs
+  rcases hs with h1 | h2 | h3 | h4 | h5 | h6 | h7 | h8
+  · rcases h1 with ⟨a, b, _, rfl⟩; simp
+  · rcases h2 with ⟨a, b, _, rfl⟩; simp
+  · rcases h3 with ⟨a, _, h⟩; rcases h with rfl | rfl <;> simp
+  · have hm := List.mem_of_mem_dropLast h4
+    rcases List.mem_map.mp hm with ⟨i, _, rfl⟩; simp
+  · rcases h5 with ⟨a, b, _, h⟩
+    rcases h with rfl | h | rfl | rfl
+    · simp
+    · rcases h with ⟨j, _, rfl⟩; simp
+    · simp
+    · simp
+  · rcases h6 with ⟨a, _, rfl⟩; simp
+  · rcases h7 with ⟨a, b, _, rfl⟩; simp
+  · rcases h8 with ⟨a, _, rfl⟩; simp
+
+private theorem queryShape_slot_none_eq_last (vk : VerifyingKey (Fr p) G₁) (F : Features)
+    {i : ℕ} (hi : i < (queryShape vk F).length)
+    (hn : ((queryShape vk F)[i]'hi).1 = none) :
+    i = (queryShape vk F).length - 1 := by
+  have hshape := queryShape_eq_front_append (p := p) vk F
+  have hflen : (queryShape vk F).length = (queryShapeFront vk F).length + 1 := by
+    rw [hshape]; simp
+  by_cases hlt : i < (queryShapeFront vk F).length
+  · have hget : ((queryShape vk F)[i]'hi) = (queryShapeFront vk F)[i]'hlt := by
+      simp [hshape, List.getElem_append, hlt]
+    exfalso
+    apply queryShapeFront_slot_ne_none (p := p) vk F (List.getElem_mem hlt)
+    rw [← hget]; exact hn
+  · have hi' : i = (queryShapeFront vk F).length := by omega
+    rw [hi', hflen]; omega
+
+private theorem queryShape_slot_none_unique (vk : VerifyingKey (Fr p) G₁) (F : Features)
+    {s t : QueryShape} (hs : s ∈ queryShape vk F) (ht : t ∈ queryShape vk F)
+    (hsn : s.1 = none) (htn : t.1 = none) : s = t := by
+  have hshape := queryShape_eq_front_append (p := p) vk F
+  have hmem_last : ∀ u ∈ queryShape vk F, u.1 = none → u = (none, Rotation.cur) := by
+    intro u hu hun
+    rw [hshape] at hu
+    simp only [List.mem_append, List.mem_singleton] at hu
+    rcases hu with hu | rfl
+    · exact absurd hun (queryShapeFront_slot_ne_none (p := p) vk F hu)
+    · rfl
+  rw [hmem_last s hs hsn, hmem_last t ht htn]
+
+open Midfall.Proofs.Algebra.Stages
+open Midfall.Proofs.Grouping
+open Midfall.Security.Opening
+open Midfall.Security.Abstract.Formulas
+open Midfall.Gen (ProtocolPlan ProofPoint)
+
+set_option maxHeartbeats 2000000 in
+theorem openSteps_and_x3cut_s
+    (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p))
+    (ms : List (Msg (Fr p) G₁)) (tr : VerifierTrace (Fr p) G₁)
+    (alg : Verifier.AlgebraRead (Fr p) G₁) (t₁ : Transcript)
+    (hE : EnvOk E F) (hk : KeyShape vk F)
+    (hms : ms.map Msg.slot = schedule vk F) (hni : inst.size < 2 ^ 31)
+    (hrun : runUpToAlgebra E H F vk inst (msgsWire E ms) = .ok ((tr, alg), t₁)) :
+    let ch := Midfall.Security.Abstract.Abs.challenges H E F vk inst ms
+    ∃ (rd : Reads (Fr p) G₁)
+      (S : OpenSteps E F vk (Midfall.Gen.ProtocolPlan.ofKey vk F) rd t₁),
+      (if F.truncatedChallenges then truncate E.field.numBits rd.x3 else rd.x3) = ch.x3 ∧
+      rd.qEvals = (Abs.parse vk F ms).qEvals ∧
+      rd.ptNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) .fCom = (Abs.parse vk F ms).fCom ∧
+      rd.ptNamed (Midfall.Gen.ProtocolPlan.ofKey vk F) .pi = (Abs.parse vk F ms).pi ∧
+      rd.x1 = ch.x1 ∧ rd.x2 = ch.x2 ∧ rd.x4 = ch.x4 := by
+  let P0 := Midfall.Gen.ProtocolPlan.ofKey vk F
+  obtain ⟨phaseChunks, multMsgs, permMsgs, trashMsgs, limbMsgs, evalMsgs, openMsgs,
+    rdT, s, hmsEq, hfirstRun, hrest⟩ :=
+    firstT_run E H F vk inst P0 rfl hk.trace ms hms
+  dsimp only at hrest
+  obtain ⟨hPtsT, hUserT, hThetaT, hBetaT, hGammaT, hTrashT, hYT, hXT, hEvalsT, hStateT,
+    hRestT, hphaseLen, hmultLen, hpermLen, htrashLen, hlimbLen, hevalLen, hopenSlots,
+    hTraceG1, hLimbG1, hEvalFr⟩ := hrest
+  obtain ⟨htr, halg, hSame, hptsLenT, hevalsLenT, huserLenT⟩ :=
+    firstT_mirror E H F vk inst hE hk hni ms rdT s hfirstRun tr alg t₁ hrun
+  obtain ⟨fCom0, qEvals0, pi0, hopenMsg, hqLen⟩ :=
+    split_openMsgs (p := p) (G := G₁) (pointSetCount vk F) openMsgs hopenSlots
+  have hevalLen' : evalMsgs.length = (evalReads vk F).length := by
+    rw [hevalLen, evals_length_ofKey vk F hk.trace.counts]
+  have hdropPrefix := drop_prefixCount_eq vk F phaseChunks multMsgs permMsgs trashMsgs
+    limbMsgs evalMsgs openMsgs ms hmsEq hphaseLen hmultLen hpermLen htrashLen hlimbLen
+  have hdropSum : ms.drop ((traceRounds vk F ++ algebraRounds vk F).map Prod.fst).sum =
+      evalMsgs ++ openMsgs := by
+    rw [prefix_sum_eq_prefixCount, hdropPrefix]
+  let stOpen := chainEnd H (head E vk inst)
+    (blocks.go E (traceRounds vk F ++ algebraRounds vk F) ms)
+  let blocksOpen := blocks.go E (openingRounds vk F) (evalMsgs ++ openMsgs)
+  have hfieldsOpen : chainFields (p := p) H stOpen blocksOpen =
+      chainFields (p := p) H stOpen
+        (blocks.go E (openingRounds vk F)
+          (evalMsgs ++ (Msg.g1 fCom0 :: (qEvals0.map Msg.fr ++ [Msg.g1 pi0])))) := by
+    simp only [blocksOpen, hopenMsg]
+  have hEndOpen : chainEnd H stOpen blocksOpen =
+      chainEnd H stOpen
+        (blocks.go E (openingRounds vk F)
+          (evalMsgs ++ (Msg.g1 fCom0 :: (qEvals0.map Msg.fr ++ [Msg.g1 pi0])))) := by
+    simp only [blocksOpen, hopenMsg]
+  have hsShape : s = ⟨stOpen ++ encodeContractProof (p := p) E.g1 evalMsgs, openMsgs⟩ := by
+    cases s with
+    | mk st rest =>
+        simp only [Sponge.mk.injEq]
+        exact ⟨hStateT, hRestT⟩
+  let bOpen : OpenReads (Fr p) G₁ :=
+    { x1 := (chainFields (p := p) H stOpen blocksOpen).getD 0 0
+      x2 := (chainFields (p := p) H stOpen blocksOpen).getD 1 0
+      fCom := fCom0
+      x3 := cutX3 false ((chainFields (p := p) H stOpen blocksOpen).getD 2 0)
+      qEvals := qEvals0
+      x4 := (chainFields (p := p) H stOpen blocksOpen).getD 3 0
+      pi := pi0 }
+  have hrunOpenT : (openT (q := p) E.g1 H false (pointSetCount vk F)).run s =
+      some (bOpen, ⟨chainEnd H stOpen blocksOpen, []⟩) := by
+    rw [hsShape]
+    have h := openT_run_of_slots E H false vk F stOpen evalMsgs fCom0 qEvals0 pi0
+      hevalLen' hqLen
+    dsimp only at h
+    rw [← hfieldsOpen, ← hEndOpen] at h
+    simpa [bOpen, blocksOpen, hopenMsg] using h
+  let rd : Reads (Fr p) G₁ := Reads.ofParts rdT bOpen
+  have hopen : rd.opening P0 = bOpen :=
+    opening_ofParts_gen P0 rdT bOpen hptsLenT
+  have hptsLen : rd.pts.length = P0.points.length := by
+    change (rdT.pts ++ [bOpen.fCom, bOpen.pi]).length = P0.points.length
+    simpa using hptsLenT
+  obtain ⟨S⟩ := openSteps_of_openT E H F vk P0 rd t₁ s
+    ⟨chainEnd H stOpen blocksOpen, []⟩ bOpen hE.codec hE.small hSame hrunOpenT rfl hopen hptsLen
+  -- parse matches the opening split
+  have hdropPref : ms.drop (prefixCount vk F) = evalMsgs ++ openMsgs := by
+    have h := hdropSum
+    rw [prefix_sum_eq_prefixCount vk F] at h
+    exact h
+  have hparseRest : ms.drop ((commitReads vk F).length + (evalReads vk F).length) =
+      openMsgs := by
+    have hlen : (commitReads vk F).length + (evalReads vk F).length =
+        prefixCount vk F + (evalReads vk F).length := by
+      rw [commitReads_length_prefixCount vk F]
+    rw [hlen, ← List.drop_drop, hdropPref, ← hevalLen', List.drop_left]
+  have hscalars_fr : ∀ (xs : List (Fr p)),
+      Abstract.scalarsOf (xs.map (fun x => (Msg.fr x : Msg (Fr p) G₁))) = xs := by
+    intro xs
+    induction xs with
+    | nil => rfl
+    | cons x xs ih =>
+        change x :: Abstract.scalarsOf (xs.map (fun x => (Msg.fr x : Msg (Fr p) G₁))) = x :: xs
+        rw [ih]
+  have hpoints_g1 : ∀ (Q : G₁) (xs : List (Msg (Fr p) G₁)),
+      Abstract.points (Msg.g1 Q :: xs) = Q :: Abstract.points xs := by
+    intro Q xs
+    change List.filterMap (fun m => match m with | .g1 Q => some Q | .fr _ => none)
+      (Msg.g1 Q :: xs) = Q :: List.filterMap (fun m => match m with
+        | .g1 Q => some Q | .fr _ => none) xs
+    simp
+  have hparseFCom : (Midfall.Security.Abstract.Abs.parse vk F ms).fCom = fCom0 := by
+    unfold Midfall.Security.Abstract.Abs.parse
+    dsimp only
+    rw [hparseRest, hopenMsg]
+    simp only [List.take_succ_cons, List.take_zero, List.drop_zero, List.cons_append,
+      List.nil_append, List.append_assoc]
+    change (Abstract.points [Msg.g1 fCom0]).headD 1 = fCom0
+    rw [hpoints_g1 fCom0 []]
+    rfl
+  have hparseQ : (Midfall.Security.Abstract.Abs.parse vk F ms).qEvals = qEvals0 := by
+    unfold Midfall.Security.Abstract.Abs.parse
+    dsimp only
+    rw [hparseRest, hopenMsg]
+    have hdrop1 : (Msg.g1 fCom0 :: (qEvals0.map (fun x => (Msg.fr x : Msg (Fr p) G₁)) ++
+        [Msg.g1 pi0])).drop 1 =
+        qEvals0.map (fun x => (Msg.fr x : Msg (Fr p) G₁)) ++ [Msg.g1 pi0] := rfl
+    rw [hdrop1]
+    have htake : (qEvals0.map (fun x => (Msg.fr x : Msg (Fr p) G₁)) ++ [Msg.g1 pi0]).take
+        (pointSetCount vk F) = qEvals0.map (fun x => (Msg.fr x : Msg (Fr p) G₁)) := by
+      rw [List.take_append, List.length_map, ← hqLen]
+      simp
+    rw [htake, hscalars_fr]
+  have hparsePi : (Midfall.Security.Abstract.Abs.parse vk F ms).pi = pi0 := by
+    unfold Midfall.Security.Abstract.Abs.parse
+    dsimp only
+    rw [hparseRest, hopenMsg]
+    have hdrop : (Msg.g1 fCom0 :: (qEvals0.map (fun x => (Msg.fr x : Msg (Fr p) G₁)) ++
+        [Msg.g1 pi0])).drop (1 + pointSetCount vk F) = [Msg.g1 pi0] := by
+      rw [← hqLen, Nat.add_comm 1 qEvals0.length, List.drop_succ_cons,
+        ← List.length_map (f := fun x => (Msg.fr x : Msg (Fr p) G₁)), List.drop_left]
+    rw [hdrop]
+    change (Abstract.points [Msg.g1 pi0]).headD 1 = pi0
+    rw [hpoints_g1 pi0 []]
+    rfl
+  -- the opening challenge x3 is the cut of the stored field
+  let ps := (P0.advicePhases.map List.length).zip (P0.challengePhases.map List.length)
+  let nU := (ps.map Prod.snd).sum
+  let fieldsPrefix := chainFields (p := p) H (head E vk inst)
+    (blocks.go E (traceRounds vk F ++ algebraRounds vk F) ms)
+  let openingFields := chainFields (p := p) H stOpen blocksOpen
+  have hfieldsPrefixLen : fieldsPrefix.length = nU + 6 := by
+    dsimp only [fieldsPrefix]
+    rw [chainFields_length, blocks_go_map_snd, traceRounds_eq_ofKey vk F hk.trace]
+    simp [algebraRounds, ps, nU, P0, List.sum_append, List.map_append, List.append_assoc]
+  have hps_snd : ps.map Prod.snd = P0.challengePhases.map List.length := by
+    dsimp only [ps, P0]
+    exact List.map_snd_zip (by simp [Midfall.Gen.ProtocolPlan.ofKey])
+  have hchLen : P0.challengePhases.map List.length =
+      vk.cs.phases.map (fun ph => phaseChallenges vk.cs ph) := by
+    simp only [P0, Midfall.Gen.ProtocolPlan.ofKey, List.map_map]
+    congr 1
+    funext ph
+    exact (phaseChallenges_eq_gen_length vk.cs hk.trace.challengeSize ph).symm
+  have hnUeq : nU = (vk.cs.phases.map (fun ph => phaseChallenges vk.cs ph)).sum := by
+    dsimp only [nU]
+    rw [hps_snd, hchLen]
+  let csFull : List (Fr p) :=
+    (chainDigests H ByteArray.empty (blocks E vk F inst ms)).map frOfDigest
+  let fieldsAll : List (Fr p) :=
+    chainFields (p := p) H (head E vk inst) (blocks.go E (rounds vk F) ms)
+  have hcsFull : csFull = fieldsAll := by
+    dsimp only [csFull, fieldsAll]
+    rw [← chainFields_eq_map_chainDigests, chainFields_blocks]
+  have hfieldsAll : fieldsAll = fieldsPrefix ++ openingFields := by
+    have h1 : fieldsAll = chainFields (p := p) H (ByteArray.empty : Bytes)
+        (blocks E vk F inst ms) := (chainFields_blocks E H vk F inst ms).symm
+    rw [h1]
+    have hsplit := chainFields_blocks_split E H F vk inst ms
+    have hblockEq : blocks.go E (openingRounds vk F)
+        (ms.drop ((traceRounds vk F ++ algebraRounds vk F).map Prod.fst).sum) = blocksOpen := by
+      rw [hdropSum]
+    rw [hsplit, hblockEq]
+  have hAllActual : (chainDigests H ByteArray.empty (blocks E vk F inst ms)).map frOfDigest =
+      fieldsPrefix ++ openingFields := by
+    simpa only [csFull] using hcsFull.trans hfieldsAll
+  have hget2 : ((chainDigests H ByteArray.empty (blocks E vk F inst ms)).map frOfDigest |>.drop nU).getD 8 0 =
+      openingFields.getD 2 0 := by
+    rw [hAllActual, List.drop_append_of_le_length (by rw [hfieldsPrefixLen]; omega)]
+    have hlen : (fieldsPrefix.drop nU).length = 6 := by
+      rw [List.length_drop, hfieldsPrefixLen]; omega
+    have hidx : 8 = (fieldsPrefix.drop nU).length + 2 := by omega
+    rw [hidx]
+    simpa using getD_append_left_len (fieldsPrefix.drop nU) openingFields 0 2
+  have hget0 : ((chainDigests H ByteArray.empty (blocks E vk F inst ms)).map frOfDigest |>.drop nU).getD 6 0 =
+      openingFields.getD 0 0 := by
+    rw [hAllActual, List.drop_append_of_le_length (by rw [hfieldsPrefixLen]; omega)]
+    have hlen : (fieldsPrefix.drop nU).length = 6 := by
+      rw [List.length_drop, hfieldsPrefixLen]; omega
+    rw [← hlen]
+    simpa using getD_append_left_len (fieldsPrefix.drop nU) openingFields 0 0
+  have hget1 : ((chainDigests H ByteArray.empty (blocks E vk F inst ms)).map frOfDigest |>.drop nU).getD 7 0 =
+      openingFields.getD 1 0 := by
+    rw [hAllActual, List.drop_append_of_le_length (by rw [hfieldsPrefixLen]; omega)]
+    have hlen : (fieldsPrefix.drop nU).length = 6 := by
+      rw [List.length_drop, hfieldsPrefixLen]; omega
+    have hidx : 7 = (fieldsPrefix.drop nU).length + 1 := by omega
+    rw [hidx]
+    simpa using getD_append_left_len (fieldsPrefix.drop nU) openingFields 0 1
+  have hget3 : ((chainDigests H ByteArray.empty (blocks E vk F inst ms)).map frOfDigest |>.drop nU).getD 9 0 =
+      openingFields.getD 3 0 := by
+    rw [hAllActual, List.drop_append_of_le_length (by rw [hfieldsPrefixLen]; omega)]
+    have hlen : (fieldsPrefix.drop nU).length = 6 := by
+      rw [List.length_drop, hfieldsPrefixLen]; omega
+    have hidx : 9 = (fieldsPrefix.drop nU).length + 3 := by omega
+    rw [hidx]
+    simpa using getD_append_left_len (fieldsPrefix.drop nU) openingFields 0 3
+  have hAbsX3 : (Midfall.Security.Abstract.Abs.challenges H E F vk inst ms).x3 =
+      if F.truncatedChallenges then truncate E.field.numBits (openingFields.getD 2 0)
+      else openingFields.getD 2 0 := by
+    dsimp only [Midfall.Security.Abstract.Abs.challenges]
+    rw [← hnUeq]
+    show (if F.truncatedChallenges then truncate E.field.numBits
+      (((chainDigests H ByteArray.empty (blocks E vk F inst ms)).map frOfDigest).drop nU |>.getD 8 0)
+      else (((chainDigests H ByteArray.empty (blocks E vk F inst ms)).map frOfDigest).drop nU |>.getD 8 0)) = _
+    rw [hget2]
+  have hAbsX1 : (Midfall.Security.Abstract.Abs.challenges H E F vk inst ms).x1 =
+      openingFields.getD 0 0 := by
+    dsimp only [Midfall.Security.Abstract.Abs.challenges]
+    rw [← hnUeq]
+    exact hget0
+  have hAbsX2 : (Midfall.Security.Abstract.Abs.challenges H E F vk inst ms).x2 =
+      openingFields.getD 1 0 := by
+    dsimp only [Midfall.Security.Abstract.Abs.challenges]
+    rw [← hnUeq]
+    exact hget1
+  have hAbsX4 : (Midfall.Security.Abstract.Abs.challenges H E F vk inst ms).x4 =
+      openingFields.getD 3 0 := by
+    dsimp only [Midfall.Security.Abstract.Abs.challenges]
+    rw [← hnUeq]
+    exact hget3
+  have hrdx1 : rd.x1 = openingFields.getD 0 0 := by
+    simp [rd, Reads.ofParts, bOpen, openingFields]
+  have hrdx2 : rd.x2 = openingFields.getD 1 0 := by
+    simp [rd, Reads.ofParts, bOpen, openingFields]
+  have hrdx3 : rd.x3 = openingFields.getD 2 0 := by
+    simp [rd, Reads.ofParts, bOpen, openingFields, cutX3]
+  have hrdx4 : rd.x4 = openingFields.getD 3 0 := by
+    simp [rd, Reads.ofParts, bOpen, openingFields]
+  have hrdF : rd.ptNamed P0 .fCom = fCom0 := by
+    have h := congrArg (fun o : OpenReads (Fr p) G₁ => o.fCom) hopen
+    simpa [Reads.opening, bOpen] using h
+  have hrdPi : rd.ptNamed P0 .pi = pi0 := by
+    have h := congrArg (fun o : OpenReads (Fr p) G₁ => o.pi) hopen
+    simpa [Reads.opening, bOpen] using h
+  have hrdQ : rd.qEvals = qEvals0 := by
+    have h := congrArg (fun o : OpenReads (Fr p) G₁ => o.qEvals) hopen
+    simpa [Reads.opening, bOpen] using h
+  refine ⟨rd, S, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hrdx3, ← hAbsX3]
+  · rw [hrdQ, ← hparseQ]
+  · rw [hrdF, ← hparseFCom]
+  · rw [hrdPi, ← hparsePi]
+  · rw [hrdx1, ← hAbsX1]
+  · rw [hrdx2, ← hAbsX2]
+  · rw [hrdx4, ← hAbsX4]
+
+
+/-- `slotPoly` depends only on the key slot of a commitment (C35). -/
+theorem slotPoly_eq_of_slotOf_eq {Cm₁ Cm₂ : Type} (C : Circuit (Fr p)) (h : Honest C N)
+    (lin : Polynomial (Fr p)) {a : CommitmentReference (Fr p) Cm₁}
+    {b : CommitmentReference (Fr p) Cm₂} (hab : slotOf a = slotOf b) :
+    slotPoly C h lin a = slotPoly C h lin b := by
+  cases a <;> cases b <;> simp [slotOf] at hab ⊢
+  all_goals try subst_vars; rfl
+
+set_option maxHeartbeats 2000000 in
 /-- **S4a. In words.** On honest queries the multi-open succeeds, reads the rest of the proof
     (`f_com`, the `q_i(x3)`, `π`) and leaves no byte; its two points are `[π(τ)]₁` and
     `[(Fin + x3·π − v)(τ)]₁` for the honest grouping `Γ` (`groupedOf`), the weights of `x1`, `x4`
@@ -2534,7 +2878,319 @@ theorem opening_run (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
       g.left.eval = commit (P := P) τ h.piPoly ∧
       g.right.eval = commit (P := P) τ (Γ.fin w1 w4 h.fPoly + Polynomial.C ch.x3 * h.piPoly -
         Polynomial.C (Γ.v w1 w4 ch.x2 ch.x3 (fun i => h.qEvals.getD i 0))) := by
-  -- Strategy: as in the docstring.
+  classical
+  let ms := honestMsgs (P := P) h τ
+  let ch := honestCh (P := P) H E F vk inst h τ
+  let P0 := Midfall.Gen.ProtocolPlan.ofKey vk F
+  let lin := linPoly F vk C h inst ch
+  let poly := slotPoly (Cm := Unit) C h lin
+  let polys : Fin qs.size → Polynomial (Fr p) :=
+    fun k => slotPoly C h lin qs[k].commitment
+  have hmsched : ms.map Msg.slot = schedule vk F :=
+    honestMsgs_schedule E F τ vk inst h ch hk hI hN
+  obtain ⟨rd, Sst, hx3cut, hrdQ, hrdF, hrdPi, hrdx1, hrdx2, hrdx4⟩ :=
+    openSteps_and_x3cut_s E H F vk inst ms tr alg t₁ hE hk.shape hmsched hni hrun
+  obtain ⟨S, hS, hqE, hfP, hpP⟩ := hI.opening
+  obtain ⟨hpoints, hslots, hvals, hwf⟩ := hq
+  -- the key's query shape has a single linear query: the last one
+  have hshapeLen : qs.toList.length = (queryShape vk F).length := by
+    have := congrArg List.length hslots
+    simpa using this
+  have hslotsAt : ∀ (k : ℕ) (hkq : k < qs.toList.length),
+      slotOf qs.toList[k].commitment =
+        ((queryShape vk F)[k]'(by rw [← hshapeLen]; exact hkq)).1 := by
+    intro k hkq
+    have hks : k < (queryShape vk F).length := by rw [← hshapeLen]; exact hkq
+    have h := congrArg (fun l => l[k]?) hslots
+    simp only [List.getElem?_map, List.getElem?_eq_getElem hkq,
+      List.getElem?_eq_getElem hks, Option.map_some, Option.some.injEq] at h
+    exact h
+  have hlin_unique : ∀ q1 ∈ qs.toList, ∀ q2 ∈ qs.toList,
+      slotOf q1.commitment = none → slotOf q2.commitment = none → q1 = q2 := by
+    intro q1 hq1 q2 hq2 h1 h2
+    obtain ⟨k1, hk1, rfl⟩ := List.getElem_of_mem hq1
+    obtain ⟨k2, hk2, rfl⟩ := List.getElem_of_mem hq2
+    have hks1 : k1 < (queryShape vk F).length := by rw [← hshapeLen]; exact hk1
+    have hks2 : k2 < (queryShape vk F).length := by rw [← hshapeLen]; exact hk2
+    have hn1 : ((queryShape vk F)[k1]'hks1).1 = none := by
+      rw [← hslotsAt k1 hk1]; exact h1
+    have hn2 : ((queryShape vk F)[k2]'hks2).1 = none := by
+      rw [← hslotsAt k2 hk2]; exact h2
+    have hlast1 := queryShape_slot_none_eq_last vk F hks1 hn1
+    have hlast2 := queryShape_slot_none_eq_last vk F hks2 hn2
+    have hk : k1 = k2 := by omega
+    subst hk
+    rfl
+  -- the grouping comparison is slot equality
+  have hbeq : ∀ q1 ∈ qs.toList, ∀ q2 ∈ qs.toList,
+      kzgCommitBeq (G₂ := G₂) (Gₜ := Gₜ) q1.commitment q2.commitment =
+        decide (slotOf q1.commitment = slotOf q2.commitment) := by
+    intro q1 hq1 q2 hq2
+    cases hc1 : q1.commitment with
+    | onePiece s1 Q1 =>
+      cases hc2 : q2.commitment with
+      | onePiece s2 Q2 =>
+        simp only [kzgCommitBeq, slotOf]
+        rw [Bool.eq_iff_iff, beq_iff_eq]
+        simp
+      | linear pts ss ls =>
+        simp [kzgCommitBeq, slotOf]
+    | linear pts1 ss1 ls1 =>
+      cases hc2 : q2.commitment with
+      | onePiece s2 Q2 =>
+        simp [kzgCommitBeq, slotOf]
+      | linear pts2 ss2 ls2 =>
+        have hqeq : q1 = q2 := by
+          apply hlin_unique q1 hq1 q2 hq2
+          · simp [hc1, slotOf]
+          · simp [hc2, slotOf]
+        have hcomEq : (CommitmentReference.linear pts1 ss1 ls1 : CommitmentReference (Fr p) G₁) =
+            CommitmentReference.linear pts2 ss2 ls2 := by
+          simpa [hc1, hc2] using congrArg VerifierQuery.commitment hqeq
+        cases hcomEq
+        rw [kzgCommitBeq_eq_decide]
+        simp
+  have hcom : ∀ q1 ∈ qs.toList, ∀ q2 ∈ qs.toList,
+      slotOf q1.commitment = slotOf q2.commitment →
+      Opening.refVal q1.commitment = Opening.refVal q2.commitment := by
+    intro q1 hq1 q2 hq2 hsame
+    obtain ⟨hc1v, hc1e⟩ := hvals q1 hq1
+    obtain ⟨hc2v, hc2e⟩ := hvals q2 hq2
+    have hpol : slotPoly C h lin q1.commitment =
+        slotPoly C h lin q2.commitment :=
+      slotPoly_eq_of_slotOf_eq C h lin hsame
+    rw [← comValue_eq_refVal, ← comValue_eq_refVal, hc1v, hc2v, hpol]
+  have hlab : ∀ q ∈ qs.toList, Opening.LabelsCover q.commitment := by
+    intro q hq
+    have hwfq := hwf q hq
+    cases hc : q.commitment with
+    | onePiece => trivial
+    | linear pts scs labs =>
+      unfold QueryCommitmentWF at hwfq
+      rw [hc] at hwfq
+      exact hwfq.2
+  have htot : ∀ q ∈ qs.toList, ∃ terms, q.commitment.asTerms = .ok terms := by
+    intro q hq
+    have hwfq := hwf q hq
+    cases hc : q.commitment with
+    | onePiece slot Q =>
+      exact ⟨#[(1, Q)], by simp [hc, CommitmentReference.asTerms]⟩
+    | linear pts scs labs =>
+      unfold QueryCommitmentWF at hwfq
+      rw [hc] at hwfq
+      refine ⟨((List.zip pts.toList scs.toList).map (fun p => (p.2, p.1))).toArray, ?_⟩
+      have hbn : (pts.size != scs.size) = false := by
+        simpa [bne_iff_ne] using hwfq.1
+      simp [hc, CommitmentReference.asTerms, hbn]
+  -- Model grouping from `honestSets`: its names are distinct and it is an `IsGrouping`.
+  obtain ⟨S0, hS0ok, hSlen⟩ := honestSets_length_of_some F vk ch.x hS
+  have hmodel_nodup : (rename (Midfall.Proofs.rotPoint vk ch.x)
+      (shapeNames (queryShape vk F))).Nodup := by
+    by_contra hn
+    obtain ⟨e, he⟩ := (grouping_model vk (queryShape vk F) ch.x).2 hn
+    rw [hS0ok] at he
+    cases he
+  obtain ⟨cmM, psM, hMrun, hMG⟩ :=
+    (grouping_model vk (queryShape vk F) ch.x).1 hmodel_nodup
+  have hS0eq : S0 = (cmM, psM) := by
+    rw [hS0ok] at hMrun
+    exact Except.ok.inj hMrun
+  -- names of the actual queries are the key's names at `x`
+  have hnamesActual : Midfall.Proofs.Grouping.names Schedule.slotOf qs.toList =
+      (queryShape vk F).map (fun s => (s.1, vk.domain.rotateOmega ch.x s.2)) := by
+    unfold Midfall.Proofs.Grouping.names
+    apply List.ext_getElem
+    · simp [hshapeLen]
+    · intro i h1 h2
+      have hkq : i < qs.toList.length := by simpa using h1
+      have hks : i < (queryShape vk F).length := by rw [← hshapeLen]; exact hkq
+      simp only [List.getElem_map]
+      apply Prod.ext
+      · exact hslotsAt i hkq
+      · have h := congrArg (fun l => l[i]?) hpoints
+        simp only [List.getElem?_map, List.getElem?_eq_getElem hkq,
+          List.getElem?_eq_getElem hks, Option.map_some, Option.some.injEq] at h
+        exact h
+  have hnamesModel : Midfall.Proofs.Grouping.names Midfall.Gen.slotOf
+      (modelQueries vk (queryShape vk F) ch.x).toList =
+      (queryShape vk F).map (fun s => (s.1, vk.domain.rotateOmega ch.x s.2)) := by
+    rw [names_model]
+    unfold rename shapeNames Midfall.Proofs.rotPoint
+    rw [List.map_map]
+    apply List.map_congr_left
+    intro s _
+    obtain ⟨slot, rot⟩ := s
+    apply Prod.ext
+    · rfl
+    · cases rot <;> rfl
+  have hnamesEq : Midfall.Proofs.Grouping.names Schedule.slotOf qs.toList =
+      Midfall.Proofs.Grouping.names Midfall.Gen.slotOf
+        (modelQueries vk (queryShape vk F) ch.x).toList := by
+    rw [hnamesActual, hnamesModel]
+  have hmodelNodup : (Midfall.Proofs.Grouping.names Midfall.Gen.slotOf
+      (modelQueries vk (queryShape vk F) ch.x).toList).Nodup := by
+    rw [names_model]
+    exact hmodel_nodup
+  have hnd : (Midfall.Proofs.Grouping.names Schedule.slotOf qs.toList).Nodup := by
+    rw [hnamesEq]; exact hmodelNodup
+  obtain ⟨cm, ps, hgrp, hG⟩ :=
+    Midfall.Proofs.Grouping.grouping_ok (key := Schedule.slotOf) hbeq hnd
+  have hps_eq : ps = psM := by
+    rw [hG.points, hMG.points, hnamesEq]
+  -- the honest grouping list `S` in terms of the model grouping
+  have hSdef : S = (MultiPrepare.sortById (fun i => (((psM.getD i #[]).size, i)))
+      (List.range psM.size)).map (fun i =>
+      ((psM.getD i #[]).toList,
+        (cmM.toList.filter (fun cd => cd.setIndex == i)).map (fun cd => cd.commitment))) := by
+    unfold honestSets at hS
+    rw [hS0ok] at hS
+    rw [hS0eq] at hS
+    simp only [Except.toOption, Option.some.injEq] at hS
+    exact hS.symm
+  let orderS := MultiPrepare.sortById (fun i => (((psM.getD i #[]).size, i)))
+      (List.range psM.size)
+  have hSdef' : S = orderS.map (fun i =>
+      ((psM.getD i #[]).toList,
+        (cmM.toList.filter (fun cd => cd.setIndex == i)).map (fun cd => cd.commitment))) := hSdef
+  have horder : Midfall.Security.Opening.setOrder ps = orderS := by
+    unfold Midfall.Security.Opening.setOrder orderS
+    rw [hps_eq]
+  have horderLen : orderS.length = psM.size := by
+    unfold orderS
+    rw [(Midfall.Proofs.sortById_perm
+      (fun i => (((psM.getD i #[]).size, i))) (List.range psM.size)).length_eq,
+      List.length_range]
+  have hSlength : S.length = ps.size := by
+    rw [hSdef']
+    simp [horderLen, hps_eq]
+  -- the entries of `S` at position `j`, in terms of the model grouping
+  have hSget : ∀ (j : ℕ) (hj : j < S.length),
+      S.getD j ([], []) =
+        ((ps.getD (orderS.getD j 0) #[]).toList,
+          (cmM.toList.filter (fun cd => cd.setIndex == orderS.getD j 0)).map
+            (fun cd => cd.commitment)) := by
+    intro j hj
+    have hjord : j < orderS.length := by rw [horderLen, ← hps_eq]; rw [hSlength] at hj; exact hj
+    rw [hSdef']
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_map,
+      List.getElem?_eq_getElem hjord, Option.map_some, Option.getD_some]
+    rw [← hps_eq]
+  -- `Gen.slotOf` and `Schedule.slotOf` agree on model commitments
+  have hgenSlot : ∀ c : CommitmentReference (Fr p) Unit,
+      Midfall.Gen.slotOf c = Schedule.slotOf c := by
+    intro c; cases c <;> rfl
+  have hmodelQueriesList : (modelQueries vk (queryShape vk F) ch.x).toList =
+      (queryShape vk F).map (modelQuery vk ch.x) := by
+    simp [modelQueries]
+  -- a model commitment is determined by its slot
+  have hmodelCommit : ∀ cd ∈ cmM.toList,
+      cd.commitment = Schedule.modelCom (Schedule.slotOf cd.commitment) := by
+    intro cd hcd
+    obtain ⟨q, hq, hqeq⟩ := hMG.src cd hcd
+    rw [hmodelQueriesList] at hq
+    obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hq
+    rw [hqeq]
+    change Schedule.modelCom s.1 =
+      Schedule.modelCom (Schedule.slotOf (Schedule.modelCom s.1))
+    cases s.1 <;> rfl
+  -- members of each model set and of the actual grouping have the same slot list
+  have hmemberSlots : ∀ s : ℕ,
+      (((cmM.toList.filter (fun cd => cd.setIndex == s)).map
+          (fun cd => cd.commitment)).map (fun c => Schedule.slotOf c)) =
+        (cm.toList.filter (fun cd => cd.setIndex == s)).map
+          (fun cd => Schedule.slotOf cd.commitment) := by
+    intro s
+    have hmodelMap :
+        ((cmM.toList.filter (fun cd => cd.setIndex == s)).map
+          (fun cd => cd.commitment)).map (fun c => Schedule.slotOf c) =
+        (cmM.toList.filter (fun cd => cd.setIndex == s)).map
+          (fun cd => Midfall.Gen.slotOf cd.commitment) := by
+      rw [List.map_map]
+      apply List.map_congr_left
+      intro cd _
+      exact (hgenSlot cd.commitment).symm
+    rw [hmodelMap, hMG.keys_eq s]
+    have hnamesEq' : Midfall.Proofs.Grouping.names Midfall.Gen.slotOf
+        (modelQueries vk (queryShape vk F) ch.x).toList =
+        Midfall.Proofs.Grouping.names Schedule.slotOf qs.toList := hnamesEq.symm
+    rw [hnamesEq']
+    exact (hG.keys_eq s).symm
+  -- `polyOf` of an actual member is `slotPoly` of its commitment
+  have hpolyOf : ∀ cd ∈ cm.toList,
+      polyOf qs polys cd.commitment = slotPoly C h lin cd.commitment := by
+    intro cd hcd
+    obtain ⟨q, hq, hqeq⟩ := hG.src cd hcd
+    obtain ⟨k, hk⟩ := exists_index hq
+    have hex : ∃ k : Fin qs.size, qs[k].commitment = cd.commitment :=
+      ⟨k, by rw [hk, hqeq]⟩
+    obtain ⟨k', hk'com, hk'poly⟩ := polyOf_spec (queries := qs) (polys := polys) hex
+    rw [hk'poly]
+    change slotPoly C h lin qs[k'].commitment = slotPoly C h lin cd.commitment
+    rw [hk'com]
+  let Γa : Opening.Grouped p := Opening.Grouped.ofArrays qs polys cm ps
+  let Γ0 : Opening.Grouped p := groupedOf (slotPoly (Cm := Unit) C h lin) S
+  have horderM : Midfall.Security.Opening.setOrder psM = orderS := by
+    rw [← hps_eq]
+    exact horder
+  have hpts_cast : ∀ i : Fin ps.size,
+      Γa.pts i = Γ0.pts (finCongr hSlength.symm i) := by
+    intro i
+    have hlt : i.1 < S.length := by rw [hSlength]; exact i.2
+    simp only [Γa, Γ0, Opening.Grouped.ofArrays, groupedOf, horder, horderM,
+      hSget i.1 hlt, finCongr_apply_coe]
+  have hn_cast : ∀ i : Fin ps.size,
+      Γa.n i = Γ0.n (finCongr hSlength.symm i) := by
+    intro i
+    have hlt : i.1 < S.length := by rw [hSlength]; exact i.2
+    simp only [Γa, Γ0, Opening.Grouped.ofArrays, groupedOf, horder, horderM,
+      hSget i.1 hlt, finCongr_apply_coe, members, List.length_map]
+    have hmap := congrArg List.length (hmemberSlots (orderS.getD i.1 0))
+    simp only [List.length_map, members] at hmap
+    exact hmap.symm
+  have hpoly_cast : ∀ (i : Fin ps.size) (j : Fin (Γa.n i)),
+      Γa.poly i j = Γ0.poly (finCongr hSlength.symm i)
+        ⟨j.1, by rw [← hn_cast i]; exact j.2⟩ := by
+    intro i j
+    have hlt : i.1 < S.length := by rw [hSlength]; exact i.2
+    have hjlenModel : j.1 < ((cmM.toList.filter
+        (fun cd => cd.setIndex == orderS.getD i.1 0)).map (fun cd => cd.commitment)).length := by
+      have hn := hn_cast i
+      have h := j.2
+      simp only [Γa, Γ0, Opening.Grouped.ofArrays, groupedOf, horder, horderM,
+        hSget i.1 hlt, finCongr_apply_coe, members, List.length_map] at hn h ⊢
+      omega
+    have hjlenActual : j.1 < (cm.toList.filter
+        (fun cd => cd.setIndex == orderS.getD i.1 0)).length := by
+      have h := j.2
+      simp only [Γa, Opening.Grouped.ofArrays, horder, members] at h
+      exact h
+    have hmap := hmemberSlots (orderS.getD i.1 0)
+    have hslotEq : Schedule.slotOf
+        (((cmM.toList.filter (fun cd => cd.setIndex == orderS.getD i.1 0)).map
+          (fun cd => cd.commitment))[j.1]'hjlenModel) =
+        Schedule.slotOf ((cm.toList.filter
+          (fun cd => cd.setIndex == orderS.getD i.1 0))[j.1]'hjlenActual).commitment := by
+      have hAt := congrArg (fun l : List (Option CommitSlot) => l[j.1]?) hmap
+      simp only [List.getElem?_map, List.getElem?_eq_getElem hjlenModel,
+        List.getElem?_eq_getElem hjlenActual, Option.map_some, Option.some.injEq] at hAt
+      exact hAt
+    have hpoly0 : Γa.poly i j =
+        polyOf qs polys (((cm.toList.filter
+          (fun cd => cd.setIndex == orderS.getD i.1 0))[j.1]'hjlenActual).commitment) := by
+      simp only [Γa, Opening.Grouped.ofArrays, horder, members]
+    have hpoly1 : Γ0.poly (finCongr hSlength.symm i)
+        ⟨j.1, by rw [← hn_cast i]; exact j.2⟩ =
+        slotPoly (Cm := Unit) C h lin
+          (((cmM.toList.filter (fun cd => cd.setIndex == orderS.getD i.1 0)).map
+            (fun cd => cd.commitment))[j.1]'hjlenModel) := by
+      change slotPoly (Cm := Unit) C h lin
+        ((S.getD i.1 ([], [])).2.getD j.1 (Schedule.modelCom none)) = _
+      rw [hSget i.1 hlt]
+      rw [List.getD_eq_getElem _ _ hjlenModel]
+    rw [hpoly0, hpoly1]
+    rw [hpolyOf _ (List.mem_filter.mp (List.getElem_mem hjlenActual)).1]
+    exact slotPoly_eq_of_slotOf_eq C h lin hslotEq.symm
+  -- Finish the opening stage below.
   sorry
 
 /-- **Corrected opening-stage lemma** (proposal C25): with well-formed query commitments and the

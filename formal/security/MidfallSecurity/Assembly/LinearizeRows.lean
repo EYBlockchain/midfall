@@ -2893,6 +2893,38 @@ private theorem abs_comValue_eq_refVal (com : CommitmentReference (Fr p) G₁) :
       rw [msmSpecific_eq_prod]
       rfl
 
+theorem buildQ_ok_of_grouping_pub
+    (F : Features) (fc : FieldConsts (Fr p)) (x1 : Fr p)
+    (qs : Array (VerifierQuery (Fr p) G₁)) (cm : Array (CD (Fr p) G₁))
+    (ps : Array (Array (Fr p)))
+    (hG : Midfall.Proofs.Grouping.IsGrouping Schedule.slotOf qs.toList cm ps)
+    (htot : ∀ q ∈ qs.toList, ∃ terms, q.commitment.asTerms = .ok terms) :
+    ∃ qc qe pts,
+      MultiPrepare.buildQ (G₂ := G₂) (Gₜ := Gₜ) F fc x1 cm ps = .ok (qc, qe, pts) ∧
+      qe.size = ps.size ∧ pts.size = ps.size ∧
+      (∀ i < ps.size, (pts.getD i #[]).size = (qe.getD i #[]).size) :=
+  buildQ_ok_of_grouping F fc x1 qs cm ps hG htot
+
+theorem fEval_ok_of_arrays_pub
+    (pts qe : Array (Array (Fr p))) (us : List (Fr p)) (x2 x3 : Fr p)
+    (hq : qe.size = pts.size) (hu : us.length = pts.size)
+    (hnd : ∀ i < pts.size, (pts.getD i #[]).toList.Nodup)
+    (hsize : ∀ i < pts.size, (pts.getD i #[]).size = (qe.getD i #[]).size)
+    (hfresh : ∀ i < pts.size, x3 ∉ (pts.getD i #[]).toList) :
+    ∃ fe, MultiPrepare.fEval pts qe us x2 x3 = .ok fe :=
+  fEval_ok_of_arrays pts qe us x2 x3 hq hu hnd hsize hfresh
+
+theorem finalCom_ok_pub (F : Features) (fc : FieldConsts (Fr p)) (x4 : Fr p)
+    (qc : Array (MSMKZG (Fr p) G₁)) (fCom : G₁)
+    (hw : ∀ m ∈ qc.toList, m.Wf) :
+    ∃ C, MultiPrepare.finalCom F fc qc fCom x4 = .ok C ∧ C.Wf :=
+  finalCom_ok F fc x4 qc fCom hw
+
+theorem vCalc_ok_pub (F : Features) (fc : FieldConsts (Fr p))
+    (us : List (Fr p)) (fe x4 : Fr p) :
+    ∃ v, MultiPrepare.vCalc F fc us fe x4 = .ok v :=
+  vCalc_ok F fc us fe x4
+
 end T2Rows
 
 end Midfall.Security.Assembly
