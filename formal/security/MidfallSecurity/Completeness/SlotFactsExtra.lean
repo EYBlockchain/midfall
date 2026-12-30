@@ -5,7 +5,7 @@ set_option autoImplicit false
 namespace Midfall.Security.Completeness
 
 open Midfall Midfall.Halo2 Midfall.Lowering Midfall.Reference Midfall.Reference.Schedule
-open Midfall.Security.Abstract Midfall.Security.Assembly
+open Midfall.Security.Abstract Midfall.Security.Assembly Midfall.Security.Opening
 open Polynomial
 open Midfall.Gen (ProtocolPlan)
 
@@ -770,6 +770,118 @@ theorem slotEval_honest_evalsAt (F : Features) (vk : VerifyingKey (Fr p) G₁)
       some ((slotPoly C h (linPoly F vk C h inst ch) (.onePiece slot (1 : G₁))).eval
         (vk.domain.rotateOmega ch.x rot)) :=
   slotEval_honest F vk h inst ch τ hk slot rot hs
+
+
+theorem parse_limbs_honest (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (inst : Array (Fr p))
+    (h : Honest C N) (ch : Challenges (Fr p))
+    (hk : KeyOf (P := P) C F τ N vk) (hI : IdentitiesHold E F vk h ch inst)
+    (hN : NoFailurePoint E F vk h ch inst) :
+    (Abs.parse vk F (honestMsgs (P := P) h τ)).limbs =
+      h.limbs.map (fun f => commit (P := P) τ f) := by
+  have hparse := parse_honestMsgs_of_s E H F vk τ inst h ch hk hI hN
+  rw [hparse]
+  change ((comPolys C h).drop ((comPolys C h).length - quotientLimbs vk F)).map
+      (fun f => commit (P := P) τ f) = h.limbs.map (fun f => commit (P := P) τ f)
+  congr 1
+  let pre : List (Polynomial (Fr p)) :=
+    (C.cs.phases.flatMap fun ph => (phaseColumns C.cs ph).map h.advice) ++
+    (List.range C.cs.lookups.size).map h.mult ++
+    (List.range (permSetsOf C)).map h.prod ++
+    ((List.range C.cs.lookups.size).zip (helperCountsOf C)).flatMap
+      (fun e => (List.range e.2).map (h.helper e.1) ++ [h.acc e.1]) ++
+    (List.range C.cs.trashcans.size).map h.trash
+  have hcom : comPolys C h = pre ++ h.limbs := by simp [comPolys, pre, List.append_assoc]
+  rw [hcom, List.length_append, ← hI.limbs, Nat.add_sub_cancel, List.drop_left]
+
+theorem linWeightFixed_toArray (y : Fr p) (ids : List (Option ℕ × Fr p)) (c : ℕ) :
+    linWeightFixed y ids.toArray c =
+      ((List.range ids.length).map fun j =>
+        match ids[j]? with
+        | some (some c', e) => if c' = c then y ^ (ids.length - 1 - j) * e else 0
+        | _ => 0).sum := by
+  unfold linWeightFixed
+  congr 1
+  apply List.ext_getElem
+  · simp
+  · intro j h1 h2
+    simp
+    rfl
+
+theorem linPoly_commit_eq_linComOf (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (inst : Array (Fr p))
+    (h : Honest C N) (ch : Challenges (Fr p))
+    (hk : KeyOf (P := P) C F τ N vk) (hI : IdentitiesHold E F vk h ch inst)
+    {ids : List (Option ℕ × Fr p)}
+    (hids : idsAt F vk C h inst ch ch.x = some ids) :
+    commit (P := P) τ (linPoly F vk C h inst ch) =
+      Abs.linComOf vk ch.x ch.y (h.limbs.map (fun f => commit (P := P) τ f)) ids.toArray := by
+  set wL : ℕ → Fr p := fun i => (1 - ch.x ^ vk.n) * (ch.x ^ (vk.n - 1)) ^ i
+  set wF : ℕ → Fr p := fun c =>
+    ((List.range ids.length).map fun j =>
+      match ids[j]? with
+      | some (some c', e) => if c' = c then ch.y ^ (ids.length - 1 - j) * e else 0
+      | _ => 0).sum
+  have hsumL : commit (P := P) τ
+      (((List.range h.limbs.length).map fun i =>
+        Polynomial.C (wL i) * h.limbs.getD i 0).sum) =
+      ((List.range h.limbs.length).map fun i =>
+        gsmul (wL i) (commit (P := P) τ (h.limbs.getD i 0))).prod := by
+    rw [commit_list_sum, List.map_map]
+    refine congrArg List.prod (List.map_congr_left fun i hi => ?_)
+    rw [Function.comp_apply, commit_C_mul]
+  have hsumF : commit (P := P) τ
+      (((List.range vk.fixedCommitments.size).map fun c =>
+        Polynomial.C (wF c) * C.fixedPoly c).sum) =
+      ((List.range vk.fixedCommitments.size).map fun c =>
+        gsmul (wF c) (vk.fixedCommitments.getD c 1)).prod := by
+    rw [commit_list_sum, List.map_map]
+    refine congrArg List.prod (List.map_congr_left fun c hc => ?_)
+    rw [Function.comp_apply, commit_C_mul]
+    have hc' : c < vk.fixedCommitments.size := List.mem_range.mp hc
+    have hcC : c < C.cs.numFixedColumns := by
+      have hs := hk.fixedSize
+      omega
+    have hcf := hk.fixed c hcC
+    have hget : vk.fixedCommitments.getD c 1 =
+        commit (P := P) τ (C.fixedPoly c) := by
+      rw [Array.getD_eq_getD_getElem?, hcf]
+      rfl
+    rw [hget]
+  have hlimbProd : ((List.range (h.limbs.map (fun f => commit (P := P) τ f)).length).map
+      fun i => gsmul (wL i) ((h.limbs.map (fun f => commit (P := P) τ f)).getD i 1)) =
+      ((List.range h.limbs.length).map fun i =>
+        gsmul (wL i) (commit (P := P) τ (h.limbs.getD i 0))) := by
+    rw [List.length_map]
+    apply List.map_congr_left
+    intro i hi
+    have hi' : i < h.limbs.length := List.mem_range.mp hi
+    have hget : (h.limbs.map (fun f => commit (P := P) τ f)).getD i 1 =
+        commit (P := P) τ (h.limbs.getD i 0) := by
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simpa using hi'),
+        List.getElem_map]
+      simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi']
+    rw [hget]
+  unfold linPoly
+  simp only [hids, Option.getD_some]
+  change commit (P := P) τ
+      (((List.map (fun i => Polynomial.C (wL i) * h.limbs.getD i 0)
+          (List.range h.limbs.length)).sum) +
+        ((List.map (fun c => Polynomial.C (wF c) * C.fixedPoly c)
+          (List.range vk.fixedCommitments.size)).sum)) =
+    Abs.linComOf vk ch.x ch.y (h.limbs.map (fun f => commit (P := P) τ f)) ids.toArray
+  rw [commit_add, hsumL, hsumF, ← hlimbProd]
+  rw [linComOf_eq (vk := vk) (x := ch.x) (y := ch.y)
+    (limbs := h.limbs.map (fun f => commit (P := P) τ f)) (ids := ids.toArray)]
+  have hwF_eq : wF = fun c => linWeightFixed ch.y ids.toArray c := by
+    funext c
+    exact (linWeightFixed_toArray ch.y ids c).symm
+  rw [hwF_eq]
+  rw [← msm_range_list (w := wL) (qs := h.limbs.map (fun f => commit (P := P) τ f))]
+  rw [← msm_range_array (w := fun c => linWeightFixed ch.y ids.toArray c)
+    (arr := vk.fixedCommitments)]
+  rw [Array.length_toList]
+  congr 1
 
 
 end Midfall.Security.Completeness
