@@ -52,6 +52,24 @@ theorem comPolys_advice_getElem?_map (h : Honest C N) {a : ℕ}
     (comPolys C h)[a]? = some (h.advice ((adviceCommitOrder C.cs)[a])) :=
   comPolys_advice_getElem? h ha
 
+theorem comPolys_mult_getElem? (h : Honest C N) {l : ℕ} (hl : l < C.cs.lookups.size) :
+    (comPolys C h)[(adviceCommitOrder C.cs).length + l]? = some (h.mult l) := by
+  unfold comPolys
+  have hadv : (C.cs.phases.flatMap fun ph => (phaseColumns C.cs ph).map h.advice) =
+      (adviceCommitOrder C.cs).map h.advice := by
+    rw [adviceCommitOrder]
+    exact flatMap_map_eq_map_flatMap _ _ _
+  rw [hadv]
+  simp only [List.append_assoc]
+  rw [List.getElem?_append_right
+    (l₁ := (adviceCommitOrder C.cs).map h.advice) (by simp)]
+  have hidx : (adviceCommitOrder C.cs).length + l -
+      ((adviceCommitOrder C.cs).map h.advice).length = l := by simp
+  rw [hidx]
+  rw [List.getElem?_append_left (l₁ := List.map h.mult (List.range C.cs.lookups.size))
+    (by simpa using hl)]
+  simp [List.getElem?_map, List.getElem?_range hl]
+
 /-- `adviceCommitOrder` and the verifier's `adviceReadOrder` are the same order. -/
 theorem adviceCommitOrder_eq_readOrder (cs : ConstraintSystem (Fr p)) :
     adviceCommitOrder cs = adviceReadOrder cs := rfl
