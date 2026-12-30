@@ -1291,7 +1291,7 @@ private theorem firstSimple_index_lt_fixedCommitments'
   have hfix := hK.fixed s.index hs_lt_cols
   exact (Array.getElem?_eq_some_iff.mp hfix).1
 
-private theorem gateValues_tag_lt
+theorem gateValues_tag_lt
     {C : Circuit (Fr p)} {F : Features} {τ : Fr p} {N : ℕ}
     {vk : VerifyingKey (Fr p) G₁} (hK : KeyOf (P := P) C F τ N vk)
     {ae fe ie ch : Array (Fr p)} {gates : List (Option Nat × Fr p)}
@@ -1346,7 +1346,7 @@ private theorem gateValues_tag_lt
       exact hlt
 
 
-private theorem identitiesOf_tags_lt
+theorem identitiesOf_tags_lt
     (δ : Fr p) {C : Circuit (Fr p)} {F : Features} {τ : Fr p} {N : ℕ}
     {vk : VerifyingKey (Fr p) G₁} (hK : KeyOf (P := P) C F τ N vk)
     {inst : Array (Fr p)} {ch : Challenges (Fr p)} {evals : List (Fr p)}
