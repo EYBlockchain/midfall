@@ -2841,6 +2841,77 @@ theorem slotPoly_eq_of_slotOf_eq {Cm₁ Cm₂ : Type} (C : Circuit (Fr p)) (h : 
   cases a <;> cases b <;> simp [slotOf] at hab ⊢
   all_goals try subst_vars; rfl
 
+/-- **Corrected opening-stage lemma** (proposal C25): with well-formed query commitments and the
+    grouping and order of `buildQ` (`Grouped.ofRun`, sorted point sets), a successful run of the
+    three phases described by `DescribesRun` has the two expected commitment points and leaves no
+    byte.  Unlike `opening_run`, the honest polynomials are not attached to the unsorted raw
+    `honestSets` order, and the linear commitment must satisfy `QueryCommitmentWF`. -/
+theorem opening_stage_corrected (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (τ : Fr p) (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (h : Honest C N)
+    (hE : EnvOk E F)
+    (hI : IdentitiesHold E F vk h (honestCh (P := P) H E F vk inst h τ) inst)
+    (hN : NoFailurePoint E F vk h (honestCh (P := P) H E F vk inst h τ) inst)
+    (hni : inst.size < 2 ^ 31)
+    (qs : Array (VerifierQuery (Fr p) G₁))
+    (hq : QueriesHonest (P := P) F vk h inst (honestCh (P := P) H E F vk inst h τ) τ qs)
+    (hwf : ∀ q ∈ qs.toList, QueryCommitmentWF (G₁ := G₁) q)
+    (t₁ : Transcript) (a : MultiPrepare.PhaseA (Fr p) G₁)
+    (b : MultiPrepare.PhaseB (Fr p) G₁) (c : MultiPrepare.PhaseC (Fr p) G₁ G₂ Gₜ)
+    (tA tB t₂ : Transcript)
+    (ha : (phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F E.dummyQueries qs).run t₁ = .ok (a, tA))
+    (hb : (phaseB E.g1 E.field F a).run tA = .ok (b, tB))
+    (hc : (phaseC (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F a b).run tB = .ok (c, t₂))
+    (hempty : t₂.assertEmpty = .ok ())
+    (polys : Fin qs.size → Polynomial (Fr p))
+    (Γ : Opening.Grouped p)
+    (hΓsort : Γ = Opening.Grouped.ofRun (G₂ := G₂) (Gₜ := Gₜ) qs polys)
+    (hdesc : Midfall.Security.Opening.DescribesRun (P := P) E.field F qs a b c τ N polys
+      h.fPoly h.piPoly Γ)
+    (hbx1 : a.x1 = (honestCh (P := P) H E F vk inst h τ).x1)
+    (hbx2 : a.x2 = (honestCh (P := P) H E F vk inst h τ).x2)
+    (hbx3 : b.x3 = (honestCh (P := P) H E F vk inst h τ).x3)
+    (hbx4 : c.x4 = (honestCh (P := P) H E F vk inst h τ).x4)
+    (hu : ∀ i : Fin Γ.m, b.qEvalsOnX3.getD i 0 = h.qEvals.getD i 0) :
+    let ch := honestCh (P := P) H E F vk inst h τ
+    ∃ (g : DualMSM (Fr p) G₁ G₂ Gₜ) (t₂' : Transcript),
+      openRun E F qs t₁ = .ok (g, t₂') ∧ t₂'.assertEmpty = .ok () ∧
+      ch.x3 ∉ Γ.allPts ∧
+      g.left.eval = commit (P := P) τ h.piPoly ∧
+      g.right.eval = commit (P := P) τ (Γ.fin (Opening.weight F E.field ch.x1)
+        (Opening.weight F E.field ch.x4) h.fPoly + Polynomial.C ch.x3 * h.piPoly -
+        Polynomial.C (Γ.v (Opening.weight F E.field ch.x1) (Opening.weight F E.field ch.x4)
+          ch.x2 ch.x3 (fun i => h.qEvals.getD i 0))) := by
+  -- Unfold `openRun` to its three phases; `EnvOk` says the dummy-query pass is off.
+  have ha' : (phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F false qs).run t₁ = .ok (a, tA) := by
+    simpa [hE.dummy] using ha
+  have hopen : openRun E F qs t₁ = .ok (c.dual, t₂) := by
+    unfold openRun Pcs.kzg Midfall.Halo2.multiPrepare
+    rw [hE.dummy]
+    change (((phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F false qs) >>=
+        fun a => (phaseB E.g1 E.field F a) >>=
+        fun b => (phaseC (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F a b) >>=
+        fun c => pure c.dual).run t₁) = .ok (c.dual, t₂)
+    rw [StateT.run_bind, ha']
+    change (((phaseB E.g1 E.field F a) >>=
+        fun b => (phaseC (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F a b) >>=
+        fun c => pure c.dual).run tA) = .ok (c.dual, t₂)
+    rw [StateT.run_bind, hb]
+    change (((phaseC (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F a b) >>=
+        fun c => pure c.dual).run tB) = .ok (c.dual, t₂)
+    rw [StateT.run_bind, hc]
+    simp only [StateT.run_pure]
+    rfl
+  obtain ⟨-, -, -, hx3, hL, hR⟩ := hdesc
+  refine ⟨c.dual, t₂, hopen, hempty, ?_, ?_, ?_⟩
+  · rw [hbx3] at hx3
+    exact hx3
+  · exact hL
+  · -- Rewrite the run's `x3` and its `u` vector to the honest ones.
+    have hru : Midfall.Security.Opening.runU b Γ.m =
+        fun i : Fin Γ.m => h.qEvals.getD (i : ℕ) 0 := funext hu
+    rw [hbx1, hbx2, hbx3, hbx4, hru] at hR
+    exact hR
+
 set_option maxHeartbeats 2000000 in
 /-- **S4a. In words.** On honest queries the multi-open succeeds, reads the rest of the proof
     (`f_com`, the `q_i(x3)`, `π`) and leaves no byte; its two points are `[π(τ)]₁` and
@@ -2891,6 +2962,7 @@ theorem opening_run (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
   obtain ⟨rd, Sst, hx3cut, hrdQ, hrdF, hrdPi, hrdx1, hrdx2, hrdx4⟩ :=
     openSteps_and_x3cut_s E H F vk inst ms tr alg t₁ hE hk.shape hmsched hni hrun
   obtain ⟨S, hS, hqE, hfP, hpP⟩ := hI.opening
+  have hqkeep : QueriesHonest (P := P) F vk h inst (honestCh (P := P) H E F vk inst h τ) τ qs := hq
   obtain ⟨hpoints, hslots, hvals, hwf⟩ := hq
   -- the key's query shape has a single linear query: the last one
   have hshapeLen : qs.toList.length = (queryShape vk F).length := by
@@ -3190,78 +3262,480 @@ theorem opening_run (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
     rw [hpoly0, hpoly1]
     rw [hpolyOf _ (List.mem_filter.mp (List.getElem_mem hjlenActual)).1]
     exact slotPoly_eq_of_slotOf_eq C h lin hslotEq.symm
-  -- Finish the opening stage below.
-  sorry
-
-/-- **Corrected opening-stage lemma** (proposal C25): with well-formed query commitments and the
-    grouping and order of `buildQ` (`Grouped.ofRun`, sorted point sets), a successful run of the
-    three phases described by `DescribesRun` has the two expected commitment points and leaves no
-    byte.  Unlike `opening_run`, the honest polynomials are not attached to the unsorted raw
-    `honestSets` order, and the linear commitment must satisfy `QueryCommitmentWF`. -/
-theorem opening_stage_corrected (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
-    (τ : Fr p) (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (h : Honest C N)
-    (hE : EnvOk E F)
-    (hI : IdentitiesHold E F vk h (honestCh (P := P) H E F vk inst h τ) inst)
-    (hN : NoFailurePoint E F vk h (honestCh (P := P) H E F vk inst h τ) inst)
-    (hni : inst.size < 2 ^ 31)
-    (qs : Array (VerifierQuery (Fr p) G₁))
-    (hq : QueriesHonest (P := P) F vk h inst (honestCh (P := P) H E F vk inst h τ) τ qs)
-    (hwf : ∀ q ∈ qs.toList, QueryCommitmentWF (G₁ := G₁) q)
-    (t₁ : Transcript) (a : MultiPrepare.PhaseA (Fr p) G₁)
-    (b : MultiPrepare.PhaseB (Fr p) G₁) (c : MultiPrepare.PhaseC (Fr p) G₁ G₂ Gₜ)
-    (tA tB t₂ : Transcript)
-    (ha : (phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F E.dummyQueries qs).run t₁ = .ok (a, tA))
-    (hb : (phaseB E.g1 E.field F a).run tA = .ok (b, tB))
-    (hc : (phaseC (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F a b).run tB = .ok (c, t₂))
-    (hempty : t₂.assertEmpty = .ok ())
-    (polys : Fin qs.size → Polynomial (Fr p))
-    (Γ : Opening.Grouped p)
-    (hΓsort : Γ = Opening.Grouped.ofRun (G₂ := G₂) (Gₜ := Gₜ) qs polys)
-    (hdesc : Midfall.Security.Opening.DescribesRun (P := P) E.field F qs a b c τ N polys
-      h.fPoly h.piPoly Γ)
-    (hbx1 : a.x1 = (honestCh (P := P) H E F vk inst h τ).x1)
-    (hbx2 : a.x2 = (honestCh (P := P) H E F vk inst h τ).x2)
-    (hbx3 : b.x3 = (honestCh (P := P) H E F vk inst h τ).x3)
-    (hbx4 : c.x4 = (honestCh (P := P) H E F vk inst h τ).x4)
-    (hu : ∀ i : Fin Γ.m, b.qEvalsOnX3.getD i 0 = h.qEvals.getD i 0) :
-    let ch := honestCh (P := P) H E F vk inst h τ
-    ∃ (g : DualMSM (Fr p) G₁ G₂ Gₜ) (t₂' : Transcript),
-      openRun E F qs t₁ = .ok (g, t₂') ∧ t₂'.assertEmpty = .ok () ∧
-      ch.x3 ∉ Γ.allPts ∧
-      g.left.eval = commit (P := P) τ h.piPoly ∧
-      g.right.eval = commit (P := P) τ (Γ.fin (Opening.weight F E.field ch.x1)
-        (Opening.weight F E.field ch.x4) h.fPoly + Polynomial.C ch.x3 * h.piPoly -
-        Polynomial.C (Γ.v (Opening.weight F E.field ch.x1) (Opening.weight F E.field ch.x4)
-          ch.x2 ch.x3 (fun i => h.qEvals.getD i 0))) := by
-  -- Unfold `openRun` to its three phases; `EnvOk` says the dummy-query pass is off.
-  have ha' : (phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F false qs).run t₁ = .ok (a, tA) := by
-    simpa [hE.dummy] using ha
-  have hopen : openRun E F qs t₁ = .ok (c.dual, t₂) := by
-    unfold openRun Pcs.kzg Midfall.Halo2.multiPrepare
-    rw [hE.dummy]
-    change (((phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F false qs) >>=
-        fun a => (phaseB E.g1 E.field F a) >>=
-        fun b => (phaseC (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F a b) >>=
-        fun c => pure c.dual).run t₁) = .ok (c.dual, t₂)
-    rw [StateT.run_bind, ha']
-    change (((phaseB E.g1 E.field F a) >>=
-        fun b => (phaseC (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F a b) >>=
-        fun c => pure c.dual).run tA) = .ok (c.dual, t₂)
-    rw [StateT.run_bind, hb]
-    change (((phaseC (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F a b) >>=
-        fun c => pure c.dual).run tB) = .ok (c.dual, t₂)
-    rw [StateT.run_bind, hc]
-    simp only [StateT.run_pure]
+  -- The number of point sets is the key's, hence so is the size of the grouping outputs.
+  have hpsSize : ps.size = pointSetCount vk F := by
+    have hpts : pointSetsAt vk F ch.x = some S0.2.size := by
+      unfold pointSetsAt
+      rw [hS0ok]
+    have hSlenCount : S.length = pointSetCount vk F := by
+      rw [hSlen]
+      exact pointSetsAt_eq_count (Or.inr hk.shape.pointSets) hpts
+    omega
+  -- Build the batch data `qc, qe, pts` of phase A.
+  obtain ⟨qc, qe, pts, hbuild, hqeSize, hptsSize, hsize_pts⟩ :=
+    Midfall.Security.Assembly.T2Rows.buildQ_ok_of_grouping_pub
+      (P := P) F E.field rd.x1 qs cm ps hG htot
+  have hlab_cm : ∀ cd ∈ cm.toList, Opening.LabelsCover cd.commitment := by
+    intro cd hcd
+    obtain ⟨q, hq, hqc⟩ := hG.src cd hcd
+    rw [hqc]
+    exact hlab q hq
+  obtain ⟨hqcSize, hqeSizeB, hptsSizeB, hbi⟩ :=
+    Opening.buildQ_sound F E.field rd.x1 cm ps qc qe pts hbuild hlab_cm
+  have hqcWf : ∀ m ∈ qc.toList, m.Wf := by
+    intro m hm
+    obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hm
+    have hk' : k < ps.size := by simpa [hqcSize] using hk
+    have hkq : k < qc.size := by simpa [hqcSize] using hk
+    have hkList : k < qc.toList.length := by simpa using hkq
+    have hget : qc.getD k MSMKZG.init = qc.toList[k] := by
+      rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hkq]
+      rw [Array.getElem_toList (h := hkList)]
+      simp
+    have hwf := (hbi k hk').2.1
+    simpa [hget] using hwf
+  -- Point sets of the grouping have distinct points.
+  let Lg := Midfall.Proofs.Grouping.names Schedule.slotOf qs.toList
+  have hps_nodup : ∀ s < ps.size, (ps.getD s #[]).toList.Nodup := by
+    intro s hs
+    have hs_ord : s ∈ Midfall.Proofs.Grouping.order Lg := by
+      rw [Midfall.Proofs.Grouping.mem_order]
+      rw [← hG.size_eq]
+      exact hs
+    obtain ⟨e, heL, hk, -⟩ := Midfall.Proofs.Grouping.group_nonempty (L := Lg) hs_ord
+    have hgp : (Midfall.Proofs.Grouping.groupPoints Lg s).Nodup :=
+      (Midfall.Proofs.Grouping.groupPoints_of_key hnd hk).1
+    have hgd := hG.getD s
+    change (ps.getD s #[]).toList.Nodup
+    rw [hgd]
+    simpa using hgp
+  have hpts_nd : ∀ i < pts.size, (pts.getD i #[]).toList.Nodup := by
+    intro i hi
+    have hi_ps : i < ps.size := by rwa [hptsSize] at hi
+    have hrel := hbi i hi_ps
+    rw [hrel.1]
+    exact hps_nodup (setOrder ps |>.getD i 0)
+      (Midfall.Security.Opening.BuildQAux.setOrder_getD_lt ps hi_ps)
+  -- `x3` is not an evaluation point of the grouping.
+  let x3 : Fr p := if F.truncatedChallenges then truncate E.field.numBits rd.x3 else rd.x3
+  have hx3eq : x3 = ch.x3 := hx3cut
+  have hpts_fresh : ∀ i < pts.size, x3 ∉ (pts.getD i #[]).toList := by
+    intro i hi hmem
+    have hi_ps : i < ps.size := by rwa [hptsSize] at hi
+    have hrel := hbi i hi_ps
+    rw [hrel.1] at hmem
+    set s := (setOrder ps).getD i 0
+    have hslt : s < ps.size :=
+      Midfall.Security.Opening.BuildQAux.setOrder_getD_lt ps hi_ps
+    have hmemgp : x3 ∈ Midfall.Proofs.Grouping.groupPoints Lg s := by
+      have hgd := hG.getD s
+      rw [hgd] at hmem
+      simpa using hmem
+    have hmemPoints : x3 ∈ Midfall.Proofs.Grouping.points Lg := by
+      unfold Midfall.Proofs.Grouping.groupPoints at hmemgp
+      obtain ⟨n, hn, hget⟩ := List.mem_filterMap.mp hmemgp
+      have hlt : n < (Midfall.Proofs.Grouping.points Lg).length := by
+        by_contra hge
+        rw [List.getElem?_eq_none (by omega)] at hget
+        cases hget
+      rw [List.getElem?_eq_getElem hlt] at hget
+      have heq := Option.some.inj hget
+      rw [← heq]
+      exact List.getElem_mem hlt
+    have hmemMap : x3 ∈ Lg.map Prod.snd := by
+      unfold Midfall.Proofs.Grouping.points at hmemPoints
+      exact Midfall.Proofs.Grouping.mem_firsts.mp hmemPoints
+    obtain ⟨e, heL', he2⟩ := List.mem_map.mp hmemMap
+    obtain ⟨q, hq, hqpair⟩ := by
+      simpa [Lg, Midfall.Proofs.Grouping.names] using heL'
+    have hqpt0 : q.point = e.2 := (Prod.mk.inj hqpair).2
+    have hmemLg : (Schedule.slotOf q.commitment, q.point) ∈ Lg := by
+      rw [hqpair]
+      exact heL'
+    have hmemShape : (Schedule.slotOf q.commitment, q.point) ∈
+        (queryShape vk F).map (fun s => (s.1, vk.domain.rotateOmega ch.x s.2)) := by
+      rw [← hnamesActual]
+      exact hmemLg
+    obtain ⟨sq, hsq, hsqe⟩ := List.mem_map.mp hmemShape
+    have hqpt : q.point = vk.domain.rotateOmega ch.x sq.2 := (Prod.mk.inj hsqe).2.symm
+    have hx3ne := hN.x3Fresh sq hsq
+    apply hx3ne
+    rw [← hx3eq]
+    rw [← he2, ← hqpt0, ← hqpt]
+  -- Phase A.
+  let mkA : (Array (MSMKZG (Fr p) G₁) × Array (Array (Fr p)) × Array (Array (Fr p))) →
+      MultiPrepare.PhaseA (Fr p) G₁ := fun r2 =>
+    { x1 := rd.x1, x2 := rd.x2, qComs := r2.1, qEvalSets := r2.2.1, pointSets := r2.2.2 }
+  let a : MultiPrepare.PhaseA (Fr p) G₁ := mkA (qc, qe, pts)
+  have hAsize : a.qEvalSets.size = pointSetCount vk F := by
+    change qe.size = pointSetCount vk F
+    rw [hqeSize, hpsSize]
+  have hA : (phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F false qs).run t₁ =
+      .ok (a, Sst.a2) := by
+    rw [Midfall.Security.Abstract.phaseA_run_steps E F vk P0 rd t₁ Sst qs]
+    rw [Midfall.Security.Abstract.lift_bind_run]
+    rw [hgrp]
+    dsimp only
+    change (((StateT.lift (MultiPrepare.buildQ (G₂ := G₂) (Gₜ := Gₜ) F E.field rd.x1 cm ps) >>=
+      fun r2 => pure (mkA r2)).run Sst.a2) = .ok (a, Sst.a2))
+    rw [Midfall.Security.Abstract.lift_bind_run]
+    rw [hbuild]
+    dsimp only
+    rw [Midfall.Security.Abstract.stateT_pure_run]
+  -- Phase B.
+  have hqEvalsLen : rd.qEvals.length = pointSetCount vk F := by
+    have h := Midfall.Security.Abstract.tm_mapM_length
+      (f := fun _ => tmRead (hashableFr (p := p))) Sst.qEvals
+    simpa using h
+  have hrdQeq : rd.qEvals = h.qEvals := by
+    rw [hrdQ, parse_honestMsgs_of_s E H F vk τ inst h ch hk hI hN]
+  have huLen : rd.qEvals.length = pts.size := by
+    rw [hqEvalsLen, ← hpsSize, ← hptsSize]
+  have hsize_pts' : ∀ i < pts.size, (pts.getD i #[]).size = (qe.getD i #[]).size := by
+    intro i hi
+    exact hsize_pts i (by rwa [hptsSize] at hi)
+  obtain ⟨fe, hfe⟩ := Midfall.Security.Assembly.T2Rows.fEval_ok_of_arrays_pub
+    pts qe rd.qEvals rd.x2 x3 (by rw [hqeSize, hptsSize]) huLen hpts_nd hsize_pts' hpts_fresh
+  let mkB : Fr p → MultiPrepare.PhaseB (Fr p) G₁ := fun fEval =>
+    { fCom := rd.ptNamed P0 .fCom, x3raw := rd.x3, x3 := x3,
+      qEvalsOnX3 := rd.qEvals, fEval := fEval }
+  let b : MultiPrepare.PhaseB (Fr p) G₁ := mkB fe
+  have hB : (phaseB E.g1 E.field F a).run Sst.a2 = .ok (b, Sst.a5) := by
+    rw [Midfall.Security.Abstract.phaseB_run_eq_lift E F vk P0 rd t₁ a Sst hAsize]
+    change (((StateT.lift (MultiPrepare.fEval pts qe rd.qEvals rd.x2 x3) >>=
+      fun fEval => pure (mkB fEval)).run Sst.a5) = .ok (b, Sst.a5))
+    rw [Midfall.Security.Abstract.lift_bind_run]
+    rw [hfe]
+    dsimp only
+    change (pure (mkB fe) : TranscriptM (MultiPrepare.PhaseB (Fr p) G₁)).run Sst.a5 =
+      .ok (b, Sst.a5)
+    rw [Midfall.Security.Abstract.stateT_pure_run]
+  -- Phase C.
+  obtain ⟨Cfin, hfin, hfinWf⟩ :=
+    Midfall.Security.Assembly.T2Rows.finalCom_ok_pub F E.field rd.x4 qc (rd.ptNamed P0 .fCom) hqcWf
+  obtain ⟨v, hv⟩ :=
+    Midfall.Security.Assembly.T2Rows.vCalc_ok_pub F E.field rd.qEvals fe rd.x4
+  let piVal : G₁ := rd.ptNamed P0 .pi
+  let mkC : G₁ → MultiPrepare.PhaseC (Fr p) G₁ G₂ Gₜ := fun pi =>
+    let piMsm : MSMKZG (Fr p) G₁ := MSMKZG.appendTerm MSMKZG.init 1 pi (.custom "π")
+    let scaledPi : MSMKZG (Fr p) G₁ :=
+      { scalars := #[b.x3, v], bases := #[pi, P.g₁⁻¹],
+        labels := #[.custom "π", .custom "-G"] }
+    { x4 := rd.x4, finalCom := Cfin, v := v, pi := pi,
+      dual := { left := piMsm, right := Cfin.addMsm scaledPi } }
+  let c : MultiPrepare.PhaseC (Fr p) G₁ G₂ Gₜ := mkC piVal
+  have hC : (phaseC (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F a b).run Sst.a5 =
+      .ok (c, Sst.a7) := by
+    unfold phaseC
+    rw [Midfall.Security.Abstract.tm_run_ok Sst.x4]
+    have hfin' : MultiPrepare.finalCom F E.field a.qComs b.fCom rd.x4 = .ok Cfin := by
+      simpa [a, b, mkA, mkB] using hfin
+    have hv' : MultiPrepare.vCalc F E.field b.qEvalsOnX3 b.fEval rd.x4 = .ok v := by
+      simpa [b, mkB] using hv
+    rw [Midfall.Security.Abstract.lift_bind_run]
+    rw [hfin']
+    dsimp only
+    rw [Midfall.Security.Abstract.lift_bind_run]
+    rw [hv']
+    dsimp only
+    rw [Midfall.Security.Abstract.tm_run_ok Sst.pi]
+    change (pure (mkC piVal) : TranscriptM (MultiPrepare.PhaseC (Fr p) G₁ G₂ Gₜ)).run Sst.a7 =
+      .ok (c, Sst.a7)
+    rw [Midfall.Security.Abstract.stateT_pure_run]
+  have hA' : (phaseA (G₂ := G₂) (Gₜ := Gₜ) E.g1 E.field F E.dummyQueries qs).run t₁ =
+      .ok (a, Sst.a2) := by
+    simpa [hE.dummy] using hA
+  -- The three phases describe the run of `Grouped.ofRun` for the query polynomials.
+  have hExpl : ExplainedQueries (G₂ := G₂) (Gₜ := Gₜ) τ N qs polys := by
+    refine ⟨?_, ?_, ?_⟩
+    · intro k
+      -- Every query polynomial has degree `< N`.
+      unfold polys
+      have hNpos : 0 < N := lt_of_lt_of_le (Nat.two_pow_pos C.k) hk.fits
+      have hlinDeg : (linPoly F vk C h inst ch).natDegree < N := by
+        unfold linPoly
+        refine lt_of_le_of_lt (natDegree_add_le _ _) (max_lt ?_ ?_)
+        · refine natDegree_list_sum_lt hNpos _ fun f hf => ?_
+          rw [List.mem_map] at hf
+          obtain ⟨i, hi, rfl⟩ := hf
+          have hi' : i < h.limbs.length := List.mem_range.mp hi
+          rw [List.getD_eq_getElem _ _ hi']
+          exact lt_of_le_of_lt (natDegree_C_mul_le _ _) (h.limbs_deg _ (List.getElem_mem hi'))
+        · refine natDegree_list_sum_lt hNpos _ fun f hf => ?_
+          rw [List.mem_map] at hf
+          obtain ⟨cc, -, rfl⟩ := hf
+          exact lt_of_le_of_lt (natDegree_C_mul_le _ _) (natDegree_fixedPoly_lt (P := P) hk cc)
+      cases hcom : qs[k].commitment with
+      | onePiece slot Q =>
+          cases slot with
+          | advice proof col =>
+              simpa [slotPoly, hcom] using h.advice_deg col
+          | instance_ proof col =>
+              simpa [slotPoly, hcom] using hNpos
+          | permProduct proof i =>
+              simpa [slotPoly, hcom] using h.prod_deg i
+          | lookupM proof l =>
+              simpa [slotPoly, hcom] using h.mult_deg l
+          | lookupHelper proof l j =>
+              simpa [slotPoly, hcom] using h.helper_deg l j
+          | lookupAcc proof l =>
+              simpa [slotPoly, hcom] using h.acc_deg l
+          | trash proof i =>
+              simpa [slotPoly, hcom] using h.trash_deg i
+          | fixed cc =>
+              simpa [slotPoly, hcom] using natDegree_fixedPoly_lt (P := P) hk cc
+          | sigma i =>
+              simpa [slotPoly, hcom] using natDegree_sigmaPoly_lt (P := P) hk i
+          | anon i =>
+              simpa [slotPoly, hcom] using hNpos
+      | linear pts scs labs =>
+          simpa [slotPoly, hcom, lin] using hlinDeg
+    · intro k
+      have hqk : qs[k] ∈ qs.toList := Array.getElem_mem_toList k.2
+      have hval := (hvals qs[k] hqk).1
+      simpa [polys, hval]
+    · intro k k' hkk'
+      have hq1 : qs[k] ∈ qs.toList := Array.getElem_mem_toList k.2
+      have hq2 : qs[k'] ∈ qs.toList := Array.getElem_mem_toList k'.2
+      have hslot : Schedule.slotOf qs[k].commitment = Schedule.slotOf qs[k'].commitment := by
+        have h := hbeq qs[k] hq1 qs[k'] hq2
+        rw [h] at hkk'
+        exact of_decide_eq_true hkk'
+      exact slotPoly_eq_of_slotOf_eq C h lin hslot
+  have hlabFin : ∀ k : Fin qs.size, Opening.LabelsCover qs[k].commitment := fun k =>
+    hlab qs[k] (Array.getElem_mem_toList k.2)
+  have hfCom : b.fCom = commit (P := P) τ h.fPoly := by
+    change rd.ptNamed P0 .fCom = _
+    rw [hrdF, parse_honestMsgs_of_s E H F vk τ inst h ch hk hI hN]
+  have hwPi : c.pi = commit (P := P) τ h.piPoly := by
+    change piVal = _
+    change rd.ptNamed P0 .pi = _
+    rw [hrdPi, parse_honestMsgs_of_s E H F vk τ inst h ch hk hI hN]
+  have hΓsort : Γa = Opening.Grouped.ofRun (G₂ := G₂) (Gₜ := Gₜ) qs polys := by
+    exact (Opening.Grouped.ofRun_eq (polys := polys) hgrp).symm
+  have hdesc : DescribesRun (P := P) E.field F qs a b c τ N polys h.fPoly h.piPoly Γa := by
+    rw [hΓsort]
+    exact Opening.phases_spec E.g1 E.field F qs t₁ Sst.a2 Sst.a5 Sst.a7 a b c
+      hA hB hC τ N polys hExpl hlabFin h.fPoly h.piPoly hfCom hwPi
+  have hbx1 : a.x1 = ch.x1 := (show a.x1 = rd.x1 from rfl).trans hrdx1
+  have hbx2 : a.x2 = ch.x2 := (show a.x2 = rd.x2 from rfl).trans hrdx2
+  have hbx3 : b.x3 = ch.x3 := (show b.x3 = x3 from rfl).trans hx3eq
+  have hbx4 : c.x4 = ch.x4 := (show c.x4 = rd.x4 from rfl).trans hrdx4
+  have hu : ∀ i : Fin Γa.m, b.qEvalsOnX3.getD i 0 = h.qEvals.getD i 0 := by
+    intro i
+    rw [show b.qEvalsOnX3 = rd.qEvals from rfl, hrdQeq]
+  obtain ⟨g, t₂, hopen, hempty, hx3a, hL, hR⟩ :=
+    opening_stage_corrected E H F τ vk inst h hE hI hN hni qs hqkeep hwf t₁ a b c
+      Sst.a2 Sst.a5 Sst.a7 hA' hB hC Sst.empty polys Γa hΓsort hdesc hbx1 hbx2 hbx3 hbx4 hu
+  -- The true values in the `ofArrays` grouping on its points.
+  have hval_points : ∀ (i : Fin ps.size) (j : Fin (Γa.n i)) (z : Fr p),
+      z ∈ Γa.pts i → Γa.val i j z = (Γa.poly i j).eval z := by
+    intro i j z hz
+    set s := (setOrder ps).getD i.1 0 with hsdef
+    have hjlen : j.1 < (members cm s).length := by
+      simpa [s, Γa, Opening.Grouped.ofArrays] using j.2
+    let cd := (members cm s)[j.1]'hjlen
+    have hzlist : z ∈ (ps.getD s #[]).toList := by
+      simpa [s, Γa, Opening.Grouped.ofArrays] using List.mem_toFinset.mp hz
+    change cd.evals.getD ((ps.getD s #[]).toList.idxOf z) 0 =
+      (polyOf qs polys cd.commitment).eval z
+    have hcd_filt : cd ∈ members cm s := by
+      simpa [cd] using List.getElem_mem hjlen
+    have hcd_mem : cd ∈ cm.toList := (List.mem_filter.mp hcd_filt).1
+    have hcd_set : cd.setIndex = s := by
+      have h := (List.mem_filter.mp hcd_filt).2
+      simpa using h
+    have hkeymem : Schedule.slotOf cd.commitment ∈
+        Midfall.Proofs.Grouping.groupKeys Lg s := by
+      rw [← hG.keys_eq s]
+      exact List.mem_map_of_mem (f := fun cd : CD (Fr p) G₁ =>
+        Schedule.slotOf cd.commitment) hcd_filt
+    have hzgp : z ∈ Midfall.Proofs.Grouping.groupPoints Lg s := by
+      have hgd := hG.getD s
+      rw [hgd] at hzlist
+      simpa using hzlist
+    have hpair : (Schedule.slotOf cd.commitment, z) ∈ Lg :=
+      ((Midfall.Proofs.Grouping.groupPoints_of_key hnd hkeymem).2 z).mp hzgp
+    obtain ⟨q, hqmem, hqslot, hqpt⟩ := by
+      simpa [Lg, Midfall.Proofs.Grouping.names] using hpair
+    have hqmemList : q ∈ qs.toList := by simpa using hqmem
+    have hqkeymem : Schedule.slotOf q.commitment ∈
+        Midfall.Proofs.Grouping.groupKeys Lg s := by
+      rw [hqslot]; exact hkeymem
+    have hpairq : (Schedule.slotOf q.commitment, q.point) ∈ Lg :=
+      List.mem_map.mpr ⟨q, hqmemList, rfl⟩
+    have hgpIdx : (Midfall.Proofs.Grouping.groupPoints Lg s).idxOf q.point =
+        (Midfall.Proofs.Grouping.numbers Lg (Schedule.slotOf q.commitment)).idxOf
+          ((Midfall.Proofs.Grouping.points Lg).idxOf q.point) := by
+      obtain ⟨-, -, h2⟩ := Midfall.Proofs.Grouping.mem_groupKeys hqkeymem
+      unfold Midfall.Proofs.Grouping.groupPoints
+      rw [h2, Midfall.Proofs.Grouping.filterMap_getElem? _ q.point
+        fun m hm => Midfall.Proofs.Grouping.lt_points hm]
+      have hp0 := Midfall.Proofs.Grouping.getD_idxOf (d := q.point)
+        (Midfall.Proofs.Grouping.mem_points hpairq)
+      have hmap := Midfall.Proofs.Grouping.idxOf_map
+        (f := fun n => (Midfall.Proofs.Grouping.points Lg).getD n q.point)
+        (Midfall.Proofs.Grouping.mem_numbers.mpr
+          (Midfall.Proofs.Grouping.idxOf_mem_rowOf.mpr hpairq))
+        (fun x hx y hy e => by
+          have hx' := Midfall.Proofs.Grouping.lt_points hx
+          have hy' := Midfall.Proofs.Grouping.lt_points hy
+          simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hx',
+            List.getElem?_eq_getElem hy', Option.getD_some] at e
+          exact (Midfall.Proofs.Grouping.firsts_nodup _).getElem_inj_iff.mp e)
+      rwa [hp0] at hmap
+    have hidx : ((ps.getD s #[]).toList.idxOf z) =
+        (Midfall.Proofs.Grouping.numbers Lg (Schedule.slotOf q.commitment)).idxOf
+          ((Midfall.Proofs.Grouping.points Lg).idxOf q.point) := by
+      have hlist : (ps.getD s #[]).toList = Midfall.Proofs.Grouping.groupPoints Lg s := by
+        rw [hG.getD s]
+      rw [hlist, ← hqpt, hgpIdx]
+    rw [hidx, Array.getD_eq_getD_getElem?, hG.evals cd hcd_mem q hqmemList hqslot]
+    rw [hpolyOf cd hcd_mem, ← hqpt]
+    rw [← slotPoly_eq_of_slotOf_eq C h lin hqslot]
+    exact (hvals q hqmemList).2
+  -- Align the `fin`, `r` and `v` formulas between `Γa` and `Γ0`.
+  have hΓ0m : Γ0.m = ps.size := by
+    change S.length = ps.size
+    exact hSlength
+  let e : Fin ps.size ≃ Fin Γ0.m := finCongr hSlength.symm
+  have he_i : ∀ i : Fin ps.size, e i = finCongr hSlength.symm i := fun i => rfl
+  have hq_cast : ∀ (w : ℕ → Fr p) (i : Fin ps.size), Γa.q w i = Γ0.q w (e i) := by
+    intro w i
+    unfold Opening.Grouped.q
+    refine Fintype.sum_equiv (finCongr (hn_cast i))
+      (fun j : Fin (Γa.n i) => Polynomial.C (w j) * Γa.poly i j)
+      (fun j' : Fin (Γ0.n (e i)) => Polynomial.C (w j') * Γ0.poly (e i) j')
+      (fun j => ?_)
+    have hpolyEq : Γa.poly i j = Γ0.poly (e i) (finCongr (hn_cast i) j) := by
+      refine (hpoly_cast i j).trans ?_
+      congr 1
+    rw [hpolyEq]
+    simp only [finCongr_apply_coe]
+  have hr_cast : ∀ (w : ℕ → Fr p) (i : Fin ps.size), Γa.r w i = Γ0.r w (e i) := by
+    intro w i
+    let zfun : Fr p → Fr p := fun z =>
+      ∑ j : Fin (Γa.n i), w j * Γa.val i j z
+    have hf : Γ0.r w (e i) = Lagrange.interpolate (Γa.pts i) id zfun := by
+      apply Lagrange.eq_interpolate_of_eval_eq (s := Γa.pts i) (v := id) (r := zfun)
+      · exact Set.injOn_id _
+      · rw [hpts_cast i]
+        unfold Opening.Grouped.r
+        exact Lagrange.degree_interpolate_lt _ (Set.injOn_id _)
+      · intro z hz
+        have hz0 : z ∈ Γ0.pts (e i) := by
+          rw [he_i i, ← hpts_cast i]
+          exact hz
+        change (Γ0.r w (e i)).eval z = zfun z
+        rw [(Γ0).eval_r_of_mem w (e i) hz0]
+        have hsum := Fintype.sum_equiv (finCongr (hn_cast i))
+          (fun j : Fin (Γa.n i) => w j * Γa.val i j z)
+          (fun j' : Fin (Γ0.n (e i)) => w j' * Γ0.val (e i) j' z)
+          (fun j => ?_)
+        · exact hsum.symm
+        have hpolyEq : Γa.poly i j = Γ0.poly (e i) (finCongr (hn_cast i) j) := by
+          refine (hpoly_cast i j).trans ?_
+          congr 1
+        calc w j * Γa.val i j z
+            = w j * (Γa.poly i j).eval z := by rw [hval_points i j z hz]
+          _ = w (finCongr (hn_cast i) j) *
+                (Γ0.poly (e i) (finCongr (hn_cast i) j)).eval z := by
+              rw [hpolyEq]
+              simp only [finCongr_apply_coe]
+          _ = w (finCongr (hn_cast i) j) *
+                Γ0.val (e i) (finCongr (hn_cast i) j) z := rfl
+    rw [hf]
     rfl
-  obtain ⟨-, -, -, hx3, hL, hR⟩ := hdesc
-  refine ⟨c.dual, t₂, hopen, hempty, ?_, ?_, ?_⟩
-  · rw [hbx3] at hx3
-    exact hx3
-  · exact hL
-  · -- Rewrite the run's `x3` and its `u` vector to the honest ones.
-    have hru : Midfall.Security.Opening.runU b Γ.m =
-        fun i : Fin Γ.m => h.qEvals.getD (i : ℕ) 0 := funext hu
-    rw [hbx1, hbx2, hbx3, hbx4, hru] at hR
+  have hfin_eq : Γa.fin (Opening.weight F E.field ch.x1) (Opening.weight F E.field ch.x4) h.fPoly =
+      Γ0.fin (Opening.weight F E.field ch.x1) (Opening.weight F E.field ch.x4) h.fPoly := by
+    unfold Opening.Grouped.fin
+    change (∑ i : Fin ps.size,
+        Polynomial.C (Opening.weight F E.field ch.x4 i) *
+          Γa.q (Opening.weight F E.field ch.x1) i) +
+        Polynomial.C (Opening.weight F E.field ch.x4 ps.size) * h.fPoly =
+      (∑ j : Fin Γ0.m,
+        Polynomial.C (Opening.weight F E.field ch.x4 j) *
+          Γ0.q (Opening.weight F E.field ch.x1) j) +
+        Polynomial.C (Opening.weight F E.field ch.x4 Γ0.m) * h.fPoly
+    have hsum : (∑ i : Fin ps.size,
+        Polynomial.C (Opening.weight F E.field ch.x4 i) *
+          Γa.q (Opening.weight F E.field ch.x1) i) =
+      (∑ j : Fin Γ0.m,
+        Polynomial.C (Opening.weight F E.field ch.x4 j) *
+          Γ0.q (Opening.weight F E.field ch.x1) j) := by
+      refine Fintype.sum_equiv e _ _ fun i => ?_
+      have hval : (e i : ℕ) = (i : ℕ) := rfl
+      rw [hval, hq_cast (Opening.weight F E.field ch.x1) i]
+    rw [hsum]
+    exact congrArg (fun a => (∑ j : Fin Γ0.m,
+        Polynomial.C (Opening.weight F E.field ch.x4 j) *
+          Γ0.q (Opening.weight F E.field ch.x1) j) +
+        Polynomial.C (Opening.weight F E.field ch.x4 a) * h.fPoly)
+      hΓ0m.symm
+  have hfE_cast : Γa.fEval (Opening.weight F E.field ch.x1) ch.x2 ch.x3
+        (fun i => h.qEvals.getD i 0) =
+      Γ0.fEval (Opening.weight F E.field ch.x1) ch.x2 ch.x3
+        (fun i => h.qEvals.getD i 0) := by
+    unfold Opening.Grouped.fEval
+    refine Fintype.sum_equiv e _ _ fun i => ?_
+    have hval : (e i : ℕ) = (i : ℕ) := rfl
+    have hpt := hpts_cast i
+    have hpt' : Γa.pts i = Γ0.pts (e i) := by rw [he_i i]; exact hpt
+    have hr := congrArg (Polynomial.eval ch.x3)
+      (hr_cast (Opening.weight F E.field ch.x1) i)
+    dsimp only
+    rw [hval, hpt', hr]
+  have hv_cast : Γa.v (Opening.weight F E.field ch.x1) (Opening.weight F E.field ch.x4)
+        ch.x2 ch.x3 (fun i => h.qEvals.getD i 0) =
+      Γ0.v (Opening.weight F E.field ch.x1) (Opening.weight F E.field ch.x4)
+        ch.x2 ch.x3 (fun i => h.qEvals.getD i 0) := by
+    unfold Opening.Grouped.v
+    change (∑ i : Fin ps.size,
+        Opening.weight F E.field ch.x4 i * h.qEvals.getD i 0) +
+        Opening.weight F E.field ch.x4 ps.size *
+          Γa.fEval (Opening.weight F E.field ch.x1) ch.x2 ch.x3
+            (fun i => h.qEvals.getD i 0) =
+      (∑ j : Fin Γ0.m,
+        Opening.weight F E.field ch.x4 j * h.qEvals.getD j 0) +
+        Opening.weight F E.field ch.x4 Γ0.m *
+          Γ0.fEval (Opening.weight F E.field ch.x1) ch.x2 ch.x3
+            (fun i => h.qEvals.getD i 0)
+    have hsum : (∑ i : Fin ps.size,
+        Opening.weight F E.field ch.x4 i * h.qEvals.getD i 0) =
+      (∑ j : Fin Γ0.m,
+        Opening.weight F E.field ch.x4 j * h.qEvals.getD j 0) := by
+      refine Fintype.sum_equiv e _ _ fun i => ?_
+      have hval : (e i : ℕ) = (i : ℕ) := rfl
+      rw [hval]
+    rw [hsum, hfE_cast]
+    exact congrArg (fun a => (∑ j : Fin Γ0.m,
+        Opening.weight F E.field ch.x4 j * h.qEvals.getD j 0) +
+        Opening.weight F E.field ch.x4 a *
+          Γ0.fEval (Opening.weight F E.field ch.x1) ch.x2 ch.x3
+            (fun i => h.qEvals.getD i 0))
+      hΓ0m.symm
+  have hallPts : Γa.allPts = Γ0.allPts := by
+    ext z
+    simp only [Opening.Grouped.allPts, Finset.mem_biUnion, Finset.mem_univ, true_and]
+    constructor
+    · rintro ⟨i, hi⟩
+      refine ⟨e i, ?_⟩
+      rw [he_i i, ← hpts_cast i]
+      exact hi
+    · rintro ⟨j, hj⟩
+      refine ⟨e.symm j, ?_⟩
+      have h := hpts_cast (e.symm j)
+      have h2 : finCongr hSlength.symm (e.symm j) = j :=
+        (he_i (e.symm j)).symm.trans (e.apply_symm_apply j)
+      have hej : Γ0.pts (finCongr hSlength.symm (e.symm j)) = Γ0.pts j :=
+        congrArg Γ0.pts h2
+      rw [h, hej]
+      exact hj
+  refine ⟨S, g, t₂, hS, hopen, hempty, ?_⟩
+  refine ⟨?_, hL, ?_⟩
+  · rw [← hallPts]
+    exact hx3a
+  · rw [hfin_eq, hv_cast] at hR
     exact hR
 
 /-! ### S4b: honest opening polynomials make the pairing equation hold -/
