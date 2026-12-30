@@ -404,3 +404,6 @@ everything over its commit. Not merged; the worktrees are kept.
   in `buildQ` order (`sortById`) and `groupedOf` reads the sorted list; `honestMsgs_schedule`
   adapted and proved.  Remaining C26 work: strengthen `QueriesHonest`, replace the two false
   stages by corrected ones, and prove T2.  T4 still needs the game record and prefix adapter.
+
+- T2 support module `Assembly/LinearizeRows.lean`: copied the row-level linearization/opening prefix of `AbsConverseFull` (through `openSteps_and_x3cut`) and `openRun_parts` under `Midfall.Security.Assembly.T2Rows`, without importing `Layers`/`Completeness.Stages`, so the T2 stage proofs can use them without an import cycle. Module builds; freeze OK; no frozen declarations changed. Also completed C26 helpers in `Completeness/C26.lean` (`denominatorsOf_exists_of_identitiesOf`, `denominatorsOf_nz`, `denominatorsOf_honest`, `identitiesOf_honest`).
+
