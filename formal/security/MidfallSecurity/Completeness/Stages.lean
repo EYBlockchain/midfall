@@ -669,6 +669,68 @@ theorem denominatorsOf_honest_s (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F
     (Abs.parse vk F (honestMsgs (P := P) h τ)).evals ids hN' hid
 
 
+theorem slotCommit_fixed (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (inst : Array (Fr p))
+    (h : Honest C N) (ch : Challenges (Fr p))
+    (hk : KeyOf (P := P) C F τ N vk) (hI : IdentitiesHold E F vk h ch inst)
+    (hN : NoFailurePoint E F vk h ch inst)
+    (col : ℕ) (Q : G₁)
+    (hsc : Formulas.slotCommitment vk F (Abs.parse vk F (honestMsgs (P := P) h τ)) (.fixed col) = some Q) :
+    Q = commit (P := P) τ (C.fixedPoly col) := by
+  simp only [Formulas.slotCommitment] at hsc
+  have hlt : col < C.cs.numFixedColumns := by
+    by_contra hge
+    have hnone : vk.fixedCommitments[col]? = none :=
+      Array.getElem?_eq_none (by rw [hk.fixedSize]; omega)
+    simp [hnone] at hsc
+  rw [hk.fixed col hlt] at hsc
+  exact (Option.some.inj hsc).symm
+
+theorem slotCommit_sigma (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (inst : Array (Fr p))
+    (h : Honest C N) (ch : Challenges (Fr p))
+    (hk : KeyOf (P := P) C F τ N vk) (hI : IdentitiesHold E F vk h ch inst)
+    (hN : NoFailurePoint E F vk h ch inst)
+    (i : ℕ) (Q : G₁)
+    (hsc : Formulas.slotCommitment vk F (Abs.parse vk F (honestMsgs (P := P) h τ)) (.sigma i) = some Q) :
+    Q = commit (P := P) τ (C.sigmaPoly i) := by
+  simp only [Formulas.slotCommitment] at hsc
+  have hlt : i < C.cs.permutation.columns.size := by
+    by_contra hge
+    have hnone : vk.permutation.commitments[i]? = none :=
+      Array.getElem?_eq_none (by
+        have hc := hk.shape.trace.counts.2.1
+        rw [hk.cs] at hc
+        omega)
+    simp [hnone] at hsc
+  have hs := hk.sigma i hlt
+  rw [hsc] at hs
+  exact (Option.some.inj hs)
+
+theorem slotCommit_instance (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (inst : Array (Fr p))
+    (h : Honest C N) (ch : Challenges (Fr p))
+    (hk : KeyOf (P := P) C F τ N vk) (hI : IdentitiesHold E F vk h ch inst)
+    (hN : NoFailurePoint E F vk h ch inst)
+    (proof col : ℕ) (Q : G₁)
+    (hsc : Formulas.slotCommitment vk F (Abs.parse vk F (honestMsgs (P := P) h τ)) (.instance_ proof col) = some Q) :
+    Q = commit (P := P) τ (slotPoly C h (linPoly F vk C h inst ch) (.onePiece (.instance_ proof col) Q)) := by
+  simp only [Formulas.slotCommitment, slotPoly] at hsc ⊢
+  split_ifs at hsc with hcond
+  · have hQ := Option.some.inj hsc
+    rw [← hQ]
+    simp [commit, gsmul_zero]
+    rfl
+
+theorem slotCommit_anon (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (inst : Array (Fr p))
+    (h : Honest C N) (ch : Challenges (Fr p))
+    (x : ℕ) (Q : G₁)
+    (hsc : Formulas.slotCommitment vk F (Abs.parse vk F (honestMsgs (P := P) h τ)) (.anon x) = some Q) :
+    False := by
+  simp only [Formulas.slotCommitment] at hsc
+  cases hsc
+
 /-! ### S0: the honest messages have the key's schedule -/
 
 /-- **S0. In words.** Under `KeyOf`, the honest messages have the kinds the key prescribes.
