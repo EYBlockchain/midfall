@@ -301,6 +301,72 @@ theorem schedule_prefix_kinds (vk : VerifyingKey (Fr p) G₁) (F : Features) (τ
   rw [Reference.Schedule.commitReads_eq, Reference.Schedule.evalReads_eq,
     protocolPlan_commit_length vk F τ hk, protocolPlan_evals_length vk F τ hk]
 
+/-- The three length facts needed to parse the honest messages: the committed polynomials,
+    evaluations and opening scalars have the key's counts. -/
+theorem honest_lengths (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (τ : Fr p)
+    (vk : VerifyingKey (Fr p) G₁) (inst : Array (Fr p)) (h : Honest C N) (ch : Challenges (Fr p))
+    (hk : KeyOf (P := P) C F τ N vk) (hI : IdentitiesHold E F vk h ch inst)
+    (hN : NoFailurePoint E F vk h ch inst) :
+    (comPolys C h).length = (commitReads vk F).length ∧
+      h.evals.length = (evalReads vk F).length ∧
+      h.qEvals.length = pointSetCount vk F := by
+  have hdeg : circDeg C = vk.csDegree := by
+    unfold circDeg
+    rw [← hk.cs, hk.degree]
+  have hperm : permSetsOf C = permSets vk := by
+    unfold permSetsOf Reference.Schedule.permSets
+    rw [hdeg, ← hk.cs]
+  have hhelp : helperCountsOf C = helperCounts vk := by
+    unfold helperCountsOf helperCounts
+    rw [hdeg, ← hk.cs]
+  have hcomlen : (comPolys C h).length =
+      (ProtocolPlan.ofKey vk F).commitments.length + h.limbs.length := by
+    unfold comPolys ProtocolPlan.commitments
+    rw [← hk.cs, hperm, hhelp]
+    have hlen : (helperCounts vk).length = vk.cs.lookups.size := by simp [helperCounts]
+    have hzip : ((List.range vk.cs.lookups.size).zip (helperCounts vk)).map
+        (fun e => e.2 + 1) = (helperCounts vk).map (fun n => n + 1) := by
+      have hm := map_zip_range (xs := helperCounts vk) (f := fun n => n + 1)
+      rw [hlen] at hm
+      exact hm
+    simp only [ProtocolPlan.ofKey, List.length_append, List.length_map, List.length_range,
+      List.length_flatten, List.length_cons, List.length_nil, List.map_map,
+      Function.comp_def, flatMap_len]
+    rw [Midfall.Proofs.Algebra.Stages.lookupComs_length]
+    have hsum := sum_map_succ_nat (helperCounts vk)
+    rw [← hsum]
+    rw [show ((List.range vk.cs.lookups.size).zip (helperCounts vk)).map
+        (fun e => e.2 + 1) = (helperCounts vk).map (fun n => n + 1) from hzip]
+    omega
+  have hevlen : h.evals.length = evalCount vk F := by
+    rw [hI.evals]
+    exact evalsAt_length F vk C h ch.x hk.shape.trace.counts
+  have hqlen : h.qEvals.length = pointSetCount vk F := by
+    obtain ⟨S, hS, hq, -⟩ := hI.opening
+    obtain ⟨S0, hS0, hSlen⟩ := honestSets_length_of_some F vk ch.x hS
+    have hpts : pointSetsAt vk F ch.x = some S0.2.size := by
+      unfold pointSetsAt
+      rw [hS0]
+    have hcount : S.length = pointSetCount vk F := by
+      rw [hSlen]
+      exact pointSetsAt_eq_count (Or.inr hk.shape.pointSets) hpts
+    have hlen : h.qEvals.length = S.length := by
+      rw [hq]
+      simp [groupedOf]
+    rw [hlen, hcount]
+  refine ⟨?_, ?_, ?_⟩
+  · rw [hcomlen, hI.limbs]
+    have hcommit : (ProtocolPlan.ofKey vk F).commitments.length + quotientLimbs vk F =
+        prefixCount vk F := by
+      simpa [ProtocolPlan.ofKey] using protocolPlan_commit_length (P := P) (C := C) (N := N) vk F τ hk
+    rw [hcommit]
+    exact (Midfall.Security.Abstract.commitReads_length_prefixCount vk F).symm
+  · rw [hI.evals]
+    rw [evalsAt_length F vk C h ch.x hk.shape.trace.counts]
+    rw [Reference.Schedule.evalReads_eq]
+    simp [scalars]
+  · exact hqlen
+
 /-! ### S0: the honest messages have the key's schedule -/
 
 /-- **S0. In words.** Under `KeyOf`, the honest messages have the kinds the key prescribes.

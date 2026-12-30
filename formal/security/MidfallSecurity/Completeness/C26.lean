@@ -49,4 +49,21 @@ theorem parse_honestMsgs (F : Features) (vk : VerifyingKey (Fr p) G₁) (τ : Fr
   simp [Abstract.points, Abstract.scalarsOf, List.take_append, List.drop_append,
     List.filterMap_append, hdrop, hpi]
 
+/-- The parsed honest proof, with the read-length hypotheses discharged from `honest_lengths`. -/
+theorem parse_honestMsgs_of (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (inst : Array (Fr p))
+    (h : Honest C N) (ch : Challenges (Fr p))
+    (hk : KeyOf (P := P) C F τ N vk) (hI : IdentitiesHold E F vk h ch inst)
+    (hN : NoFailurePoint E F vk h ch inst) :
+    Abs.parse vk F (honestMsgs (P := P) h τ) =
+      { coms := (comPolys C h).map (fun f => commit (P := P) τ f)
+        limbs := ((comPolys C h).drop ((comPolys C h).length - quotientLimbs vk F)).map
+          (fun f => commit (P := P) τ f)
+        evals := h.evals
+        fCom := commit (P := P) τ h.fPoly
+        qEvals := h.qEvals
+        pi := commit (P := P) τ h.piPoly } := by
+  obtain ⟨hcom, hev, hq⟩ := honest_lengths E F τ vk inst h ch hk hI hN
+  exact parse_honestMsgs F vk τ h hcom hev hq
+
 end Midfall.Security.Completeness
