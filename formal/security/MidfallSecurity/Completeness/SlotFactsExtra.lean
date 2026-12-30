@@ -15,6 +15,11 @@ variable {p : ℕ} [Fact (Nat.Prime p)] {G₁ G₂ Gₜ : Type}
   [Module (ZMod p) (Additive Gₜ)] [P : AdmissiblePairing G₁ G₂ Gₜ]
 variable {C : Circuit (Fr p)} {N : ℕ}
 
+/-- `adviceCommitOrder` and the verifier's `adviceReadOrder` are the same order. -/
+theorem adviceCommitOrder_eq_readOrder (cs : ConstraintSystem (Fr p)) :
+    adviceCommitOrder cs = adviceReadOrder cs := rfl
+
+
 /-- The element of a list found by `findIdx?`, together with its image under a map. -/
 theorem getElem?_map_of_findIdx? {α β : Type} (l : List α) (p : α → Bool) (f : α → β) {i : Nat}
     (h : l.findIdx? p = some i) :
@@ -31,9 +36,57 @@ theorem flatMap_map_eq_map_flatMap {α β γ : Type} (xs : List α) (f : α → 
   | nil => rfl
   | cons x t ih => simp only [List.flatMap_cons, List.map_append, ih]
 
-/-- `adviceCommitOrder` and the verifier's `adviceReadOrder` are the same order. -/
-theorem adviceCommitOrder_eq_readOrder (cs : ConstraintSystem (Fr p)) :
-    adviceCommitOrder cs = adviceReadOrder cs := rfl
+theorem comPolys_prod_getElem? (h : Honest C N) {i : ℕ} (hi : i < permSetsOf C) :
+    (comPolys C h)[(adviceCommitOrder C.cs).length + C.cs.lookups.size + i]? =
+      some (h.prod i) := by
+  unfold comPolys
+  have hadv : (C.cs.phases.flatMap fun ph => (phaseColumns C.cs ph).map h.advice) =
+      (adviceCommitOrder C.cs).map h.advice := by
+    rw [adviceCommitOrder]
+    exact flatMap_map_eq_map_flatMap _ _ _
+  rw [hadv]
+  simp only [List.append_assoc]
+  rw [List.getElem?_append_right
+    (l₁ := (adviceCommitOrder C.cs).map h.advice) (by simp [List.length_map]; omega)]
+  have hidx1 : (adviceCommitOrder C.cs).length + C.cs.lookups.size + i -
+      ((adviceCommitOrder C.cs).map h.advice).length =
+      C.cs.lookups.size + i := by simp [List.length_map]; omega
+  rw [hidx1]
+  rw [List.getElem?_append_right
+    (l₁ := List.map h.mult (List.range C.cs.lookups.size)) (by simp [List.length_map])]
+  have hidx2 : C.cs.lookups.size + i -
+      (List.map h.mult (List.range C.cs.lookups.size)).length = i := by simp [List.length_map]
+  rw [hidx2]
+  rw [List.getElem?_append_left (l₁ := List.map h.prod (List.range (permSetsOf C)))
+    (by simpa using hi)]
+  simp [List.getElem?_map, List.getElem?_range hi]
+
+theorem slotCommit_permProduct (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (inst : Array (Fr p))
+    (h : Honest C N) (ch : Challenges (Fr p))
+    (hk : KeyOf (P := P) C F τ N vk) (hI : IdentitiesHold E F vk h ch inst)
+    (hN : NoFailurePoint E F vk h ch inst)
+    (proof i : ℕ) (hi : i < permSetsOf C) (Q : G₁)
+    (hsc : Formulas.slotCommitment vk F (Abs.parse vk F (honestMsgs (P := P) h τ))
+      (.permProduct proof i) = some Q) :
+    Q = commit (P := P) τ (slotPoly C h (linPoly F vk C h inst ch) (.onePiece (.permProduct proof i) Q)) := by
+  rw [parse_honestMsgs_of_s E H F vk τ inst h ch hk hI hN] at hsc
+  simp [Formulas.slotCommitment, slotPoly] at hsc ⊢
+  obtain ⟨hproof, a, hget, hQ⟩ := hsc
+  have hdeg : circDeg C = vk.csDegree := by
+    unfold circDeg
+    rw [← hk.cs, hk.degree]
+  have hperm : permSetsOf C = permSets vk := by
+    unfold permSetsOf Reference.Schedule.permSets
+    rw [hdeg, ← hk.cs]
+  have hlen : (adviceReadOrder vk.cs).length = (adviceCommitOrder C.cs).length := by
+    rw [hk.cs, ← adviceCommitOrder_eq_readOrder C.cs]
+  have hlen2 : vk.cs.lookups.size = C.cs.lookups.size := by rw [hk.cs]
+  rw [hlen, hlen2] at hget
+  have hcom := comPolys_prod_getElem? h hi
+  rw [hcom] at hget
+  have ha : a = h.prod i := (Option.some.inj hget).symm
+  rw [← hQ, ha]
 
 /-- At an advice position, `comPolys` reads the honest advice polynomial. -/
 theorem comPolys_advice_getElem? (h : Honest C N) {a : ℕ}
