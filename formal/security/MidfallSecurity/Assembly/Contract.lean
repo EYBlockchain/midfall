@@ -131,6 +131,7 @@ theorem contract_sound (gen : Generator)
         inst.size = I.ni ∧
         verifyVia (Gₜ := S.Gₜ) zeroSafePartials S.E H (Features.of I.render) S.params S.vk
             inst (msgsWire S.E ms) = .ok () ∧
+        ms.map Msg.slot = schedule S.vk (Features.of I.render) ∧
         ∀ ρ : Reps (P := S.pairing) τ N ms,
           Outcome L S.E C (Features.of I.render) S.vk τ N inst ms ρ
             (L.challenges H S.E (Features.of I.render) S.vk inst ms) := by

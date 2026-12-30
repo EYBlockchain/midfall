@@ -234,6 +234,7 @@ def Statements.SoundCore : Prop :=
     EnvOk E F → DeltaOf E C → SrsOf (P := P) τ params → KeyOf (P := P) C F τ N vk →
     ∀ (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) (ρ : Reps (P := P) τ N ms),
       inst.size ≤ C.n → inst.size < 2 ^ 31 →
+      ms.map Msg.slot = schedule vk F →
       verifyVia (Gₜ := Gₜ) zeroSafePartials E H F params vk inst (msgsWire E ms) = .ok () →
         Outcome L E C F vk τ N inst ms ρ (L.challenges H E F vk inst ms)
 
@@ -245,6 +246,7 @@ def Statements.SoundCoreReference : Prop :=
     EnvOk E F → DeltaOf E C → SrsOf (P := P) τ params → KeyOf (P := P) C F τ N vk →
     ∀ (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)) (ρ : Reps (P := P) τ N ms),
       inst.size ≤ C.n → inst.size < 2 ^ 31 →
+      ms.map Msg.slot = schedule vk F →
       verify (Gₜ := Gₜ) E H F params vk inst (msgsWire E ms) = .ok () →
         Outcome L E C F vk τ N inst ms ρ (L.challenges H E F vk inst ms)
 
@@ -354,6 +356,7 @@ def Statements.ContractSoundCore : Prop :=
     ZeroSafe.Accepts E H F params vk ni acc cd →
       ∃ (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁)), inst.size = ni ∧
         verifyVia (Gₜ := Gₜ) zeroSafePartials E H F params vk inst (msgsWire E ms) = .ok () ∧
+        ms.map Msg.slot = schedule vk F ∧
         ∀ ρ : Reps (P := P) τ N ms,
           Outcome L E C F vk τ N inst ms ρ (L.challenges H E F vk inst ms)
 

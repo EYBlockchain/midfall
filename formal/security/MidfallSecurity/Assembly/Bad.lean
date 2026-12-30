@@ -211,6 +211,15 @@ def residualBound (C : Circuit (Fr p)) (F : Features) (N : ℕ) : ℕ :=
       (C.cs.gates.size + C.cs.lookups.size + C.cs.trashcans.size +
         C.cs.permutation.columns.size + 1) + C.n
 
+theorem keyCircDeg_eq (C : Circuit (Fr p)) :
+    keyCircDeg C = circDeg C := rfl
+
+theorem keyMaxExprDeg_eq (C : Circuit (Fr p)) :
+    keyMaxExprDeg C = maxExprDegC C := rfl
+
+theorem keyQuotientLimbs_eq (C : Circuit (Fr p)) (F : Features) :
+    keyQuotientLimbs C F = quotientLimbsC C F := rfl
+
 /-! ## 3. The layer bad sets of each round -/
 
 /-- The rows of one lookup read from the polynomial environment: selector, input tuples and table

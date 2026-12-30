@@ -92,11 +92,12 @@ noncomputable def infoOf (tbl : List (H256 × Info P)) (b : Bytes) (qx : ℕ →
     Option (Info P) :=
   match tbl.find? (fun e => decide (∃ rest, b = wordToBytesBE e.1 ++ rest)) with
   | some (h, i) =>
-      if hm : ∃ m, b = P.query (i.j + 1) (wordToBytesBE h) i.s m then
+      if hm : ∃ m, P.slots m = P.shape (i.j + 1) ∧
+          b = P.query (i.j + 1) (wordToBytesBE h) i.s m then
         some ⟨i.j + 1, i.s, i.ms ++ [hm.choose], i.es ++ [qx (i.j + 1)], i.chs ++ [toF h]⟩
       else none
   | none =>
-      if hr : ∃ s m, b = P.block 0 s m then
+      if hr : ∃ s m, P.slots m = P.shape 0 ∧ b = P.block 0 s m then
         some ⟨0, hr.choose, [hr.choose_spec.choose], [qx 0], []⟩
       else none
 
@@ -1358,7 +1359,8 @@ theorem chain_info {d : ℕ → ℕ} {D : ℕ} (hL : P.Laws d D)
     (A : Strat (Bytes × (ℕ → P.X)) (P.S × List P.M × List P.X)) {Q : ℕ} (hQ : A.Bounded Q)
     (a : Fin (Q + P.k) → H256) (hms : (outcome P toF A a).ms.length = P.k + 1)
     (hes : (outcome P toF A a).es.length = P.k + 1) (hC : ¬ Coll P a (outcome P toF A a))
-    (hNM : ¬ Mismatch P (outcome P toF A a)) :
+    (hNM : ¬ Mismatch P (outcome P toF A a))
+    (hacc : P.accepts (outcome P toF A a).s (outcome P toF A a).ms (outcome P toF A a).ch) :
     ∀ j < P.k, ∃ t st₀ b qx K, t < Q + P.k ∧ ext a t = vAns P (outcome P toF A a) j ∧
       b = vQuery P (outcome P toF A a) j ∧
       DecompAt P toF (ext a) (fullStrat P toF A) t st₀ b qx K ∧
@@ -1401,13 +1403,23 @@ theorem chain_info {d : ℕ → ℕ} {D : ℕ} (hL : P.Laws d D)
     split
     · rename_i hr
       have hspec := hr.choose_spec.choose_spec
-      obtain ⟨hmm, hss⟩ := hL.block_inj 0 _ _ _ _ (hspec.symm.trans hblk)
+      have hm0eq := hm0
+      rw [List.getElem?_eq_getElem (by omega), Option.some.injEq] at hm0eq
+      have hm0shape := hL.accepts_shape _ _ _ hacc 0 (by omega)
+      rw [hm0eq] at hm0shape
+      have hshape : P.slots hr.choose_spec.choose = P.slots m0 :=
+        hspec.1.trans hm0shape.symm
+      obtain ⟨hmm, hss⟩ := hL.block_inj 0 _ _ _ _ hshape (hspec.2.symm.trans hblk)
       simp only [Option.some.injEq, Info.mk.injEq, true_and]
       refine ⟨hss rfl, ?_, ?_, by simp⟩
       · rw [take_succ_of_getElem? hm0, hmm]; simp
       · rw [take_succ_of_getElem? he0, hqx m0 e0 hm0 he0]; simp
     · rename_i hr
-      exact absurd ⟨_, m0, hblk⟩ hr
+      have hm0eq := hm0
+      rw [List.getElem?_eq_getElem (by omega), Option.some.injEq] at hm0eq
+      have hm0shape := hL.accepts_shape _ _ _ hacc 0 (by omega)
+      rw [hm0eq] at hm0shape
+      exact absurd ⟨_, m0, hm0shape, hblk⟩ hr
   | succ j ih =>
     intro hj
     obtain ⟨tj, st₀, b, qx, K, htj, hextj, hb, hd, hinfo⟩ := ih (by omega)
@@ -1472,19 +1484,28 @@ theorem chain_info {d : ℕ → ℕ} {D : ℕ} (hL : P.Laws d D)
     simp only [infoOf, hfind]
     split
     · rename_i hm
-      have hspec := hvq1.symm.trans hm.choose_spec
+      have hspec := hvq1.symm.trans hm.choose_spec.2
       simp only [ChainProtocol.query] at hspec
-      have hmm := (hL.block_inj (j + 1) _ _ _ _
-        (append_cancel_of_size rfl hspec).2.symm).1
+      have hm'eq := hm'
+      rw [List.getElem?_eq_getElem (by omega), Option.some.injEq] at hm'eq
+      have hm'shape := hL.accepts_shape _ _ _ hacc (j + 1) (by omega)
+      rw [hm'eq] at hm'shape
+      have hshape : P.slots m' = P.slots hm.choose := hm'shape.trans hm.choose_spec.1.symm
+      have hmm := (hL.block_inj (j + 1) _ _ _ _ hshape
+        (append_cancel_of_size rfl hspec).2).1
       simp only [Option.some.injEq, Info.mk.injEq, true_and]
       refine ⟨?_, ?_, ?_⟩
       · rw [take_succ_of_getElem? hm']
         simp only [List.append_cancel_left_eq, List.cons.injEq, and_true]
-        exact hmm
+        exact hmm.symm
       · rw [take_succ_of_getElem? he', hqx' m' e' hm' he']
       · rw [take_succ_of_getElem? hchj, ← hextj]
     · rename_i hm
-      exact absurd ⟨m', by rw [hvq1]; rfl⟩ hm
+      have hm'eq := hm'
+      rw [List.getElem?_eq_getElem (by omega), Option.some.injEq] at hm'eq
+      have hm'shape := hL.accepts_shape _ _ _ hacc (j + 1) (by omega)
+      rw [hm'eq] at hm'shape
+      exact absurd ⟨m', hm'shape, by rw [hvq1]; rfl⟩ hm
 
 /-- **A bad challenge with matching explanations is a recorded hit.**
     * In words: off `Coll` and without a mismatch, if challenge `j0` lies in the bad set of the
@@ -1497,8 +1518,9 @@ theorem badHit_of_bad {d : ℕ → ℕ} {D : ℕ} (hL : P.Laws d D)
     (A : Strat (Bytes × (ℕ → P.X)) (P.S × List P.M × List P.X)) {Q : ℕ} (hQ : A.Bounded Q)
     (a : Fin (Q + P.k) → H256) (hms : (outcome P toF A a).ms.length = P.k + 1)
     (hes : (outcome P toF A a).es.length = P.k + 1) (hC : ¬ Coll P a (outcome P toF A a))
-    (hNM : ¬ Mismatch P (outcome P toF A a)) (j0 : ℕ)
-    (hj0 : j0 < (outcome P toF A a).ch.length)
+    (hNM : ¬ Mismatch P (outcome P toF A a))
+    (hacc : P.accepts (outcome P toF A a).s (outcome P toF A a).ms (outcome P toF A a).ch)
+    (j0 : ℕ) (hj0 : j0 < (outcome P toF A a).ch.length)
     (hbad : (outcome P toF A a).ch[j0] ∈ P.bad j0 (outcome P toF A a).s
       ((outcome P toF A a).ms.take (j0 + 1)) ((outcome P toF A a).es.take (j0 + 1))
       ((outcome P toF A a).ch.take j0)) :
@@ -1506,7 +1528,7 @@ theorem badHit_of_bad {d : ℕ → ℕ} {D : ℕ} (hL : P.Laws d D)
   -- Strategy: the draw of round `j0` is a hit by `decomp_facts`.
   obtain ⟨-, hch, hW⟩ := win_chain P toF A a hms hes
   obtain ⟨t, st₀, b, qx, K, -, hext, -, hd, hinfo⟩ :=
-    chain_info P toF hL A hQ a hms hes hC hNM j0 (by omega)
+    chain_info P toF hL A hQ a hms hes hC hNM hacc j0 (by omega)
   obtain ⟨-, -, -, hhits, -⟩ := decomp_facts P toF hd
   obtain ⟨-, -, -, -, -, -, hchj, -⟩ := hW j0 (by omega)
   rw [List.getElem?_eq_getElem hj0, Option.some.injEq] at hchj
@@ -1547,7 +1569,7 @@ theorem win_cover {d : ℕ → ℕ} {D : ℕ} (hL : P.Laws d D) {Setup : Type} (
   by_cases he : P.errPoly (outcome P toF (A (mkSetup τ)) a).s (outcome P toF (A (mkSetup τ)) a).ms
       (outcome P toF (A (mkSetup τ)) a).es (outcome P toF (A (mkSetup τ)) a).ch ≠ 0
   · rw [candidate, if_pos ⟨hacc, he⟩]
-    exact ⟨he, hL.errDeg _ _ _ _, hL.pairing τ _ _ _ _ hV hacc⟩
+    exact ⟨he, hL.errDeg τ _ _ _ _ hV, hL.pairing τ _ _ _ _ hV hacc⟩
   rcases hL.core τ _ _ _ _ hlen hch hV hacc with hr | ⟨j0, hj0, hbad⟩ | he'
   · exact absurd hr hrel
   · by_cases hM : Mismatch P (outcome P toF (A (mkSetup τ)) a)
@@ -1563,7 +1585,7 @@ theorem win_cover {d : ℕ → ℕ} {D : ℕ} (hL : P.Laws d D) {Setup : Type} (
       rw [hm, he2] at hv2
       obtain ⟨h1, h2, h3⟩ := hL.diff_root τ _ _ _ hv1 hv2 hne
       exact ⟨h1, h3, h2⟩
-    · exact absurd (badHit_of_bad P toF hL (A (mkSetup τ)) (hQ _) a hlen hes hC hM j0 hj0 hbad) hB
+    · exact absurd (badHit_of_bad P toF hL (A (mkSetup τ)) (hQ _) a hlen hes hC hM hacc j0 hj0 hbad) hB
   · exact absurd he' he
 
 variable [Fintype F] [DecidableEq F]

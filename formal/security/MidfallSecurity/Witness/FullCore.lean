@@ -354,6 +354,11 @@ theorem full_keyOf : KeyOf (G₂ := G) (Gₜ := G) fullCircuit Features.solidity
       (Poly.interp dom.omegaInv dom.n)).map (com tau))[c]? = _
     rw [Array.getElem?_map, Array.getElem?_map, full_fixedPoly c hc3, commit_toPoly]
     interval_cases c <;> rfl
+  adviceQueriesBound := by decide +kernel
+  fixedQueriesBound := by decide +kernel
+  permQueried := by decide +kernel
+  fixedSize := by decide +kernel
+  degreeBound := by decide +kernel
   sigma := by
     -- as `fixed`, with the two sigma lists
     intro j hj
@@ -386,6 +391,7 @@ theorem full_keyOf : KeyOf (G₂ := G) (Gₜ := G) fullCircuit Features.solidity
     unfold QueriesConsistent
     decide +kernel
   boolean := full_lookupSelectorsBoolean
+  lookupWidth := by decide +kernel
   perm := full_permutationOk
   char := by decide +kernel
 
@@ -538,6 +544,11 @@ theorem full_keyOfAt (τ : F) :
              com τ (Poly.interp dom.omegaInv dom.n qtVals)])[c]? = _
     rw [full_fixedPoly c hc3, commit_toPoly]
     interval_cases c <;> rfl
+  adviceQueriesBound := full_keyOf.adviceQueriesBound
+  fixedQueriesBound := full_keyOf.fixedQueriesBound
+  permQueried := full_keyOf.permQueried
+  fixedSize := by unfold vkAt; rfl
+  degreeBound := by decide +kernel
   sigma := by
     intro j hj
     have hj2 : j < 2 := hj
@@ -558,6 +569,7 @@ theorem full_keyOfAt (τ : F) :
     unfold QueriesConsistent
     decide +kernel
   boolean := full_lookupSelectorsBoolean
+  lookupWidth := by decide +kernel
   perm := full_permutationOk
   char := by decide +kernel
 

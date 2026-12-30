@@ -19,46 +19,18 @@ open Midfall.Security.Witness
 
 /-! ## C29: `KeyOf` permits unused extra fixed commitments -/
 
-/-- The gate-only toy key with one additional fixed commitment.  The circuit still has one fixed
-    column; the extra entry is not constrained by `KeyOf.fixed`. -/
+/-- The gate-only toy key with one additional fixed commitment.  After C29 this key is no longer
+    a `KeyOf` key: its fixed-commitment array has two entries for one fixed column. -/
 def vkExtraFixed : VerifyingKey F G :=
   { vk with fixedCommitments := #[com tau qPoly, 1] }
 
-/-- Appending that entry preserves every field of `KeyOf`. -/
-theorem gate_keyOf_extraFixed :
-    KeyOf (G₂ := G) (Gₜ := G) gateCircuit Features.solidity tau 16 vkExtraFixed where
-  cs := gate_keyOf.cs
-  domain := gate_keyOf.domain
-  degree := gate_keyOf.degree
-  fixed := by
-    intro c hc
-    have hc0 : c = 0 := by
-      have : c < 1 := hc
-      omega
-    subst c
-    exact gate_keyOf.fixed 0 hc
-  sigma := gate_keyOf.sigma
-  fits := gate_keyOf.fits
-  shape := key_shape_of_key_eq (feat := Features.solidity) (vk := vk) (vk' := vkExtraFixed)
-    rfl rfl rfl rfl gate_keyOf.shape
-  selectors := gate_keyOf.selectors
-  queries := gate_keyOf.queries
-  boolean := gate_keyOf.boolean
-  perm := gate_keyOf.perm
-  char := gate_keyOf.char
-
-/-- Consequently the upper bound used throughout the opening assembly cannot be derived from
-    `KeyOf`: the example has two fixed commitments but only one fixed column. -/
-theorem not_hfixSize_extraFixed :
-    ¬ vkExtraFixed.fixedCommitments.size ≤ gateCircuit.cs.numFixedColumns := by
-  decide +kernel
-
-/-- Packaged C29 obstruction. -/
-theorem c29_keyOf_does_not_imply_hfixSize :
-    ∃ vk' : VerifyingKey F G,
-      KeyOf (G₂ := G) (Gₜ := G) gateCircuit Features.solidity tau 16 vk' ∧
-      ¬ vk'.fixedCommitments.size ≤ gateCircuit.cs.numFixedColumns :=
-  ⟨vkExtraFixed, gate_keyOf_extraFixed, not_hfixSize_extraFixed⟩
+theorem not_keyOf_extraFixed :
+    ¬ KeyOf (G₂ := G) (Gₜ := G) gateCircuit Features.solidity tau 16 vkExtraFixed := by
+  intro h
+  have hs := h.fixedSize
+  have hsz : vkExtraFixed.fixedCommitments.size = 2 := by decide +kernel
+  have hcol : gateCircuit.cs.numFixedColumns = 1 := rfl
+  omega
 
 /-! ## C30: a large `minimumDegree` under a single outer quotient commitment -/
 

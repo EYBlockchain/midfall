@@ -179,10 +179,14 @@ def refBlock (E : VerifierEnv p G₁ G₂ Gₜ) (vk : VerifyingKey (Fr p) G₁) 
 def refProtocol (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
     (L : Layers p G₁ G₂ Gₜ)
-    (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop) :
+    (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    (shape : ℕ → List WireSlot := fun _ => []) :
     Game.ChainProtocol (Fr p) where
   S := Array (Fr p)
   M := RefBundle p G₁
+  Shape := List WireSlot
+  slots := fun m => m.map Msg.slot
+  shape := shape
   X := RefCoeffs p
   W := Assignment (Fr p)
   k := squeezeCount vk F
@@ -203,14 +207,16 @@ def refProtocol (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
     (L : Layers p G₁ G₂ Gₜ)
     (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    (shape : ℕ → List WireSlot := fun _ => [])
     (j : ℕ) (s : Array (Fr p)) (m : RefBundle p G₁) :
-    (refProtocol E F vk C N L accepts).block j s m = refBlock E vk j s m := rfl
+    (refProtocol E F vk C N L accepts shape).block j s m = refBlock E vk j s m := rfl
 
 @[simp] theorem refProtocol_init (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
     (L : Layers p G₁ G₂ Gₜ)
-    (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop) :
-    (refProtocol E F vk C N L accepts).init = frToInputBE vk.transcriptRepr := rfl
+    (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    (shape : ℕ → List WireSlot := fun _ => []) :
+    (refProtocol E F vk C N L accepts shape).init = frToInputBE vk.transcriptRepr := rfl
 
 /-! ## Two local byte facts (head injectivity without importing the code layer) -/
 
@@ -275,8 +281,9 @@ theorem ref_head_inj (E : VerifierEnv p G₁ G₂ Gₜ)
 theorem init_size (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
     (L : Layers p G₁ G₂ Gₜ)
-    (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop) :
-    (refProtocol E F vk C N L accepts).init.size = 32 := by
+    (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    (shape : ℕ → List WireSlot := fun _ => []) :
+    (refProtocol E F vk C N L accepts shape).init.size = 32 := by
   -- `frToInputBE x = natToBytesBE x.val 32`, whose size is 32.
   show (frToInputBE vk.transcriptRepr).size = 32
   rw [frToInputBE, natToBytesBE_size]
@@ -287,9 +294,10 @@ theorem init_prefix (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
     (L : Layers p G₁ G₂ Gₜ)
     (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    (shape : ℕ → List WireSlot := fun _ => [])
     (s : Array (Fr p)) (m : RefBundle p G₁) :
-    ∃ rest, (refProtocol E F vk C N L accepts).block 0 s m =
-      (refProtocol E F vk C N L accepts).init ++ rest := by
+    ∃ rest, (refProtocol E F vk C N L accepts shape).block 0 s m =
+      (refProtocol E F vk C N L accepts shape).init ++ rest := by
   refine ⟨E.g1.toEip (1 : G₁) ++ frToInputBE (s.size : Fr p) ++
     s.toList.foldl (fun acc v => acc ++ frToInputBE v) ByteArray.empty ++
     encodeContractProof E.g1 m, ?_⟩
@@ -314,13 +322,16 @@ theorem block_inj (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
     (L : Layers p G₁ G₂ Gₜ)
     (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    (shape : ℕ → List WireSlot)
     (hc : Midfall.Assumptions.G1CodecLaws E.g1) (hp : p ≤ 2 ^ 256) :
     ∀ (j : ℕ) (s s' : Array (Fr p)) (m m' : RefBundle p G₁),
-      m.map Msg.slot = m'.map Msg.slot →
-      (refProtocol E F vk C N L accepts).block j s m =
-        (refProtocol E F vk C N L accepts).block j s' m' →
+      (refProtocol E F vk C N L accepts shape).slots m =
+        (refProtocol E F vk C N L accepts shape).slots m' →
+      (refProtocol E F vk C N L accepts shape).block j s m =
+        (refProtocol E F vk C N L accepts shape).block j s' m' →
       m = m' ∧ (j = 0 → s = s') := by
   intro j s s' m m' hs h
+  change m.map Msg.slot = m'.map Msg.slot at hs
   have hsz : (encodeContractProof E.g1 m).size = (encodeContractProof E.g1 m').size := by
     rw [encodeContractProof_size E.g1 hc m, encodeContractProof_size E.g1 hc m', hs]
   cases j with

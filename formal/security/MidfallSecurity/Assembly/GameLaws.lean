@@ -298,9 +298,10 @@ theorem refProtocol_valid_flat (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
     (L : Layers p G₁ G₂ Gₜ)
     (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    (shape : ℕ → List WireSlot := fun _ => [])
     (τ : Fr p) (mss : List (RefBundle p G₁))
     (ess : List (RefCoeffs p))
-    (hV : (refProtocol E F vk C N L accepts).Valid τ mss ess) :
+    (hV : (refProtocol E F vk C N L accepts shape).Valid τ mss ess) :
     ValidCoeffs (G₂ := G₂) (Gₜ := Gₜ) (P := P) N τ
       (flatBundles mss) (List.flatten ess) := by
   apply validCoeffs_flatten mss ess hV.1
@@ -355,17 +356,18 @@ theorem refProtocol_diff_root (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
     (L : Layers p G₁ G₂ Gₜ)
     (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    (shape : ℕ → List WireSlot := fun _ => [])
     {D : ℕ} (hN : 0 < N) (hD : N ≤ D + 1) :
     ∀ (τ : Fr p) (m : RefBundle p G₁) (e e' : RefCoeffs p),
-      (refProtocol E F vk C N L accepts).valid τ m e →
-      (refProtocol E F vk C N L accepts).valid τ m e' → e ≠ e' →
-      (refProtocol E F vk C N L accepts).diff m e e' ≠ 0 ∧
-        ((refProtocol E F vk C N L accepts).diff m e e').eval τ = 0 ∧
-        ((refProtocol E F vk C N L accepts).diff m e e').natDegree ≤ D := by
+      (refProtocol E F vk C N L accepts shape).valid τ m e →
+      (refProtocol E F vk C N L accepts shape).valid τ m e' → e ≠ e' →
+      (refProtocol E F vk C N L accepts shape).diff m e e' ≠ 0 ∧
+        ((refProtocol E F vk C N L accepts shape).diff m e e').eval τ = 0 ∧
+        ((refProtocol E F vk C N L accepts shape).diff m e e').natDegree ≤ D := by
   intro τ m e e' h1 h2 hne
   change ValidCoeffs (G₂ := G₂) (Gₜ := Gₜ) (P := P) N τ m e at h1
   change ValidCoeffs (G₂ := G₂) (Gₜ := Gₜ) (P := P) N τ m e' at h2
-  have hdiff : (refProtocol E F vk C N L accepts).diff m e e' = coeffDiff e e' := rfl
+  have hdiff : (refProtocol E F vk C N L accepts shape).diff m e e' = coeffDiff e e' := rfl
   rw [hdiff]
   refine ⟨coeffDiff_ne_zero h1 h2 hne, coeffDiff_eval_eq_zero h1 h2, ?_⟩
   have hlt := coeffDiff_natDegree_lt (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
@@ -379,12 +381,13 @@ theorem refProtocol_bad_count (base : Pending p G₁ G₂ Gₜ)
     (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (vk : VerifyingKey (Fr p) G₁)
     (C : Circuit (Fr p)) (N : ℕ)
     (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    (shape : ℕ → List WireSlot := fun _ => [])
     (j : ℕ) (s : Array (Fr p)) (ms : List (RefBundle p G₁))
     (es : List (RefCoeffs p)) (ch : List (Fr p)) :
     AtMost
       ((refProtocol E F vk C N
         (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P)
-          base)) accepts).bad j s ms es ch)
+          base)) accepts shape).bad j s ms es ch)
       (roundDegree (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P) E C F N j) := by
   simpa only [refProtocol, Layers.ofLayers, soundPending] using
     (badSets_small (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P)
@@ -525,17 +528,18 @@ theorem refProtocol_errDeg (base : Pending p G₁ G₂ Gₜ)
     (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p)) (N : ℕ)
     (accepts : Array (Fr p) → List (RefBundle p G₁) → List (Fr p) → Prop)
+    (shape : ℕ → List WireSlot := fun _ => [])
     (τ : Fr p) (hK : KeyOf (P := P) C F τ N vk) :
     ∀ (s : Array (Fr p)) (ms : List (RefBundle p G₁)) (es : List (RefCoeffs p))
       (ch : List (Fr p)),
       (refProtocol E F vk C N
         (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-          (P := P) base)) accepts).Valid τ ms es →
+          (P := P) base)) accepts shape).Valid τ ms es →
       ((refProtocol E F vk C N
         (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-          (P := P) base)) accepts).errPoly s ms es ch).natDegree ≤ N := by
+          (P := P) base)) accepts shape).errPoly s ms es ch).natDegree ≤ N := by
   intro s ms es ch hV
-  have hflat := refProtocol_valid_flat E F vk C N _ accepts τ ms es hV
+  have hflat := refProtocol_valid_flat E F vk C N _ accepts shape τ ms es hV
   have hN : 0 < N := lt_of_lt_of_le (Nat.two_pow_pos C.k) hK.fits
   let ρ := repsOfValidCoeffs hflat hN
   have hdeg : ∀ i, (polyEnv es i).natDegree < N := by
@@ -554,10 +558,12 @@ theorem refProtocol_errDeg (base : Pending p G₁ G₂ Gₜ)
     and `challengesOfList` converts them to the abstract challenge record. -/
 structure RefAccepts (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
     (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁) (C : Circuit (Fr p))
-    (s : Array (Fr p)) (mss : List (RefBundle p G₁)) (ch : List (Fr p)) : Prop where
+    (shape : ℕ → List WireSlot) (s : Array (Fr p)) (mss : List (RefBundle p G₁))
+    (ch : List (Fr p)) : Prop where
   inputs_le : s.size ≤ C.n
   inputs_lt : s.size < 2 ^ 31
   scheduled : (flatBundles mss).map Msg.slot = schedule vk F
+  bundleShape : ∀ (j : ℕ) (hj : j < mss.length), mss[j].map Msg.slot = shape j
   challenges : ch = chainFields (p := p) H ByteArray.empty (blocks E vk F s (flatBundles mss))
   verifies : verifyVia (Gₜ := Gₜ) zeroSafePartials E H F params vk s
     (msgsWire E (flatBundles mss)) = .ok ()
@@ -578,22 +584,21 @@ theorem refProtocol_pairing
     (base : Pending p G₁ G₂ Gₜ)
     (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
     (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁)
-    (C : Circuit (Fr p)) (N : ℕ) (τ : Fr p)
-    (hE : EnvOk E F) (hs : SrsOf (P := P) τ params) (hK : KeyOf (P := P) C F τ N vk)
-    (hfixSize : vk.fixedCommitments.size ≤ C.cs.numFixedColumns) :
+    (C : Circuit (Fr p)) (N : ℕ) (shape : ℕ → List WireSlot) (τ : Fr p)
+    (hE : EnvOk E F) (hs : SrsOf (P := P) τ params) (hK : KeyOf (P := P) C F τ N vk) :
     ∀ (s : Array (Fr p)) (ms : List (RefBundle p G₁)) (es : List (RefCoeffs p))
       (ch : List (Fr p)),
       (refProtocol E F vk C N
         (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-          (P := P) base)) (RefAccepts E H F params vk C)).Valid τ ms es →
-      RefAccepts E H F params vk C s ms ch →
+          (P := P) base)) (RefAccepts E H F params vk C shape) shape).Valid τ ms es →
+      RefAccepts E H F params vk C shape s ms ch →
       ((refProtocol E F vk C N
         (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-          (P := P) base)) (RefAccepts E H F params vk C)).errPoly
+          (P := P) base)) (RefAccepts E H F params vk C shape) shape).errPoly
           s ms es ch).eval τ = 0 := by
   classical
   intro s mss ess ch hV hacc
-  have hflat := refProtocol_valid_flat E F vk C N _ (RefAccepts E H F params vk C)
+  have hflat := refProtocol_valid_flat E F vk C N _ (RefAccepts E H F params vk C shape) shape
     τ mss ess hV
   have hN : 0 < N := lt_of_lt_of_le (Nat.two_pow_pos C.k) hK.fits
   let ρ : Reps (P := P) τ N (flatBundles mss) := repsOfValidCoeffs hflat hN
@@ -619,7 +624,7 @@ theorem refProtocol_pairing
   have hqLimbs := quotientLimbsC_eq_of_keyOf (P := P) hK
   have hExp : ExplainedAbs (P := P) τ N V.queries
       (claimPoly V.queries (fun k => queryPoly C F vk chA ρ.poly V.ids.toList k)) :=
-    explainedAbs_opening hK hfixSize hqLimbs hA ρ hacc.scheduled rfl
+    explainedAbs_opening hK (le_of_eq hK.fixedSize) hqLimbs hA ρ hacc.scheduled rfl
   have hfc : (Abstract.Abs.parse vk F (flatBundles mss)).fCom =
       commit (P := P) τ (ρ.poly (idxFCom vk F)) :=
     fCom_eq_commit_poly hK ρ hacc.scheduled rfl
@@ -650,9 +655,9 @@ theorem refProtocol_pairing
       hA rfl hch rfl rfl
     rw [hErrEq, dif_pos hcol]
     let c := Classical.choice hcol
-    have hk := (queryPoly_spec (P := P) hK hfixSize hqLimbs hA ρ hacc.scheduled rfl
+    have hk := (queryPoly_spec (P := P) hK (le_of_eq hK.fixedSize) hqLimbs hA ρ hacc.scheduled rfl
       c.k c.hk).2
-    have hk' := (queryPoly_spec (P := P) hK hfixSize hqLimbs hA ρ hacc.scheduled rfl
+    have hk' := (queryPoly_spec (P := P) hK (le_of_eq hK.fixedSize) hqLimbs hA ρ hacc.scheduled rfl
       c.k' c.hk').2
     have hcom : commit (P := P) τ
         (queryPoly C F vk chA ρ.poly V.ids.toList c.k) =
@@ -684,17 +689,9 @@ theorem refProtocol_core
     (base : Pending p G₁ G₂ Gₜ)
     (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
     (params : ParamsVerifierKZG G₁ G₂) (vk : VerifyingKey (Fr p) G₁)
-    (C : Circuit (Fr p)) (N : ℕ) (τ : Fr p)
+    (C : Circuit (Fr p)) (N : ℕ) (shape : ℕ → List WireSlot) (τ : Fr p)
     (hE : EnvOk E F) (hD : DeltaOf E C) (hs : SrsOf (P := P) τ params)
     (hK : KeyOf (P := P) C F τ N vk)
-    (hfixSize : vk.fixedCommitments.size ≤ C.cs.numFixedColumns)
-    (hdegX : circDeg C ≤ (maxExprDegC C + 2) * (quotientLimbsC C F + 1))
-    (hWidth : ∀ (inst : Array (Fr p)) (ms : List (Msg (Fr p) G₁))
-      (ρ : Reps (P := P) τ N ms) (ch : Challenges (Fr p)) (l : Fin C.cs.lookups.size),
-      Midfall.Security.Logup.WidthUniform C.usable (C.cs.lookups[l.1]'l.2).tableExpressions.size
-        (Midfall.Security.Assembly.lookupRows
-          (Midfall.Security.Vanishing.extractEnv (P := P) C τ N ms ρ ch.user inst)
-          (C.cs.lookups[l.1]'l.2)))
     (hbadAlign : ∀ (s : Array (Fr p)) (mss : List (RefBundle p G₁))
       (ess : List (RefCoeffs p)) (ch : List (Fr p))
       (ρ : Reps (P := P) τ N (flatBundles mss)) (chA : Challenges (Fr p)),
@@ -704,37 +701,37 @@ theorem refProtocol_core
       ∃ (j : ℕ) (hj : j < ch.length), ch[j] ∈
         (refProtocol E F vk C N
           (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-            (P := P) base)) (RefAccepts E H F params vk C)).bad
+            (P := P) base)) (RefAccepts E H F params vk C shape) shape).bad
           j s (mss.take (j + 1)) (ess.take (j + 1)) (ch.take j)) :
     ∀ (s : Array (Fr p)) (ms : List (RefBundle p G₁)) (es : List (RefCoeffs p))
       (ch : List (Fr p)),
       ms.length = (refProtocol E F vk C N
         (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-          (P := P) base)) (RefAccepts E H F params vk C)).k + 1 →
+          (P := P) base)) (RefAccepts E H F params vk C shape) shape).k + 1 →
       ch.length = (refProtocol E F vk C N
         (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-          (P := P) base)) (RefAccepts E H F params vk C)).k →
+          (P := P) base)) (RefAccepts E H F params vk C shape) shape).k →
       (refProtocol E F vk C N
         (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-          (P := P) base)) (RefAccepts E H F params vk C)).Valid τ ms es →
-      RefAccepts E H F params vk C s ms ch →
+          (P := P) base)) (RefAccepts E H F params vk C shape) shape).Valid τ ms es →
+      RefAccepts E H F params vk C shape s ms ch →
       (refProtocol E F vk C N
         (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-          (P := P) base)) (RefAccepts E H F params vk C)).rel s ch
+          (P := P) base)) (RefAccepts E H F params vk C shape) shape).rel s ch
           ((refProtocol E F vk C N
             (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-              (P := P) base)) (RefAccepts E H F params vk C)).extract s ms es)
+              (P := P) base)) (RefAccepts E H F params vk C shape) shape).extract s ms es)
       ∨ (∃ (j : ℕ) (hj : j < ch.length), ch[j] ∈
         (refProtocol E F vk C N
           (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-            (P := P) base)) (RefAccepts E H F params vk C)).bad
+            (P := P) base)) (RefAccepts E H F params vk C shape) shape).bad
           j s (ms.take (j + 1)) (es.take (j + 1)) (ch.take j))
       ∨ (refProtocol E F vk C N
         (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
-          (P := P) base)) (RefAccepts E H F params vk C)).errPoly s ms es ch ≠ 0 := by
+          (P := P) base)) (RefAccepts E H F params vk C shape) shape).errPoly s ms es ch ≠ 0 := by
   classical
   intro s mss ess ch _ _ hV hacc
-  have hflat := refProtocol_valid_flat E F vk C N _ (RefAccepts E H F params vk C)
+  have hflat := refProtocol_valid_flat E F vk C N _ (RefAccepts E H F params vk C shape) shape
     τ mss ess hV
   have hN : 0 < N := lt_of_lt_of_le (Nat.two_pow_pos C.k) hK.fits
   let ρ : Reps (P := P) τ N (flatBundles mss) := repsOfValidCoeffs hflat hN
@@ -748,8 +745,7 @@ theorem refProtocol_core
     exact challengesOfList_chainFields E H F vk s (flatBundles mss)
   have hout := soundCore_of_pieces base E H F params vk τ N C hE hD hs hK
     s (flatBundles mss) ρ chA (Abstract.Abs.parse vk F (flatBundles mss)) hchAbs rfl
-    hacc.inputs_le hacc.inputs_lt hacc.scheduled hfixSize hdegX
-    (hWidth s (flatBundles mss) ρ chA) hacc.verifies
+    hacc.inputs_le hacc.inputs_lt hacc.scheduled hacc.verifies
   rcases hout with hsat | hbad | hroot
   · left
     change C.Satisfied chA.user s (refExtract C s mss ess)

@@ -46,6 +46,12 @@ structure ChainProtocol (F : Type) [Field F] where
   S : Type
   /-- Round messages (the items read in one round). -/
   M : Type
+  /-- Slot shapes (for the Reference, lists of point/scalar slots). -/
+  Shape : Type
+  /-- The slot shape carried by a message bundle. -/
+  slots : M → Shape
+  /-- The slot shape prescribed for each round. -/
+  shape : ℕ → Shape
   /-- Explanations of a round message: coefficients over the setup for its group elements. -/
   X : Type
   /-- Witnesses (what the extractor returns). -/
@@ -92,8 +98,13 @@ def QValid (τ : F) (b : Bytes) (qx : ℕ → P.X) : Prop :=
 /-- The deterministic laws T4 needs of a record; `d j` is the count of round `j`, `D` the degree
     bound of the root game. Each field is supplied by another layer for the Reference instance. -/
 structure Laws (d : ℕ → ℕ) (D : ℕ) : Prop where
-  /-- The blocks are injective (layer A, injectivity of the absorbed encoding). -/
-  block_inj : ∀ j s s' m m', P.block j s m = P.block j s' m' → m = m' ∧ (j = 0 → s = s')
+  /-- Blocks are injective between bundles of one slot shape.  The shape premise is necessary:
+      a point encoding and several scalar encodings can have the same bytes (proposal C25). -/
+  block_inj : ∀ j s s' m m', P.slots m = P.slots m' →
+    P.block j s m = P.block j s' m' → m = m' ∧ (j = 0 → s = s')
+  /-- Accepted message bundles have the shape prescribed for their rounds. -/
+  accepts_shape : ∀ s ms ch, P.accepts s ms ch →
+    ∀ (j : ℕ) (hj : j < ms.length), P.slots ms[j] = P.shape j
   /-- `init` has 32 bytes. -/
   init_size : P.init.size = 32
   /-- Every round-0 block starts with `init`. -/
@@ -108,8 +119,9 @@ structure Laws (d : ℕ → ℕ) (D : ℕ) : Prop where
   /-- The pairing step (layer E): acceptance with valid explanations makes `τ` a root. -/
   pairing : ∀ τ s ms es ch, P.Valid τ ms es → P.accepts s ms ch →
     (P.errPoly s ms es ch).eval τ = 0
-  /-- Degree of the error polynomial. -/
-  errDeg : ∀ s ms es ch, (P.errPoly s ms es ch).natDegree ≤ D
+  /-- Degree of the error polynomial for valid explanations.  Without the validity premise,
+      arbitrary coefficient lists can contain polynomials of any degree. -/
+  errDeg : ∀ τ s ms es ch, P.Valid τ ms es → (P.errPoly s ms es ch).natDegree ≤ D
   /-- Representation uniqueness: two different valid explanations give a root of degree `≤ D`. -/
   diff_root : ∀ τ m e e', P.valid τ m e → P.valid τ m e' → e ≠ e' →
     P.diff m e e' ≠ 0 ∧ (P.diff m e e').eval τ = 0 ∧ (P.diff m e e').natDegree ≤ D
@@ -122,6 +134,9 @@ end ChainProtocol
 noncomputable def trivialProtocol (F : Type) [Field F] : ChainProtocol F where
   S := Unit
   M := Unit
+  Shape := Unit
+  slots := fun _ => ()
+  shape := fun _ => ()
   X := Unit
   W := Unit
   k := 0
@@ -138,13 +153,14 @@ noncomputable def trivialProtocol (F : Type) [Field F] : ChainProtocol F where
 /-- `Laws` is satisfiable (by the empty protocol). -/
 example (F : Type) [Field F] : (trivialProtocol F).Laws (fun _ => 0) 0 := by
   -- Strategy: every field is trivial for the empty protocol; `init ++ empty` for the prefix.
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro j s s' m m' _; exact ⟨rfl, fun _ => rfl⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro j s s' m m' _ _; exact ⟨rfl, fun _ => rfl⟩
+  · intro s ms ch h; exact h.elim
   · rfl
   · intro s m; exact ⟨ByteArray.empty, by simp [trivialProtocol]⟩
   · intro τ s ms es ch _ _ _ h; exact h.elim
   · intro τ s ms es ch _ h; exact h.elim
-  · intro s ms es ch; simp [trivialProtocol]
+  · intro τ s ms es ch _; simp [trivialProtocol]
   · intro τ m e e' _ _ h; exact (h rfl).elim
   · intro j s ms es ch; exact atMost_empty 0
 

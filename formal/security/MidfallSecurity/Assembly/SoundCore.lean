@@ -55,18 +55,21 @@ theorem soundCore_of_pieces
     (hpr : pr = Abs.parse vk F ms)
     (hinst : inst.size ≤ C.n) (hni : inst.size < 2 ^ 31)
     (hms : ms.map Msg.slot = schedule vk F)
-    (hfixSize : vk.fixedCommitments.size ≤ C.cs.numFixedColumns)
-    (hdegX : circDeg C ≤ (maxExprDegC C + 2) * (quotientLimbsC C F + 1))
-    (hWidth : ∀ l : Fin C.cs.lookups.size,
-      WidthUniform C.usable (C.cs.lookups[l.1]'l.2).tableExpressions.size
-        (Midfall.Security.Assembly.lookupRows
-          (extractEnv (P := P) C τ N ms ρ ch.user inst)
-          (C.cs.lookups[l.1]'l.2)))
     (hv : verifyVia (Gₜ := Gₜ) zeroSafePartials E H F params vk inst
       (msgsWire E ms) = .ok ()) :
     Outcome (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
       (P := P) base)) E C F vk τ N inst ms ρ ch := by
   classical
+  have hfixSize : vk.fixedCommitments.size ≤ C.cs.numFixedColumns := le_of_eq hK.fixedSize
+  have hdegX : circDeg C ≤ (maxExprDegC C + 2) * (quotientLimbsC C F + 1) := by
+    simpa only [keyCircDeg_eq, keyMaxExprDeg_eq, keyQuotientLimbs_eq] using hK.degreeBound
+  have hWidth : ∀ l : Fin C.cs.lookups.size,
+      WidthUniform C.usable (C.cs.lookups[l.1]'l.2).tableExpressions.size
+        (Midfall.Security.Assembly.lookupRows
+          (extractEnv (P := P) C τ N ms ρ ch.user inst)
+          (C.cs.lookups[l.1]'l.2)) := by
+    intro l
+    exact widthUniform_lookupRows C _ hK.lookupWidth l
   -- S1: zero-safe refinement gives an accepted abstract state.
   obtain ⟨V, hA0⟩ :=
     verifyVia_zeroSafe_refines_abs E H F params vk τ hE hK.shape hs inst ms hni hms hv

@@ -268,8 +268,8 @@ theorem verifyVia_zeroSafe_of_verify (E : VerifierEnv p G₁ G₂ Gₜ) (H : Has
     * Proof: one application of each. -/
 theorem soundCoreReference_of_soundCore (h3 : Statements.SoundCore L) :
     Statements.SoundCoreReference L :=
-  fun E H F params vk τ N C hE hD hS hK inst ms ρ hn hni hv =>
-    h3 E H F params vk τ N C hE hD hS hK inst ms ρ hn hni
+  fun E H F params vk τ N C hE hD hS hK inst ms ρ hn hni hms hv =>
+    h3 E H F params vk τ N C hE hD hS hK inst ms ρ hn hni hms
       (verifyVia_zeroSafe_of_verify E H F params vk inst (msgsWire E ms) hv)
 
 /-- **T7 follows from T3**, for every record.
@@ -290,11 +290,11 @@ theorem contractSoundCore_of_soundCore (h3 : Statements.SoundCore L) :
   obtain ⟨π, inst, hn, hv, hr, -⟩ := hacc
   unfold repackVia at hr
   obtain ⟨ms, hread, -⟩ := Option.map_eq_some_iff.mp hr
-  obtain ⟨-, hw⟩ := Midfall.Reference.Schedule.readMsgsVia_scheduled (Gₜ := Gₜ) hE.dummy
+  obtain ⟨hms, hw⟩ := Midfall.Reference.Schedule.readMsgsVia_scheduled (Gₜ := Gₜ) hE.dummy
     hK.shape.pointSets hE.codec.compressedRoundtrip hread
   subst hw
-  exact ⟨inst, ms, hn, hv, fun ρ =>
-    h3 E H F params vk τ N C hE hD hS hK inst ms ρ (hn ▸ hni) (hn ▸ hni31) hv⟩
+  exact ⟨inst, ms, hn, hv, hms, fun ρ =>
+    h3 E H F params vk τ N C hE hD hS hK inst ms ρ (hn ▸ hni) (hn ▸ hni31) hms hv⟩
 
 /-- **T4′ follows from T4**, for every record.
     * In words: the plain NP form is T4 restricted to challenge-free circuits.

@@ -174,6 +174,29 @@ structure PermutationOk (C : Circuit (Fr p)) : Prop where
 def maxLookupInputs (C : Circuit (Fr p)) : ℕ :=
   (C.cs.lookups.toList.map (fun L => L.inputExpressions.size)).foldl max 0
 
+/-- Key-local copy of the circuit degree used by the C30 degree bound (equal to
+    `Assembly.Bad.circDeg`). -/
+def Assembly.keyCircDeg {p : ℕ} [Fact (Nat.Prime p)] (C : Circuit (Fr p)) : ℕ :=
+  match C.cs.degree with
+  | .ok d => d
+  | .error _ => 0
+
+/-- Key-local copy of the largest expression degree (equal to `Assembly.Bad.maxExprDegC`). -/
+def Assembly.keyMaxExprDeg {p : ℕ} [Fact (Nat.Prime p)] (C : Circuit (Fr p)) : ℕ :=
+  let g := C.cs.gates.toList.flatMap fun gate =>
+    gate.polys.toList.map Expression.degree
+  let l := C.cs.lookups.toList.flatMap fun L =>
+    L.selector.degree :: (L.tableExpressions.toList.map Expression.degree ++
+      L.inputExpressions.toList.flatMap fun ins => ins.toList.map Expression.degree)
+  let t := C.cs.trashcans.toList.flatMap fun T =>
+    T.selector.degree :: T.constraintExpressions.toList.map Expression.degree
+  (g ++ l ++ t).foldr max 0
+
+/-- Key-local number of quotient limbs (equal to `Assembly.Bad.quotientLimbsC`). -/
+def Assembly.keyQuotientLimbs {p : ℕ} [Fact (Nat.Prime p)] (C : Circuit (Fr p))
+    (F : Features) : ℕ :=
+  if F.outerSingleHCommitment then 1 else Assembly.keyCircDeg C - 1
+
 include P in
 /-- `vk` is the key of circuit `C` for the profile `F` under the setup secret `τ`, with `N` powers
     in the setup. -/
@@ -185,9 +208,21 @@ structure KeyOf (C : Circuit (Fr p)) (F : Features) (τ : Fr p) (N : ℕ)
   domain : DomainOk vk.domain C.k C.ω
   /-- The recorded degree is the computed one. -/
   degree : vk.cs.degree = .ok vk.csDegree
+  /-- Every advice query reads an allocated advice column (C24). -/
+  adviceQueriesBound : ∀ q ∈ vk.cs.adviceQueries.toList, q.1.index < vk.cs.numAdviceColumns
+  /-- Every fixed query reads an allocated fixed column (C24). -/
+  fixedQueriesBound : ∀ q ∈ vk.cs.fixedQueries.toList, q.1.index < vk.cs.numFixedColumns
+  /-- Every permutation column has a current-row query (C24). -/
+  permQueried : Midfall.Gen.permQueried vk.cs = true
   /-- Fixed commitment `c` commits to the interpolation of fixed column `c`. -/
   fixed : ∀ c < C.cs.numFixedColumns,
     vk.fixedCommitments[c]? = some (commit (P := P) τ (C.fixedPoly c))
+  /-- The fixed commitments are exactly the fixed columns (C29). -/
+  fixedSize : vk.fixedCommitments.size = C.cs.numFixedColumns
+  /-- The circuit degree is bounded by the residual exponent count (C30). -/
+  degreeBound : Midfall.Security.Assembly.keyCircDeg C ≤
+    (Midfall.Security.Assembly.keyMaxExprDeg C + 2) *
+      (Midfall.Security.Assembly.keyQuotientLimbs C F + 1)
   /-- Sigma commitment `j` commits to the sigma polynomial of column `j`. -/
   sigma : ∀ j < C.cs.permutation.columns.size,
     vk.permutation.commitments[j]? = some (commit (P := P) τ (C.sigmaPoly j))
@@ -201,6 +236,9 @@ structure KeyOf (C : Circuit (Fr p)) (F : Features) (τ : Fr p) (N : ℕ)
   queries : QueriesConsistent C.cs
   /-- Lookup selectors are boolean (SPEC §10.4). -/
   boolean : LookupSelectorsBoolean C
+  /-- Every lookup input tuple has the table width (C31). -/
+  lookupWidth : ∀ L ∈ C.cs.lookups, ∀ ins ∈ L.inputExpressions,
+    ins.size = L.tableExpressions.size
   /-- The permutation conditions. -/
   perm : PermutationOk C
   /-- LogUp's characteristic bound. -/

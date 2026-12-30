@@ -317,6 +317,11 @@ theorem gate_keyOf : KeyOf (G₂ := G) (Gₜ := G) gateCircuit Features.solidity
     subst hc0
     show some (com tau qPoly) = some (commit tau (gateCircuit.fixedPoly 0))
     rw [gate_fixedPoly, commit_toPoly]
+  adviceQueriesBound := by decide +kernel
+  fixedQueriesBound := by decide +kernel
+  permQueried := by decide +kernel
+  fixedSize := by decide +kernel
+  degreeBound := by decide +kernel
   sigma := by
     intro j hj
     have h0 : gateCircuit.cs.permutation.columns.size = 0 := rfl
@@ -371,6 +376,7 @@ theorem gate_keyOf : KeyOf (G₂ := G) (Gₜ := G) gateCircuit Features.solidity
     have h0 : gateCircuit.cs.lookups = #[] := rfl
     rw [h0] at hL
     exact absurd hL (by simp)
+  lookupWidth := by decide +kernel
   perm :=
     { bij := by
         have : gateCircuit.permCells = ∅ := by
