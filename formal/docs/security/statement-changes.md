@@ -756,5 +756,23 @@ any edit to `FullLit.lean` rebuilds the six heavy witness modules.
 - **Affects:** T4, T4′ (`Statements.KnowledgeSound`, `KnowledgeSoundPlain` text unchanged), T7
   only through its use of T3 (not affected), and W7.G2b/W7.G3. No other headline statement
   changes.
-- **Status:** proposed 2026-12-30; waits for the owner. Not applied.
+- **Status:** approved by the owner 2026-12-30; being applied in W7.G2b/T4.
+
+## C35. `QueriesHonest` needs the query commitment slots (proposed 2026-12-30)
+
+- **File and declaration:** `security/MidfallSecurity/Completeness/Stages.lean`, `QueriesHonest`.
+- **Defect:** after the applied C26 changes (`QueryCommitmentWF` and sorted `honestSets`),
+  `QueriesHonest` still constrains only query points, commitment values and evaluations, not
+  the commitment slots. Arbitrary slot renamings preserve `QueriesHonest` while changing the
+  verifier's grouping, so `opening_run`'s conclusion for `groupedOf … (honestSets … x)` is false
+  as stated.
+- **Proposed:** add the conjunct
+  `qs.toList.map (fun q => slotOf q.commitment) = (queryShape vk F).map (fun s => s.1)`
+  to `QueriesHonest`. `linearize_ok` already produces this equality (`T2Rows.linearizeAt_ok_of_rows`),
+  and together with `QueryCommitmentWF` it implies the slot comparison, value-by-slot and label
+  facts used by the opening stage, without replacing `opening_run`.
+- **Affects:** T2 only (`Completeness/Stages.lean`, `verifierComplete'`); headline statements
+  unchanged.
+- **Status:** approved by the owner 2026-12-30; applied in commit `cfb7d05a` (`QueriesHonest`
+  strengthened, `linearize_ok` re-proved).
 
