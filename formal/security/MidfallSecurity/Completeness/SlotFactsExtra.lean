@@ -31,6 +31,10 @@ theorem flatMap_map_eq_map_flatMap {α β γ : Type} (xs : List α) (f : α → 
   | nil => rfl
   | cons x t ih => simp only [List.flatMap_cons, List.map_append, ih]
 
+/-- `adviceCommitOrder` and the verifier's `adviceReadOrder` are the same order. -/
+theorem adviceCommitOrder_eq_readOrder (cs : ConstraintSystem (Fr p)) :
+    adviceCommitOrder cs = adviceReadOrder cs := rfl
+
 /-- At an advice position, `comPolys` reads the honest advice polynomial. -/
 theorem comPolys_advice_getElem? (h : Honest C N) {a : ℕ}
     (ha : a < (adviceCommitOrder C.cs).length) :
@@ -70,9 +74,25 @@ theorem comPolys_mult_getElem? (h : Honest C N) {l : ℕ} (hl : l < C.cs.lookups
     (by simpa using hl)]
   simp [List.getElem?_map, List.getElem?_range hl]
 
-/-- `adviceCommitOrder` and the verifier's `adviceReadOrder` are the same order. -/
-theorem adviceCommitOrder_eq_readOrder (cs : ConstraintSystem (Fr p)) :
-    adviceCommitOrder cs = adviceReadOrder cs := rfl
+theorem slotCommit_lookupM (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (inst : Array (Fr p))
+    (h : Honest C N) (ch : Challenges (Fr p))
+    (hk : KeyOf (P := P) C F τ N vk) (hI : IdentitiesHold E F vk h ch inst)
+    (hN : NoFailurePoint E F vk h ch inst)
+    (proof l : ℕ) (hl : l < C.cs.lookups.size) (Q : G₁)
+    (hsc : Formulas.slotCommitment vk F (Abs.parse vk F (honestMsgs (P := P) h τ))
+      (.lookupM proof l) = some Q) :
+    Q = commit (P := P) τ (slotPoly C h (linPoly F vk C h inst ch) (.onePiece (.lookupM proof l) Q)) := by
+  rw [parse_honestMsgs_of_s E H F vk τ inst h ch hk hI hN] at hsc
+  simp [Formulas.slotCommitment, slotPoly] at hsc ⊢
+  obtain ⟨hproof, a, hget, hQ⟩ := hsc
+  have hlen : (adviceReadOrder vk.cs).length = (adviceCommitOrder C.cs).length := by
+    rw [hk.cs, ← adviceCommitOrder_eq_readOrder C.cs]
+  rw [hlen] at hget
+  have hcom := comPolys_mult_getElem? h hl
+  rw [hcom] at hget
+  have ha : a = h.mult l := (Option.some.inj hget).symm
+  rw [← hQ, ha]
 
 theorem slotCommit_advice (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (inst : Array (Fr p))
