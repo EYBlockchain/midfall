@@ -5,6 +5,8 @@ import MidfallSecurity.Assembly.Headline
 
 #print axioms Midfall.Security.Assembly.t1_headline
 #print axioms Midfall.Security.Assembly.t2_headline
+#print axioms Midfall.Security.Assembly.t4_headline
+#print axioms Midfall.Security.Assembly.t4prime_headline
 #print axioms Midfall.Security.Assembly.t3_headline
 #print axioms Midfall.Security.Assembly.t3prime_headline
 #print axioms Midfall.Security.Assembly.t7_headline

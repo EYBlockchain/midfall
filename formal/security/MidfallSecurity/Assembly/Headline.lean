@@ -2,6 +2,7 @@ import MidfallSecurity.Assembly.Bad
 import MidfallSecurity.Assembly.Layers
 import MidfallSecurity.Assembly.AbsConverseFull
 import MidfallSecurity.Assembly.SoundCore
+import MidfallSecurity.Assembly.KnowledgeSound
 import MidfallSecurity.Assembly.Ivc
 import MidfallSecurity.Assembly.T5
 import MidfallSecurity.Code.Canonical
@@ -15,9 +16,8 @@ import MidfallSecurity.Witness.FullCore
 # Assembly.Headline: the headline theorems (T1 to T12, BadSetsSmall, KnownSecretForgery)
 
 This file lists the headline results with their own binders (proposal C21).  At the present
-state it contains T1, T2, T3, T3', T5, T6, T7, T8 (both), T9 (both), T10, T11, T12 and
-`BadSetsSmall`.  The remaining headlines T4/T4' are deliberately not stated here as axioms
-or sorries while their proofs are completed.
+state it contains T1, T2, T4, T4', T3, T3', T5, T6, T7, T8 (both), T9 (both), T10, T11, T12
+and `BadSetsSmall`.
 -/
 
 set_option autoImplicit false
@@ -45,6 +45,18 @@ theorem t1_headline (pend : Pending p G₁ G₂ Gₜ) :
 theorem t2_headline (pend : Pending p G₁ G₂ Gₜ) :
     Statements.VerifierComplete (Layers.ofLayers pend) :=
   verifierComplete_ofLayers pend
+
+/-- **T4** (knowledge soundness) at the concrete Reference game record. -/
+theorem t4_headline :
+    Statements.KnowledgeSound (Layers.ofLayers
+      (gamePending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P))) :=
+  knowledgeSound
+
+/-- **T4′** (plain NP corollary) at the concrete Reference game record. -/
+theorem t4prime_headline :
+    Statements.KnowledgeSoundPlain (Layers.ofLayers
+      (gamePending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P))) :=
+  knowledgeSoundPlain
 
 /-- **T3** (deterministic soundness core), with the approved C28 schedule hypothesis and
     C29–C31 conditions carried by `KeyOf`. -/

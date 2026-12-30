@@ -756,7 +756,7 @@ any edit to `FullLit.lean` rebuilds the six heavy witness modules.
 - **Affects:** T4, T4′ (`Statements.KnowledgeSound`, `KnowledgeSoundPlain` text unchanged), T7
   only through its use of T3 (not affected), and W7.G2b/W7.G3. No other headline statement
   changes.
-- **Status:** approved by the owner 2026-12-30; being applied in W7.G2b/T4.
+- **Status:** approved by the owner 2026-12-30; applied in commit `4d3c3d8a` (T4/T4′ at `gamePending`).
 
 ## C35. `QueriesHonest` needs the query commitment slots (proposed 2026-12-30)
 
