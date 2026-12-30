@@ -729,3 +729,32 @@ any edit to `FullLit.lean` rebuilds the six heavy witness modules.
 - **C33.** `Laws.errDeg : ∀ τ s ms es ch, P.Valid τ ms es → …`; `Experiment.win_cover` passes
   `hV`; `Assembly/GameLaws.refProtocol_errDeg` proves the corrected law.
 
+## C34. T4's `ChainProtocol.accepts` must depend on the setup secret/key family (proposed 2026-12-30)
+
+- **File and declarations:** `Game/Protocol.lean` (`ChainProtocol.accepts`, `Laws.core`,
+  `Laws.pairing`, `Laws.accepts_shape`), `Game/Experiment.lean` (`Win`, `candidate`, `reduce`,
+  `win_cover`, `ks_count`, `badHit_of_bad`, `ks_bound`), and the Reference instance in
+  `Assembly/Game.lean`/`Assembly/GameLaws.lean`.
+- **Now:** `ChainProtocol.accepts : S → List M → List F → Prop` has no setup secret `τ`, key
+  `vk`, or verifier parameters. T4 (`Statements.KnowledgeSound`) quantifies over a key family
+  `vkOf : Fr p → VerifyingKey` and has no fixed `SrsOf τ params`; actual Reference acceptance is
+  `verify E H F params (vkOf τ) inst π`, which depends on `τ` through the key commitments and
+  the KZG verifier parameters (`SrsOf τ params`). Therefore `Laws.pairing` (which quantifies `τ`)
+  cannot be proved for the Reference instance with a single fixed `accepts`, and `ks_bound`
+  cannot instantiate the Reference game across the key family.
+- **Proposed:** make the acceptance predicate setup-parametrized:
+  `accepts : F → S → List M → List F → Prop`; `Laws.core` and `Laws.accepts_shape` take the
+  setup secret `τ` and use `P.accepts τ`; `Laws.pairing` uses `P.accepts τ`; `Win`, `candidate`
+  and the counting theorems pass the same `τ` to `P.accepts`. The headline
+  `Statements.KnowledgeSound`/`KnowledgeSoundPlain` and `Layers` field types stay unchanged;
+  `L.ksExperiment`/`L.rootAdvantage` are defined from this τ-parametrized game in the
+  `Pending` record for the Reference.
+- **Why it is honest:** the setup secret is part of the game's sampling (`mkSetup : F → Setup`);
+  the adversary is algebraic under each `τ`; all bad sets, `errPoly`, `valid`, `diff`, and the
+  extractor remain independent of `τ` for the Reference instance, and only acceptance/pairing
+  read `τ` (as they must, since commitments and `SrsOf` depend on `τ`).
+- **Affects:** T4, T4′ (`Statements.KnowledgeSound`, `KnowledgeSoundPlain` text unchanged), T7
+  only through its use of T3 (not affected), and W7.G2b/W7.G3. No other headline statement
+  changes.
+- **Status:** proposed 2026-12-30; waits for the owner. Not applied.
+
