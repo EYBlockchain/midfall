@@ -66,4 +66,26 @@ theorem parse_honestMsgs_of (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : F
   obtain ⟨hcom, hev, hq⟩ := honest_lengths E F τ vk inst h ch hk hI hN
   exact parse_honestMsgs F vk τ h hcom hev hq
 
+/-- The honest parsed evaluations have identity values: from the quotient identity at `x`,
+    with `DeltaOf E C` and the parsed honest proof. -/
+theorem identitiesOf_honest (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
+    (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (inst : Array (Fr p))
+    (h : Honest C N) (ch : Challenges (Fr p))
+    (hk : KeyOf (P := P) C F τ N vk) (hI : IdentitiesHold E F vk h ch inst)
+    (hN : NoFailurePoint E F vk h ch inst) (hD : DeltaOf E C) :
+    ∃ ids : List (Option Nat × Fr p),
+      Formulas.identitiesOf E.delta vk F inst ch
+        (Abs.parse vk F (honestMsgs (P := P) h τ)).evals = some ids := by
+  obtain ⟨ids, hids, -⟩ := hI.quotient ch.x hN.xOff
+  refine ⟨ids, ?_⟩
+  have hparse := parse_honestMsgs_of E H F vk τ inst h ch hk hI hN
+  have hev : (Abs.parse vk F (honestMsgs (P := P) h τ)).evals = h.evals := by
+    rw [hparse]
+  rw [hev, hI.evals]
+  have hch : ({ ch with x := ch.x } : Challenges (Fr p)) = ch := by
+    cases ch; rfl
+  change Formulas.identitiesOf C.δ vk F inst ch (evalsAt F vk C h ch.x) = some ids at hids
+  rw [hD]
+  simpa [idsAt, hch] using hids
+
 end Midfall.Security.Completeness
