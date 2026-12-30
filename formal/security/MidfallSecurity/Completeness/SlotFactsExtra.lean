@@ -61,6 +61,20 @@ theorem comPolys_prod_getElem? (h : Honest C N) {i : ℕ} (hi : i < permSetsOf C
     (by simpa using hi)]
   simp [List.getElem?_map, List.getElem?_range hi]
 
+theorem zip_range_flatMap_succ_length (ns : List ℕ)
+    (F : ℕ → ℕ → (Fr p)[X]) (G : ℕ → (Fr p)[X]) :
+    ((((List.range ns.length).zip ns).flatMap fun e =>
+        (List.range e.2).map (F e.1) ++ [G e.1])).length = (ns.map (· + 1)).sum := by
+  rw [List.length_flatMap]
+  have hmap : (((List.range ns.length).zip ns).map fun e =>
+      ((List.range e.2).map (F e.1) ++ [G e.1]).length) = ns.map (· + 1) := by
+    have h := map_zip_range (xs := ns) (f := fun n => n + 1)
+    rw [← h]
+    apply List.map_congr_left
+    intro e _
+    simp [List.length_append, List.length_map, List.length_range]
+  rw [hmap]
+
 theorem slotCommit_permProduct (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
     (vk : VerifyingKey (Fr p) G₁) (τ : Fr p) (inst : Array (Fr p))
     (h : Honest C N) (ch : Challenges (Fr p))
