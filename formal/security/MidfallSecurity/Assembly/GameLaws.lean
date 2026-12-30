@@ -564,6 +564,8 @@ structure RefAccepts (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features
   inputs_lt : s.size < 2 ^ 31
   scheduled : (flatBundles mss).map Msg.slot = schedule vk F
   bundleShape : ∀ (j : ℕ) (hj : j < mss.length), mss[j].map Msg.slot = shape j
+  prefixAligned : ∀ j < squeezeCount vk F,
+    flatBundles (mss.take (j + 1)) = squeezeMsgPrefix vk F j (flatBundles mss)
   challenges : ch = chainFields (p := p) H ByteArray.empty (blocks E vk F s (flatBundles mss))
   verifies : verifyVia (Gₜ := Gₜ) zeroSafePartials E H F params vk s
     (msgsWire E (flatBundles mss)) = .ok ()
@@ -695,6 +697,10 @@ theorem refProtocol_core
     (hbadAlign : ∀ (s : Array (Fr p)) (mss : List (RefBundle p G₁))
       (ess : List (RefCoeffs p)) (ch : List (Fr p))
       (ρ : Reps (P := P) τ N (flatBundles mss)) (chA : Challenges (Fr p)),
+      (refProtocol E F vk C N
+        (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
+          (P := P) base)) (RefAccepts E H F params vk C shape) shape).Valid τ mss ess →
+      RefAccepts E H F params vk C shape s mss ch →
       chA = challengesOfList E F vk ch → ρ.poly = polyEnv ess →
       (Layers.ofLayers (soundPending (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ)
         (P := P) base)).BadChallenge E C F vk τ N s (flatBundles mss) ρ chA →
@@ -752,7 +758,7 @@ theorem refProtocol_core
     rw [refExtract_eq_extract hflat hN C s mss ess rfl rfl]
     exact hsat
   · right; left
-    exact hbadAlign s mss ess ch ρ chA rfl hpoly.symm hbad
+    exact hbadAlign s mss ess ch ρ chA hV hacc rfl hpoly.symm hbad
   · right; right
     change openingErrPoly (p := p) (G₁ := G₁) (G₂ := G₂) (Gₜ := Gₜ) (P := P)
       E C F vk s N (flatBundles mss) (polyEnv ess) chA ≠ 0

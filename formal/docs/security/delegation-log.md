@@ -397,3 +397,10 @@ everything over its commit. Not merged; the worktrees are kept.
   builds; `#print axioms refProtocol_core` lists only `propext`, `Classical.choice`,
   `Quot.sound`; `freeze.py check` = OK.  The remaining `refProtocol` `Laws` gaps are the frozen
   `block_inj` shape (C25), `errDeg` validity restriction (C33), and this bundle-prefix adapter.
+
+- Owner approved C24-C33 (2026-12-30).  Applied C27, C28, C29, C30, C31, C33 and the C24/C25
+  KeyOf/ChainProtocol fields; proved headlines T10 (`t10_headline`), T3 (`t3_headline`), T3′
+  (`t3prime_headline`) and T7 (`t7_headline`).  Started C26: `honestSets` now sorts point sets
+  in `buildQ` order (`sortById`) and `groupedOf` reads the sorted list; `honestMsgs_schedule`
+  adapted and proved.  Remaining C26 work: strengthen `QueriesHonest`, replace the two false
+  stages by corrected ones, and prove T2.  T4 still needs the game record and prefix adapter.

@@ -351,22 +351,14 @@ theorem honestMsgs_schedule (E : VerifierEnv p G₁ G₂ Gₜ) (F : Features) (�
   -- The number of opening scalars is the key's point-set count.
   have hqlen : h.qEvals.length = pointSetCount vk F := by
     obtain ⟨S, hS, hq, -⟩ := hI.opening
-    have hpts : pointSetsAt vk F ch.x = some S.2.size := by
-      have hS' := hS
-      unfold honestSets at hS'
+    obtain ⟨S0, hS0, hSlen⟩ := honestSets_length_of_some F vk ch.x hS
+    have hpts : pointSetsAt vk F ch.x = some S0.2.size := by
       unfold pointSetsAt
-      cases hc : constructIntermediateSets (CommitmentReference.beq (F := Fr p))
-          ((queryShape vk F).map (modelQuery vk ch.x)).toArray with
-      | error e =>
-        rw [hc] at hS'
-        simp [Except.toOption] at hS'
-      | ok r =>
-        simp only [hc, Except.toOption, Option.some.injEq] at hS'
-        subst hS'
-        rfl
-    have hcount : S.2.size = pointSetCount vk F :=
-      pointSetsAt_eq_count (Or.inr hk.shape.pointSets) hpts
-    have hlen : h.qEvals.length = S.2.size := by
+      rw [hS0]
+    have hcount : S.length = pointSetCount vk F := by
+      rw [hSlen]
+      exact pointSetsAt_eq_count (Or.inr hk.shape.pointSets) hpts
+    have hlen : h.qEvals.length = S.length := by
       rw [hq]
       simp [groupedOf]
     rw [hlen, hcount]
@@ -558,7 +550,8 @@ theorem opening_run (E : VerifierEnv p G₁ G₂ Gₜ) (H : Hash) (F : Features)
     (qs : Array (VerifierQuery (Fr p) G₁))
     (hq : QueriesHonest (P := P) F vk h inst (honestCh (P := P) H E F vk inst h τ) τ qs) :
     let ch := honestCh (P := P) H E F vk inst h τ
-    ∃ (S : IntermediateSets (Fr p) Unit) (g : DualMSM (Fr p) G₁ G₂ Gₜ) (t₂ : Transcript),
+    ∃ (S : List (List (Fr p) × List (CommitmentReference (Fr p) Unit)))
+      (g : DualMSM (Fr p) G₁ G₂ Gₜ) (t₂ : Transcript),
       honestSets F vk ch.x = some S ∧
       openRun E F qs t₁ = .ok (g, t₂) ∧ t₂.assertEmpty = .ok () ∧
       let Γ := groupedOf (slotPoly (Cm := Unit) C h (linPoly F vk C h inst ch)) S

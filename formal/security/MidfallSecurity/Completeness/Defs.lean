@@ -240,25 +240,48 @@ noncomputable def slotPoly {Cm : Type} (C : Circuit (Fr p)) (h : Honest C N)
     model queries (slot and point only), as `pointSetsAt` (`Spec/Schedule.lean`) runs it. `none`
     when a polynomial is queried twice at one point. -/
 def honestSets (F : Features) (vk : VerifyingKey (Fr p) G₁) (x : Fr p) :
-    Option (IntermediateSets (Fr p) Unit) :=
-  (constructIntermediateSets CommitmentReference.beq
-    ((queryShape vk F).map (modelQuery vk x)).toArray).toOption
+    Option (List (List (Fr p) × List (CommitmentReference (Fr p) Unit))) :=
+  match (constructIntermediateSets CommitmentReference.beq
+      ((queryShape vk F).map (modelQuery vk x)).toArray).toOption with
+  | none => none
+  | some S =>
+      let sets := S.2
+      let order := MultiPrepare.sortById
+        (fun i => ((sets.getD i #[]).size, i)) (List.range sets.size)
+      some (order.map fun i =>
+        ((sets.getD i #[]).toList,
+         (S.1.toList.filter (fun cd => cd.setIndex == i)).map (fun cd => cd.commitment)))
 
-/-- The commitments of set `i` of a grouping, in the order of the commitment map (the order in
-    which `buildQ` pushes them, `MultiOpen.lean:160-170`). -/
-def members (S : IntermediateSets (Fr p) Unit) (i : ℕ) :
-    List (CommitmentData (Fr p) (CommitmentReference (Fr p) Unit)) :=
-  S.1.toList.filter fun cd => cd.setIndex == i
+theorem honestSets_length_of_some (F : Features) (vk : VerifyingKey (Fr p) G₁) (x : Fr p)
+    {S : List (List (Fr p) × List (CommitmentReference (Fr p) Unit))}
+    (hS : honestSets F vk x = some S) :
+    ∃ S0 : IntermediateSets (Fr p) Unit,
+      constructIntermediateSets CommitmentReference.beq
+          ((queryShape vk F).map (modelQuery vk x)).toArray = .ok S0 ∧
+      S.length = S0.2.size := by
+  unfold honestSets at hS
+  cases hc : constructIntermediateSets CommitmentReference.beq
+      ((queryShape vk F).map (modelQuery vk x)).toArray with
+  | error e =>
+    simp [hc, Except.toOption] at hS
+  | ok S0 =>
+    simp only [hc, Except.toOption, Option.some.injEq] at hS
+    subst hS
+    refine ⟨S0, rfl, ?_⟩
+    rw [List.length_map]
+    have hp := Midfall.Proofs.sortById_perm
+      (fun i => ((S0.2.getD i #[]).size, i)) (List.range S0.2.size)
+    rw [hp.length_eq, List.length_range]
 
 /-- **A grouping as layer E's `Grouped`**: set `i` has the points of `pointSets[i]` and the
     polynomials (by `polyOf`) of its members; every claimed value is the true value. -/
 noncomputable def groupedOf (polyOf : CommitmentReference (Fr p) Unit → Polynomial (Fr p))
-    (S : IntermediateSets (Fr p) Unit) : Opening.Grouped p where
-  m := S.2.size
-  pts i := (S.2.getD i #[]).toList.toFinset
-  n i := (members S i).length
-  poly i j := polyOf ((members S i).get j).commitment
-  val i j z := (polyOf ((members S i).get j).commitment).eval z
+    (S : List (List (Fr p) × List (CommitmentReference (Fr p) Unit))) : Opening.Grouped p where
+  m := S.length
+  pts i := ((S.getD i.1 ([], [])).1).toFinset
+  n i := ((S.getD i.1 ([], [])).2).length
+  poly i j := polyOf ((S.getD i.1 ([], [])).2.getD j.1 (modelCom none))
+  val i j z := (polyOf ((S.getD i.1 ([], [])).2.getD j.1 (modelCom none))).eval z
 
 /-- **The opening messages are the multi-open polynomials** (layer E's formulas,
     `Opening/Rounds.lean`) of the verifier's grouping `Γ` of the honest claims at `x`, with the
