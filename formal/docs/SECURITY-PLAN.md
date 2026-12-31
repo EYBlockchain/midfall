@@ -4,6 +4,10 @@ Status: draft for review. Base: `41295e8a`. What is to be proved is in
 [SECURITY-SPEC.md](SECURITY-SPEC.md); this document says in what order, by which technique, at
 what cost, and what can go wrong. It follows the layout of [PLAN.md](PLAN.md).
 
+For proposed changes after `3a936316`, see the [specification repair plan and checked Lean
+examples](security/repair-plan/README.md). It covers the public experiment, quantitative bound,
+Rust correspondence, Solidity generation, deployment and recursion.
+
 ## 1. What is delivered
 
 | Result | Kind | Says |
